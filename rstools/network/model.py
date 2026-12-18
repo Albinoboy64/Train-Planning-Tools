@@ -23,6 +23,7 @@ from . import motion
 from . import paths as railway_paths
 from . import stations as station_list
 from . import tracks as track_list
+from rstools.clock import DAY_SECONDS as DAY
 
 Point = Tuple[float, float]
 UNIT = 100.0                        # metres in a network unit
@@ -34,7 +35,6 @@ MAX_KMH = 161.0                     # no GTR train runs faster than 100 mph ...
 MAX_KMH_SOUTH = 145.0               # ... or 90 mph south of the Thames
 THAMES = 180000.0                   # the Thames through London, as a British National Grid northing (roughly)
 ROUNDING = 30.0                     # seconds: timings are to the half-minute, so a leg may be this much longer
-DAY = 86400
 
 
 # a name saying trains stand there (sidings, a depot, a platform), or only pass (a junction, a signal, a box)

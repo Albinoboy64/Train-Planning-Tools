@@ -373,3 +373,17 @@ def test_audit5_a_second_run_into_one_folder_adds_a_number(tmp_path):
              for _ in range(2)]
     assert [os.path.basename(p) for p in paths] == ["Did the changes work – filled.docx",
                                                      "Did the changes work – filled (2).docx"]
+
+
+def test_changed_trains_are_read_on_a_weekday_they_run():
+    """5.0.1: a Monday-only or Friday-only change was read on Wednesday, where its trains do not run."""
+    from types import SimpleNamespace as NS
+
+    from rstools.changecheck import reading_day
+    weekdays = (0, 1, 2, 3, 4)
+    assert reading_day("weekdays", weekdays, [NS(days=(0, 1, 2, 3, 4))]) == 2       # Wednesday when they run then
+    assert reading_day("weekdays", weekdays, [NS(days=(0,))]) == 0                   # Mondays only
+    assert reading_day("weekdays", weekdays, [NS(days=(4,)), NS(days=(3,))]) == 3   # the first they run on
+    assert reading_day("weekdays", (4,), [NS(days=(0, 4))]) == 4                    # within the chosen periods
+    assert reading_day("saturdays", (5,), [NS(days=(5,))]) == 5
+    assert reading_day("weekdays", (1,), [NS(days=(0,))]) == 2                      # none in the periods: as before

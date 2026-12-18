@@ -12,11 +12,11 @@ import os
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from rstools.clock import DAY_SECONDS as DAY
 
 if TYPE_CHECKING:
     from rstools.stationbook import Plan, Train
 
-DAY = 86400
 WEEK = 7 * DAY
 EMPTY_CLASSES = "035"          # empty stock and light engines: working times shown 'HH+MM' (every tool)
 

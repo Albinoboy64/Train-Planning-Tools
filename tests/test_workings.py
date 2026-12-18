@@ -492,3 +492,11 @@ def test_each_platform_line_can_have_a_hover_note(tmp_path):
                for row in trains["MO "].iter_rows() for c in row)
     plain = openpyxl.load_workbook(wb.add_berthing(src, (), str(tmp_path), "plain").chart)["MO "]
     assert not any(c.comment for row in plain.iter_rows() for c in row)
+
+
+@pytest.mark.parametrize("text, minutes", [("05.34+1", 334 + 1440), ("5.34+1", 334 + 1440), ("5.34 +1", 334 + 1440),
+                                           ("05+34", 334), ("5+34", 334), ("5+34+1", 334 + 1440), ("23.10", 1390)])
+def test_the_next_day_mark_is_read_after_a_one_digit_hour(text, minutes):
+    """Berthing in platform workings took '+1' only after a two-digit hour, so '5.34+1' lost its next day."""
+    from cwn_compare import workings_berthing as WB
+    assert WB._minutes(text) == minutes

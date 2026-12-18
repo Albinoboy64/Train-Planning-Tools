@@ -16,6 +16,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from .layout import COVER_DATES, CoverRow, GridSheet, Layout, Block, tidy_name
 from .mapping import Berth, Locations, norm
 from .stays import Berthing
+from rstools.naming import plural
 
 OPERATORS = {"SNGX": "Southern/Gatwick Express", "TLGN": "Thameslink/Great Northern"}
 TIPLOC_LINE = "TIPLOC"
@@ -372,7 +373,7 @@ def merge_places(rows: List[Choice], found: Sequence[Place], operator: str, from
     for p in found:
         if p.on_chart:
             continue
-        what = f"{p.name} ({p.tiploc}) – {p.units} overnight stay{'s' if p.units != 1 else ''}" + \
+        what = f"{p.name} ({p.tiploc}) – {plural(p.units, 'overnight stay')}" + \
                (", depot" if p.depot else "")
         hit = by_key.get(norm(p.tiploc)) or by_key.get(norm(p.name))
         default = tlgn and not p.depot

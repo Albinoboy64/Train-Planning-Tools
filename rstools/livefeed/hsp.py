@@ -23,11 +23,12 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional, Sequence, Tuple
 
 from rstools import limits
+from rstools.days import DAY_TYPE_WORDS, DAY_TYPES as DAY_WEEKDAYS
 
 BASE = "https://api1.raildata.org.uk/1010-historical-service-performance-_hsp_1_1/"
-DAY_TYPES = {"WEEKDAY": "Weekdays", "SATURDAY": "Saturdays", "SUNDAY": "Sundays"}
+DAY_TYPES = DAY_TYPE_WORDS
 DAY_NAMES = {"WEEKDAY": "weekday", "SATURDAY": "Saturday", "SUNDAY": "Sunday"}            # one of them, in a sentence
-WEEKDAYS = {"WEEKDAY": range(5), "SATURDAY": (5,), "SUNDAY": (6,)}                       # (Monday is 0)
+WEEKDAYS = DAY_WEEKDAYS                                                                  # (Monday is 0)
 SOURCE = "Historical Service Performance (HSP), Rail Data Marketplace, from Darwin"
 CHUNK_DAYS = 7                      # dates in one serviceMetrics call, at first
 CHUNK_MINUTES = 60                  # minutes of departures in one call, at first (a busy hour, a week: ~25 s)

@@ -22,6 +22,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import naming, others as O
 from rstools.berthing.engine import Result  # (chart: the saved copy; one result type for the berthing-like tasks)
+from rstools.clock import cwn_day_minutes
 from rstools.days import DAY_CODES
 
 from .model import SheetModel, parse_workbook, sheet_key
@@ -72,12 +73,11 @@ def _clock(sec: Optional[int], ecs: bool) -> str:
     if sec is None:
         return ""
     from rstools.clock import clock
-    return clock(sec % 86400 if sec >= 86400 else sec, "+" if ecs else ".")
+    return clock(sec, "+" if ecs else ".")
 
 
 def _minutes(sec: int) -> int:
-    m = sec // 60
-    return m + 1440 if m < 180 else m           # after midnight: at the end of the day
+    return cwn_day_minutes(sec // 60)
 
 
 def _name(names: Dict[str, str], tiploc: str) -> str:
@@ -183,7 +183,7 @@ def _existing(sm: SheetModel) -> Set[Tuple[str, str]]:
 def _sort(m: Optional[int]) -> int:
     if m is None:
         return 10 ** 6
-    return m + 1440 if m < 180 else m
+    return cwn_day_minutes(m)
 
 
 def _target_row(sm: SheetModel, row: NewRow) -> int:

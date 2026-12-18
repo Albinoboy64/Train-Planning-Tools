@@ -115,15 +115,22 @@ def crs_table(path: Optional[str] = None) -> Dict[str, List[str]]:
     return _CRS[path]
 
 
-_TIP_CRS: Dict[str, Dict[str, str]] = {}
+_TIP_CRS: Dict[Tuple[str, bool], Dict[str, str]] = {}
 
 
-def tiploc_crs(path: Optional[str] = None) -> Dict[str, str]:
-    """TIPLOC -> CRS, for the stations in crs_table (made once)."""
+def tiploc_crs(path: Optional[str] = None, first: bool = False) -> Dict[str, str]:
+    """TIPLOC -> CRS, for the stations in crs_table (made once): the one table every reader looks a TIPLOC up in.
+    A TIPLOC under two CRSs (none in the built-in table; a newer CORPUS could have one) takes the last, or with
+    `first` the first, as the delay check always has."""
     path = path or crs_file()
-    if path not in _TIP_CRS:
-        _TIP_CRS[path] = {tip: crs for crs, tips in crs_table(path).items() for tip in tips}
-    return _TIP_CRS[path]
+    if (path, first) not in _TIP_CRS:
+        table: Dict[str, str] = {}
+        for crs, tips in crs_table(path).items():
+            for tip in tips:
+                if not first or tip not in table:
+                    table[tip] = crs
+        _TIP_CRS[(path, first)] = table
+    return _TIP_CRS[(path, first)]
 
 
 def from_corpus(path: str) -> Dict[str, List[str]]:

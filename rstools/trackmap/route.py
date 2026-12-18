@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 
 from rstools import coupling
+from rstools.naming import plural
 from rstools.clock import DAY_SECONDS as DAY
 from rstools.clock import clock_half as clock   # ('05:34½': a train's own times; Side by side's route pane imports it)
 from rstools.days import DAY_LABELS, days_of_mask
@@ -351,7 +352,7 @@ def points_of(legs: Sequence[Dict[str, str]], name=lambda loc: loc) -> Tuple[Lis
                          is_junction(loc_name), bool(r.get("estimated")), r["gap"]))
     notes = []
     if estimated:
-        notes.append(f"{estimated} time{'s' if estimated != 1 else ''} not in the XML, estimated from the points "
+        notes.append(f"{plural(estimated, 'time')} not in the XML, estimated from the points "
                      "either side (shown ~)")
     if gaps:
         notes.append("The XML's legs do not meet between " + ", ".join(gaps[:4])
@@ -739,7 +740,7 @@ def _route_from_rows(train: str, days: Set[int], rows: List[dict], plan: str) ->
     if pts:                                         # it leaves its first point and arrives at its last
         pts[0].arr = None if pts[0].dep is not None else pts[0].arr
         pts[-1].dep = None if pts[-1].arr is not None else pts[-1].dep
-    notes = [f"{estimated} time{'s' if estimated != 1 else ''} not given, estimated from the points either side "
+    notes = [f"{plural(estimated, 'time')} not given, estimated from the points either side "
              "(shown ~)"] if estimated else []
     return Route(clean_cell(train), "", plan, days, pts, notes=notes)
 

@@ -78,7 +78,7 @@ def _first(xml: str, headcode: str, day: Optional[int]):
 
 def heading(t: Train) -> str:
     """'1F04 – Brighton 06:12 to London Victoria, SX', or the headcode alone when the XML does not have it."""
-    from rstools.splitcause import weekdays_text
+    from rstools.days import weekdays_text
     try:
         r = _first(t.xml, t.headcode, t.day)
     except Exception:                       # noqa: BLE001 - the heading only helps; the items say what is wrong
@@ -110,7 +110,7 @@ def diagram_rows(xml: str, headcode: str, day: Optional[int]) -> Tuple[str, List
                 rows.append((other.headcode + (" (this train)" if other.train == r.train else ""),
                              a.name or a.loc, _hhmm(a.dep), b.name or b.loc, _hhmm(b.arr)))
     from rstools.naming import plural
-    from rstools.splitcause import weekdays_text
+    from rstools.days import weekdays_text
     units = ", ".join(r.units)
     title = (f"{'Diagrams' if len(r.units) > 1 else 'Diagram'} {units} on {weekdays_text([wd])}: "
              f"{plural(len(rows), 'train')}.")

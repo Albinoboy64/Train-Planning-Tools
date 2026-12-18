@@ -41,7 +41,7 @@ def two(new_fleet=""):
 def test_two_timetables_with_the_same_dates_are_still_two_sides():
     p = two()
     assert p.spans[0] is p.main and p.spans[1] is p.new and p.new != p.main
-    assert p.label(p.new) == "New timetable"
+    assert p.new.label() == "New timetable"
     hcs = {r.headcode for r in p.rows(p.new)}
     assert {"1A01", "1A03", "1A05", "2H20", "2H22"} <= hcs
     assert p.rows(p.main) == []
@@ -81,7 +81,7 @@ def test_the_workbook_is_written_by_depot_first(tmp_path, monkeypatch):
         if d.key in ("BI6", "BI7"):
             d.fleet = "387/2"
     sides = {"old.xml": CS._Side([old], T.SPAN, [T.SPAN]), "new.xml": CS._Side([new], T.SPAN, [T.SPAN])}
-    monkeypatch.setattr(CS, "_side", lambda paths, ops, log: sides[paths[0]])
+    monkeypatch.setattr(CS, "side", lambda paths, ops, log: sides[paths[0]])
     monkeypatch.setattr(SC, "load_crew", lambda where=None: SC.Crew({"TBD"}, list(WORK)))
     monkeypatch.setattr("rstools.splitcause.names_for", lambda xmls: T.name)
     done = CC.run(["old.xml"], ["new.xml"], str(tmp_path))

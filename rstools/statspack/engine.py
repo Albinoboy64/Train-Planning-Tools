@@ -506,7 +506,7 @@ def _plan_label(plan: LoadedPlan) -> str:
 
 def _about(plan: LoadedPlan, opts: PackOptions) -> List[str]:
     """The Summary tab's lines for the plan read and the choices made."""
-    from rstools.splitcause import weekdays_text
+    from rstools.days import weekdays_text
     lines = [f"TRENT print: {os.path.basename(plan.trent.path)}" + (f" ({timetable(plan.trent)})."
                                                                     if timetable(plan.trent) else "."),
              (f"Attune XML: {os.path.basename(plan.attune.path)}" + (

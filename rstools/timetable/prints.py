@@ -28,7 +28,6 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field, replace
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple, cast
 
-from rstools import safexml
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _TIME = re.compile(r"(?<![\d/:.])([01]\d|2[0-3])[:.]?([0-5]\d)(½|H)?(?![\d/])")
@@ -130,12 +129,8 @@ def _docx_lines(path: str) -> List[List[str]]:
     from rstools.fsutil import long_path
     path = long_path(path)              # files in very deep folders
     try:
-        from rstools import limits
-        limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")
-        with zipfile.ZipFile(path) as z:
-            from rstools.fsutil import check_parts
-            check_parts(z)              # sizes, and no part has a declaration
-            root = safexml.fromstring(z.read("word/document.xml"), os.path.basename(path))
+        from rstools.fsutil import word_body
+        root = word_body(path)          # (sizes, no part with a declaration, safe XML)
     except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as exc:
         raise PrintError(f"'{os.path.basename(path)}' could not be read as a Word document ({exc}).")
     body = root.find(f"{W}body")

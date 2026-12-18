@@ -154,13 +154,10 @@ def _minutes(text: str) -> Optional[int]:
 
 def lines_of(path: str) -> Iterator[str]:
     """A Word file's paragraphs as text, tabs kept (the guards of every Office reader first)."""
-    from rstools import limits, safexml
-    from rstools.fsutil import check_parts
-    limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")
+    from rstools import safexml
+    from rstools.fsutil import word_body
     try:
-        with zipfile.ZipFile(path) as z:
-            check_parts(z)
-            root = safexml.fromstring(z.read("word/document.xml"), os.path.basename(path))
+        root = word_body(path)
     except (zipfile.BadZipFile, KeyError) as exc:
         raise PrintError(f"{os.path.basename(path)} is not a Word file TRENT saved.") from exc
     except NotImplementedError as exc:          # audit 5: a zip packed in a way Python cannot open

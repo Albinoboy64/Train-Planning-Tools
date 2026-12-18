@@ -7,7 +7,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from rstools.naming import plural
+from rstools.naming import agree, plural
+from rstools.days import weekdays_text
 from rstools.robust import (CAP, CHECK_TITLES, DISRUPTED_LATE, DISRUPTED_SHARE, FAIL, LEAST_DAYS, NINE_IN_TEN,
                             SOURCE_WORDS, TIGHT_OFTEN, WORST, Compared, Connection, Link, Query, Report, clock, mins,
                             ranked_connections, ranked_links, run_check)
@@ -30,9 +31,7 @@ def _num(v: Optional[float], places: int = 1):
     return "" if v is None else round(v, places)
 
 
-def _days(weekdays) -> str:
-    from rstools.splitcause import weekdays_text
-    return weekdays_text(weekdays)
+_days = weekdays_text
 
 
 def _rows(rows: List[list], width: int) -> List[list]:
@@ -442,7 +441,7 @@ def replay_sections(rep: Report):
              f"{plural(rep.crew_rows, 'row')}." if rep.crew_rows else
              "Crew reliefs were not carried through: no crew prints have been read (Settings > Crew rules > Read crew "
              "prints...).")
-    capped = f" {plural(rep.capped, 'delay')} over {CAP // 60} minutes {'was' if rep.capped == 1 else 'were'} capped."
+    capped = f" {plural(rep.capped, 'delay')} over {CAP // 60} minutes {agree(rep.capped, 'was', 'were')} capped."
     secs.append(Section("What was replayed", [], [], paras=[crews + (capped if rep.capped else "")]))
     plans = [("The timetable that ran", rep.own)] + ([("The new timetable", rep.new)] if rep.new else [])
     for title, results in plans:

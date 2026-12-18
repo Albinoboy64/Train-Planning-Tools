@@ -22,7 +22,9 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.clock import work_secs
+from rstools.days import DAY_NAMES
 from rstools.naming import plural
+from rstools.clock import clock as _clock
 
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
@@ -34,7 +36,6 @@ HOW = {"AT ORIGIN": "At its origin, before it ran", "ON CALL": "On call, before 
        "OUT OF PLAN": "Off its booked route"}
 BEFORE = ("AT ORIGIN", "ON CALL")
 RUN_LONGEST = 4 * 3600          # a turn joining the train this long after its booked start is not working it
-WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 class CrewCancelsError(Exception):
@@ -106,13 +107,6 @@ def read(dates: Tuple[_dt.date, _dt.date], weekdays: Sequence[int], work: Sequen
     return list(got.values())
 
 
-def _clock(secs: Optional[int]) -> str:
-    if secs is None:
-        return ""
-    secs %= 86400
-    return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
-
-
 EVERY_HEAD = ["Date", "Day", "Train", "Booked start", "Where cancelled", "When cancelled", "Code", "Reason",
               "Turns that work it", "Depots", "Matched by", "TRUST train ID"]
 TURN_HEAD = ["Depot", "Turn", "Cancellations"] + [f"{CREW_CODES[c]} ({c})" for c in CODE_ORDER] + [
@@ -123,7 +117,7 @@ HOUR_HEAD = ["Day", "Hour of booked start", "Cancellations", "Before it ran", "O
 
 
 def every_row(f: Found, name: Callable[[str], str]) -> list:
-    return [f.date.strftime("%d/%m/%Y"), WEEKDAYS[f.date.weekday()], f.headcode, _clock(f.start), name(f.tiploc),
+    return [f.date.strftime("%d/%m/%Y"), DAY_NAMES[f.date.weekday()], f.headcode, _clock(f.start), name(f.tiploc),
             HOW.get(f.how, f.how.capitalize()), f.code, CREW_CODES[f.code], ", ".join(f.turns), ", ".join(f.depots),
             f.matched, f.train_id]
 
@@ -161,7 +155,7 @@ def hour_rows(found: Sequence[Found]) -> List[list]:
     for f in found:
         hour = "Not known" if f.start is None else f"{f.start % 86400 // 3600:02d}:00"
         got[(f.date.weekday(), hour)].append(f)
-    return [[WEEKDAYS[wd], hour, len(fs), sum(1 for f in fs if f.how in BEFORE) or None,
+    return [[DAY_NAMES[wd], hour, len(fs), sum(1 for f in fs if f.how in BEFORE) or None,
              sum(1 for f in fs if f.how == "EN ROUTE") or None] for (wd, hour), fs in sorted(got.items())]
 
 
@@ -222,7 +216,7 @@ def run(dates: Tuple[_dt.date, _dt.date], out_dir: str, name: str = "", weekdays
         notes.append("No crew prints have been read (Settings > Crew rules), so no turns are given.")
     add_sheet(wb, "Notes", ["Note"], [[n] for n in notes], [120], heading="Notes")
     from rstools import summarysheet
-    from rstools.splitcause import weekdays_text
+    from rstools.days import weekdays_text
     summarysheet.add(wb, "What was checked", [
         f"Dates: {dates[0]:%d/%m/%Y} to {dates[1]:%d/%m/%Y}.",
         f"Days: {weekdays_text(sorted(weekdays))}.",

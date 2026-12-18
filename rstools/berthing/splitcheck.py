@@ -101,13 +101,13 @@ def only_operators(x, operators: Sequence[str]):
 def train_rows(parts) -> List[list]:
     """The Train changes tab's rows: each train that changes in each part other than the main one
     (rstools.trainchange.part_rows, through splitcrew.Parts)."""
-    from rstools import splitcause as SC
+    from rstools.days import weekdays_text
     rows = []
     for s in parts.spans:
         if s == parts.main:
             continue
         for r in sorted(parts.rows(s), key=lambda r: (r.headcode, r.dep, r.days)):
-            rows.append([s.label(), r.headcode, SC.weekdays_text(r.days), r.origin, r.dest, r.dep, r.what, r.detail])
+            rows.append([s.label(), r.headcode, weekdays_text(r.days), r.origin, r.dest, r.dep, r.what, r.detail])
     return rows
 
 

@@ -101,9 +101,9 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
         log(m)
     progress(0.02, "Reading the old timetable...")
     try:
-        old = CS._side(old_paths, operators, note)
+        old = CS.side(old_paths, operators, note)
         progress(0.2, "Reading the new timetable...")
-        new = CS._side(new_paths, operators, note)
+        new = CS.side(new_paths, operators, note)
     except CS.SummaryError as exc:
         raise CrewChangesError(str(exc)) from None
     if not old.main.shown().weekdays() & new.main.shown().weekdays():

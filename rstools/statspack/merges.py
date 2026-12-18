@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, FrozenSet, Hashable, Iterable, List, Opt
 
 from rstools.days import DAY_NAMES, only_code
 from rstools.naming import nonzero, plural
+from rstools.clock import clock as _hhmm
 
 WEEKDAYS = frozenset(range(5))
 GROUPINGS = (("neighbours", "Neighbouring days only (SX, MTWO, TWThO...)"),
@@ -321,11 +322,9 @@ def turn_merges(turns: Sequence[dict], how: str = "neighbours", train_heads: Ite
 
 def _week_of(text) -> str:
     """The Monday of a crew print's 'dd/mm/yy' date ('' when not given)."""
-    try:
-        d = datetime.datetime.strptime(str(text or "").strip(), "%d/%m/%y").date()
-    except ValueError:
-        return ""
-    return (d - datetime.timedelta(days=d.weekday())).isoformat()
+    from rstools.crew.reliefs import date_of
+    d = date_of(text)
+    return (d - datetime.timedelta(days=d.weekday())).isoformat() if d else ""
 
 
 # ------------------------------------------------------------------------------------------ suggested numbering
@@ -491,10 +490,6 @@ def _dates(per: Tuple[str, str, str]) -> str:
     return f"{per[0]}, weeks of {show(per[1])} to {show(per[2])}"
 
 
-def _hhmm(secs: Optional[int]) -> str:
-    return "" if secs is None else f"{secs // 3600 % 24:02d}:{secs % 3600 // 60:02d}"
-
-
 @dataclass
 class Found:
     diagrams: List[DiagramMerge] = field(default_factory=list)
@@ -509,10 +504,9 @@ class Found:
 
 def _iso(text) -> str:
     """A crew print's 'dd/mm/yy' date as 'yyyy-mm-dd' ('' when not given)."""
-    try:
-        return datetime.datetime.strptime(str(text or "").strip(), "%d/%m/%y").date().isoformat()
-    except ValueError:
-        return ""
+    from rstools.crew.reliefs import date_of
+    d = date_of(text)
+    return d.isoformat() if d else ""
 
 
 def in_period(turn: dict, start: str, end: str) -> bool:

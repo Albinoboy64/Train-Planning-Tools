@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from rstools.clock import DAY_SECONDS as DAY
 
-DAY = 86400
 NOT_KNOWN = "fleet not known"       # (in a train's unknown fleets: a unit whose fleet the plan does not give)
 
 

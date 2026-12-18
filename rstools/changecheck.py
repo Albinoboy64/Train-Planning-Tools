@@ -41,6 +41,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools import days as D
+from rstools.clock import clock, hhmm
+from rstools.naming import plural
+from rstools.livefeed.delays import MATCH_SECONDS, SOURCE_WORDS
+
 # ------------------------------------------------------------------------------------------------------ the aims
 PLACE, DESTINATION, JOURNEY, RESILIENCE, CROWDING = "place", "destination", "journey", "resilience", "crowding"
 
@@ -320,10 +325,6 @@ class RunFigures:
                 "journey": self.journey, "recovered": self.recovered, "arrival_clock": self.arrival_clock}[measure]
 
 
-def _late(p) -> Optional[int]:
-    return p.late
-
-
 def run_figures(points: Sequence, arrived: Optional[int], aim: Aim) -> RunFigures:
     """One run's figures (`points`: rstools.livefeed.delays.Point, in running order; `arrived`: seconds late at
     destination, None when no arrival was recorded) for an aim."""
@@ -407,8 +408,17 @@ COMPARE_WINDOW = 90 * 60         # comparison trains are at the place within thi
 WIDER_WINDOW = 180 * 60          # ...or this, when too few are found
 SPILL_WINDOW = 5 * 60            # a train this near a changed one at the place, in either plan, may be knocked on
 MIN_COMPARISON = 3               # fewer comparison trains than this: the search widens (and says so)
-MATCH = 90                       # seconds: an XML version's departure this near a run's is the same train
+MATCH = MATCH_SECONDS            # seconds: an XML version's departure this near a run's is the same train
 WEEKDAY_OF_TYPE = {"weekdays": 2, "saturdays": 5, "sundays": 6}      # the weekday a day type's trains are read on
+
+
+def reading_day(day_type: str, days: Sequence[int], items: Sequence[Any]) -> int:
+    """The weekday a day type's trains are read on: its usual one (Wednesday for weekdays) when the changed trains
+    run then within the chosen periods, else the first weekday of the periods they run on (a Monday-only or
+    Friday-only change was read on a Wednesday, where its trains do not run, 5.0.1)."""
+    usual = WEEKDAY_OF_TYPE[day_type]
+    runs = sorted(set(days) & {d for i in items for d in i.days})
+    return usual if usual in runs or not runs else runs[0]
 
 
 @dataclass(frozen=True)
@@ -423,7 +433,7 @@ class TrainKey:
         return cls(run.headcode[:4].upper(), run.origin, run.dep)
 
     def label(self, name: Callable[[str], str]) -> str:
-        dep = "" if self.dep is None else f"{self.dep % 86400 // 3600:02d}:{self.dep % 3600 // 60:02d} "
+        dep = "" if self.dep is None else f"{clock(self.dep)} "
         return f"{self.headcode} {dep}{name(self.origin)}"
 
 
@@ -506,7 +516,7 @@ def choose_trains(changed: Sequence[Tuple[Optional[Any], Any]], old_runs: Sequen
     key_sort = (lambda k: (k.dep if k.dep is not None else -1, k.headcode))
     out.comparison, out.spill = sorted(comp, key=key_sort), sorted(spill, key=key_sort)
     if len(out.comparison) < MIN_COMPARISON:
-        out.notes.append(f"Only {len(out.comparison)} comparison train{'s' if len(out.comparison) != 1 else ''} "
+        out.notes.append(f"Only {plural(len(out.comparison), 'comparison train')} "
                          "found: add more to make the comparison fairer.")
     return out
 
@@ -636,7 +646,7 @@ class CheckError(Exception):
     """A change check that cannot run (said in plain words)."""
 
 
-DAY_TYPES = (("weekdays", (0, 1, 2, 3, 4)), ("saturdays", (5,)), ("sundays", (6,)))
+DAY_TYPES = tuple((words.lower(), D.DAY_TYPES[k]) for k, words in D.DAY_TYPE_WORDS.items())   # ('weekdays', (0...4))
 
 
 @dataclass
@@ -738,7 +748,7 @@ def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[s
                          "it, and choose it again.")
     progress(0.05, "Reading the two timetables...")
     try:
-        old, new = CS._side(old_paths, (), log), CS._side(new_paths, (), log)
+        old, new = CS.side(old_paths, (), log), CS.side(new_paths, (), log)
     except CS.SummaryError as exc:
         raise CheckError(str(exc)) from None
     name = names_for(list(old.xmls) + list(new.xmls))
@@ -761,6 +771,7 @@ def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[s
     read = read or reader(source, key, records, log, stop, opener, progress)
     report = Report(summary_path, list(old_paths), list(new_paths), periods, source, [], [], [], name)
     wanted = [(ref, reason) for ref, reason in reasons.items()]
+    runs_on: Dict[int, Tuple[List[TC.Run], List[TC.Run]]] = {}
     for k, (ref, reason) in enumerate(wanted):
         if stop():
             break
@@ -774,8 +785,8 @@ def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[s
             report.unread.append((g.heading, reason))
             continue
         j = Judged(ref, g.heading, reason, aim, aim.text(name, n), trains=sorted({i.headcode for i in g.items}))
-        here = set(aim.places) | set(CS._places(g.kind, g.key))
-        j.others = [o.heading for o in s.groups if o.ref != ref and here & set(CS._places(o.kind, o.key))][:6]
+        here = set(aim.places) | set(CS.places_of(g.kind, g.key))
+        j.others = [o.heading for o in s.groups if o.ref != ref and here & set(CS.places_of(o.kind, o.key))][:6]
         report.judged.append(j)
         progress(0.2 + 0.75 * k / max(1, len(wanted)), f"Judging: {g.heading}...")
         if aim.kind == CROWDING:
@@ -786,9 +797,11 @@ def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[s
             items = [i for i in g.items if set(i.days) & set(wds)]
             if not days or not items:
                 continue
-            wd = WEEKDAY_OF_TYPE[day_type]
-            old_runs, new_runs = TC.runs(old.xmls, old.main, wd), TC.runs(new.xmls, new.main, wd)
-            place = aim.places[0] if aim.places else next(iter(CS._places(g.kind, g.key)), None)
+            wd = reading_day(day_type, days, items)
+            if wd not in runs_on:                      # (the same for every group: worked out once)
+                runs_on[wd] = TC.runs(old.xmls, old.main, wd), TC.runs(new.xmls, new.main, wd)
+            old_runs, new_runs = runs_on[wd]
+            place = aim.places[0] if aim.places else next(iter(CS.places_of(g.kind, g.key)), None)
             chosen = choose_trains([(i.change.was, i.change.run) for i in items], old_runs, new_runs, place,
                                    changing)
             j.chosen[day_type] = chosen
@@ -834,8 +847,7 @@ def _crowding(items: Sequence[Any], loadings: Tuple[Sequence[str], Sequence[str]
 # ------------------------------------------------------------------------------------------------------ the report
 VERDICT_WORDS = {IMPROVED: "Improved", WORSE: "Worse", NO_CLEAR: "No clear change", NOT_ENOUGH: "Not enough data yet",
                  NO_VERDICT: "No verdict"}
-DAY_WORDS = {"weekdays": "Weekdays", "saturdays": "Saturdays", "sundays": "Sundays"}
-SOURCE_WORDS = {"both": "HSP and Live records", "hsp": "HSP", "live": "Live records"}
+DAY_WORDS = {words.lower(): words for words in D.DAY_TYPE_WORDS.values()}
 
 
 def _num(v: Optional[float], unit: str) -> str:
@@ -848,8 +860,7 @@ def _num(v: Optional[float], unit: str) -> str:
 def _clock(mins: Optional[float]) -> str:
     if mins is None:
         return "not recorded"
-    m = int(round(mins)) % 1440
-    return f"{m // 60:02d}:{m % 60:02d}"
+    return hhmm(round(mins), ":")
 
 
 def _dates(d: Tuple[_dt.date, _dt.date]) -> str:
@@ -952,7 +963,7 @@ def doc_sections(rep: Report):
     from rstools.docexport import Section
     name = rep.names
     p = rep.periods
-    from rstools.splitcause import weekdays_text
+    from rstools.days import weekdays_text
     out = [Section("What was checked", [], [], paras=[
         f"Change summary: {os.path.basename(rep.summary)}.",
         f"Old timetable: {', '.join(os.path.basename(x) for x in rep.old)}; before the change: {_dates(p.before)}.",

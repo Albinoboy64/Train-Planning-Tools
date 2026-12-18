@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 
 from rstools.livefeed.model import LiveTrain, lateness_band, live_key
 from rstools.livefeed.schedule import stock_text
+from rstools.clock import DAY_SECONDS as DAY
 
 Point = Tuple[float, float]
 
@@ -505,7 +506,6 @@ def by_headcode(plans: Dict[str, Any]) -> Dict[str, List[Any]]:
     return out
 
 
-DAY = 86400
 
 
 def shifted(plan, by: int):

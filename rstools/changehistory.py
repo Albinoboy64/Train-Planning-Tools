@@ -49,7 +49,7 @@ class Reversal:
     earlier: Entry
 
     def text(self) -> str:
-        from rstools.splitcause import weekdays_text
+        from rstools.days import weekdays_text
         verdict = self.earlier.verdicts.get(self.train, "")
         return (f"{self.train} ({weekdays_text(list(self.days))}) is {self.what}, undoing a change in "
                 f"{self.earlier.label()}" + (f"; the change check found: {verdict}" if verdict else "") + ".")

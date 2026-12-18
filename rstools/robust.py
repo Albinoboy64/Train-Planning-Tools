@@ -44,6 +44,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 from rstools import csvfile
 from rstools.naming import plural
+from rstools.livefeed.delays import SOURCE_WORDS, place  # noqa: F401  (SOURCE_WORDS: robustreport's)
+from rstools.clock import DAY_SECONDS as DAY, clock  # noqa: F401  (robust.clock: the reports' and Side by side's)
 
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
@@ -53,7 +55,6 @@ CHECK_TITLES = {"turnarounds": "Tight unit turnarounds", "connections": "Connect
                 "platforms": "Platform use against the plan", "replay": "Replay of last period's delays",
                 "crew": "Risky crew changeovers"}
 SOURCES = ("live", "hsp", "both")
-SOURCE_WORDS = {"live": "Live records", "hsp": "HSP", "both": "HSP and Live records"}
 
 TURN_LOOK = 90 * 60         # a unit waiting longer than this between two trains is not a tight turnaround
 ONWARD = 60                 # least seconds between two trains a unit works without turning back (assumed)
@@ -73,7 +74,6 @@ WAIT_AFTER = 3 * 60         # a follower arriving within this after a platform's
 LOST = 60                   # seconds lost on the approach for a follower to count as held outside
 OVERSTAY = 60               # seconds over the booked stay that count as an overstay
 WORST = 25
-DAY = 86400
 HSP_MOST = 100              # HSP is asked about the trains of the tightest turnarounds or connections only (one
 #                             question a train and day)
 
@@ -91,7 +91,6 @@ DRAFT_STATIONS = (
     ("Stevenage", "SVG"), ("Hitchin", "HIT"), ("Cambridge", "CBG"), ("Peterborough", "PBO"), ("Bedford", "BDM"),
     ("Tonbridge", "TON"), ("Selhurst", "SRS"))
 DRAFT_SOURCE = f"Drafted: {CONNECT_MCT} minutes assumed (set your own)"
-YES = ("yes", "y", "true", "1")
 
 
 class RobustError(Exception):
@@ -196,16 +195,11 @@ def interchanges(where: Optional[str] = None, warn: Log = lambda m: None) -> Lis
                                _minutes(r.get("Minimum connection (minutes)", ""), CONNECT_MCT),
                                _minutes(r.get("Longest wait (minutes)", ""), CONNECT_WAIT),
                                (r.get("Source") or "").strip(),
-                               (r.get("Confirmed") or "").strip().casefold() in YES))
+                               (r.get("Confirmed") or "").strip().casefold() in csvfile.YES))
     return out
 
 
 # ------------------------------------------------------------------------------------------------------ helpers
-def place(loc: str) -> str:
-    from rstools.livefeed.delays import place as _place
-    return _place(loc)
-
-
 def percentile(values: Sequence[float], share: float) -> Optional[float]:
     """The value `share` of the way up (nearest rank, as the industry's percentiles), None for none."""
     if not values:
@@ -216,13 +210,6 @@ def percentile(values: Sequence[float], share: float) -> Optional[float]:
 
 def mins(secs: Optional[float], places: int = 1) -> Optional[float]:
     return None if secs is None else round(secs / 60.0, places)
-
-
-def clock(secs: Optional[int]) -> str:
-    if secs is None:
-        return ""
-    m = int(secs // 60) % 1440
-    return f"{m // 60:02d}:{m % 60:02d}"
 
 
 def _pub(c, arrive: bool) -> Optional[int]:
@@ -323,9 +310,17 @@ def read_runs(trains: Sequence[Any], q: Query, dates: Sequence[_dt.date], key: s
     return out
 
 
+# How a new plan's train is matched to the plan that ran (match_trains), tried in this order, each taking the
+# nearest departure on a shared weekday: (by headcode, the same start and end, within seconds)
+MATCH_STEPS = (("headcode", True, 30 * 60),       # the same train, retimed by up to half an hour
+               ("ends", True, 10 * 60),           # renumbered: the same journey within 10 minutes
+               ("headcode", False, 60 * 60))      # cut short or extended: the same headcode within the hour
+
+
 def match_trains(new: Sequence[Any], old: Sequence[Any]) -> Dict[str, Any]:
-    """Each new plan train's train in the plan that ran (by key): the same headcode, start and end with the nearest
-    departure within 30 minutes; else the same start and end within 10 minutes; else the same headcode within 60."""
+    """Each new plan train's train in the plan that ran (by key), by MATCH_STEPS: the same headcode, start and end
+    with the nearest departure within 30 minutes; else the same start and end within 10 minutes; else the same
+    headcode within 60."""
     by_head: Dict[str, List[Any]] = defaultdict(list)
     by_ends: Dict[Tuple[str, str], List[Any]] = defaultdict(list)
     for t in old:
@@ -343,11 +338,13 @@ def match_trains(new: Sequence[Any], old: Sequence[Any]) -> Dict[str, Any]:
         return best
     out: Dict[str, Any] = {}
     for t in new:
-        got = (nearest(by_head.get(t.headcode, ()), t, 30 * 60, True)
-               or nearest(by_ends.get((place(t.origin), place(t.dest)), ()), t, 10 * 60, True)
-               or nearest(by_head.get(t.headcode, ()), t, 60 * 60, False))
-        if got is not None:
-            out[t.key] = got
+        for by, same_ends, most in MATCH_STEPS:
+            cands = by_head.get(t.headcode, ()) if by == "headcode" else by_ends.get((place(t.origin),
+                                                                                       place(t.dest)), ())
+            got = nearest(cands, t, most, same_ends)
+            if got is not None:
+                out[t.key] = got
+                break
     return out
 
 

@@ -19,13 +19,13 @@ import re
 import shutil
 import threading
 from typing import Dict, Iterable, List, Optional, Tuple
+from rstools.clock import DAY_SECONDS as DAY
 
 FOLDER = "Imported files"
 INDEX = "imported.json"          # original (full path, as Windows compares it) -> [copy's name, size, mtime_ns,
                                  # last used (seconds; missing in an index from 3.42.95 or before: when copied)]
 FOLDER_FILES = 500               # files kept from one folder that was dropped or chosen (only those directly in it)
 KEEP_DAYS = 180                  # a copy not used for this long is removed
-DAY = 86400
 ENABLED = True                   # Settings > General: keep a copy of each file brought in (set by the window)
 READS = frozenset((".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".xls", ".csv", ".xml", ".vpt", ".cif", ".mca",
                    ".txt", ".pdf", ".docx", ".docm", ".json"))   # a folder's files kept: only the kinds the app reads

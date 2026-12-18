@@ -3,13 +3,16 @@ much, rerouted or turned short, platforms, stop pattern, formation, unit type, r
 
 A train is read as the LTP unit diagrams of a part of a date split work it (rstools.berthing.engine.versions): its
 headcode, its calls from the Attune XML's train version (where it stops, its times and platforms), how many units
-it runs with and their unit types. The date splits report's Train changes tab compares each part with the main
-part; the merge check and the change summary use the same comparison."""
+it runs with and their unit types. The date splits report's Train changes and crew tabs compare each part with the
+main part; the change summary, the change check and the delay check use the same comparison."""
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from rstools.naming import plural
+from rstools.clock import clock as _hhmm
 
 Name = Callable[[str], str]
 
@@ -74,10 +77,15 @@ class Change:
         return "; ".join(d for _k, d in self.kinds if d)
 
 
+def stops_of(calls) -> Tuple[Stop, ...]:
+    """A train version's calls (rstools.stationbook.Call) as Stops."""
+    return tuple(Stop(c.loc, c.arr, c.dep, c.plat or "", bool(c.stops)) for c in calls)
+
+
 def _calls(train, move) -> Tuple[Stop, ...]:
     """The calls of a diagram's move from its train version (rstools.stationbook.Call), else its ends alone."""
     if train is not None and train.calls:
-        return tuple(Stop(c.loc, c.arr, c.dep, c.plat or "", bool(c.stops)) for c in train.calls)
+        return stops_of(train.calls)
     return (Stop(move.origin, None, move.dep), Stop(move.dest, move.arr, None))
 
 
@@ -106,21 +114,35 @@ def _mins(secs: int) -> str:
     return f"{round(secs / 30) / 2:+g} min"
 
 
-def _hhmm(secs: Optional[int]) -> str:
-    if secs is None:
-        return ""
-    secs %= 86400
-    return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
+def first_calls(run: Run) -> Dict[str, Stop]:
+    """Each place's first call in a run, in running order."""
+    out: Dict[str, Stop] = {}
+    for c in run.calls:
+        out.setdefault(c.loc, c)
+    return out
+
+
+def stop_changes(a: Run, b: Run) -> Tuple[List[str], List[str]]:
+    """The places a train now calls at, and no longer calls at (passing them still), its ends left out."""
+    first_a, first_b = first_calls(a), first_calls(b)
+    ends = {a.origin, a.dest, b.origin, b.dest}
+    stop_a = {loc for loc, c in first_a.items() if c.stops and loc not in ends}
+    stop_b = {loc for loc, c in first_b.items() if c.stops and loc not in ends}
+    return ([loc for loc in first_b if loc in stop_b - stop_a and loc in first_a],
+            [loc for loc in first_a if loc in stop_a - stop_b and loc in first_b])
+
+
+def platform_changes(a: Run, b: Run) -> List[Tuple[str, str, str]]:
+    """Each place both call at whose platform changed: (place, platform before, platform after)."""
+    first_a, first_b = first_calls(a), first_calls(b)
+    return [(loc, first_a[loc].plat, first_b[loc].plat) for loc in first_b
+            if loc in first_a and first_a[loc].plat and first_b[loc].plat and first_a[loc].plat != first_b[loc].plat]
 
 
 def compare(a: Run, b: Run, name: Name = lambda t: t) -> List[Tuple[str, str]]:
     """What changed from `a` to `b` (the same train in two parts): each kind (ORDER) with its detail."""
     out: List[Tuple[str, str]] = []
-    first_a: Dict[str, Stop] = {}                               # each place's first call, in order
-    first_b: Dict[str, Stop] = {}
-    for calls, first in ((a.calls, first_a), (b.calls, first_b)):
-        for c in calls:
-            first.setdefault(c.loc, c)
+    first_a, first_b = first_calls(a), first_calls(b)
     both = [loc for loc in first_b if loc in first_a]
     shifts = []
     for loc in both:
@@ -147,21 +169,16 @@ def compare(a: Run, b: Run, name: Name = lambda t: t) -> List[Tuple[str, str]]:
         new = [loc for loc in first_b if loc not in first_a]
         out.append((REROUTED, "; ".join(([f"now via {', '.join(name(x) for x in new[:3])}"] if new else [])
                                         + ([f"not via {', '.join(name(x) for x in gone[:3])}"] if gone else []))))
-    plats = [f"{name(loc)} {first_b[loc].plat} (was {first_a[loc].plat})" for loc in both
-             if first_a[loc].plat and first_b[loc].plat and first_a[loc].plat != first_b[loc].plat]
+    plats = [f"{name(loc)} {now} (was {was})" for loc, was, now in platform_changes(a, b)]
     if plats:
         out.append((PLATFORMS, ", ".join(plats[:3]) + (f" and {len(plats) - 3} more" if len(plats) > 3 else "")))
-    ends = {a.origin, a.dest, b.origin, b.dest}
-    stop_a = {loc for loc, c in first_a.items() if c.stops and loc not in ends}
-    stop_b = {loc for loc, c in first_b.items() if c.stops and loc not in ends}
-    added = [loc for loc in first_b if loc in stop_b - stop_a and loc in first_a]
-    dropped = [loc for loc in first_a if loc in stop_a - stop_b and loc in first_b]
+    added, dropped = stop_changes(a, b)
     if added or dropped:
         out.append((STOPS, "; ".join(([f"now calls at {', '.join(name(x) for x in added[:3])}"] if added else [])
                                      + ([f"no longer calls at {', '.join(name(x) for x in dropped[:3])}"]
                                         if dropped else []))))
     if a.units != b.units:
-        out.append((FORMATION, f"{b.units} {'unit' if b.units == 1 else 'units'} (was {a.units})"))
+        out.append((FORMATION, f"{plural(b.units, 'unit')} (was {a.units})"))
     if a.fleets != b.fleets:
         out.append((UNIT_TYPE, f"{', '.join(b.fleets)} (was {', '.join(a.fleets)})"))
     return out
@@ -249,14 +266,25 @@ def part_rows(xmls, main, part, name: Name = lambda t: t, days: Optional[Iterabl
     common = part.shown().weekdays() & main.shown().weekdays()
     if days is not None:
         common &= set(days)
+    key = lambda c: (c.headcode, name(c.run.origin), name(c.run.dest), _hhmm(c.run.dep), c.what(),  # noqa: E731
+                     c.detail())
+    return [Row(k[0], wds, k[1], k[2], k[3], k[4], k[5], c)
+            for k, c, wds in grouped(lambda wd: get(main, wd), lambda wd: get(part, wd), common, key, name)]
+
+
+def grouped(before_of: Callable[[int], Sequence[Run]], after_of: Callable[[int], Sequence[Run]],
+            days: Iterable[int], key: Callable[[Change], tuple],
+            name: Name = lambda t: t) -> List[Tuple[tuple, Change, Tuple[int, ...]]]:
+    """Every train that changes, weekday by weekday (`changes`), each change once with the weekdays it happens on
+    the same way (`key`): (key, the first weekday's change, the weekdays)."""
     seen: Dict[tuple, List[int]] = {}
     first: Dict[tuple, Change] = {}
-    for wd in sorted(common):
-        for c in changes(get(main, wd), get(part, wd), name):
-            key = (c.headcode, name(c.run.origin), name(c.run.dest), _hhmm(c.run.dep), c.what(), c.detail())
-            seen.setdefault(key, []).append(wd)
-            first.setdefault(key, c)
-    return [Row(k[0], tuple(v), k[1], k[2], k[3], k[4], k[5], first[k]) for k, v in seen.items()]
+    for wd in sorted(set(days)):
+        for c in changes(before_of(wd), after_of(wd), name):
+            k = key(c)
+            seen.setdefault(k, []).append(wd)
+            first.setdefault(k, c)
+    return [(k, first[k], tuple(v)) for k, v in seen.items()]
 
 
 def counts(rows: Iterable[Row]) -> Dict[str, int]:

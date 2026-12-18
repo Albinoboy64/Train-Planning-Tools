@@ -11,6 +11,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from rstools.crowding import (CROWDED, MEASURE_NAMES, SOURCE_WORDS, WORST, Checked, Fix, Query, Report,
                               formation_key, clock, run_check)
 from rstools.naming import plural
+from rstools.days import weekdays_text
 
 TITLE = "Crowding and performance check"
 TOP = 10
@@ -27,7 +28,6 @@ def _num(v: Optional[float], places: int = 1):
 
 
 def _days(c: Checked) -> str:
-    from rstools.splitcause import weekdays_text
     return weekdays_text(c.train.weekdays)
 
 
@@ -143,7 +143,7 @@ def _rows(rows: List[list], width: int) -> List[list]:
 
 def doc_sections(rep: Report):
     from rstools.docexport import Section
-    from rstools.splitcause import weekdays_text
+    from rstools.days import weekdays_text
     q = rep.query
     name = rep.names
     counted = sum(1 for c in rep.found if c.fig.days_counted)

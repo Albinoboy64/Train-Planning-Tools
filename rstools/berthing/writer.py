@@ -8,6 +8,7 @@ import functools
 import re
 from contextvars import ContextVar
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
+from rstools.clock import clock as _hhmm
 
 from dataclasses import dataclass, field
 
@@ -118,10 +119,6 @@ def _colour_key(ws, cells: Sequence[Cell], mark: Marking, column: int):
             cell.fill = _fill(colour)
         cell.alignment = Alignment(wrap_text=True, vertical="top")
         cell.border = _border(left="thin", right="thin", top="thin", bottom="thin")
-
-
-def _hhmm(secs: Optional[int]) -> str:
-    return "" if secs is None else f"{secs // 3600 % 24:02d}:{secs // 60 % 60:02d}"
 
 
 def note_text(cell: Cell, mark: Marking) -> str:

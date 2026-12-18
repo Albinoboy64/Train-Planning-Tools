@@ -23,6 +23,7 @@ import os
 import re
 from dataclasses import dataclass, field, replace
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from rstools.clock import DAY_SECONDS as DAY
 
 _DASH = re.compile(r"\s+[–—\-]\s+|\s+to\s+|�", re.I)
 _LOR = re.compile(r"^(S[OW]\d{3}[A-Z]?|[A-Z]{2}\d{3,4}[A-Z]?)\b")
@@ -30,7 +31,6 @@ _VALUE = re.compile(r"(\d+)\s*(½|�|1/2)?")
 _HALF = ("½", "�", "1/2")
 _WORDS = re.compile(r"N/A|single line|one train|AB\b|\+", re.I)       # a headway given as words, not checked
 _LINE = re.compile(r"(?i)\b(?:fast|slow|main|relief|local|through)(?:\s+lines?)?\b\s*:?")    # 'Fast 3 Slow 4'
-DAY = 86400
 
 
 

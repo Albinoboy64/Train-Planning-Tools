@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools.days import DAY_NAMES
+from rstools.naming import agree, plural
 
 
 def day_of(xml: str, day: str, chosen: bool = True) -> int:
@@ -93,5 +94,5 @@ def fix_notes(most: int = 3) -> List[str]:
     if not bad:
         return []
     more = f"; and {len(bad) - most} more" if len(bad) > most else ""
-    return [f"{len(bad)} row{'s' if len(bad) != 1 else ''} of your track map fixes ({user_path()}) "
-            f"{'were' if len(bad) != 1 else 'was'} left out: " + "; ".join(bad[:most]) + more]
+    return [f"{plural(len(bad), 'row')} of your track map fixes ({user_path()}) "
+            f"{agree(len(bad), 'was', 'were')} left out: " + "; ".join(bad[:most]) + more]

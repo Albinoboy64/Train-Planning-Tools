@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools.naming import plural
+from rstools.clock import clock as _clock
+from rstools.days import weekdays_text
 
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
@@ -219,14 +221,7 @@ HOUR_HEAD = ["Station", "Hour", "Stands", "Turning round or going on", "Waiting 
              "Shortest walk to sign-on (min)"]
 
 
-def _clock(secs: int) -> str:
-    secs %= 86400
-    return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
-
-
-def _days(weekdays) -> str:
-    from rstools.splitcause import weekdays_text
-    return weekdays_text(sorted(weekdays))
+_days = weekdays_text
 
 
 def stand_row(s: Stand, walks: Walks) -> list:

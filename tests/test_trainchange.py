@@ -143,6 +143,12 @@ def test_the_crew_tabs_find_the_turns_rules_and_routes_a_part_touches():
     signed.routes["BTN102"] = "Gatwick Airports"
     assert SCR.route_rows(p, signed) == routes
     assert SCR.route_rows(p, SCR.Crew()) == [] and SCR.turn_rows(p, SCR.Crew()) == []
+    # (5.0.1: a planner's own crew_work row may say just 'PNB' or 'PNB 5m', or leave a time blank)
+    for said in ("PNB", "PNB 5m"):
+        work[1]["Break before"] = said
+        assert SCR.rule_rows(p, SCR.Crew({"HHE"}, work))[0][4].startswith("break at HHeath cut to 0 min")
+    work[1]["Joins at"] = ""
+    assert SCR.rule_rows(p, SCR.Crew({"HHE"}, work)) == []      # (no time: no gap to work out)
 
 
 def test_a_train_calling_twice_at_a_relief_point_is_not_retimed_when_it_runs_alike():
@@ -230,3 +236,16 @@ def test_a_renumbered_train_is_not_calls_added_and_removed_on_the_stations_tab()
     p = N(spans=[main, part], main=main, days=lambda a, b: [0], runs=lambda s, wd: runs[s.label()],
           name=lambda loc: loc)
     assert SO.station_rows(p) == []
+
+
+def test_a_crew_joining_a_minute_before_a_run_that_starts_just_after_midnight_counts():
+    """A run starting at 00:00:30 did not count a crew joining at 23:59:50, inside its minute either side."""
+    from rstools import trainchange as TC
+    from rstools.berthing import splitcrew as SC
+    run = TC.Run("1A01", (TC.Stop("BTN", None, 30, "", True), TC.Stop("VIC", 1800, None, "", True)))
+    assert SC._within(86390, run) and SC._within(0, run) and SC._within(1860, run)
+    assert not SC._within(1930, run) and not SC._within(86300, run)
+    late = TC.Run("1A02", (TC.Stop("BTN", None, 86000, "", True), TC.Stop("VIC", 600, None, "", True)))
+    assert SC._within(86390, late) and SC._within(650, late) and not SC._within(700, late)
+    plain = TC.Run("1A03", (TC.Stop("BTN", None, 36000, "", True), TC.Stop("VIC", 37800, None, "", True)))
+    assert SC._within(35940, plain) and SC._within(37860, plain) and not SC._within(35900, plain)

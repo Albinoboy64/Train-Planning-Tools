@@ -79,6 +79,7 @@ def split_causes(xmls, spans, days: Iterable[int] = range(7)) -> str:
     summer timetable or leaf fall, else what changes) and the area, on the weekdays `days` only (those of the CWN's
     rows: an SO CWN hears only of Saturdays' changes)."""
     from rstools import splitcause as SC
+    from rstools.days import DAY_LABELS, weekdays_text
     days = frozenset(days)
     versions = [replace(v, days=v.days & days) for v in SC.from_xml(xmls) if v.days & days]
     found = SC.details(versions, spans, SC.names_for(xmls))
@@ -86,8 +87,8 @@ def split_causes(xmls, spans, days: Iterable[int] = range(7)) -> str:
     said = [f"{s.label()}: " + ((c.cause or c.what()) + (f" ({c.area(2)})" if c.area(2) else "") if c.slots
                                 else "no change on these days")
             for s in spans if s != main for c in [found.get(s.dates())] if c is not None]
-    said_days = SC.weekdays_text(days)
-    if said_days[:3] not in SC.WD:                       # ('every day but Sun', 'weekends' in a sentence; 'Sat' stays)
+    said_days = weekdays_text(days)
+    if said_days[:3] not in DAY_LABELS:                  # ('every day but Sun', 'weekends' in a sentence; 'Sat' stays)
         said_days = said_days[0].lower() + said_days[1:]
     on = "" if len(days) == 7 else f" on the CWN's days ({said_days})"
     return (f"The main part is {main.label()}. What the other parts change{on}: "

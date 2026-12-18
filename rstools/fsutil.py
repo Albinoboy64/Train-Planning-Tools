@@ -466,6 +466,19 @@ def check_parts(z):
             raise UnsafeFileError(str(exc)) from None
 
 
+def word_body(path: str, name: str = ""):
+    """A Word file's document.xml, parsed, after the guards of every Office reader: its size (OFFICE_MAX_BYTES),
+    check_parts, and safexml's (`name` names the file in its messages). Its errors are the zip's and safexml's
+    (BadZipFile, KeyError, NotImplementedError, UnsafeXMLError, ParseError, RecursionError, OSError): each reader
+    turns them into its own words."""
+    import zipfile
+    from rstools import limits, safexml
+    limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")
+    with zipfile.ZipFile(path) as z:
+        check_parts(z)
+        return safexml.fromstring(z.read("word/document.xml"), name or os.path.basename(path))
+
+
 def check_office_file(path: str):
     """For a file on disk that is a zip (xlsx, xlsm, xlsb, docx): its size (OFFICE_MAX_BYTES), then check_parts;
     other files are left alone."""

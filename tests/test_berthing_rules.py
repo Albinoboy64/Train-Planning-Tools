@@ -7,12 +7,12 @@ import zipfile
 from types import SimpleNamespace
 
 import openpyxl
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rstools.berthing import engine, rules as R  # noqa: E402
 from rstools.berthing.xmlread import Move, UnitDiagram  # noqa: E402
-from test_nextday import plan  # noqa: E402,F401
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
@@ -242,3 +242,21 @@ def test_stage14_a_note_that_trains_must_be_cet_d_names_no_cet_road():
     found = [r for r in R.from_layout(L.load_default()) if r.what == R.CET_ROAD]
     assert not any(r.place == "Haywards Heath" for r in found)
     assert any(r.place == "Bognor" and r.road == "Sdg 3" for r in found)                  # (CET notes still count)
+
+
+def _docx(path, body: bytes):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml", body)
+    return str(path)
+
+
+@pytest.mark.parametrize("body", [b"<w:document xmlns:w='x'><w:body><w:p>",
+                                  b"<!DOCTYPE d [<!ENTITY a 'b'>]><d>&a;</d>"])
+def test_a_damaged_rule_book_is_left_out_with_a_warning(tmp_path, body):
+    """A half-saved or unsafe rule book (.docx) ended the berthing chart run with Python's error; it
+    is now left out with the usual warning."""
+    from rstools.berthing import rules
+    path = _docx(tmp_path / "Rule book.docx", body)
+    _found, warnings = rules.gather([path], [])
+    assert any("Rule book.docx" in w and "could not be read" in w for w in warnings)

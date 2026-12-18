@@ -8,12 +8,16 @@ too) with 'O' (only those days) or 'X' (except those days). 'X' has two meanings
 from __future__ import annotations
 
 import re
-from typing import List, Optional, Set, Tuple
+from typing import Iterable, List, Optional, Set, Tuple
 
 DAYS = ["MO", "TO", "WO", "ThO", "FO", "SO", "Su"]          # display codes, Monday first
 DAY_CODES = ("MO", "TO", "WO", "ThO", "FO", "SO", "SuO")    # the CWN / platform workings codes
 DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+# the three day types a timetable is planned and its running measured by (HSP's names for them): their weekdays
+# and their words; the change check keys them in lower case ('weekdays'), the timetable tools' Running page by these
+DAY_TYPES = {"WEEKDAY": (0, 1, 2, 3, 4), "SATURDAY": (5,), "SUNDAY": (6,)}
+DAY_TYPE_WORDS = {"WEEKDAY": "Weekdays", "SATURDAY": "Saturdays", "SUNDAY": "Sundays"}
 DAY_LETTERS = ("M", "T", "W", "Th", "F", "S", "Su")
 _TOKENS = re.compile(r"Su|Sa|Th|Tu|M|T|W|F|S", re.I)
 TOKEN_DAY = {"m": 0, "t": 1, "tu": 1, "w": 2, "th": 3, "f": 4, "s": 5, "sa": 5, "su": 6}     # one letter group
@@ -109,3 +113,24 @@ def days_of_mask(mask: str) -> Set[int]:
     if mask[1] == "Y" or mask[8] == "Y":
         days.add(6)
     return days
+
+
+def weekdays_text(days: Iterable[int]) -> str:
+    """'Every day', 'Mon–Fri', 'Sat', 'Sun', 'Mon, Tue' and the like."""
+    d = sorted(set(days))
+    if d == list(range(7)):
+        return "Every day"
+    if d == list(range(5)):
+        return "Mon–Fri"
+    if d == [5, 6]:
+        return "Weekends"
+    if len(d) == 6:
+        return "Every day but " + DAY_LABELS[(set(range(7)) - set(d)).pop()]
+    if len(d) > 2 and d == list(range(d[0], d[-1] + 1)):
+        return f"{DAY_LABELS[d[0]]}–{DAY_LABELS[d[-1]]}"
+    return ", ".join(DAY_LABELS[i] for i in d)
+
+
+def day_type(weekday: int) -> str:
+    """The day type (DAY_TYPES) a weekday (0 = Monday) is in."""
+    return next(k for k, wds in DAY_TYPES.items() if weekday in wds)

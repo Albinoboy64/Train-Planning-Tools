@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import xml.etree.ElementTree as ET
 import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -286,12 +287,8 @@ def _in_sheet_hits(name: str, sheet, ids) -> List[Tuple[str, Tuple[str, ...]]]:
 
 def read_rulebook(path: str) -> List[Rule]:
     """Rules from a station-by-station rule book (.docx): each location's Berthing Capacity rows and Rules."""
-    from rstools import limits, safexml
-    from rstools.fsutil import check_parts
-    limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")
-    with zipfile.ZipFile(path) as z:
-        check_parts(z)
-        root = safexml.fromstring(z.read("word/document.xml"), str(path))
+    from rstools.fsutil import word_body
+    root = word_body(path, str(path))
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     lines: List[str] = []
     for p in root.iter(w + "p"):
@@ -822,7 +819,7 @@ def gather(rule_files: Sequence[str], places: Sequence[str], layout=None,
             else:
                 warnings.append(f"Berthing rules: '{name}' is not a TPR (.pdf) or rule book (.docx), so it was left "
                                 "out.")
-        except (OSError, ValueError, zipfile.BadZipFile, KeyError, RuntimeError) as exc:
+        except (OSError, ValueError, zipfile.BadZipFile, KeyError, RuntimeError, ET.ParseError, RecursionError) as exc:
             warnings.append(f"Berthing rules: '{name}' could not be read ({exc}), so its rules were left out.")
     return out, warnings
 

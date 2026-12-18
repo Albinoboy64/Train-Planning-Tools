@@ -19,6 +19,7 @@ midnight (a half minute as 30 s) or HHMM text, and None for what is not a time:
 from __future__ import annotations
 
 import datetime as _dt
+import math
 import re
 from typing import Callable, List, Optional
 
@@ -102,6 +103,21 @@ def work_secs(text) -> Optional[int]:
     return secs_of(int(m.group(1)), int(m.group(2)))
 
 
+CWN_DAY_FROM = 3 * 60          # minutes: a CWN's or platform workings' day starts at 03:00; earlier is after midnight
+
+
+def cwn_day_minutes(minutes: int) -> int:
+    """Minutes after midnight in a CWN's or platform workings' day order: before 03:00 is after midnight, at the
+    end of the day (01:30 is 1530)."""
+    return minutes + 1440 if minutes < CWN_DAY_FROM else minutes
+
+
+def work_text(secs: Optional[int]) -> str:
+    """A time for the crew lists, as work_secs reads it: '05:12', or '25:10' past midnight (a turn's times run on
+    past 24:00); '' for a missing time."""
+    return "" if secs is None else f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
+
+
 def cell_hhmm(value) -> Optional[str]:
     """A timetable cell as HHMM (with '½' kept for a half minute: '0634½'), or None when it is not a
     time. Footnote characters before, within or after the digits are ignored ('0634a', '06a34', 'a0634',
@@ -183,11 +199,12 @@ def typed_secs(text: str) -> Optional[int]:
     return secs_of(int(m.group(1)), int(m.group(2)))
 
 
-def clock(sec: Optional[int], sep: str = ":") -> str:
-    """Seconds after midnight as 'HH<sep>MM' ('' for a missing time)."""
+def clock(sec: Optional[float], sep: str = ":") -> str:
+    """Seconds after midnight as 'HH<sep>MM' ('' for a missing time; a fraction of a second is dropped, rounding
+    down, so a measured time such as 3725.9 is 01:02)."""
     if sec is None:
         return ""
-    sec %= DAY_SECONDS
+    sec = math.floor(sec) % DAY_SECONDS
     return f"{sec // 3600:02d}{sep}{sec % 3600 // 60:02d}"
 
 

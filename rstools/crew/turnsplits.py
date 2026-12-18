@@ -89,10 +89,8 @@ def _typed(v: Version, w: dict) -> bool:
 
 
 def _date(text) -> Optional[datetime.date]:
-    try:
-        return datetime.datetime.strptime(str(text or "").strip(), "%d/%m/%y").date()
-    except ValueError:
-        return None
+    from .reliefs import date_of
+    return date_of(text)
 
 
 def crew_work(v: Version) -> tuple:
@@ -116,7 +114,9 @@ def not_counted(v: Version, other: Version) -> List[str]:
 # ------------------------------------------------------------------------------------------------ in words
 
 def hhmm(secs: Optional[int]) -> str:
-    return "" if secs is None else f"{secs // 3600 % 24:02d}:{secs % 3600 // 60:02d}"
+    """A turn's time as the crew lists write it: '25:10' past midnight, not '01:10' (5.0.1)."""
+    from rstools.clock import work_text
+    return work_text(secs)
 
 
 def _listed(items: Sequence[str]) -> str:

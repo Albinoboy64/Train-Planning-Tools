@@ -1,6 +1,7 @@
 """Real running kept for two years: a compact record of each GTR train's real times and cancellations (with
-TRUST's reason code), made from Live's kept TRUST reports once each day has ended, so the delay reports and the
-later stages can compare six-month timetable periods after Live's own days (90 by default) have gone.
+TRUST's reason code), made from Live's kept TRUST reports once each day has ended, so the delay check, the change
+check and the other real-running reports can compare six-month timetable periods after Live's own days (90 by
+default) have gone.
 
 It lives in the delay reports' store (`delays.cache_dir()`, the settings folder's hsp-cache, beside HSP's
 answers), a file a month: running-YYYY-MM.json.gz =

@@ -12,6 +12,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from rstools.days import weekdays_text
+
 from rstools import datesplit as DS
 from rstools.naming import plural
 
@@ -122,23 +124,6 @@ class Change:
         return weekdays_text(self.weekdays)
 
 
-WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-
-
-def weekdays_text(days: Iterable[int]) -> str:
-    """'Every day', 'Mon–Fri', 'Sat', 'Sun', 'Mon, Tue' and the like."""
-    d = sorted(set(days))
-    if d == list(range(7)):
-        return "Every day"
-    if d == list(range(5)):
-        return "Mon–Fri"
-    if d == [5, 6]:
-        return "Weekends"
-    if len(d) == 6:
-        return "Every day but " + WD[(set(range(7)) - set(d)).pop()]
-    if len(d) > 2 and d == list(range(d[0], d[-1] + 1)):
-        return f"{WD[d[0]]}–{WD[d[-1]]}"
-    return ", ".join(WD[i] for i in d)
 
 
 def from_xml(xmls) -> List[Version]:

@@ -53,6 +53,7 @@ def rows_of(reader: Iterable[dict]) -> List[Row]:
     return out
 
 
+YES = ("yes", "y", "true", "1")              # a yes in a list's column (casefolded), such as Confirmed
 ENCODINGS = ("utf-8-sig", "cp1252")          # UTF-8 (with or without a byte order mark), else what Excel saves
 
 

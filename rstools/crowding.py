@@ -28,12 +28,13 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools import csvfile
+from rstools.livefeed.delays import SOURCE_WORDS as DL_SOURCE_WORDS
+from rstools.clock import DAY_SECONDS as DAY, clock
 from rstools.naming import plural
 
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
 
-DAY = 86400
 CITY_CENTRE = frozenset({"VIC", "LBG", "BFR", "CTK", "ZFD", "STP", "KGX", "MOG", "BTN", "CBG"})
 AM_PEAK, PM_PEAK = (7 * 3600, 10 * 3600), (16 * 3600, 19 * 3600)
 STANDING_LIMIT = 20 * 60        # DfT: standing allowed only within 20 minutes of the critical point
@@ -55,7 +56,6 @@ RULE_LISTS: Dict[str, Tuple[str, ...]] = {
     FORMATIONS: ("Formation", "Allowed", "Source", "Confirmed"),
     PLATFORMS: ("Station", "Platform", "Usable metres", "Source", "Confirmed"),
 }
-YES = ("yes", "y", "true", "1")
 
 
 class CrowdingError(Exception):
@@ -69,7 +69,7 @@ def rules_folder(where: Optional[str] = None) -> str:
 
 
 def _yes(text: str) -> bool:
-    return (text or "").strip().casefold() in YES
+    return (text or "").strip().casefold() in csvfile.YES
 
 
 def formation_key(classes: Iterable[str]) -> str:
@@ -601,13 +601,6 @@ def rank(found: List[Checked]) -> None:
 
 
 # ------------------------------------------------------------------------------------------------------ evidence
-def clock(secs: Optional[int]) -> str:
-    if secs is None:
-        return ""
-    m = (secs // 60) % 1440
-    return f"{m // 60:02d}:{m % 60:02d}"
-
-
 def _at(t: Train, loc: str) -> Optional[int]:
     """The train's time at a place (departure, else arrival)."""
     for s in t.stops:
@@ -899,7 +892,8 @@ class Margins:
 def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], str],
                 log: Log = lambda m: None) -> Margins:
     """The TPRs' headways (section 5.2.1, placed on the timetable's TIPLOCs) and stations (turn-rounds and
-    platform lengths) from the PDFs given; with none given, the stations kept in Settings > Track map."""
+    platform lengths) from the PDFs given; with none given, the stations of the TPRs added on the track map
+    (Maps > Add PDFs...)."""
     from rstools.trackmap import lengths as TL
     if not tprs:
         return Margins(stations=TL.stored(), name=name)
@@ -1277,7 +1271,7 @@ class Query:
 
 
 SOURCES = ("live", "hsp", "both", "none")
-SOURCE_WORDS = {"live": "Live records", "hsp": "HSP", "both": "HSP and Live records", "none": "none"}
+SOURCE_WORDS = {**DL_SOURCE_WORDS, "none": "none"}
 HSP_MOST = 100                  # HSP is asked about the most crowded trains only (a question a train and hour)
 
 
@@ -1325,7 +1319,7 @@ def _lengths_from(rules: Rules) -> Callable[[str, str, str], Optional[Tuple[floa
 
 def _tpr_platforms(parts: Sequence[Part], name: Callable[[str], str], table: Dict[str, Any]
                    ) -> Dict[Tuple[str, str], float]:
-    """The TPRs' platform lengths (those given, else those kept in Settings > Track map) for every platform the
+    """The TPRs' platform lengths (those given, else those added on the track map) for every platform the
     trains use, by CRS and platform."""
     import re
     from rstools.trackmap import lengths as TL

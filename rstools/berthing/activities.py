@@ -30,6 +30,7 @@ from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Seq
 from rstools.days import DAY_NAMES, only_code
 
 from .xmlread import Move, TrainVersion, UnitDiagram
+from rstools.clock import clock as _hhmm
 
 Key = Tuple[int, str]                                       # (weekday, diagram)
 STABLED, CET, WASH, ATTACH, DETACH = "stabled", "cet", "wash", "attach", "detach"
@@ -356,10 +357,6 @@ def _shunts(d: UnitDiagram, found) -> List[Tuple[int, int]]:
         else:
             i += 1
     return out
-
-
-def _hhmm(secs: int) -> str:
-    return f"{secs // 3600 % 24:02d}:{secs // 60 % 60:02d}"
 
 
 def _washed(best: Dict[Key, UnitDiagram], day: int, d: UnitDiagram, i: int) -> bool:

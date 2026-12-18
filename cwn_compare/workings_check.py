@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import naming
-from rstools.clock import cwn_minutes
+from rstools.clock import CWN_DAY_FROM, cwn_day_minutes, cwn_minutes
 from rstools.days import DAY_NAMES
 from rstools.fsutil import output_folder, unique_stem
 from rstools.naming import DASH, plural
@@ -30,7 +30,7 @@ from .model import Block, SheetModel, parse_workbook
 from .workings_berthing import WorkingsError, day_tabs, station_layout
 
 Log = Callable[[str], None]
-DAY_FROM = 3 * 60                    # the workings' day starts at 03:00: earlier times are after midnight
+DAY_FROM = CWN_DAY_FROM              # the workings' day starts at 03:00: earlier times are after midnight
 DAY_TO = DAY_FROM + 24 * 60
 DEFAULT_MARGIN = 3.0                 # minutes: the TPRs' route-wide re-occupation with a change of direction
 CAR_M = 20.4                         # metres a car, where the fleet data gives no unit length
@@ -85,7 +85,7 @@ def _time(text: str) -> Optional[int]:
     n = cwn_minutes((text or "").strip())
     if n is None:
         return None
-    return n + 1440 if n < DAY_FROM else n
+    return cwn_day_minutes(n)
 
 
 def hhmm(n: int) -> str:
@@ -176,10 +176,8 @@ def check_tab(day: int, sm: SheetModel, plat_metres: Dict[str, float], reoccupy:
         group.sort(key=lambda s: (s.arrive, s.leave))
         for i, a in enumerate(group):
             for b in group[i + 1:]:
-                if b.arrive >= a.leave:
-                    continue                         # (b arrives once a has gone)
-                if a.leave <= b.arrive or b.leave <= a.arrive:
-                    continue
+                if b.arrive >= a.leave or b.leave <= a.arrive:
+                    continue                         # (b arrives once a has gone, or is gone as a arrives)
                 dividing = bool(a.in_id) and a.in_id == b.in_id
                 if a.front == b.front and not dividing:
                     add(CLASH, b, a, b.arrive, f"In platform {base} while {a.train} is there ({hhmm(a.arrive)} to "
@@ -271,7 +269,7 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     reoccupy = list(st.reoccupy) if st else []
     if not plat_metres:
         notes.append(f"Note: no platform lengths are kept for {lay.name}, so lengths were not checked. Add the "
-                     "route's Timetable Planning Rules in Settings > Track maps.")
+                     "route's Timetable Planning Rules on the track map (Maps > Add PDFs...).")
     default = DEFAULT_MARGIN if margin is None else margin
     if not reoccupy:
         notes.append(f"Note: the TPRs kept give no platform re-occupation margin for {lay.name}, so "

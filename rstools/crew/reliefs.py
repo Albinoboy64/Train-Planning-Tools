@@ -3,6 +3,7 @@ place names linked to the XML's TIPLOCs by headcode and time (a new timetable's 
 done, so the latest prints are linked to the new XML)."""
 from __future__ import annotations
 
+import datetime
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
@@ -113,9 +114,23 @@ MADE = "Crew prints"        # the Source of a row worked out from the prints: 'C
                             # other row is the planner's own)
 
 
+def list_date(d: Optional[datetime.date]) -> str:
+    """A date as the crew lists write it, 'dd/mm/yy' ('' when not given)."""
+    return f"{d:%d/%m/%y}" if d else ""
+
+
+def date_of(text) -> Optional[datetime.date]:
+    """A date in the crew lists, 'dd/mm/yy' (list_date's), as a date; None when not given or not a date."""
+    try:
+        return datetime.datetime.strptime(str(text or "").strip(), "%d/%m/%y").date()
+    except ValueError:
+        return None
+
+
 def _hhmm(secs: Optional[int]) -> str:
     """'05:12', or '25:10' past midnight (a turn's times continue past 24:00)."""
-    return "" if secs is None else f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
+    from rstools.clock import work_text
+    return work_text(secs)
 
 
 def _break_between(v: Version, after: Optional[int], until: int) -> str:
@@ -205,15 +220,15 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
         before: Optional[int] = None                # when the train before was left
         for train, joins, at, leaves, off in worked(v):
             work.append({"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn,
-                         "Days": v.days, "From": f"{v.start:%d/%m/%y}" if v.start else "",
-                         "To": f"{v.end:%d/%m/%y}" if v.end else "", "Signs on": _hhmm(v.on),
+                         "Days": v.days, "From": list_date(v.start),
+                         "To": list_date(v.end), "Signs on": _hhmm(v.on),
                          "Signs off": _hhmm(v.off), "Break before": _break_between(v, before, at), "Train": train,
                          "Joins": joins, "Joins at": _hhmm(at), "Joins TIPLOC": tip(joins), "Leaves": leaves,
                          "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves), "Source": src})
             before = off
     turn_rows = [{"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn, "Plan": v.plan,
-                  "Days": v.days, "From": f"{v.start:%d/%m/%y}" if v.start else "",
-                  "To": f"{v.end:%d/%m/%y}" if v.end else "", "Signs on": _hhmm(v.on), "Signs off": _hhmm(v.off),
+                  "Days": v.days, "From": list_date(v.start),
+                  "To": list_date(v.end), "Signs on": _hhmm(v.on), "Signs off": _hhmm(v.off),
                   "Trains": " ".join(t for t, *_r in worked(v)), "Fingerprint": turn_print(v),
                   "Routes": " ".join(dict.fromkeys(v.routes)), "Work": work_of(v), "Source": src}
                  for v in versions]

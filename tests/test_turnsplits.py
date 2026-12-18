@@ -144,3 +144,14 @@ def test_audit5_fuzz_work_of_the_wrong_types_is_counted_not_compared():
     got = TS.find(good + bad)
     assert got.without_work == len(bad)
     assert TS.rows(got) == wanted                       # good rows give what they gave
+
+
+def test_crew_times_past_midnight_are_written_as_the_crew_lists_write_them():
+    """The crew turn splits tab wrote a turn signing off at 25:10 as 01:10; the crew lists write 25:10. One writer in
+    rstools/clock.py, the partner of work_secs, now writes both."""
+    from rstools import clock
+    from rstools.crew import reliefs, turnsplits
+    assert clock.work_text(25 * 3600 + 600) == "25:10" and clock.work_text(None) == ""
+    assert clock.work_secs(clock.work_text(31 * 3600 + 59 * 60)) == 31 * 3600 + 59 * 60
+    assert turnsplits.hhmm(25 * 3600 + 600) == reliefs._hhmm(25 * 3600 + 600) == "25:10"
+    assert turnsplits.hhmm(5 * 3600 + 720) == "05:12"

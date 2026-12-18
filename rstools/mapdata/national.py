@@ -8,8 +8,8 @@ from collections import Counter
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.livefeed.schedule import Plan
+from rstools.clock import DAY_SECONDS as DAY
 
-DAY = 86400
 NEXT_SHOWN = 10                     # departures listed in a place's Details
 
 

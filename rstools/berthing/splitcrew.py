@@ -17,12 +17,14 @@ The last four use the crew prints read under Settings > Crew rules (rstools.crew
 turn's trains worked, kept in the data folder only); without them those tabs say so."""
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import trainchange as TC
-from rstools.clock import work_secs
+from rstools.clock import clock, work_secs
+from rstools.days import weekdays_text
 from rstools.naming import plural
 
 Name = Callable[[str], str]
@@ -82,10 +84,8 @@ def _within(secs: Optional[int], run: Optional[TC.Run]) -> bool:
     if run is None or secs is None or run.dep is None:
         return True
     start, end = run.dep % 86400, (run.arr if run.arr is not None else run.dep) % 86400
-    t = secs % 86400
-    if end < start:                                    # (past midnight)
-        return t >= start - 60 or t <= end + 60
-    return start - 60 <= t <= end + 60
+    span = (end - start) % 86400 + 120                 # (the run and a minute either side, round midnight too)
+    return (secs - start + 60) % 86400 <= span
 
 
 def turns_of(crew: Crew, headcode: str, days: Sequence[int], run: Optional[TC.Run]) -> List[dict]:
@@ -123,9 +123,6 @@ class Parts:
         """A part's diagrams (engine.versions)."""
         from rstools.berthing import engine
         return engine.versions(span, self.xmls)
-
-    def label(self, span) -> str:
-        return span.label()
 
 
 class _SideSpan:
@@ -170,14 +167,6 @@ class TwoParts(Parts):
     def versions(self, span) -> dict:
         from rstools.berthing import engine
         return engine.versions(span.span, span.xmls)
-
-    def label(self, span) -> str:
-        return span.label()
-
-
-def _wd_text(days: Sequence[int]) -> str:
-    from rstools.splitcause import weekdays_text
-    return weekdays_text(days)
 
 
 def share_rows(p: Parts) -> List[list]:
@@ -234,7 +223,7 @@ def splits_rows(p: Parts, crew: Crew) -> List[list]:
                         notes.add(k)
                     if sorted(_stops(d) for d in da) != sorted(_stops(d) for d in db):
                         acts.add(k)
-        out.append([p.label(s), len(at_relief) if crew.reliefs else None, counts.get(TC.FORMATION, 0),
+        out.append([s.label(), len(at_relief) if crew.reliefs else None, counts.get(TC.FORMATION, 0),
                     counts.get(TC.UNIT_TYPE, 0), len(notes), len(acts),
                     ", ".join(sorted(at_relief)[:12]) + (f" and {len(at_relief) - 12} more" if len(at_relief) > 12
                                                          else "")])
@@ -259,17 +248,17 @@ def ends_rows(p: Parts) -> List[list]:
                     continue
                 bits = []
                 if da.moves[0].dep != db.moves[0].dep or da.moves[0].origin != db.moves[0].origin:
-                    bits.append(f"first departure {TC._hhmm(db.moves[0].dep)} from {p.name(db.moves[0].origin)} "
-                                f"(was {TC._hhmm(da.moves[0].dep)} from {p.name(da.moves[0].origin)})")
+                    bits.append(f"first departure {clock(db.moves[0].dep)} from {p.name(db.moves[0].origin)} "
+                                f"(was {clock(da.moves[0].dep)} from {p.name(da.moves[0].origin)})")
                 if da.moves[-1].arr != db.moves[-1].arr or da.moves[-1].dest != db.moves[-1].dest:
-                    bits.append(f"last arrival {TC._hhmm(db.moves[-1].arr)} at {p.name(db.moves[-1].dest)} "
-                                f"(was {TC._hhmm(da.moves[-1].arr)} at {p.name(da.moves[-1].dest)})")
+                    bits.append(f"last arrival {clock(db.moves[-1].arr)} at {p.name(db.moves[-1].dest)} "
+                                f"(was {clock(da.moves[-1].arr)} at {p.name(da.moves[-1].dest)})")
                 if (da.static_loc or "") != (db.static_loc or ""):
                     bits.append(f"stables at {p.name(db.static_loc) or 'nowhere given'} "
                                 f"(was {p.name(da.static_loc) or 'nowhere given'})")
                 if bits:
                     seen.setdefault((k, "; ".join(bits)), []).append(wd)
-        out += [[p.label(s), k, engine.key_operator(k), _wd_text(days), what[0].upper() + what[1:]]
+        out += [[s.label(), k, engine.key_operator(k), weekdays_text(days), what[0].upper() + what[1:]]
                 for (k, what), days in sorted(seen.items())]
     return out
 
@@ -286,7 +275,7 @@ def turn_rows(p: Parts, crew: Crew) -> List[list]:
             was = r.change.was if r.change is not None else None
             got = turns_of(crew, r.headcode, r.days, was)
             if got:
-                out.append([p.label(s), r.headcode, _wd_text(r.days), r.what,
+                out.append([s.label(), r.headcode, weekdays_text(r.days), r.what,
                             ", ".join(sorted({_turn(w) for w in got})),
                             ", ".join(sorted({str(w.get("Depot", "")) for w in got}))])
     return out
@@ -306,6 +295,22 @@ def _shift(was: TC.Run, now: TC.Run, tiploc: str, leaving: bool) -> Optional[int
     if was.dep is not None and now.dep is not None and tiploc not in {c.loc for c in now.calls}:
         return None
     return (now.dep - was.dep) if was.dep is not None and now.dep is not None else 0
+
+
+def _gap(before: Optional[dict], after: Optional[dict]) -> Optional[int]:
+    """Seconds between leaving one train and joining the next in a turn; None when either time is not given (a
+    planner's own crew_work row may leave one blank)."""
+    if before is None or after is None:
+        return None
+    left, joined = work_secs(before.get("Leaves at", "")), work_secs(after.get("Joins at", ""))
+    return None if left is None or joined is None else joined - left
+
+
+def _need(row: dict) -> int:
+    """The time a turn needs before this train: its break's minutes ('PNB 30', or a planner's 'PNB 30m'), else the
+    shortest connection (also for a break that gives no minutes, such as 'PNB')."""
+    found = re.findall(r"\d+", str(row.get("Break before") or ""))
+    return int(found[-1]) * 60 if found else SHORT_CONNECTION
 
 
 def rule_rows(p: Parts, crew: Crew) -> List[list]:
@@ -332,18 +337,16 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
                 if w.get("Leaves TIPLOC") and leave is None:
                     said.append(f"no longer calls at {w.get('Leaves')}, where the crew leaves it")
                 prev = turn[i - 1] if i else None
-                if join is not None and join < 0 and prev is not None:
-                    gap = (work_secs(w.get("Joins at", "")) or 0) - (work_secs(prev.get("Leaves at", "")) or 0)
-                    need = int(str(w.get("Break before", "0 0")).split(" ")[-1] or 0) * 60 if w.get(
-                        "Break before") else SHORT_CONNECTION
+                gap = _gap(prev, w)
+                if join is not None and join < 0 and gap is not None:
+                    need = _need(w)
                     if gap + join < need <= gap or gap + join < 0:
                         said.append(f"{'break' if w.get('Break before') else 'connection'} at {w.get('Joins')} "
                                     f"cut to {max(gap + join, 0) // 60} min (was {gap // 60})")
                 after = turn[i + 1] if i + 1 < len(turn) else None
-                if leave is not None and leave > 0 and after is not None:
-                    gap = (work_secs(after.get("Joins at", "")) or 0) - (work_secs(w.get("Leaves at", "")) or 0)
-                    need = int(str(after.get("Break before", "0 0")).split(" ")[-1] or 0) * 60 if after.get(
-                        "Break before") else SHORT_CONNECTION
+                gap = _gap(w, after)
+                if leave is not None and leave > 0 and gap is not None and after is not None:
+                    need = _need(after)
                     if gap - leave < need <= gap or gap - leave < 0:
                         said.append(f"{'break' if after.get('Break before') else 'connection'} at {w.get('Leaves')} "
                                     f"cut to {max(gap - leave, 0) // 60} min (was {gap // 60})")
@@ -353,7 +356,7 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
                     said.append(f"signs off {leave // 60} min later")
                 if said:
                     days = sorted(set(r.days) & _days(w.get("Days", "")))
-                    out.append([p.label(s), _turn(w), r.headcode, _wd_text(days), "; ".join(said)])
+                    out.append([s.label(), _turn(w), r.headcode, weekdays_text(days), "; ".join(said)])
     return out
 
 
@@ -384,7 +387,7 @@ def route_rows(p: Parts, crew: Crew) -> List[list]:
             unsure = [d for d in depots if any(loc not in known[d] and not _signs_place(crew, d, p.name(loc))
                                                for loc in new)]
             if new and unsure:
-                out.append([p.label(s), r.headcode, _wd_text(r.days), ", ".join(p.name(x) for x in new[:6]),
+                out.append([s.label(), r.headcode, weekdays_text(r.days), ", ".join(p.name(x) for x in new[:6]),
                             ", ".join(unsure)])
     return out
 
@@ -418,14 +421,17 @@ def class_rows(p: Parts, crew: Crew) -> List[list]:
             depots = sorted({str(w.get("Depot", "")) for w in turns_of(crew, r.headcode, r.days, c.was)})
             unsure = [d for d in depots if any(f not in known[d] for f in new)]
             if new and unsure:
-                out.append([p.label(s), r.headcode, _wd_text(r.days), ", ".join(new), ", ".join(c.was.fleets),
+                out.append([s.label(), r.headcode, weekdays_text(r.days), ", ".join(new), ", ".join(c.was.fleets),
                             ", ".join(unsure)])
     return out
 
 
+NEED_PRINTS = " Read the crew prints under Settings > Crew rules to fill this tab."     # (a crew tab's note)
+
+
 def sheets(p: Parts, crew: Crew) -> List[Tuple[str, list, list, list, str, str]]:
     """The crew tabs: (title, headings, rows, widths, heading, note) each."""
-    need = "" if crew.read else (" Read the crew prints under Settings > Crew rules to fill this tab.")
+    need = "" if crew.read else NEED_PRINTS
     return [
         ("Crew – shared parts", ["Part", "Trains run alike in", "Needs its own crew diagrams", "Trains that differ "
                                  "from the main part"], share_rows(p), [24, 50, 26, 18],
@@ -489,7 +495,7 @@ def split_sheet(crew: Crew, start: str, end: str) -> Tuple[Tuple[str, list, list
             "diagram numbers do not count. Versions with the same letter have the same crew work. Could be one "
             "version: weekday versions of the same weeks, or versions of the same days whose dates meet; Saturday "
             "and Sunday are never merged into weekdays."
-            + (" Read the crew prints under Settings > Crew rules to fill this tab." if not crew.turns else left))
+            + (NEED_PRINTS if not crew.turns else left))
     return (("Crew turn splits", TS.HEADINGS, TS.rows(got), TS.WIDTHS, "Crew turns printed as more than one version",
              note), said)
 
