@@ -756,7 +756,7 @@ def _shape(t: Train) -> List[Issue]:
     out: List[Issue] = []
     n = int(t.number)
     last = t.headcode[-1:]
-    if last.isdigit() and n % 2 != int(last) % 2:
+    if last.isdecimal() and n % 2 != int(last) % 2:
         out.append(Issue(CHECK, "Odd or even", t, f"RSID {t.number} is {'odd' if n % 2 else 'even'}, but headcode "
                          f"{t.headcode} is {'odd' if int(last) % 2 else 'even'}."))
     r = range_of(n, t.brand)
@@ -1163,7 +1163,7 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
         if was is not None and was.train.number.isdecimal():
             out[id(t)] = f"{t.brand}{was.train.number}{portion}"
             continue
-        odd = t.headcode[-1:].isdigit() and int(t.headcode[-1]) % 2 == 1
+        odd = t.headcode[-1:].isdecimal() and int(t.headcode[-1]) % 2 == 1
         if t.ltp:
             ends = ctx.at(t)
             fit = [g for g in ctx.groups if ends[0] in g.stations and ends[1] in g.stations
