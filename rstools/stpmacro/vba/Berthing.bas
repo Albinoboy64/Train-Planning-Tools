@@ -1909,8 +1909,8 @@ End Function
 
 Private Sub ReadDiagram(el As Object, diagrams As Collection)
     ' A unit diagram as the app reads it (attune_xml.UnitDiagramParser): (key, days, fleet, plan, depot, its timed
-    ' moves (train, destination, departure, arrival, trainKey; times continued past midnight), the notes of where
-    ' it stands, start, end). Kept when it has a name and days.
+    ' moves (train, destination, departure, arrival, trainKey, origin; times continued past midnight), the
+    ' notes of where it stands, start, end). Kept when it has a name and days.
     Dim depot As String, fleet As String, moves As Collection, notes As Collection, number As String
     Dim key As String, days As String, mv As Variant, out() As Variant, i As Long, lastT As Long, have As Boolean
     Dim offset As Long, o As Variant, nOut As Long, nt() As Variant
@@ -1926,7 +1926,7 @@ Private Sub ReadDiagram(el As Object, diagrams As Collection)
         If mv(2) >= 0 And mv(3) >= 0 Then
             nOut = nOut + 1
             ReDim Preserve out(0 To nOut)
-            o = Array(mv(0), mv(1), Roll(CLng(mv(2)), lastT, offset, have), 0, mv(4))
+            o = Array(mv(0), mv(1), Roll(CLng(mv(2)), lastT, offset, have), 0, mv(4), mv(5))
             o(3) = Roll(CLng(mv(3)), lastT, offset, have)
             out(nOut) = o
         End If
