@@ -14,7 +14,8 @@ MAP_TEXT = "#8A8A8A"
 TRACK_TEXT = "#5E6A80"                           # signal and points numbers beside a train
 GHOST = "#B4BCCB"                                # the original version of a train compared (drawn under, pale)
 GHOST_LINE = "#5E6A80"
-SIGNAL_MARK = "#C0392B"                          # a signal named on the page (Show > Signals, points and crossings)
+SIGNAL_MARK = "#5E6A80"                          # a signal named on the page (Show > Signals, points and crossings):
+                                                 # slate, so red and green mean only what Live trains has heard
 POINTS_MARK = "#7D3C98"                          # ... a set of points
 CROSSING_MARK = "#D68910"                        # ... a level crossing
 PLATFORM_NET = "#A569BD"                         # a platform's outline on the network (OpenStreetMap)

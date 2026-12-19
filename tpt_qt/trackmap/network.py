@@ -980,7 +980,7 @@ class NetworkView(QWidget):
                                          _rgb(style.PLATFORM_NET))):                    # they crowd)
                 for pts, _name in getattr(got, kind):
                     polys.append(([to(p) for p in pts], width, colour))
-            signal = _rgb(style.SIGNAL_MARK)
+            signal = ink                                 # (a signal Live does not know: the map's ink, not red)
             crowd: list = []                             # (signals' numbers and mileposts: written where clear)
             if k >= model.PLATFORM_NAMES_FROM:           # platform numbers, in the platforms' colour
                 plat = _mix(_rgb(style.PLATFORM_NET), ink, 0.5)

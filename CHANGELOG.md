@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.11** - STP macro workbook: quicker in Excel, and it says how long each step took
+* **Speed:** Excel no longer recalculates every open workbook after each cell a macro writes (each saved copy keeps the planner's own setting, its formulas worked out); the Data sheet's lists are looked up at once rather than read from the top each time; text with nothing to clean is no longer rebuilt.
+* **Last run:** the Trial sheet's *Last run* row says how long each step of the last button's run took (reading, comparing, marking, saving; *Check RSIDs* too), to find what is slow on a planner's PC. A run that stops puts Excel's calculation and status bar back.
+
 **5.0.10** - Change summary: each train's formation and seats
 * **Summarise the changes between two timetables:** each train's row gives its formation now and before, unit by unit, with its cars and seats and the seats gained or lost; an added or removed train's row gives its formation.
 

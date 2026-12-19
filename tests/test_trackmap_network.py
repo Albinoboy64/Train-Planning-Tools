@@ -1075,3 +1075,15 @@ def test_the_shared_track_networks_are_made_once_across_threads_and_kept_for_the
         running.graph_of(quick)                                         # (used again each time: kept)
     assert len(running._GRAPHS) == running.GRAPHS_KEPT
     assert running.graph_of(quick) is quick_graph and id(pages[0]) not in running._GRAPHS
+
+
+def test_a_signal_live_has_not_learned_is_not_drawn_red():
+    # (19 Dec 2026) unknown signals were drawn in the red of a signal at danger, so most of the map looked red
+    from rstools.livefeed.onmap import SIGNAL_COLOURS
+    from rstools.trackmap import style
+    assert style.SIGNAL_MARK.upper() not in {c.upper() for c in SIGNAL_COLOURS}
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "tpt_qt", "trackmap", "network.py"), encoding="utf8") as f:
+        src = f.read()
+    assert "signal = _rgb(style.SIGNAL_MARK)" not in src
