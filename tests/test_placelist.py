@@ -141,7 +141,7 @@ def test_side_by_side_lists_each_train_and_the_comparison(one):
 
 
 def test_stock_tools_reads_its_boxes_into_the_question(tmp_path):
-    """Stock Tools' task since 5.0.7 (Timing Tools' before): its choices, read with the words and checks it had."""
+    """Stock Tools' task since 5.0.8 (Timing Tools' before): its choices, read with the words and checks it had."""
     from cwn_compare import stock_drop
     from cwn_compare.stock_state import places_state
     from rstools.timetable import choices as C
@@ -155,6 +155,13 @@ def test_stock_tools_reads_its_boxes_into_the_question(tmp_path):
     assert C.check_places(state) == ""
     assert C.check_places({**state, "pl_d1": ""}).startswith("Type the date")
     assert C.check_places({**state, "pl_real": "hsp"}, has_key=False).startswith("Add your Rail Data")
+    # each problem names the choice it is about, for the cursor to go there
+    assert C.places_problem({**state, "pl_files": ""})[1] == "files"
+    assert C.places_problem({**state, "pl_compare": str(tmp_path / "gone.xml")})[1] == "compare"
+    assert C.places_problem({**state, "pl_places": ""})[1] == "places"
+    assert C.places_problem({**state, "pl_days": ""})[1] == "days"
+    assert C.places_problem({**state, "pl_show": ""})[1] == "show"
+    assert C.places_problem({**state, "pl_real": "hsp"}, has_key=False)[1] == "real"
     takes = stock_drop.BOX_TYPES["plan"]
     assert str(xml).lower().endswith(takes) and not "a.txt".endswith(takes)
     assert _t("0700") == 25200
@@ -194,3 +201,22 @@ def test_audit5_real_dwells_go_to_the_version_that_ran(tmp_path, monkeypatch):
     found = PL.listing(q, records=str(tmp_path))
     real = {(r.date, r.train.id): r.real for r in found.tabs[0][2] if r.kind == "Call"}
     assert real == {(DAY - dt.timedelta(1), "1F23BS"): (None, None, 0), (DAY, "1F23BU"): (2.0, 2.0, 1)}
+
+
+def test_choices_kept_on_timing_tools_before_the_move_come_across_once(monkeypatch, tmp_path):
+    """A copy updated from before 5.0.8 kept the task's choices in timetable.json: Stock Tools takes them while it
+    has none of its own."""
+    import json
+    from cwn_compare.options import Options
+    from cwn_compare.stock_state import fields_from
+    from rstools import branding
+    monkeypatch.setenv(branding.DATA_DIR_ENV, str(tmp_path / "data"))
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "timetable.json").write_text(json.dumps(
+        {"pl_places": "Brighton; HHE", "pl_d1": "02/11/2026", "pl_real": "live", "pl_files": "C:/plans/a.xml",
+         "pl_compare": "", "rn_days": "WEEKDAY"}), encoding="utf-8")
+    f = fields_from(Options())
+    assert (f.places["places"], f.places["d1"], f.places["real"]) == ("Brighton; HHE", "02/11/2026", "live")
+    assert f.berth_files["places"] == ["C:/plans/a.xml", ""]
+    own = fields_from(Options(places={"places": "Hove"}))                  # (its own, once saved, win)
+    assert own.places["places"] == "Hove" and own.berth_files["places"] == ["", ""]

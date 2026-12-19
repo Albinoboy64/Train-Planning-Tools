@@ -202,12 +202,13 @@ def days_note(known: Optional[Set[int]]) -> str:
 # ------------------------------------------------------------------------------------------------------ the run
 def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[dict],
                 pack: Optional[dict], running: Optional[dict] = None, next_day: str = "attune",
-                split: Optional[dict] = None, maint: bool = False) -> Dict[str, Any]:
+                split: Optional[dict] = None, maint: bool = False,
+                changes: Optional[dict] = None) -> Dict[str, Any]:
     """adapters.compute's options for a task: the tab's ticks (only those the task shows), Stock Tools' 'Ignore
     spacing', 'Next-day workings from', 'Show MAINT units' (`maint`) and date splits report choices (`split`:
     show_staggers, operators), the
     Stats Pack tab's capacity and pack choices for the Stats Pack tasks, and the running check's query
-    (running_query)."""
+    (running_query); `changes`: Timing Tools' change summary choices (its cs_ keys: what the summary shows)."""
     extra: Dict[str, Any] = dict(passenger_only=mode in PASSENGER_MODES and opts["passenger_only"],
                                  header=opts["check_header"] or mode not in CHECK_MODES,
                                  timing=opts["check_timing"] or mode not in CHECK_MODES, loose=loose)
@@ -225,6 +226,9 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         got = split or {}
         extra["split"] = {"show_staggers": bool(got.get("show_staggers")),
                           "operators": [str(o) for o in got.get("operators") or []]}
+    if mode == "changesum":            # (Timing Tools' Show and Service groups; its layout and order are the page's)
+        got = changes or {}
+        extra["changes"] = {k: got.get(k) for k in ("cs_pax", "cs_major", "cs_groups")}
     if mode == "sp_merges":            # (Stock Tools' merge check choices: its day groups, the operators shared)
         got = split or {}
         extra["pack"] = {"merge_days": got.get("merge_days") or "neighbours",
@@ -420,10 +424,11 @@ def find_hint(mode: str) -> str:
     return f"Find {items_word(mode)} (Ctrl+F)"
 
 
-def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[dict] = None) -> Tuple[str, str]:
+def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[dict] = None,
+              changes: Optional[dict] = None) -> Tuple[str, str]:
     """(the note saying which other page's choices a task follows, that page's key) or ('', '') (flow 8: Side by side
     used them without saying so). `loose`: Stock Tools' spacing tick; `next_day`: its Next-day workings from;
-    `split`: its date splits report choices."""
+    `split`: its date splits report choices; `changes`: Timing Tools' change summary choices."""
     if mode in ("cwn", "cwn_round"):
         how = "ignored" if loose else "shown"
         return (f"Follows Stock Tools' spacing and punctuation tick: differences only in spacing or punctuation are "
@@ -463,6 +468,14 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
         return ("Follows Stock Tools' date splits choices: staggered changes "
                 + ("shown as parts of their own" if got.get("show_staggers") else "shown in the part they belong to")
                 + (f"; {', '.join(ops)} only." if ops else "; every operator."), "stock")
+    if mode == "changesum":
+        from rstools.timetable.choices import cs_view
+        view = cs_view(changes or {})
+        parts = ((["passenger trains only"] if view.passenger_only else [])
+                 + (["major changes only"] if view.major_only else [])
+                 + ([f"service groups {', '.join(view.service_groups)} only"] if view.service_groups else []))
+        return ("Follows Timing Tools' change summary choices: " + ("; ".join(parts) if parts else "every change")
+                + ".", "timing")
     if mode == "capacity":
         return ("Uses the Stats Pack page's days, operators, fleets and capacity choices (seating and loadings), so "
                 "the list matches its report.", "stats")

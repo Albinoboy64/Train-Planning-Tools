@@ -358,7 +358,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Saturday and Sunday are never merged into weekdays, LTP is compared with LTP and STP with STP, and'
              ' versions only within the same dates. Under Options, Day groups chooses neighbouring days only (SX,'
              ' MTWO, TWThO...) or any days (MWFO, TThO...), and Operators whose diagrams are checked (the same'
-             ' Operators as the date splits report). It was a Stats Pack task until 5.0.7.'),
+             ' Operators as the date splits report). It was a Stats Pack task until 5.0.8.'),
             ('• Diagram merges: day versions of a diagram that are identical (every train, time, stop, activity,'
              ' formation and note; a day code inside a note is not a difference), that would be identical once'
              ' their trains are merged, that differ only in unit numbers (the coupled units\' and next-day'
@@ -468,7 +468,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' over a range of dates, each location on its own tab: its times there (working and public), the'
              ' planned dwell, platform, line (from a VPT), operator, unit types and whether the LTP or an STP'
              ' version runs. A By Location tab counts them. On Stock Tools, under Station books (a Timing Tools'
-             ' task until 5.0.7).'),
+             ' task until 5.0.8).'),
             ('• Inputs: the timetable\'s files (its Attune XML with any STP XMLs, and other operators\' VPTs, CIF'
              ' files or F3 prints), the locations separated by semicolons (names as the XML names them, TIPLOCs'
              ' or three-letter codes, so London Bridge finds both its high and low level), and the first date.'
@@ -1858,8 +1858,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' time changes under 3 minutes. Service groups (e.g. 1A, 2H) keeps only those. Layout Simple gives a'
              ' line for each service group summing up its changes (trains added, removed, retimed and by how much,'
              ' stops, routes, formations with the seats gained or lost), then each group of changes in one row;'
-             ' Full gives each group with what it leads to, its evidence and a Reason line. Order By service group'
-             ' lists the groups service group by service group, biggest first in each.'),
+             ' Full gives each group with what it leads to, its evidence and a Reason line. A simple summary has no'
+             ' Reason lines, so make a full one for the change check or to suggest reasons next time. Order By'
+             ' service group lists the groups service group by service group, largest first in each.'),
             ('• What it leads to: each group is followed through to the unit diagrams: how many diagrams work its'
              ' trains, how many of those change, and the units whose next working changes or whose turnround gets'
              ' tight. Figures before and after gives the trains, unit diagrams and most units out at once on a'

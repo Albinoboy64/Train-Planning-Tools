@@ -682,7 +682,7 @@ class LiveTab(RunPage, QWidget):
         """The note saying which other page's choices the task follows (Stock Tools' spacing tick, the Stats Pack
         page's days, fleets and reports), with a button to that page."""
         text, key = choices.uses_note(self.mode(), self._ignore_spacing(), self._next_day_from(),
-                                      self._split_choices())
+                                      self._split_choices(), self._change_choices())
         self.uses_note.setText(text)
         self._uses_page = key
         from rstools.live.crosslinks import TOOL_NAMES
@@ -943,7 +943,8 @@ class LiveTab(RunPage, QWidget):
             stats = self.window_.page("stats")
             seats, pack = sp.seat_state(stats._state()), stats.pack_state()
         extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack, running,
-                                    self._next_day_from(), self._split_choices(), self._show_maint())
+                                    self._next_day_from(), self._split_choices(), self._show_maint(),
+                                    self._change_choices())
         known_needed = mode == "cwn" and not self._days_known
         q = self.q
 
@@ -971,7 +972,7 @@ class LiveTab(RunPage, QWidget):
         """(the running or delay check's query, '') from Timing Tools' choices (its page built if need be) and the
         HSP key, else (None, what to fix)."""
         from rstools.livefeed import account
-        if mode == "places":            # (Stock Tools' task since 5.0.7: its choices, the page built if need be)
+        if mode == "places":            # (Stock Tools' task since 5.0.8: its choices, the page built if need be)
             return choices.running_query(self.window_.page("stock").places_state(), account.hsp_key(), mode)
         return choices.running_query(self.window_.page("timing")._state(), account.hsp_key(), mode)
 
@@ -999,6 +1000,12 @@ class LiveTab(RunPage, QWidget):
         return {"show_staggers": bool(getattr(o, "split_staggers", False)),
                 "operators": list(getattr(o, "split_operators", []) or []),
                 "merge_days": getattr(o, "merge_days", "neighbours")}
+
+    def _change_choices(self) -> dict:
+        """Timing Tools' change summary choices (Show, Service groups) for the change summary, else {}."""
+        if self.mode() != "changesum":
+            return {}
+        return self.window_.page("timing")._state()
 
     def _ignore_spacing(self) -> bool:
         """Stock Tools' 'Ignore differences only in spacing or punctuation' as it is shown now (else as saved)."""

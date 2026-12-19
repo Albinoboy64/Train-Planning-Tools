@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.10** - Change summary: each train's formation and seats
+* **Summarise the changes between two timetables:** each train's row gives its formation now and before, unit by unit, with its cars and seats and the seats gained or lost; an added or removed train's row gives its formation.
+
 **5.0.9** - Berthing chart: coupled units kept together, fewer false notes
 * **Coupled units:** where units come in on one train and leave on others, the rows keep every train's units together, front first, wherever that can be done (another unit could stand between the two units of a train out, with its time on the rear one).
 * **No unit linked:** a departure with no unit linked into it that leaves coupled to units on the chart goes beside them, not in the first empty cell on the road.

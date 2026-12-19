@@ -1,5 +1,6 @@
 """The Stock Tools tab's tasks and their boxes (no window code: read by the window, Side by side and tests)."""
 from .compare import CATEGORIES
+from rstools.timetable.choices import PL_BOXES
 
 # the settings that are Stock Tools' own: what its Saved settings keep and put back (every other setting, another
 # tool's or the window's, is left as it is)
@@ -102,8 +103,7 @@ BERTH_MODES = {
                "same or nearly the same and could be put together, Monday to Friday. With the XML after the merges, "
                "checks that every train and diagram still runs as before on every date."),
     "places": ("List the trains at chosen locations",
-               [("Timetable (Attune XML and its STP XMLs, other operators' files):", "plan"),
-                ("Timetable to compare with (optional):", "plan")],
+               [(label, "plan") for _key, label, *_r in PL_BOXES],                 # (the words its checks use)
                "List trains", "Lists every train at each location on a date or over a range of dates, a tab each, with "
                "its times, planned dwell, platform, operator and stock. STP versions replace the LTP on their own "
                "dates. Saved as Excel."),
@@ -127,7 +127,7 @@ NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
 PERIOD_SHEETS = (("whole", "A sheet for each location"), ("weekly", "A sheet for each location and week"),
                  ("both", "Both"))
 CELL_NOTES = (("units", "Show unit numbers"), ("acts", "Show activities"), ("trains", "Show trains in and out"))
-# the merge check's day groups (rstools.statspack.merges.GROUPINGS; a Stats Pack task before 5.0.7)
+# the merge check's day groups (rstools.statspack.merges.GROUPINGS; a Stats Pack task before 5.0.8)
 MERGE_DAYS = (("neighbours", "Neighbouring days only (SX, MTWO, TWThO...)"), ("any", "Any days (MWFO, TThO...)"))
 MERGE_DAYS_TIP = ("Which weekdays may be put together: next to each other only, or any of Monday to Friday. Saturday "
                   "and Sunday are never merged into weekdays.")

@@ -53,7 +53,7 @@ CHANGES = "changesum"           # the changes between two timetables, grouped (r
 CHECK = "changecheck"           # whether the changes a change summary gives reasons for worked (rstools.changecheck)
 CROWDING = "crowding"           # the worst trains for crowding and performance, and fixes (rstools.crowding)
 ROBUST = "robustness"           # where the plan is fragile, from real running (rstools.robust)
-# (the trains at chosen locations, rstools.placelist, moved to Stock Tools in 5.0.7: its words and checks stay here)
+# (the trains at chosen locations, rstools.placelist, moved to Stock Tools in 5.0.8: its words and checks stay here)
 WORK = "work"                   # how much work each timetable change was (rstools.workload)
 RSID = "rsids"                  # every passenger train's RSID against the RSID rules (rstools.rsid)
 SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID)   # own boxes
@@ -99,8 +99,8 @@ TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), dialog_filter("pdf
 _XML_TYPES = dialog_filter("xml")
 _PDF_TYPES = dialog_filter("pdf")
 _XML_VPT_TYPES = dialog_filter("xml", "vpt", name="Attune XML or VPT")
-CS_BOXES = (("old", "Old timetable (Attune XMLs, and its VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
-            ("new", "New timetable (Attune XMLs, and its VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
+CS_BOXES = (("old", "Old timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
+            ("new", "New timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
             ("old_tprs", "Old TPRs (optional):", (".pdf",), _PDF_TYPES),
             ("new_tprs", "New TPRs (optional):", (".pdf",), _PDF_TYPES),
             ("old_s4", "Old Section 4 (optional):", (".pdf",), _PDF_TYPES),
@@ -128,8 +128,9 @@ CS_MAJOR_TIP = ("Leave out platform changes, renumbering, the smaller changes, a
                 "under 3 minutes.")
 CS_LAYOUTS = (("full", "Full"), ("simple", "Simple: a line for each service group"))
 CS_LAYOUT_TIP = ("Full: each group of changes with what it leads to, its evidence and a Reason line. Simple: a line "
-                 "for each service group summing up its changes, then each group of changes in one row.")
-CS_ORDERS = (("size", "Biggest first"), ("group", "By service group"))
+                 "for each service group, then each group of changes in one row, with no Reason lines, so the change "
+                 "check cannot use it.")
+CS_ORDERS = (("size", "Largest first"), ("group", "By service group"))
 CS_GROUPS_TIP = ("Only these service groups (the start of the headcode, e.g. 1A, 2H), with commas between them. "
                  "Leave blank for every service group.")
 CS_VIEW_KEYS = {"cs_pax": False, "cs_major": False, "cs_layout": "full", "cs_order": "size", "cs_groups": ""}
@@ -630,10 +631,14 @@ def place_changes(paths: Sequence[str], boxes: Dict[str, str], box: str = "") ->
     if xmls:
         old = split_paths(boxes.get("old", ""))
         only_vpts = all(p.lower().endswith(".vpt") for p in xmls)
-        # (a VPT dropped alone joins the old timetable's XMLs until it has a VPT of its own)
-        to_old = not old or (only_vpts and not any(p.lower().endswith(".vpt") for p in old))
+        old_vpts = [p for p in old if p.lower().endswith(".vpt")]
+        # (a VPT dropped alone joins the old timetable's XMLs until it has a VPT of its own; XMLs go there while it
+        # has none, whether or not its VPT came first)
+        to_old = (not old_vpts) if only_vpts else len(old_vpts) == len(old)
         box = "old" if to_old else "new"
-        out[box] = SEP.join(dict.fromkeys(split_paths(boxes.get(box, "")) + xmls)) if only_vpts else SEP.join(xmls)
+        keep = split_paths(boxes.get(box, ""))
+        out[box] = SEP.join(dict.fromkeys(keep + xmls if only_vpts else
+                                          [p for p in keep if p.lower().endswith(".vpt")] + xmls))
     for key in ("loadings", "reasons"):
         fits = [p for p in paths if p.lower().endswith(exts_of[key])]
         if fits:
@@ -1424,7 +1429,7 @@ def check_robust(state: Dict[str, Any], has_key: bool = True) -> str:
 
 def places_query(state: Dict[str, Any]):
     """The trains at locations' question (rstools.placelist.Query) from its choices (cwn_compare.stock_state.
-    places_state: Stock Tools' task since 5.0.7, read with the pl_ keys it had on Timing Tools). ValueError in plain
+    places_state: Stock Tools' task since 5.0.8, read with the pl_ keys it had on Timing Tools). ValueError in plain
     words when a date cannot be read."""
     from rstools.placelist import Query
     from rstools.statspack.period import PeriodError, parse_date
@@ -1446,32 +1451,41 @@ def places_query(state: Dict[str, Any]):
 
 def check_places(state: Dict[str, Any], has_key: bool = True) -> str:
     """What stops the trains at locations ('' when it can run)."""
+    return places_problem(state, has_key)[0]
+
+
+def places_problem(state: Dict[str, Any], has_key: bool = True) -> Tuple[str, str]:
+    """(what stops the trains at locations, the choice it is about: files, compare, places, d1, days, show or real),
+    or ('', '')."""
     from rstools.placelist import check_query
     for key, text, exts, _ft in PL_BOXES:
         what = file_label(text)
         paths = unique(split_paths(str(state.get(f"pl_{key}", "") or "")))
         if not paths and key not in PL_OPTIONAL:
-            return "Choose the timetable's files: its Attune XML, with any STP XMLs."
+            return "Choose the timetable's files: its Attune XML, with any STP XMLs.", key
         for p in paths:
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return f"This file could not be found:\n{p}", key
             if not p.lower().endswith(exts):
-                return f"The {what} should be {' / '.join(exts)} files:\n{p}"
+                return f"The {what} should be {' / '.join(exts)} files:\n{p}", key
     if not str(state.get("pl_d1", "") or "").strip():
-        return "Type the date to list (and a last date for a range)."
+        return "Type the date to list (and a last date for a range).", "d1"
     try:
         q = places_query(state)
     except ValueError as exc:
-        return str(exc)
+        return str(exc), "d1"
     if not q.weekdays:
-        return "Choose at least one day of the week."
+        return "Choose at least one day of the week.", "days"
     problem = check_query(q)
     if problem:
-        return problem
+        where = ("places" if "location" in problem else "show" if problem.startswith("Tick") else
+                 "real" if "real dwells" in problem else
+                 "files" if "files" in problem else "d1")
+        return problem, where
     if q.real in ("hsp", "both") and not has_key:
         return ("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys, or choose Live records "
-                "only.")
-    return ""
+                "only."), "real"
+    return "", ""
 
 
 def work_inputs(state: Dict[str, Any]) -> Dict[str, List[str]]:

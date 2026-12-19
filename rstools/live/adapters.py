@@ -54,7 +54,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
             pack: Optional[dict] = None, running: Optional[dict] = None, next_day: str = "attune",
             stop: Callable[[], bool] = lambda: False, split: Optional[dict] = None,
-            maint: bool = False) -> LiveResult:
+            maint: bool = False, changes: Optional[dict] = None) -> LiveResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
@@ -80,7 +80,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     if mode == "date_check":
         return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log, **(split or {}))
     if mode == "changesum":
-        return change_summary(files["xa"], files["xb"], log)
+        return change_summary(files["xa"], files["xb"], log, changes)
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
     if mode == "berth_round":
@@ -234,13 +234,14 @@ def delay_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False,
                               "Note"], items, list(found.notes))
 
 
-def change_summary(old: Sequence[str], new: Sequence[str], log: Log) -> LiveResult:
+def change_summary(old: Sequence[str], new: Sequence[str], log: Log, changes: Optional[dict] = None) -> LiveResult:
     """The change summary's groups, read only (rstools.changesummary: no evidence files, no real running): each
     group with its trains, what it leads to in the unit diagrams and its reason when an earlier summary gave one;
     then the smaller changes, one train each."""
     from rstools import changesummary as CS
+    from rstools.timetable.choices import cs_view
     try:
-        s = CS.summarise(old, new, real=False, log=log)
+        s = CS.summarise(old, new, real=False, log=log, view=cs_view(changes or {}))
     except CS.SummaryError as exc:
         raise LiveError(str(exc)) from None
     items: List[LiveItem] = []

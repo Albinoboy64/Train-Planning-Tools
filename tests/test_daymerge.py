@@ -186,7 +186,7 @@ def test_the_command_line(tmp_path, capsys):
 
 
 def test_a_vpt_dropped_on_the_merge_check_goes_to_its_vpt_box(tmp_path):
-    """Stock Tools' task since 5.0.7 (the Stats Pack's before): an XML and a VPT dropped on its boxes go to their
+    """Stock Tools' task since 5.0.8 (the Stats Pack's before): an XML and a VPT dropped on its boxes go to their
     own box, and each box is checked."""
     import os
     from cwn_compare import stock_checks, stock_drop

@@ -102,12 +102,12 @@ def berthing(o: Options, files: Sequence[str]) -> str:
     if o.mode == "places":
         from cwn_compare.stock_state import places_state
         from rstools.livefeed import account
-        from rstools.timetable.choices import check_places
+        from rstools.timetable.choices import places_problem
         state = places_state(o.places, files)
-        problem = check_places(state, bool(account.hsp_key()) if state["pl_real"] in ("hsp", "both") else True)
+        problem, where = places_problem(state, bool(account.hsp_key()) if state["pl_real"] in ("hsp", "both")
+                                        else True)
         if problem:
-            low = problem.lower()
-            return _at("berth:0" if "file" in low else "pl_d1" if "date" in low else "pl_places", problem)
+            return _at({"files": "berth:0", "compare": "berth:1"}.get(where, f"pl_{where}"), problem)
     if o.mode == "cwn_periods":
         later = [p for p in files[1].split(";") if p.strip()]
         if not later and not files[2]:

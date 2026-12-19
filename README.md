@@ -445,6 +445,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.14** - A polish and tidy of the change summary and the moved tasks
+* **Summarise the changes between two timetables:** Side by side follows Timing Tools' Show and Service groups choices; a summary that leaves changes out no longer overwrites the kept change history; a VPT for one timetable only is refused on the command line and in Side by side as on the page; a train that now starts further back says its start changed, not a dwell; a diagram with no unit type no longer gives a blank formation; the unit type line no longer says *was* twice; the order is *Largest first*; a summary that finds nothing of the kind chosen says so, and counts only the trains shown.
+* **Dropping files:** a timetable's XML dropped after its VPT joins it in Old timetable.
+* **Trains at chosen locations (Stock Tools):** the choices saved on Timing Tools before 5.0.8 come across once; a problem puts the cursor on the choice it is about.
+
 **5.0.13** - Berthing chart: no order flag for units doing the same work
 * **Unit order:** two units of one type that would leave in each other's places are no longer flagged when their diagrams do the same work all day (the same trains, end and activities, so they stay coupled): the train is the same whichever unit works which. The next-day list's *Unit order* sheet says so in its *Why*.
 
@@ -457,9 +462,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.11** - STP macro workbook: quicker in Excel, and it says how long each step took
 * **Speed:** Excel no longer recalculates every open workbook after each cell a macro writes (each saved copy keeps the planner's own setting, its formulas worked out); the Data sheet's lists are looked up at once rather than read from the top each time; text with nothing to clean is no longer rebuilt.
 * **Last run:** the Trial sheet's *Last run* row says how long each step of the last button's run took (reading, comparing, marking, saving; *Check RSIDs* too), to find what is slow on a planner's PC. A run that stops puts Excel's calculation and status bar back.
-
-**5.0.10** - Change summary: each train's formation and seats
-* **Summarise the changes between two timetables:** each train's row gives its formation now and before, unit by unit, with its cars and seats and the seats gained or lost; an added or removed train's row gives its formation.
 
 ## Command line (optional)
 

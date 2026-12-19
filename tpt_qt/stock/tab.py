@@ -1084,7 +1084,7 @@ class StockTab(RunPage, QWidget):
                             form.add_full(_row(_small("Period names"), self.period_names))]
 
     def _build_places(self, form) -> None:
-        """The choices of List the trains at chosen locations (Timing Tools' task until 5.0.7)."""
+        """The choices of List the trains at chosen locations (Timing Tools' task until 5.0.8)."""
         from rstools.timetable import choices as tt
         self.pl_texts: Dict[str, QLineEdit] = {}
         for key, name, tip in (("places", "Locations", tt.PL_PLACES_TIP), ("d1", "First date", tt.PL_DATES_TIP),
@@ -1743,6 +1743,9 @@ class StockTab(RunPage, QWidget):
                  "categories": self.cat_grid, "station": self.station, "platforms": self.book["platforms"],
                  "cover_dates": self.cover_dates, "period": self.period,
                  "pl_places": self.pl_texts["places"], "pl_d1": self.pl_texts["d1"],
+                 "pl_days": next(iter(self.pl_days.buttons.values()), None),
+                 "pl_show": next(iter(self.pl_show.buttons.values()), None),
+                 "pl_real": next(iter(self.pl_real.buttons.values()), None),
                  "output_dir": self.out_dir.edit}
         return found.get(key)
 

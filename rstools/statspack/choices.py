@@ -66,7 +66,7 @@ FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")]
                            ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
          "summary": [("xml_a", "Attune XML:")],
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")]}
-# (the merge check, with its VPT box, moved to Stock Tools in 5.0.7)
+# (the merge check, with its VPT box, moved to Stock Tools in 5.0.8)
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
 # the tasks that compare a report of two plans, and the report each one makes for both (before 4.37 a tick on the
 # report's own task, 'two_plans'; the command line still runs them as the report with --old-xml / --old-trent)

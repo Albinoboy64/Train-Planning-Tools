@@ -296,6 +296,11 @@ def test_the_change_summary_takes_each_timetables_vpt_beside_its_xml(tmp_path):
     got = choices.place_changes([files["new.vpt"]], {"old": files["old.xml"] + sep + files["old.vpt"],
                                                      "new": files["new.xml"]})
     assert got.files == {"new": files["new.xml"] + sep + files["new.vpt"]}
+    # the VPT first, then its XML: the XML joins it in the old timetable (it went to the new one before)
+    got = choices.place_changes([files["old.xml"]], {"old": files["old.vpt"], "new": ""})
+    assert got.files == {"old": files["old.vpt"] + sep + files["old.xml"]}
+    got = choices.place_changes([files["new.xml"]], {"old": files["old.vpt"] + sep + files["old.xml"], "new": ""})
+    assert got.files == {"new": files["new.xml"]}
 
     def check(old, new):
         return choices.check_changes({"old": old, "new": new, **{k: [] for k, *_r in choices.CS_BOXES[2:]}})

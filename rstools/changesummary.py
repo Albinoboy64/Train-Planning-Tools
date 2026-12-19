@@ -70,7 +70,7 @@ class SummaryError(Exception):
 
 
 # what a summary shows (5.0.8, the owner's ask): every change, or passenger trains only, the major changes only,
-# chosen service groups only; in full (a section a group) or simple (a line a service group); biggest first or by
+# chosen service groups only; in full (a section a group) or simple (a line a service group); largest first or by
 # service group
 MAJOR_SECS = 3 * 60                  # a retime or section change under this, on every train, is not a major change
 MINOR_KINDS = (PLATFORMS, RENUMBERED)  # never a major change on their own
@@ -93,6 +93,11 @@ class View:
         if self.passenger_only and not any(passenger(h) for h in heads):
             return False
         return not self.service_groups or any(h.upper().startswith(self.service_groups) for h in heads)
+
+    @property
+    def narrows(self) -> bool:
+        """Some changes are left out (the layout and order leave every change in)."""
+        return self.passenger_only or self.major_only or bool(self.service_groups)
 
     def words(self) -> str:
         """The About line saying what is left out ('' when nothing is)."""
@@ -224,7 +229,8 @@ class Allowances:
                     key = (h[1].strip().upper(), rows[0][3].strip().upper(), vpt._num(rows[0][11], "time"))
                     entry = (h[3].strip() or "L", vpt.days_from_bits(vpt._num(h[13], "days field")), got)
                     self.trains[key].append(entry)
-                    self.trains[(key[0][:4],) + key[1:]].append(entry)   # (by headcode alone too)
+                    if key[0][:4] != key[0]:              # (by headcode alone too, when the ID says more)
+                        self.trains[(key[0][:4],) + key[1:]].append(entry)
             except PrintError as exc:
                 raise SummaryError(str(exc)) from None
         for found in self.trains.values():
@@ -360,7 +366,7 @@ def retime_cause(it: Item, old: Optional[Allowances], new: Optional[Allowances])
     if a is None or start is None:
         return []
     loc, secs = start
-    if loc == a.origin == b.origin:
+    if loc in (a.origin, b.origin):      # (either run starts there: no arrival to split into running and dwell)
         return [(START, "", secs)]
     ca, cb = TC.first_calls(a)[loc], TC.first_calls(b)[loc]
     into = cb.arr - ca.arr if ca.arr is not None and cb.arr is not None else 0
@@ -389,16 +395,20 @@ def cause_line(causes: Sequence[Sequence[Cause]], name: Name) -> str:
 
 # ----------------------------------------------------------------------------------------------- formations
 def formation_of(run: TC.Run) -> Tuple[str, ...]:
-    """Each unit's type, front first ('377/4', '387/1'), as best the diagrams tell."""
-    if run.formation:
-        return run.formation
-    return tuple(run.fleets[:1]) * run.units if len(run.fleets) == 1 else tuple(run.fleets)
+    """Each unit's type, front first ('377/4', '387/1'), as best the diagrams tell; a diagram with no unit type
+    given adds none."""
+    if any(run.formation):
+        return tuple(f for f in run.formation if f)
+    fleets = tuple(f for f in run.fleets if f)
+    return fleets * run.units if len(fleets) == 1 else fleets
 
 
 def _cars_seats(formation: Sequence[str], fleet) -> Tuple[Optional[int], Optional[int]]:
     """(cars, seats) of a formation from the fleet table (seats: first and standard class); None where a unit type
     is not in it."""
     from rstools.statspack.fleet import diagrammed_as
+    if not formation:
+        return None, None
     cars, seats = 0, 0
     seats_known = True
     for f in formation:
@@ -617,9 +627,8 @@ def words(kind: str, key: Tuple, items: Sequence[Item], name: Name, descriptions
     if kind == UNIT_TYPE:
         _k, code, was, now = key
         head = f"{code} unit type: {', '.join(now) or 'none'}"
-        text = (f"{_trains(n).capitalize()} of {_service(code, descriptions)} {agree(n, 'is', 'are')} worked by "
-                f"{', '.join(now) or 'no unit type given'} ({on}), was {', '.join(was) or 'none given'}: "
-                + formation_words(items, fleet))
+        text = (f"{_trains(n).capitalize()} of {_service(code, descriptions)} {agree(n, 'changes', 'change')} unit "
+                f"type ({on}): " + formation_words(items, fleet))
         return head, text
     if kind == RENUMBERED:
         _k, was, now = key
@@ -975,6 +984,8 @@ def summarise(old_paths: Sequence[str], new_paths: Sequence[str], operators: Seq
     (old_paths, old_vpts), (new_paths, new_vpts) = split_paths(old_paths), split_paths(new_paths)
     if not old_paths or not new_paths:
         raise SummaryError("Give each timetable's Attune XML: a VPT alone has no unit diagrams.")
+    if bool(old_vpts) != bool(new_vpts):         # (the page says the same before reading; the command line and
+        raise SummaryError("Give the VPT of both timetables, or of neither.")      # Side by side meet it here)
     progress(0.02, "Reading the old timetable...")
     old = side(old_paths, operators, log, old_vpts)
     progress(0.15, "Reading the new timetable...")
@@ -1168,6 +1179,9 @@ def _about(old: _Side, new: _Side, old_paths, new_paths, days, items, groups, sm
            f"New timetable: {', '.join(os.path.basename(p) for p in new_paths)} (its main part, "
            f"{new.main.dates()}).",
            f"Compared on: {weekdays_text(days)}, as the unit diagrams work the trains."]
+    view = view or View()
+    if view.narrows:              # (count only the trains shown: the groups' and the smaller changes')
+        items = list({id(i): i for i in [i for g in groups for i in g.items] + list(smaller)}.values())
     kinds: Counter = Counter()
     for i in items:
         for k in _kinds(i):
@@ -1176,9 +1190,10 @@ def _about(old: _Side, new: _Side, old_paths, new_paths, days, items, groups, sm
         out.append("Trains that change: " + ", ".join(f"{k.lower()} {n}" for k, n in
                                                        sorted(kinds.items(), key=lambda x: TC.ORDER.index(x[0])))
                    + f" ({plural(len(items), 'train')} in all).")
+    elif view.narrows:
+        out.append("No train changes of the kind chosen between the two timetables' main parts.")
     else:
         out.append("No train changes between the two timetables' main parts.")
-    view = view or View()
     if view.words():
         out.append(view.words())
     if view.layout == SIMPLE:
@@ -1238,7 +1253,7 @@ def train_rows(items: Sequence[Item], name: Name, crew, fleet=None) -> List[list
                 bits.append(train_formation(c.was, c.run, fleet))
             detail = "; ".join(bits)
         elif TC.ADDED in kinds or TC.REMOVED in kinds:
-            if c.run.fleets or c.run.formation:
+            if formation_of(c.run):
                 detail = f"formation {formation_text(formation_of(c.run), fleet)}"
         if TC.RENUMBERED in _kinds(it) and c.was is not None:
             detail = f"was {c.was.headcode}" + (f"; {detail}" if detail else "")
@@ -1402,7 +1417,10 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
                   reasons_file=reasons_file, view=view)
     find_undone(s, log)
     path = write(s, out_dir, name)
-    keep_history(s, log)
+    if s.view.narrows:      # (a narrowed summary would put fewer trains in the history than changed, and lose verdicts)
+        log("Note: the change history is kept only from a summary that shows every change.")
+    else:
+        keep_history(s, log)
     progress(1.0, "Done")
     n_trains = len({(i.headcode, i.days) for g in s.groups for i in g.items} | {(i.headcode, i.days)
                                                                                 for i in s.smaller})

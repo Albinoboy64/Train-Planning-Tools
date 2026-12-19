@@ -573,8 +573,8 @@ class BerthCard:
     cwn_build: bool = False      # the CWN from the XML's days (4.48.0)
     periods: bool = False        # the CWNs by period's layout and choices (4.48.0)
     dated: bool = False          # a dated chart's nights and sheets (4.60.0)
-    merges: bool = False         # the merge check's day groups and Operators (moved from the Stats Pack in 5.0.7)
-    places: bool = False         # the trains at locations' choices (moved from Timing Tools in 5.0.7)
+    merges: bool = False         # the merge check's day groups and Operators (moved from the Stats Pack in 5.0.8)
+    places: bool = False         # the trains at locations' choices (moved from Timing Tools in 5.0.8)
     acts: bool = False           # (5.0.0) Highlight units missing an activity / that break a berthing rule, and
                                  # Berthing rules..., without the date splits' highlights (a dated chart)
     maint: bool = False          # Show MAINT units (18 Dec 2026: left off unless asked for)
@@ -630,7 +630,7 @@ def cwn_tools(saved) -> Dict[str, object]:
     return out
 
 
-# the trains at locations' choices (moved from Timing Tools in 5.0.7), kept in one setting: key -> default
+# the trains at locations' choices (moved from Timing Tools in 5.0.8), kept in one setting: key -> default
 PLACES = {"places": "", "d1": "", "d2": "", "cdate": "", "days": "0123456", "show": "calls,stops,passes,ecs",
           "ops": "", "real": "none"}
 
@@ -647,6 +647,22 @@ def place_choices(saved) -> Dict[str, str]:
     if out["real"] not in dict(PL_REAL):
         out["real"] = "none"
     return out
+
+
+def earlier_places() -> Tuple[Dict[str, str], List[str]]:
+    """The trains at locations' choices and its two boxes as Timing Tools kept them in timetable.json before 5.0.8,
+    for a copy that has none on Stock Tools yet (({}, []) when there are none or the file cannot be read)."""
+    from rstools.fsutil import read_json
+    from rstools.timetable.choices import settings_path
+    try:
+        got = read_json(settings_path(), "SETTINGS_MAX_BYTES")
+    except (OSError, ValueError, TypeError):
+        return {}, []
+    if not isinstance(got, dict):
+        return {}, []
+    choices = {k[3:]: v for k, v in got.items() if k.startswith("pl_") and k[3:] in PLACES and isinstance(v, str)}
+    files = [v if isinstance(v, str) else "" for v in (got.get("pl_files"), got.get("pl_compare"))]
+    return choices, (files if any(files) else [])
 
 
 def places_state(saved, files: Sequence[str]) -> Dict[str, str]:
@@ -753,6 +769,11 @@ def fields_from(o: Options) -> Fields:
     for mode, at in OTHER_ROW.items():
         berth_files[mode][at] = others_text(others)
     book["merge"] = others_text(others)
+    places = o.places if isinstance(o.places, dict) else {}
+    if not places:                     # (none saved here yet: those kept on Timing Tools before the move, once)
+        places, earlier_files = earlier_places()
+        if earlier_files and not any(berth_files["places"]):
+            berth_files["places"] = earlier_files[:len(berth_files["places"])]
     if is_services_default(book["services"]):
         book["services"] = ""
     cats = {k: {w: (o.cat(k, w) if w != "show_old" or HAS_OLD[k] else True) for w in ("cwn", "show_old", "report")}
@@ -784,7 +805,7 @@ def fields_from(o: Options) -> Fields:
                   merge_days=o.merge_days if o.merge_days in dict(MERGE_DAYS) else "neighbours",
                   berth_calendar=bool(o.berth_calendar),
                   next_operators=[k for k in SPLIT_OPERATORS if k in (o.next_operators or [])],
-                  cwn_tools=cwn_tools(o.cwn_tools), places=place_choices(o.places),
+                  cwn_tools=cwn_tools(o.cwn_tools), places=place_choices(places),
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   only_changed=bool(o.only_changed),

@@ -6,6 +6,8 @@ import sys
 import zipfile
 from types import SimpleNamespace
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rstools import changesummary as CS  # noqa: E402
@@ -370,6 +372,10 @@ def test_a_retime_from_a_later_start_or_a_longer_dwell_says_so():
         "Where the time comes from: dwell at Haywards Heath +1 min."
     assert CS.retime_cause(item(run(3600), run(3600, late=-30)), None, None) == [(CS.RUNNING, "", -30)]
     assert CS.cause_line([[(CS.RUNNING, "", -30)]], name) == "Where the time comes from: running time -0.5 min."
+    # starting further back at a new place: the old start's shift is the start, not a dwell there
+    longer = CS.TC.Run("1A01", (CS.TC.Stop("PRP", None, 3000), CS.TC.Stop("BTN", 3420, 3480),
+                                CS.TC.Stop("HHE", 4500, 4560), CS.TC.Stop("VIC", 6600, None)))
+    assert CS.retime_cause(item(run(3600), longer), None, None) == [(CS.START, "", -120)]
 
 
 def test_a_formation_says_each_unit_type_with_its_cars_and_seats():
@@ -423,3 +429,42 @@ def test_the_simple_view_gives_a_line_a_service_group(tmp_path):
     assert [CS.service_group_of(g) for g in s.groups] == sorted(CS.service_group_of(g) for g in s.groups)
     path = CS.write(s, str(tmp_path), "simple")
     assert os.path.isfile(path)
+
+
+def test_polish_after_5_0_13_history_side_by_side_vpts_and_blank_unit_types(tmp_path, monkeypatch):
+    """The review after 5.0.13: a narrowed summary keeps no history; Side by side follows Timing Tools' Show and
+    Service groups; a VPT for one timetable only is refused everywhere; a diagram with no unit type adds none."""
+    from rstools.live import adapters, choices as live
+    old, new = write_pair(str(tmp_path / "in"))
+    kept = []
+    monkeypatch.setattr(CS, "keep_history", lambda s, log=None: kept.append(s))
+    said = []
+    res = CS.run([old], [new], str(tmp_path), real=False, reasons_file=str(tmp_path / "none.json"), log=said.append,
+                 view=CS.View(service_groups=("9Z",)))
+    assert not kept and "Note: the change history is kept only from a summary that shows every change." in said
+    assert res.summary.startswith("0 groups of changes found")
+    with zipfile.ZipFile(res.path) as z:
+        doc = z.read("word/document.xml").decode()
+    assert "No train changes of the kind chosen between the two timetables" in doc
+    CS.run([old], [new], str(tmp_path), real=False, reasons_file=str(tmp_path / "none.json"))
+    assert len(kept) == 1
+    # Side by side: the same view as Timing Tools, and a note saying so
+    got = adapters.change_summary([old], [new], lambda m: None, {"cs_groups": "2H"})
+    assert [it.label for it in got.items] == ["1 train added in the morning peak: 2H"]
+    assert live.run_options("changesum", {"passenger_only": False, "check_header": True, "check_timing": True},
+                            True, None, None, changes={"cs_pax": True, "cs_layout": "simple"})["changes"] == {
+        "cs_pax": True, "cs_major": None, "cs_groups": None}
+    assert live.uses_note("changesum", True, changes={"cs_pax": True, "cs_groups": "1a"}) == (
+        "Follows Timing Tools' change summary choices: passenger trains only; service groups 1A only.", "timing")
+    assert live.uses_note("changesum", True, changes={})[0].endswith("every change.")
+    # one VPT only
+    vpt = tmp_path / "in" / "old.vpt"
+    vpt.write_text("x")
+    with pytest.raises(CS.SummaryError, match="Give the VPT of both timetables, or of neither"):
+        CS.summarise([old, str(vpt)], [new], real=False)
+    # no unit type given
+    stops = (CS.TC.Stop("BTN", None, 3600), CS.TC.Stop("VIC", 7200, None))
+    blank = CS.TC.Run("1A01", stops, 1, ("",), ("",))
+    assert CS.formation_of(blank) == () and CS._cars_seats((), None) == (None, None)
+    added = CS.Item(CS.TC.Change("1A01", ((CS.TC.ADDED, ""),), blank, None), (0,))
+    assert CS.train_rows([added], name, None)[0][6] == ""

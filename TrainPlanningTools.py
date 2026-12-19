@@ -1329,7 +1329,7 @@ def change_summary_cli(argv):
     ap.add_argument("--simple", action="store_true", help="a line for each service group, then each group of "
                     "changes in one row")
     ap.add_argument("--by-service-group", action="store_true", help="the groups of changes by service group, not "
-                    "biggest first")
+                    "largest first")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .docx")
     a = _local_out(ap, ap.parse_args(argv))
