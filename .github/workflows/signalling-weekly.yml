@@ -1,7 +1,8 @@
 name: Weekly signalling
 
 # Learns what the train describer's signalling bits mean, and where the signalling tables' track sections are, by
-# listening to Network Rail's TD feed (all areas) through a busy morning, and puts the result on the
+# listening to Network Rail's TD feed (all areas) three times a week (a weekday morning peak, a weekday evening peak
+# and a Saturday, for moves made only at weekends), and puts the result on the
 # signalling-weekly release as signalling.json.gz, which Live fetches (rstools.livefeed.shared.fetch_weekly), so
 # every copy of the app knows what any one has learned. Each week builds on last week's file. What was heard stays
 # on the runner and is never published. The release is a pre-release never marked latest, so the updater never
@@ -10,12 +11,14 @@ name: Weekly signalling
 
 on:
   schedule:
-    - cron: "30 5 * * 3"     # Wednesdays, 05:30 UTC (listening through the morning peak)
+    - cron: "30 5 * * 3"     # Wednesdays, 05:30 UTC, for 5 1/2 hours (through the morning peak)
+    - cron: "30 15 * * 4"    # Thursdays, 15:30 UTC (through the evening peak)
+    - cron: "0 7 * * 6"      # Saturdays, 07:00 UTC (weekend-only moves)
   workflow_dispatch:
     inputs:
       hours:
         description: "Hours to listen"
-        default: "4"
+        default: "5.5"
 
 permissions:
   contents: read
@@ -26,7 +29,7 @@ concurrency:
 
 jobs:
   learn:
-    timeout-minutes: 330
+    timeout-minutes: 355
     runs-on: ubuntu-latest
     permissions:
       contents: write          # (the signalling-weekly release only)
@@ -58,7 +61,7 @@ jobs:
         env:
           NR_FEED_USERNAME: ${{ secrets.NR_FEED_USERNAME }}
           NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}
-          HOURS: ${{ inputs.hours || '4' }}
+          HOURS: ${{ inputs.hours || '5.5' }}
         run: |
           if [ -z "$NR_FEED_USERNAME" ] || [ -z "$NR_FEED_PASSWORD" ]; then
             echo "The NR_FEED_USERNAME and NR_FEED_PASSWORD secrets are not set: nothing to do."
@@ -85,11 +88,11 @@ jobs:
               --notes "What the train describer's signalling means and where the signalling tables' track sections are, learned each week for Live (contains Network Rail data, used under its data feeds licence, and signalling tables from the Open Rail Data wiki, CC BY-SA 4.0). Not a release of the app."
           fi
           gh release upload signalling-weekly "$RUNNER_TEMP/signalling.json.gz" --repo "$REPO" --clobber
-          # A dated copy of each week's file, the last eight kept, so a bad week can be undone by uploading an
+          # A dated copy of each run's file, the last twelve kept (about four weeks), so a bad week can be undone by uploading an
           # older one as signalling.json.gz.
           DATED="$RUNNER_TEMP/signalling-$(date -u +%Y-%m-%d).json.gz"
           cp "$RUNNER_TEMP/signalling.json.gz" "$DATED"
           gh release upload signalling-weekly "$DATED" --repo "$REPO" --clobber
           gh release view signalling-weekly --repo "$REPO" --json assets --jq '.assets[].name' \
-            | grep -E '^signalling-[0-9]{4}-[0-9]{2}-[0-9]{2}\.json\.gz$' | sort -r | tail -n +9 \
+            | grep -E '^signalling-[0-9]{4}-[0-9]{2}-[0-9]{2}\.json\.gz$' | sort -r | tail -n +13 \
             | while read -r OLD; do gh release delete-asset signalling-weekly "$OLD" --repo "$REPO" --yes; done

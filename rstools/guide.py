@@ -3119,7 +3119,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' browser (File > Save as, a web page), or copy its table into a text file, and add it in Settings >'
              ' Accounts and keys > Add tables...; a text file can also be typed, one line a bit as the wiki writes'
              " it (XA0D:3 R505A(M)). The wiki's pages are under a Creative Commons licence (CC BY-SA). The app"
-             ' already has the tables of 75 areas; a table you add stays on this PC and is used in their place'
+             ' already has the tables of 81 areas; a table you add stays on this PC and is used in their place'
              " for its area. A table's signals show at once, without learning, their card names any route set"
              " from them, and bits a table does not cover are still learned. Tables can be old: if an area's"
              ' signals do not match its trains, remove the tables (Remove all tables).'),
@@ -3133,8 +3133,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' kept on this PC (a minute or two, in the background), and after that as Live trains hears them.'),
             ('• Shared signalling: every copy of the app starts with what has already been learned elsewhere: the'
              " meanings of thousands of signalling bits, where the tables' track sections are, the order trains"
-             " step through each area's berths, and the tables themselves. Each week a job on GitHub listens to"
-             ' the train describers through a morning peak and adds what it learns, and Live trains fetches the'
+             " step through each area's berths, and the tables themselves. Three times a week a job on GitHub"
+             ' listens to the train describers for five and a half hours (a weekday morning peak, a weekday'
+             ' evening peak and a Saturday) and adds what it learns, and Live trains fetches the'
              ' result while it is on (once every six hours at most; nothing of yours is sent). Only meanings are'
              ' shared, never the messages heard. What this PC learns, and the tables you add, always win over'
              ' what is shared.'),
