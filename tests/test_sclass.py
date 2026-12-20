@@ -297,6 +297,41 @@ def test_a_wiki_page_saved_from_the_browser_or_copied_reads_as_a_table(tmp_path)
     assert kept == ["ZZ00:0 S101(OFF)", "ZZ00:1 R101(M)A", "ZZ01:3 TAB"]   # kept as plain lines
 
 
+def _wide_page(title, rows):
+    cells = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    return f"<!DOCTYPE html><html><head><title>{title}</title></head><body><table>{cells}</table></body></html>"
+
+
+def test_the_wikis_other_table_layouts_read_too(tmp_path):
+    # (20 Dec 2026) six wiki pages (IN, M1, M7, M8, WW, YZ) set their tables out a cell per column, not 'XA0D:3 S1'
+    def read(name, title, rows):
+        page = tmp_path / name
+        page.write_text(_wide_page(title, rows), encoding="utf-8")
+        return {k: m.name for k, m in sclass.read_table(str(page)).items()}
+    m1 = read("m1.html", "M1 - Open Rail Data Wiki",
+              [("TD", "Address", "bit", "Meaning when '1'"),
+               ("M1", "00", "0", "LL1577 (Position light ground signal.) off."),
+               ("M1", "0A", "1", "Route set LL1577 to LL3572 Huyton P1."), ("M1", "03", "6", "Unused.")])
+    assert m1 == {("M1", 0, 0): "S(LL)1577", ("M1", 10, 1): "RLL1577"}
+    assert sclass.plate_of([sclass.BitState("M1", 0, 0, sclass.table_meaning("S(LL)1577"), True, None)]) == "LL1577"
+    yz = read("yz.html", "YZ - Bowesfield", [("Address:Bit", "Element type", "Description"), ("0:0", "Signal", "795"),
+                                             ("A:1", "Route", "965"), ("1:2", "Points", "1501")])
+    assert yz == {("YZ", 0, 0): "S795", ("YZ", 10, 1): "R965"}           # (the address in hex; points left out)
+    decimal = read("in.html", "IN - Inverness", [("Byte", "Bit", "Function", "Destination"), ("0", "0", "R373", "I375"),
+                                                 ("18", "0", "S373", ""), ("18", "2", "S374(RRI)\u2020", "[1]"),
+                                                 ("4", "4", "?", "")])
+    assert decimal == {("IN", 0, 0): "R373", ("IN", 18, 0): "S373", ("IN", 18, 2): "S374(RRI)"}   # (bytes in decimal)
+    assert sclass.table_meaning(decimal[("IN", 18, 2)]).kind == "other"  # (a restricted indication: not the signal)
+    masks = read("ww.html", "WW - Westbury", [("Byte", "Bit", "Item", "Type", "From", "To", "Location"),
+                                              ("00", "01", "R298A", "Route", "W298", "WW202", "Westbury North"),
+                                              ("0F", "80", "R249B", "Route", "W249", "W154SL", "Castle Cary"),
+                                              ("0F", "40", "?", "?", "?", "?", "?")])
+    assert masks == {("WW", 0, 0): "R298A", ("WW", 15, 7): "R249B"}      # (hex bytes, the bit as its value)
+    plain = tmp_path / "zz.html"                                         # (a page in the usual layout: unchanged)
+    plain.write_text(_wiki_page("ZZ - Test", [("ZZ00:0", "S101(OFF)")]), encoding="utf-8")
+    assert list(sclass.read_table(str(plain))) == [("ZZ", 0, 0)]
+
+
 def test_live_learn_reads_what_is_learned_under_the_signallings_lock(tmp_path, monkeypatch):
     """live-learn's regular save counts the learned bits through Signalling.learned (under its lock), never the
     learner itself, which the feed's thread changes meanwhile."""

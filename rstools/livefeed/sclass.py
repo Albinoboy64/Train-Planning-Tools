@@ -814,6 +814,7 @@ class _TableRows(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.lines: List[str] = []
+        self.rows: List[List[str]] = []               # (every row's cells, for the wider layouts: _wide_rows)
         self._cells: Optional[List[str]] = None
         self._cell: Optional[List[str]] = None
         self._heading: Optional[List[str]] = None
@@ -833,6 +834,7 @@ class _TableRows(HTMLParser):
         elif tag == "tr" and self._cells is not None:
             if len(self._cells) >= 2:
                 self.lines.append(f"{self._cells[0]} {self._cells[1]}")
+                self.rows.append(self._cells)
             self._cells = None
         elif tag in ("title", "h1") and self._heading is not None:
             self.lines.insert(0, " ".join("".join(self._heading).split()))
@@ -845,17 +847,90 @@ class _TableRows(HTMLParser):
             self._heading.append(data)
 
 
-def _table_lines(path: str) -> List[str]:
+def _table_lines(path: str) -> Tuple[List[str], List[List[str]]]:
     """A table file's lines: a saved web page's table rows (and its title and heading), or a text file's lines (as
-    typed, or copied from the browser: cells apart by tabs or '|')."""
+    typed, or copied from the browser: cells apart by tabs or '|'); and a web page's rows cell by cell."""
     with open(path, encoding="utf-8-sig", errors="replace") as fh:
         text = fh.read()
     if path.lower().endswith(TABLE_PAGES) or re.match(r"\s*<(!doctype html|html)\b", text, re.I):
         rows = _TableRows()
         rows.feed(text)
         rows.close()
-        return rows.lines
-    return [line.replace("|", " ").replace(",", " ").replace("\t", " ") for line in text.splitlines()]
+        return rows.lines, rows.rows
+    return [line.replace("|", " ").replace(",", " ").replace("\t", " ") for line in text.splitlines()], []
+
+
+_PLATE = re.compile(r"^([A-Z]{1,3})?(\d{1,5})([A-Z])?$")
+_KINDS = {"signal": "S", "route": "R", "track": "T", "track circuit": "T", "track section": "T"}
+
+
+def _plate_signal(plate: str, route: bool = False) -> str:
+    """A signal's plate ('LL1577', '298') as a table's signal ('S(LL)1577') or a route from it ('RLL1577'), else
+    ''."""
+    m = _PLATE.match(plate)
+    if not m:
+        return ""
+    if route:
+        return f"R{m.group(1) or ''}{m.group(2)}{m.group(3) or ''}" if len(m.group(1) or "") <= 2 else ""
+    return f"S{'(' + m.group(1) + ')' if m.group(1) else ''}{m.group(2)}{m.group(3) or ''}"
+
+
+def _wide_rows(rows: List[List[str]]) -> List[Tuple[str, int, int, str]]:
+    """Bits from the other layouts the Open Rail Data wiki's pages use, a cell each: (area or '', address, bit,
+    identity), for
+    - 'TD | Address | bit | Meaning' (M1: 'M1 | 00 | 0 | LL1577 off.', 'Route set LL1577 to LL3572 ...');
+    - 'Address:Bit | Element type | Description' (YZ: '0:0 | Signal | 795', the address in hex);
+    - 'Byte | Bit | Function | ...' (IN, M7, M8: '18 | 0 | S373', the byte in decimal unless one is written in
+      hex; WW: '00 | 01 | R298A | Route ...', the byte in hex and the bit as its value, 01 to 80).
+    Rows marked '?' or 'Unused', or left blank, are passed over."""
+    out: List[Tuple[str, int, int, str]] = []
+    head = next((r for r in rows if r and r[0].strip().lower() in ("td", "address:bit", "byte")), None)
+    if head is None:
+        return out
+    kind = head[0].strip().lower()
+    body = rows[rows.index(head) + 1:]
+    byte = r"[0-9A-Fa-f]{1,2}"
+    if kind == "td":
+        for r in body:
+            if len(r) < 4 or not re.fullmatch(r"[A-Z0-9]{2}", r[0]) or not re.fullmatch(byte, r[1]) \
+                    or not re.fullmatch(r"[0-7]", r[2]):
+                continue
+            words = r[3].replace("(Position light ground signal.)", "").split()
+            ident = ""
+            if len(words) == 2 and words[1].lower().rstrip(".") == "off":
+                ident = _plate_signal(words[0])
+            elif len(words) >= 3 and words[0].lower() == "route" and words[1].lower() == "set":
+                ident = _plate_signal(words[2], route=True)
+            if ident:
+                out.append((r[0], int(r[1], 16), int(r[2]), ident))
+    elif kind == "address:bit":
+        for r in body:
+            m = re.fullmatch(rf"({byte}):([0-7])", r[0]) if len(r) >= 3 else None
+            letter = _KINDS.get(r[1].strip().lower(), "") if m else ""
+            name = r[2].strip() if m else ""
+            if m and letter and name:
+                ident = _plate_signal(name, route=letter == "R") if letter in "SR" else "T" + name
+                if ident:
+                    out.append(("", int(m.group(1), 16), int(m.group(2)), ident))
+    else:
+        cells = [r for r in body if len(r) >= 3 and re.fullmatch(byte, r[0]) and re.fullmatch(byte, r[1])]
+        masks = any(int(r[1], 16) > 7 for r in cells)
+        hexed = masks or any(re.search(r"[A-Fa-f]", r[0]) or (len(r[0]) == 2 and r[0][0] == "0") for r in cells)
+        for r in cells:
+            ident = r[2].strip().rstrip("\u2020").strip()
+            if not ident or "?" in ident:
+                continue
+            value = int(r[1], 16)
+            if masks:
+                if value not in (1, 2, 4, 8, 16, 32, 64, 128):
+                    continue
+                bit = value.bit_length() - 1
+            elif value <= 7:
+                bit = value
+            else:
+                continue
+            out.append(("", int(r[0], 16 if hexed else 10), bit, ident))
+    return out
 
 
 def read_table(path: str) -> Dict[BitKey, Meaning]:
@@ -869,7 +944,8 @@ def read_table(path: str) -> Dict[BitKey, Meaning]:
     out: Dict[BitKey, Meaning] = {}
     bare: List[Tuple[int, int, str]] = []
     area = ""
-    for line in _table_lines(path):
+    lines, rows = _table_lines(path)
+    for line in lines:
         m = _TABLE_ROW.match(line)
         if m:
             out.setdefault((m.group(1), int(m.group(2), 16), int(m.group(3))), table_meaning(m.group(4)))
@@ -880,11 +956,15 @@ def read_table(path: str) -> Dict[BitKey, Meaning]:
         elif not area:
             t = _AREA_TITLE.match(line)
             area = t.group(1) if t else ""
-    if bare:
+    wide = _wide_rows(rows) if not out and not bare else []
+    if bare or any(not a for a, _addr, _bit, _name in wide):
         area = area or _area_of_name(path)
-        if area:
-            for addr, bit, name in bare:
-                out.setdefault((area, addr, bit), table_meaning(name))
+    if bare and area:
+        for addr, bit, name in bare:
+            out.setdefault((area, addr, bit), table_meaning(name))
+    for own, addr, bit, name in wide:
+        if own or area:
+            out.setdefault((own or area, addr, bit), table_meaning(name))
     return out
 
 
