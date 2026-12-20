@@ -1264,3 +1264,19 @@ def test_only_whole_mileposts_are_written_until_well_zoomed_in():
     assert model.post_written(12.0, model.POSTS_FROM) and model.post_written(11.9999, model.POSTS_FROM)
     assert not model.post_written(12.25, model.POSTS_FROM) and not model.post_written(12.5, 59.0)
     assert model.post_written(12.25, model.EVERY_POST_FROM)
+
+
+def test_a_live_signal_takes_the_tps_signal_of_its_own_number_some_way_off():
+    # (20 Dec 2026) a Live signal placed at its own signal from its berth could be 60-100 m from TPS's dot for it,
+    # so it was drawn as a dot of its own beside a plain one
+    from types import SimpleNamespace
+    tps = [((10.0, 10.0), ""), ((10.5, 10.0), "")]                   # (words left out when zoomed out)
+    plates = ["T273", "T275"]
+    learned = [SimpleNamespace(x=10.2, y=10.0, off=True, plate="", berth="0275"),     # 30 m from T275's 50 m
+               SimpleNamespace(x=10.05, y=10.0, off=False, plate="", berth="0999")]   # (no number of its own)
+    dots, taken = model.signal_dots(tps, [], learned, plates)
+    assert dots[1][2] is learned[0] and dots[0][2] is learned[1] and taken == {0, 1}
+    far = [SimpleNamespace(x=12.0, y=10.0, off=True, plate="TW275", berth="275")]     # (150 m off: not taken)
+    assert model.signal_dots(tps, [], far, plates)[1] == set()
+    assert [model.signal_number(n) for n in ("T273", "TW0273", "0273", "A021", "1021B", "", "0000")] == \
+        ["273", "273", "273", "21", "1021B", "", ""]

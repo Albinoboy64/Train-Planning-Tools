@@ -1067,15 +1067,26 @@ def _in_box(cells: Dict[Tuple[int, int], List[tuple]], box: Tuple[float, float, 
 
 
 SAME_SIGNAL = 0.3                    # network units (30 m): two signals this near are one (TPS, OpenStreetMap, Live)
+SAME_NUMBER = 1.0                    # ... and a Live signal and a TPS signal of the same number this near (100 m)
+
+
+def signal_number(name: str) -> str:
+    """A signal's number for matching a Live signal with TPS's: the digits it ends with, and a letter after them,
+    without leading noughts ('T273', 'TW0273' and berth '0273' are all '273'; 'A021' is '21'), or ''."""
+    m = re.search(r"(\d+)([A-Z]?)$", name or "")
+    return (m.group(1).lstrip("0") + m.group(2)) if m and m.group(1).strip("0") else ""
 
 
 def signal_dots(numbered: Sequence[Tuple[Point, str]], mapped: Sequence[Tuple[Point, str]],
-                learned: Sequence = ()) -> Tuple[List[Tuple[Point, str, Any]], Set[int]]:
+                learned: Sequence = (), plates: Sequence[str] = ()) -> Tuple[List[Tuple[Point, str, Any]], Set[int]]:
     """One dot for each signal (stage 7 of the plan to 5.0): TPS's numbered signals (`numbered`: place, plate),
     then OpenStreetMap's (`mapped`: place, ref) only where TPS has none within SAME_SIGNAL, each with the Live
     signal (`learned`, onmap.SignalMark with x and y) nearest it within SAME_SIGNAL to colour it, if any. ([(place,
     words, its Live signal or None)], the positions in `learned` taken.) A Live signal near no dot is left to be
-    drawn on its own."""
+    drawn on its own. With `plates` (each numbered signal's plate, as `numbered` may leave its words out), a Live
+    signal first takes the nearest TPS signal of its own number within SAME_NUMBER (its plate's, else its berth's:
+    a signal placed from its berth can be some way from where TPS has it), and only then the nearest within
+    SAME_SIGNAL (20 Dec 2026: 483 of 1,466 Live signals drawn on their own were placed at their own signal)."""
     grid: Dict[Tuple[int, int], List[int]] = {}
     dots: List[Tuple[Point, str, Any]] = []
 
@@ -1094,7 +1105,28 @@ def signal_dots(numbered: Sequence[Tuple[Point, str]], mapped: Sequence[Tuple[Po
         if not any(n < numbered_count for n in near(p)):
             put(p, ref)
     taken: Set[int] = set()
+    if plates:
+        by_number: Dict[Tuple[int, int, str], List[int]] = {}
+        for n in range(min(numbered_count, len(plates))):
+            key = signal_number(plates[n])
+            if key:
+                p = dots[n][0]
+                by_number.setdefault((int(p[0] // SAME_NUMBER), int(p[1] // SAME_NUMBER), key), []).append(n)
+        for i, mark in enumerate(learned):
+            key = signal_number(getattr(mark, "plate", "") or getattr(mark, "berth", ""))
+            if not key:
+                continue
+            p = (mark.x, mark.y)
+            cx, cy = int(p[0] // SAME_NUMBER), int(p[1] // SAME_NUMBER)
+            free = [n for a in (-1, 0, 1) for b in (-1, 0, 1) for n in by_number.get((cx + a, cy + b, key), ())
+                    if dots[n][2] is None and math.dist(dots[n][0], p) <= SAME_NUMBER]
+            if free:
+                n = min(free, key=lambda n: math.dist(dots[n][0], p))
+                dots[n] = (dots[n][0], dots[n][1], mark)
+                taken.add(i)
     for i, mark in enumerate(learned):
+        if i in taken:
+            continue
         p = (mark.x, mark.y)
         free = [n for n in near(p) if dots[n][2] is None]
         if free:
