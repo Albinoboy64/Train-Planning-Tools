@@ -445,6 +445,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.17** - Live trains: signalling tables for 15 more areas
+* **Signalling tables:** Network Rail's signalling output lists for 15 more train describer areas, from the Open Rail Data wiki, are now built in: Ashford (A2 and AD), Stratford (Q1), Shenfield (Q2), Colchester (CC), Coventry (CV), East Hampshire (EH), East Kent (EK), Gloucester (G2), Norwich (NM), Bexley (BX), BP, W2, X3 and Sutton (SU). That makes 96 areas and about 8,400 signals that show red or green as soon as Live hears them, with no learning. Each list was checked against two days of recorded train describer messages before it was added; lists that no longer match the railway were left out.
+
 **5.0.16** - Live trains: more signals coloured on the map
 * **Signalling tables:** six more train describer areas come built in, read from the Open Rail Data wiki pages that set their tables out differently (Inverness, Liverpool, Crewe South, Crewe Independent Lines, Westbury and Bowesfield), so 81 areas in all. A saved page in any of those layouts can also be added in *Settings > Accounts and keys*.
 * **Signals on the network:** a signal Live knows is matched to the map's signal of the same number up to 100 m away, not only within 30 m, so far fewer show as a second dot beside a plain one.
@@ -458,9 +461,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **STP macro workbook:** adding berthing to platform workings with an Attune XML works again; since 5.0.12 it stopped with *Index out of defined range*.
 * **Dropping files:** a timetable's XML dropped after its VPT joins it in Old timetable.
 * **Trains at chosen locations (Stock Tools):** the choices saved on Timing Tools before 5.0.8 come across once; a problem puts the cursor on the choice it is about.
-
-**5.0.13** - Berthing chart: no order flag for units doing the same work
-* **Unit order:** two units of one type that would leave in each other's places are no longer flagged when their diagrams do the same work all day (the same trains, end and activities, so they stay coupled): the train is the same whichever unit works which. The next-day list's *Unit order* sheet says so in its *Why*.
 
 ## Command line (optional)
 

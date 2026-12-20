@@ -3119,7 +3119,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' browser (File > Save as, a web page), or copy its table into a text file, and add it in Settings >'
              ' Accounts and keys > Add tables...; a text file can also be typed, one line a bit as the wiki writes'
              " it (XA0D:3 R505A(M)). The wiki's pages are under a Creative Commons licence (CC BY-SA). The app"
-             ' already has the tables of 81 areas; a table you add stays on this PC and is used in their place'
+             ' already has the tables of 96 areas; a table you add stays on this PC and is used in their place'
              " for its area. A table's signals show at once, without learning, their card names any route set"
              " from them, and bits a table does not cover are still learned. Tables can be old: if an area's"
              ' signals do not match its trains, remove the tables (Remove all tables).'),

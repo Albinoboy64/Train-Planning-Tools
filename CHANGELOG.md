@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.13** - Berthing chart: no order flag for units doing the same work
+* **Unit order:** two units of one type that would leave in each other's places are no longer flagged when their diagrams do the same work all day (the same trains, end and activities, so they stay coupled): the train is the same whichever unit works which. The next-day list's *Unit order* sheet says so in its *Why*.
+
 **5.0.12** - Berthing chart: MAINT units left off, fewer false notes
 * **MAINT units** are left off the chart unless *Show MAINT units* is ticked (`--maint`), and are not checked for missing activities.
 * **Stabled units:** a departure no next-day note leads to, which a unit of its type stabled at the same place (ending there with *Stabld*) can form, is no longer filled as a fault; the Notes list it apart.
