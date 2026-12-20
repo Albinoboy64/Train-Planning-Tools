@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.12** - Berthing chart: MAINT units left off, fewer false notes
+* **MAINT units** are left off the chart unless *Show MAINT units* is ticked (`--maint`), and are not checked for missing activities.
+* **Stabled units:** a departure no next-day note leads to, which a unit of its type stabled at the same place (ending there with *Stabld*) can form, is no longer filled as a fault; the Notes list it apart.
+* **Attach and detach:** an ATTACH or DETACH that a unit joining or leaving the train records counts, so a formation change Attune has is no longer listed as missing.
+* **Next-day notes:** of two notes for the same day, the one naming a diagram that starts where the unit berths is followed (the chart, the next-day list and the STP macro workbook alike).
+
 **5.0.11** - STP macro workbook: quicker in Excel, and it says how long each step took
 * **Speed:** Excel no longer recalculates every open workbook after each cell a macro writes (each saved copy keeps the planner's own setting, its formulas worked out); the Data sheet's lists are looked up at once rather than read from the top each time; text with nothing to clean is no longer rebuilt.
 * **Last run:** the Trial sheet's *Last run* row says how long each step of the last button's run took (reading, comparing, marking, saving; *Check RSIDs* too), to find what is slow on a planner's PC. A run that stops puts Excel's calculation and status bar back.

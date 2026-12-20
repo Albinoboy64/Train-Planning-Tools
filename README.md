@@ -445,6 +445,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.16** - Live trains: more signals coloured on the map
+* **Signalling tables:** six more train describer areas come built in, read from the Open Rail Data wiki pages that set their tables out differently (Inverness, Liverpool, Crewe South, Crewe Independent Lines, Westbury and Bowesfield), so 81 areas in all. A saved page in any of those layouts can also be added in *Settings > Accounts and keys*.
+* **Signals on the network:** a signal Live knows is matched to the map's signal of the same number up to 100 m away, not only within 30 m, so far fewer show as a second dot beside a plain one.
+* **Shared signalling:** the GitHub job that learns signalling for every copy now listens three times a week for five and a half hours (a weekday morning peak, a weekday evening peak and a Saturday), not once for four.
+
 **5.0.15** - Network map: signals no longer look red when Live does not know them
 * **Track map:** a signal whose aspect Live trains has not learned is now drawn in the map's own ink, not red. Most signals are not learned, so the map looked as if most were at danger; red and green now mean only what Live has heard.
 
@@ -456,12 +461,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.13** - Berthing chart: no order flag for units doing the same work
 * **Unit order:** two units of one type that would leave in each other's places are no longer flagged when their diagrams do the same work all day (the same trains, end and activities, so they stay coupled): the train is the same whichever unit works which. The next-day list's *Unit order* sheet says so in its *Why*.
-
-**5.0.12** - Berthing chart: MAINT units left off, fewer false notes
-* **MAINT units** are left off the chart unless *Show MAINT units* is ticked (`--maint`), and are not checked for missing activities.
-* **Stabled units:** a departure no next-day note leads to, which a unit of its type stabled at the same place (ending there with *Stabld*) can form, is no longer filled as a fault; the Notes list it apart.
-* **Attach and detach:** an ATTACH or DETACH that a unit joining or leaving the train records counts, so a formation change Attune has is no longer listed as missing.
-* **Next-day notes:** of two notes for the same day, the one naming a diagram that starts where the unit berths is followed (the chart, the next-day list and the STP macro workbook alike).
 
 ## Command line (optional)
 
