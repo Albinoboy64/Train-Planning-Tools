@@ -36,6 +36,13 @@ KINDS = ("signal", "track")
 
 Section = Tuple[str, int, int, float]        # (berth, times a train was in it, times occupied, how sure)
 
+# Table lines found wrong against the recorded feed, dropped whenever a shared file is read (the weekly file and
+# copies already fetched still carry them), so Live learns those bits as it does any bit no table names. Victoria
+# (VC), as the Open Rail Data wiki gives it: these eleven bits change with the trains, but never as the signal
+# named does, nor as any signal near it (checked on the 10-11 Dec 2026 recordings, 5.0.18).
+WITHDRAWN: Set[BitKey] = {("VC", 0xC3, b) for b in (0, 1, 4, 5, 6, 7)} | {("VC", 0xC4, b) for b in (5, 6, 7)} \
+    | {("VC", 0xC5, b) for b in (5, 6)}
+
 
 @dataclass
 class Shared:
@@ -138,7 +145,7 @@ def from_data(data) -> Shared:
                 here.add((a, b))
     for name, identity in _items(data.get("tables")):
         key = _key(name)
-        if key is not None and isinstance(identity, str) and identity.strip():
+        if key is not None and key not in WITHDRAWN and isinstance(identity, str) and identity.strip():
             out.tables[key] = table_meaning(identity[:40])
     return out
 

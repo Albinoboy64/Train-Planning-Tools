@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.14** - A polish and tidy of the change summary and the moved tasks
+* **Summarise the changes between two timetables:** Side by side follows Timing Tools' Show and Service groups choices; a summary that leaves changes out no longer overwrites the kept change history; a VPT for one timetable only is refused on the command line and in Side by side as on the page; a train that now starts further back says its start changed, not a dwell; a diagram with no unit type no longer gives a blank formation; the unit type line no longer says *was* twice; the order is *Largest first*; a summary that finds nothing of the kind chosen says so, and counts only the trains shown.
+* **STP macro workbook:** adding berthing to platform workings with an Attune XML works again; since 5.0.12 it stopped with *Index out of defined range*.
+* **Dropping files:** a timetable's XML dropped after its VPT joins it in Old timetable.
+* **Trains at chosen locations (Stock Tools):** the choices saved on Timing Tools before 5.0.8 come across once; a problem puts the cursor on the choice it is about.
+
 **5.0.13** - Berthing chart: no order flag for units doing the same work
 * **Unit order:** two units of one type that would leave in each other's places are no longer flagged when their diagrams do the same work all day (the same trains, end and activities, so they stay coupled): the train is the same whichever unit works which. The next-day list's *Unit order* sheet says so in its *Why*.
 

@@ -297,3 +297,31 @@ def test_audit5_fuzz_a_damaged_shared_file_reads_as_empty_and_a_deep_download_is
     except OSError as exc:
         assert str(exc) == "the shared signalling file could not be read"
     assert not os.path.exists(kept)
+
+
+def test_a_table_line_found_wrong_is_dropped_from_every_shared_file_and_the_built_in_tables_win_each_week(
+        tmp_path, monkeypatch):
+    """Victoria's eleven wiki lines that the recorded feed contradicts are dropped on reading, from the built-in
+    file and from a weekly file made before 5.0.18 alike, so Live can learn those bits; and the weekly job lays last
+    week's file under the shipped tables, so a table corrected in a release is not put back by last week's copy."""
+    from rstools.livefeed import learn
+    wrong = ("VC", 0xC3, 6)
+    assert wrong in shared.WITHDRAWN
+    assert wrong not in shared.read(shared.BUILT_IN).tables and ("VC", 0xC3, 2) not in shared.WITHDRAWN
+    old = _sample("2026-12-02")
+    old.tables[wrong] = sclass.table_meaning("S267")
+    old.tables[("ZZ", 3, 1)] = sclass.table_meaning("S999")          # (last week's copy of an older table line)
+    path = tmp_path / "old.json.gz"
+    shared.save(old, str(path))
+    got = shared.read(str(path))
+    assert wrong not in got.tables and got.tables[("ZZ", 3, 1)].berth.endswith("999")
+    built = _sample("2026-12-01")                                    # (the shipped table: S103 at ZZ:03:1)
+    monkeypatch.setattr(shared, "BUILT_IN", str(tmp_path / "built.json.gz"))
+    shared.save(built, shared.BUILT_IN)
+    monkeypatch.setattr(learn, "for_everyone", lambda *a, **k: _sample("2026-12-09", fits=4, berth="0199"))
+    monkeypatch.setenv("NR_FEED_USERNAME", "me@example.com")
+    monkeypatch.setenv("NR_FEED_PASSWORD", "right")
+    out = tmp_path / "signalling.json.gz"
+    assert _job().main(["--out", str(out), "--previous", str(path)]) == 0
+    week = shared.read(str(out))
+    assert week.tables[("ZZ", 3, 1)].berth.endswith("103") and wrong not in week.tables

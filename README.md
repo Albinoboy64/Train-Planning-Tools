@@ -445,6 +445,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.18** - Live trains: Victoria's wrong signal lines taken out
+* **Victoria (VC):** eleven of the signals in the Open Rail Data wiki's Victoria table (265 to 274, 266 and 4001) did not match the train describer: in two days of recordings their bits never changed as those signals, or any signal near them, would. Live no longer shows them from the table and learns those bits instead, as it does for any bit no table names. Victoria's routes were checked the same way and are right.
+* **Weekly signalling job:** last week's file now sits under the app's own tables, so a table line corrected in a release is not put back by the following week's file.
+
 **5.0.17** - Live trains: signalling tables for 15 more areas
 * **Signalling tables:** Network Rail's signalling output lists for 15 more train describer areas, from the Open Rail Data wiki, are now built in: Ashford (A2 and AD), Stratford (Q1), Shenfield (Q2), Colchester (CC), Coventry (CV), East Hampshire (EH), East Kent (EK), Gloucester (G2), Norwich (NM), Bexley (BX), BP, W2, X3 and Sutton (SU). That makes 96 areas and about 8,400 signals that show red or green as soon as Live hears them, with no learning. Each list was checked against two days of recorded train describer messages before it was added; lists that no longer match the railway were left out.
 
@@ -455,12 +459,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.15** - Network map: signals no longer look red when Live does not know them
 * **Track map:** a signal whose aspect Live trains has not learned is now drawn in the map's own ink, not red. Most signals are not learned, so the map looked as if most were at danger; red and green now mean only what Live has heard.
-
-**5.0.14** - A polish and tidy of the change summary and the moved tasks
-* **Summarise the changes between two timetables:** Side by side follows Timing Tools' Show and Service groups choices; a summary that leaves changes out no longer overwrites the kept change history; a VPT for one timetable only is refused on the command line and in Side by side as on the page; a train that now starts further back says its start changed, not a dwell; a diagram with no unit type no longer gives a blank formation; the unit type line no longer says *was* twice; the order is *Largest first*; a summary that finds nothing of the kind chosen says so, and counts only the trains shown.
-* **STP macro workbook:** adding berthing to platform workings with an Attune XML works again; since 5.0.12 it stopped with *Index out of defined range*.
-* **Dropping files:** a timetable's XML dropped after its VPT joins it in Old timetable.
-* **Trains at chosen locations (Stock Tools):** the choices saved on Timing Tools before 5.0.8 come across once; a problem puts the cursor on the choice it is about.
 
 ## Command line (optional)
 

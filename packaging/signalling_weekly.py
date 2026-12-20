@@ -81,8 +81,8 @@ def main(argv=None) -> int:
         say("nothing learned")
         return 0
     base = shared.read(shared.BUILT_IN)
-    if args.previous:
-        base = shared.merged(base, shared.read(args.previous))
+    if args.previous:            # (last week's learning, under the shipped tables: a corrected table line wins)
+        base = shared.merged(shared.read(args.previous), base)
     written = shared.merged(shared.merged(base, given), got)
     shared.save(written, args.out)
     say(f"{len(written.meanings)} learned bits, {len(written.sections)} track sections placed and "
