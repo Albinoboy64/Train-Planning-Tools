@@ -445,9 +445,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**5.0.21** - Berthing chart layouts, and unit reports checked again
-* **Berthing chart:** *Rows for each berth* (`--rows`) sets how tall each berth's box is: *As built* (as before), *To each berth's capacity* (a row for each 4 cars it holds: 12 cars 3 rows, 13 to 16 cars 4) or *To the units shown*. A box always holds its units; a note with no room goes in a hover note on the berth's name, which ends *(note)*. Names Attune runs together are parted in the Notes (*Three Bridges Tilgate Sdgs*).
-* **Unit reports:** with *Carry over the week*, only a unit followed from Monday to Sunday is taken as repeating, so a unit followed for part of the week is no longer flagged for washes it was never due (on the TLGN print, 26 units, not 1,961). MAINT units, and units that never run on the days followed, are listed but not held to the wash and CET limits. A unit linked as the only one of its kind to stable there and leave the next day is shown as *>* (*Only unit there*), not as inferred.
+**5.0.21** - Berthing chart layouts and capacities, unit reports checked again
+* **Berthing chart:** *Rows for each berth* (`--rows`): *As built*, *To each berth's capacity* (a row per 4 cars; 13 to 16 cars: 4 rows) or *To the units shown*; a note with no room becomes a hover note, its berth's name ending *(note)*. Victoria platform 15 holds 12 cars. At Horsham No 2 Carriage (*8/4*) another formation blocks Down Siding South. Preston Park's sidings hold their capacities together. A siding's road reads *road 2*, not *platform 2*.
+* **Unit reports:** *Carry over the week* repeats only units followed Monday to Sunday (TLGN: 26 flagged, not 1,961); MAINT units and units that never run are not held to the limits.
+* **Major depots:** *Assume units at the major depots get a wash, CET and fuel* (`--depot-acts`, off unless ticked), for unit reports and chart highlights.
 
 **5.0.20** - Berthing chart: fewer false alerts, and Brighton's Down Sidings shown
 * **Next-day checks:** a train that turns back at a signal just outside a station now counts as coming in from that signal's side (placed from Network Rail's TPS model), so Barnham's platform 1 is no longer flagged every night. One that turns back through a yard on its way in (Streatham Hill's Up Sidings) gives no end, as the yard may lead to either.
@@ -493,7 +494,7 @@ TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --capacity-gro
                (capacity reports; the older --seats-group / --seats-corridor / --seats-from / --seats-to still work)
 TrainPlanningTools-cli statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
                [--no-summary] [--changed-tabs-only] [--changed-rows-only] [--only-changed] [--flag-miles 10] [--format xlsx|pdf|docx]
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel,allowances [--possible every|over|off] [--wash-carry]
+TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel,allowances [--possible every|over|off] [--wash-carry] [--depot-acts]
 TrainPlanningTools-cli statspack --trent "TLGN_SX.docx;TLGN_SO.docx;TLGN_SU.docx" --unit-reports washes,depots,captive   (no XML needed)
                [--unit-period week|days|timetable] [--format xlsx|pdf|docx]
 TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports ran --consists passenger-consist-20261203.log.gz ...
@@ -532,6 +533,7 @@ TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [-
                [--calendar]   (with --split-dates: a Calendar tab after the cover, every date in its part's colour)
                [--cell-notes units acts trains] [--only-changed]   (a hover note on each unit's cells: its units and next-day diagram, activities, trains in and out; with --mark-splits, only the changed words marked)
                [--colour-key]   (a key beside each sheet to the colours used on it)
+               [--depot-acts]   (with --mark-activities: no CET or wash problem at the major depots)
                [--rows full|capacity|shown]   (each berth's rows: as built, a row per 4 cars, or only those its units need)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml ...] [NEXT_TT.xml ...] --period FIRST:LAST [--sheets whole|weekly|both]   (a dated chart; also --others, --summary, --mark-activities, --mark-rules)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--short-weeks] [--each-split] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
