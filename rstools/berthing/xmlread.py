@@ -4,6 +4,7 @@ next-day working, e.g. 'BI8 05+03TO (R)')."""
 from __future__ import annotations
 
 import os
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field, replace
 from typing import Dict, Iterable, List, Optional, Set, Tuple, cast
@@ -11,6 +12,10 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple, cast
 from rstools.days import days_of_mask
 from rstools.attune_xml import Record as AttuneRecord
 from rstools.stationbook import Call, _calls
+
+# (5.0.21) words Attune runs together where it cut a long name ('Three BridgesTilgate Sdgs'), parted for the
+# chart's Notes; three small letters before the capital, so a name such as 'MacDonald' is left as it is
+RUN_TOGETHER = re.compile(r"(?<=[a-z]{3})(?=[A-Z][a-z])")
 
 
 class BerthingError(Exception):
@@ -123,7 +128,7 @@ def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) ->
                                                             a.get("validUntil", ""))
         elif kind == "location":
             tip, desc = cast(Tuple[str, str], item)
-            locations[tip] = desc
+            locations[tip] = RUN_TOGETHER.sub(" ", desc)
         elif kind == "meta":
             meta = cast(Dict[str, str], item)
     if not meta:

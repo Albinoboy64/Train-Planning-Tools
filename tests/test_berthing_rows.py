@@ -92,3 +92,11 @@ def test_the_command_line_takes_rows_only_for_a_new_chart(capsys):
     with pytest.raises(SystemExit):
         tpt.main(["berthing", "--xml", "a.xml", "--rows", "tiny"])
     assert "invalid choice" in capsys.readouterr().err
+
+
+def test_names_attune_runs_together_are_parted_and_others_left():
+    from rstools.berthing.xmlread import RUN_TOGETHER
+    assert RUN_TOGETHER.sub(" ", "Three BridgesTilgate Sdgs") == "Three Bridges Tilgate Sdgs"
+    for name in ("MacDonald Road", "Lovers Walk T&R.S.M.D", "3Bdgs Down Thameslink Sdgs", "P'Boro Eastfield Jn",
+                 "Stewarts Lane T&RSMD", "London Victoria (C)"):
+        assert RUN_TOGETHER.sub(" ", name) == name
