@@ -274,6 +274,8 @@ def marks(xmls, cal, berthing, colours: dict, checker=None) -> List[str]:
     for x in xmls:
         names.update(x.locations)
     ends = nextday.load_ends()
+    places = nextday.Places()
+    nextday.add_signals(places, xmls)
     order = list(R.RULE_KINDS) + list(A.KINDS)
     kind_names = {**A.KIND_NAMES, **R.RULE_NAMES}
     by_day: Dict[int, Dict] = {}
@@ -288,7 +290,7 @@ def marks(xmls, cal, berthing, colours: dict, checker=None) -> List[str]:
         sig = tuple(sorted((w, k, id(d)) for (w, k), d in week.items()))
         if sig not in found_for:
             found: list = []
-            links = nextday.work_out(week, trains, platform, ends, "attune").links if week else []
+            links = nextday.work_out(week, trains, platform, ends, "attune", places).links if week else []
             if any(colours.get(k) for k in A.KINDS):
                 found += A.check(week, links, road, where, cars_of) + \
                     A.across_versions(list({id(d): d for d in week.values()}.values()), road, where) + \

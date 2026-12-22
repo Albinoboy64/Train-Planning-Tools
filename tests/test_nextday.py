@@ -1157,3 +1157,103 @@ def test_each_end_shows_where_attune_plans_it(plan):
     assert any(t.startswith("Hove Yard Sidings 3-6, road S5, Tuesday: BI5 (377/4) leaves at 06:00 on 5A05")
                for t in texts), [t for t in texts if "BI5" in t]
     assert any(t.endswith("Berth") for t in texts)                       # (BI7 stands Monday on S6)
+
+
+# ------------------------------------------------------------------------------------------- 5.0.20: real-file review
+def _calls(*locs):
+    return SimpleNamespace(calls=[SimpleNamespace(loc=loc) for loc in locs])
+
+
+def test_a_signal_timing_point_is_placed_at_its_signal_near_where_its_trains_run(monkeypatch):
+    """'Barnham Signal BH115' is placed at the BH115 nearest the places its trains run to and from, not one of
+    the same plate far away; a plate given by its number alone ('Signal 658') takes the one signal of that
+    number near enough, and none when two are."""
+    monkeypatch.setattr(nextday, "_SIGNALS", {"BH115": [(530000.0, 170700.0), (400000.0, 100000.0)]})
+    monkeypatch.setattr(nextday, "_NUMBERS", {"115": [(530000.0, 170700.0), (400000.0, 100000.0)],
+                                              "658": [(530000.0, 150500.0)], "77": [(530100.0, 170100.0),
+                                                                                  (529900.0, 169900.0)]})
+    places = nextday.Places({"BRGHTN": (530000.0, 170000.0), "HOVEY36": (530000.0, 150000.0)})
+    names = {"BRGH115": "Brighton Signal BH115", "HOVE658": "Hove Signal 658", "BRGH77": "Brighton Signal 77",
+             "FAR9": "Nowhere Signal ZZ9"}
+    trains = [_calls("HOVEY36", "HOVE658", "HOVEY36"), _calls("BRGHTN", "BRGH77"), _calls("BRGHTN", "BRGH115")]
+    assert places.add_signals(names, trains) == 2
+    assert places.at["BRGH115"] == (530000.0, 170700.0)          # (the one near Brighton, where its train runs)
+    assert places.at["HOVE658"] == (530000.0, 150500.0)
+    assert "BRGH77" not in places.at and "FAR9" not in places.at
+    # a signal's place is exact: 700 m tells which side, where two stations that near would not
+    assert places.side("BRGHTN", "BRGH115") == places.side_of_point((530000.0, 170000.0), (530000.0, 170700.0),
+                                                                    nextday.SIGNAL_MARGIN)
+    assert places.side("BRGHTN", "BRGH115")
+
+
+def test_a_train_that_turns_back_at_a_signal_comes_in_from_its_side_but_not_through_a_yard(monkeypatch):
+    """Barnham: in from the west to platform 3, out to signal BH115 on the London side and back into platform 1:
+    it comes in at the London end. Streatham Hill: through the Up Sidings to signal 658 and back through them into
+    the shed: the yard between may lead to either end, so which end is not known."""
+    places = nextday.Places({"STN": (500000.0, 100000.0), "WEST": (490000.0, 100000.0),
+                             "SIG": (500700.0, 100000.0), "LONDON": (530000.0, 180000.0),
+                             "SHED": (500000.0, 100200.0)})
+    places.signals.add("SIG")
+    monkeypatch.setattr(places, "side_of_point",
+                        lambda here, there, margin: "L" if there[0] > here[0] else "C")
+    assert nextday._side_of(_calls("WEST", "STN", "SIG", "STN"), "STN", places, True) == "L"
+    assert nextday._side_of(_calls("WEST", "STN", "SIG", "STN"), "STN", places, False) == "L"   # (from P3)
+    assert nextday._side_of(_calls("WEST", "YARD", "SIG", "YARD", "SHED"), "SHED", places, True) == ""
+    assert nextday._side_of(_calls("SHED", "YARD", "SIG", "LONDON"), "SHED", places, False) == "L"
+
+
+def test_from_the_berths_a_swap_of_units_doing_the_same_work_agrees_with_attune(plan):
+    """BI3 and BI4 work 5A02 together all day: the berths put BI1 on BI4 where Attune's notes say BI3, which is no
+    difference (East Grinstead's 1L03, 5.0.20). With BI4's CET they no longer do the same work, and it is one."""
+    trains, diagrams = dead_end()
+    diagrams[3] = diagrams[3].replace('id="CET"', 'id=" "')
+    (plan / "same.xml").write_text(xml(trains, diagrams))
+    links = by_key(worked(plan / "same.xml", "berths"))
+    assert links["BI1"].next_key == "BI4" and links["BI1"].attune == (1, "BI3")
+    assert links["BI1"].agrees is True and links["BI1"].alike
+    links = by_key(worked(plan / "plan.xml", "berths"))
+    assert links["BI1"].agrees is False and not links["BI1"].alike
+
+
+def test_from_the_berths_a_unit_attune_keeps_for_later_is_not_taken_where_no_road_is_given():
+    """A place with no roads says nothing of order: a departure takes the unit Attune's notes name, else one they
+    send nowhere else, and none when every unit there is kept for another working (St Leonards' depot, where each
+    unit stands two nights)."""
+    yard = nextday._Yard("STLNDEM", {})
+    kept = nextday.OnRoad(0, "SU852", "171/8", 100, "5D67", "")
+    yard.roads[""] = [kept]
+    e = nextday.Event(90000, False, "STLNDEM", "", "", "5D14", [("SU861", "171/8")], 1)
+    attune = {(0, "SU852"): (2, "SU861")}
+    taken, _end = nextday._berths_take(yard, e, "L", {}, attune)
+    assert taken == [(None, "none")]
+    free = nextday.OnRoad(0, "SU853", "171/8", 50, "5D69", "")
+    yard.roads[""].append(free)
+    taken, _end = nextday._berths_take(yard, e, "L", {}, attune)
+    assert taken == [(free, "")]
+    taken, _end = nextday._berths_take(yard, e, "L", {(1, "SU861"): (0, "SU852")}, attune)
+    assert taken == [(kept, "")]                                    # (the one Attune's notes name)
+
+
+def test_a_date_split_lists_only_its_own_notes(plan):
+    """A part's note the main part already has is listed once, without the part's dates (5.0.20: the real
+    chart listed every one twice); its own notes keep their dates."""
+    from rstools.berthing import activities
+    (plan / "split.xml").write_text(split_plan())
+    r = engine.generate([str(plan / "split.xml")], out_dir=str(plan), split_dates=True,
+                        activity_colours=dict(activities.COLOURS))
+    lines = [str(row[0]) for row in openpyxl.load_workbook(r.chart)["Notes"].iter_rows(values_only=True) if row[0]]
+    part = "16/09/27 to 11/12/27: "
+    assert any(n.startswith(part) and "5A04" in n for n in lines)
+    assert not [n for n in lines if n.startswith(part) and n[len(part):] in lines]
+    assert any(n.startswith("Brighton, MTWThFSSuO: BI3 (5A02): Stabled") for n in lines)
+
+
+def test_a_turn_back_far_off_does_not_hide_which_end_a_train_comes_in_at():
+    """Redhill: out through Earlswood to Gatwick, back through Earlswood and into Redhill. Earlswood is passed
+    twice, but the train turned 10 km away, so it comes in from Earlswood's side as before."""
+    places = nextday.Places({"REDHILL": (528000.0, 150000.0), "EARLSWD": (528000.0, 149000.0),
+                             "GTWK": (528000.0, 140000.0), "LONDON": (530000.0, 180000.0)})
+    assert nextday._side_of(_calls("REDHILL", "EARLSWD", "GTWK", "EARLSWD", "REDHILL"), "REDHILL", places,
+                            True) == "C"
+    assert nextday._side_of(_calls("REDHILL", "EARLSWD", "YARD", "EARLSWD", "REDHILL"), "REDHILL", places,
+                            True) == ""

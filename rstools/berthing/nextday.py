@@ -36,6 +36,10 @@ if TYPE_CHECKING:
 
 LONDON = (530000.0, 180000.0)       # British National Grid: Charing Cross, near enough
 NEAR = 1500.0                       # metres: a neighbouring point nearer than this tells nothing of the side
+NEAR_SIGNAL = 250.0                 # ... or this, for a signal placed from the track model (its place is exact)
+SIGNAL_MARGIN = 150.0               # metres nearer or further from London before a signal's side is taken
+SIGNAL_FROM = 5000.0                # metres: the furthest a signal can be from the place its timing point names
+SIGNAL_NAME = re.compile(r"\bSig(?:nal)?\.?\s+([A-Z]{0,4})\s*(\d{1,4})\s*$", re.IGNORECASE)
 SIDE_MARGIN = 400.0                 # metres nearer or further from London before a side is taken
 ON_ROUTE = 150.0                    # metres: a point further than this from a route's reference line is not on it
 METRES_A_MILE = 1609.344
@@ -109,6 +113,7 @@ class Places:
                 except (OSError, ValueError):
                     lines = []
         self.at = at
+        self.signals: Set[str] = set()      # timing points placed at their signal (add_signals): exact places
         self.lines = list(lines or [])
         self._boxes = [(min(x for x, _y, _m in pts) - ON_ROUTE, min(y for _x, y, _m in pts) - ON_ROUTE,
                         max(x for x, _y, _m in pts) + ON_ROUTE, max(y for _x, y, _m in pts) + ON_ROUTE)
@@ -154,12 +159,91 @@ class Places:
             return ""
         return "L" if db < da else "C"
 
+    def add_signals(self, names: Dict[str, str], trains: Iterable[TrainVersion] = ()) -> int:
+        """Place the timing points that are signals ('Barnham Signal BH115', 'Streatham Hill Signal 658') and have no
+        place of their own at that signal in Network Rail's TPS model: of the signals with that plate, the one
+        nearest the places the trains run to and from it (or whose TIPLOC begins its own, BRHM for BRHM115), no
+        more than SIGNAL_FROM away; a plate given by its number alone, or not found, is matched by its number when
+        one signal of that number is that near. Trains reverse at such signals just outside a station (5.0.20:
+        Barnham's platform 1 is entered from the London end through BH115). Returns how many were placed."""
+        found = ((tip, SIGNAL_NAME.search(desc or "")) for tip, desc in names.items() if tip not in self.at)
+        wanted = {tip: m for tip, m in found if m}
+        if not wanted:
+            return 0
+        anchors: Dict[str, Set[Tuple[float, float]]] = defaultdict(set)
+        for t in trains:
+            locs = [c.loc for c in t.calls]
+            for i, loc in enumerate(locs):
+                if loc in wanted:
+                    for j in (i - 1, i + 1):
+                        if 0 <= j < len(locs) and locs[j] in self.at:
+                            anchors[loc].add(self.at[locs[j]])
+        for tip in wanted:
+            prefix = next((tip[:n] for n in range(len(tip) - 1, 2, -1) if tip[:n] in self.at), "")
+            if prefix:
+                anchors[tip].add(self.at[prefix])
+        by_name = _signal_places()
+        placed = 0
+        for tip, m in wanted.items():
+            near = anchors.get(tip)
+            if not near:
+                continue
+            area, number = m.group(1).upper(), m.group(2).lstrip("0") or "0"
+            plates = {area + number, area + m.group(2)} if area else set()
+            exact = sorted((_nearest(p, near), p) for plate in plates for p in by_name.get(plate, ()))
+            if exact and exact[0][0] <= SIGNAL_FROM:
+                self.at[tip] = exact[0][1]
+            else:
+                alike = sorted((_nearest(p, near), p) for p in _signal_numbers().get(number, ()))
+                alike = [(d, p) for d, p in alike if d <= SIGNAL_FROM / 2]
+                if len(alike) != 1:
+                    continue
+                self.at[tip] = alike[0][1]
+            self.signals.add(tip)
+            placed += 1
+        return placed
+
+    def near(self, here: str, other: str) -> float:
+        """The distance below which `other` tells nothing of which side of `here` it is on."""
+        return NEAR_SIGNAL if here in self.signals or other in self.signals else NEAR
+
     def side(self, here: str, other: str) -> str:
         """'L' when `other` is at the London end of `here`, 'C' when at the Country end, '' when it cannot be told."""
         a, b = self.at.get(here), self.at.get(other)
-        if a is None or b is None or math.dist(a, b) < NEAR:
+        if a is None or b is None or math.dist(a, b) < self.near(here, other):
             return ""
-        return self.side_of_point(a, b, SIDE_MARGIN)
+        exact = here in self.signals or other in self.signals
+        return self.side_of_point(a, b, SIGNAL_MARGIN if exact else SIDE_MARGIN)
+
+
+def _nearest(p: Tuple[float, float], anchors: Iterable[Tuple[float, float]]) -> float:
+    return min(math.dist(p, a) for a in anchors)
+
+
+_SIGNALS: Dict[str, List[Tuple[float, float]]] = {}
+_NUMBERS: Dict[str, List[Tuple[float, float]]] = {}
+
+
+def _signal_places() -> Dict[str, List[Tuple[float, float]]]:
+    """Every numbered signal in the TPS model, by its plate (BH115), where it is: read once (about a second)."""
+    if not _SIGNALS:
+        try:
+            from rstools.network import tps
+            for sg in tps.load_model().signals:
+                plate = sg.name.upper()
+                _SIGNALS.setdefault(plate, []).append((sg.east, sg.north))
+                number = re.search(r"(\d+)$", plate)
+                if number:
+                    _NUMBERS.setdefault(number.group(1).lstrip("0") or "0", []).append((sg.east, sg.north))
+        except (OSError, ValueError):
+            pass
+    return _SIGNALS
+
+
+def _signal_numbers() -> Dict[str, List[Tuple[float, float]]]:
+    """The same signals by their number alone (658 for TVC658)."""
+    _signal_places()
+    return _NUMBERS
 
 
 def _side_of(train: Optional[TrainVersion], loc: str, places: Places, arriving: bool) -> str:
@@ -171,16 +255,30 @@ def _side_of(train: Optional[TrainVersion], loc: str, places: Places, arriving: 
     idx = [i for i, c in enumerate(calls) if c == loc]
     if not idx:
         return ""
-    order = range(idx[-1] - 1, -1, -1) if arriving else range(idx[0] + 1, len(calls))
-    for i in order:
+    order = list(range(idx[-1] - 1, -1, -1) if arriving else range(idx[0] + 1, len(calls)))
+    for n, i in enumerate(order):
         if calls[i] == loc:
             return ""                   # (it shunts out and back through a siding nearby: which end is not known)
+        again = next((m for m in range(n + 1, len(order)) if calls[order[m]] == calls[i]), None)
+        if again is not None and _turns_nearby(loc, [calls[j] for j in order[n + 1:again]], places):
+            # (5.0.20) it turns back just beyond a point it passes twice, as through Streatham Hill's Up Sidings
+            # to signal 658 and back: the yard between may lead to either end, so which end is not known (a turn
+            # further off, as at Gatwick for Redhill, says nothing of that: the walk goes on)
+            return ""
         side = places.side(loc, calls[i])
         if side:
             return side
-        if loc in places.at and calls[i] in places.at and math.dist(places.at[loc], places.at[calls[i]]) >= NEAR:
+        if (loc in places.at and calls[i] in places.at
+                and math.dist(places.at[loc], places.at[calls[i]]) >= places.near(loc, calls[i])):
             return ""
     return ""
+
+
+def _turns_nearby(loc: str, between: Sequence[str], places: Places) -> bool:
+    """Whether the points a train passes between two calls at the same place are all near `loc` (unknown ones
+    count as near): it turned back in a yard beside it."""
+    here = places.at.get(loc)
+    return all(here is None or t not in places.at or math.dist(here, places.at[t]) < NEAR for t in between)
 
 
 def model_ends(locs: Iterable[Tuple[str, str]], places: Places, model=None) -> Dict[Tuple[str, str], str]:
@@ -272,6 +370,8 @@ class Link:
     attune: Optional[Key] = None    # Attune's next-day working, when its notes give one
     flags: List[str] = field(default_factory=list)
     sure: bool = True               # (4.46.0) the end it came in at is known, so its place on the road is
+    alike: bool = False             # (5.0.20) Attune's next diagram is another one of the same train doing the
+                                    # same work all day (same_work): no difference
 
     @property
     def nights(self) -> int:
@@ -287,7 +387,7 @@ class Link:
         """Whether Attune names the same next-day diagram (None when either has none)."""
         if self.attune is None or not self.next_key:
             return None
-        return self.attune == (self.next_day, self.next_key)
+        return self.alike or self.attune == (self.next_day, self.next_key)
 
 
 @dataclass
@@ -510,12 +610,14 @@ def _as_attune(front: List[OnRoad], e: Event, wanted_by: Dict[Key, Key]) -> List
     return [u for u in order if u is not None] if all(order) else front
 
 
-def _berths_take(yard: _Yard, e: Event, end: str, wanted_by: Dict[Key, Key]
-                 ) -> Tuple[List[Tuple[Optional[OnRoad], str]], str]:
+def _berths_take(yard: _Yard, e: Event, end: str, wanted_by: Dict[Key, Key],
+                 attune: Optional[Dict[Key, Optional[Key]]] = None) -> Tuple[List[Tuple[Optional[OnRoad], str]], str]:
     """The units a departing train takes as the road gives them, and the end it leaves by. A named road gives the
     units at its end (either end of an open road whose side is not known); a road the XML does not name (no
     platform given) says nothing of order, so there the unit Attune's notes name is taken when it is here and of
-    the right type, else the one that came in last."""
+    the right type, else the one that came in last of those Attune's notes do not send to another working, and none
+    when Attune's notes send every one there to another (5.0.20: at St Leonards' depot each unit stands two nights,
+    one more unit than the XML brings in, and taking the last one in put every night a day out)."""
     want = [f for _k, f in e.units]
     n = len(e.units)
     if e.road:
@@ -543,7 +645,11 @@ def _berths_take(yard: _Yard, e: Event, end: str, wanted_by: Dict[Key, Key]
                 u = named
         if u is None and not e.road:
             pool = [v for v in yard.roads.get("", []) if v.fleet == fleet and id(v) not in skip]
-            u = max(pool, key=lambda v: v.came) if pool else None
+            free = [v for v in pool if (attune or {}).get((v.day, v.key)) in (None, (e.day, key))]
+            u = max(free, key=lambda v: v.came) if free else None
+            if pool and not free:
+                taken.append((None, "none"))
+                continue
         if u is None:
             u, why = _find(yard, e.road, end, fleet, skip)
         if u is not None:
@@ -638,7 +744,7 @@ def work_out(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVe
                             why = why or "fleet"
                     taken.append((found, why))
             else:
-                taken, end = _berths_take(yard, e, end, wanted_by)
+                taken, end = _berths_take(yard, e, end, wanted_by, attune)
             standing = {id(u): yard.position(u, end) for u, _why in taken if u is not None}
             for (key, fleet), (u, why) in zip(e.units, taken):
                 if u is None:
@@ -669,6 +775,10 @@ def work_out(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVe
                                       f"not as Attune's notes put it (units leave a road in the order they stand).")
     out = sorted(links.values(), key=lambda lk: (lk.loc, lk.day, lk.road, lk.arrived, lk.key))
     for lk in out:
+        if lk.next_key and lk.attune is not None and lk.attune != (lk.next_day, lk.next_key):
+            # (5.0.20) two units leaving on one train that work the same trains all day can swap diagrams: no
+            # difference to list (the owner's rule of 18 Dec 2026 for the order check, East Grinstead's 1L03)
+            lk.alike = same_work(best.get(lk.attune), best.get((lk.next_day, lk.next_key)))
         if not lk.next_key:
             # flagged only where Attune's notes send it somewhere (a unit Attune leaves stabled, as at a depot, is
             # not a fault) and the XML has the next day (an export without Saturday cannot say what leaves then)
@@ -743,7 +853,22 @@ def from_xmls(xmls: Sequence[BerthXML], mode: str = "berths", keep: Optional[Kee
               set_ends: Optional[Dict] = None, places: Optional[Places] = None, model=None) -> Worked:
     from .xmlread import platform
     best, trains = chosen(xmls, keep)
+    places = places or Places()
+    add_signals(places, xmls)
     return work_out(best, trains, platform, load_ends() if set_ends is None else set_ends, mode, places, model)
+
+
+def add_signals(places: Places, xmls: Sequence[BerthXML]) -> int:
+    """Place the XMLs' signal timing points (Places.add_signals)."""
+    return places.add_signals(location_names(xmls), (t for x in xmls for t in x.trains.values()))
+
+
+def location_names(xmls: Sequence[BerthXML]) -> Dict[str, str]:
+    """Every location's description in the XMLs, by TIPLOC."""
+    names: Dict[str, str] = {}
+    for x in xmls:
+        names.update(x.locations)
+    return names
 
 
 @dataclass
@@ -767,6 +892,7 @@ def road_ends(xmls: Sequence[BerthXML], set_ends: Optional[Dict[Tuple[str, str],
     from .xmlread import platform
     best, trains = chosen(xmls)
     places = places or Places()
+    add_signals(places, xmls)
     set_ends = load_ends() if set_ends is None else set_ends
     evs = [e for e in events(best, trains, places, platform) if e.road]
     guessed = guess_ends(evs, {}, places, model)

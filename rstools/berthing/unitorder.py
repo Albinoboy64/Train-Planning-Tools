@@ -298,6 +298,7 @@ def check(xmls: Sequence[BerthXML], keep: Optional[Keep] = None, set_ends: Optio
     """Each departure of two or more units from a berth: Attune's order against the order its road gives them."""
     from .xmlread import platform
     places = places or nextday.Places()
+    nextday.add_signals(places, xmls)
     set_ends = nextday.load_ends() if set_ends is None else set_ends
     best, trains = nextday.chosen(xmls, keep)
     one_road = chart_roads(layout)
