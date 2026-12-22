@@ -445,6 +445,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.20** - Berthing chart: fewer false alerts, and Brighton's Down Sidings shown
+* **Next-day checks:** a train that turns back at a signal just outside a station now counts as coming in from that signal's side (placed from Network Rail's TPS model), so Barnham's platform 1 is no longer flagged every night. One that turns back through a yard on its way in (Streatham Hill's Up Sidings) gives no end, as the yard may lead to either.
+* **Worked out from the berths:** two units that leave together and do the same work all day can take each other's diagrams without being listed (East Grinstead). Where the XML names no road, a unit Attune's notes keep for a later working is left for it (St Leonards' depot, where each unit stands two nights). On the December 2026 timetable, 4 differences are listed, not 27.
+* **Brighton Down Siding:** Down Sdg No 1 (roads 1N and 1S) and No 2 (road 2) now show the Thameslink units that stable there.
+* **Date splits:** a note the main part already lists is no longer listed again for each part.
+
 **5.0.19** - Unit reports: units followed by the siding or platform they stable on
 * **Next-day workings without a number (most TLGN diagrams):** a unit is now followed by the siding road or platform where it stables, read from the TRENT print's AP and DP columns (S2, 10, and 8F / 8R for the front and rear of a platform), to the train that leaves that road the next day. Whole trains are matched together, and in a train of two or more units the unit at the front on arrival leaves at the rear, as against the buffers. These links show as *>* and *Siding or platform* under *Linked by*, not as inferred. On the SNGX plan with the XML's next-day numbers set aside, 437 of the 511 such links the XML also gives agreed with it; before, 78 were made.
 * **Depots and sidings with no road shown:** a unit's cycle ends at the major depots' own roads, where units are sorted out on the ground (Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges Thameslink Up depot, Bedford Cauldwell depot), rather than the unit being listed as missing its next-day number. Their sidings are paired like any other. Where the print shows no road, a unit is paired only when its train is the only one of its kind there; otherwise its cycle ends there too, as at a depot. One that ends its cycle at a depot with no WASH, CET or FUEL shown there is listed on *Next-Day Checks*.
@@ -456,11 +462,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.17** - Live trains: signalling tables for 15 more areas
 * **Signalling tables:** Network Rail's signalling output lists for 15 more train describer areas, from the Open Rail Data wiki, are now built in: Ashford (A2 and AD), Stratford (Q1), Shenfield (Q2), Colchester (CC), Coventry (CV), East Hampshire (EH), East Kent (EK), Gloucester (G2), Norwich (NM), Bexley (BX), BP, W2, X3 and Sutton (SU). That makes 96 areas and about 8,400 signals that show red or green as soon as Live hears them, with no learning. Each list was checked against two days of recorded train describer messages before it was added; lists that no longer match the railway were left out.
-
-**5.0.16** - Live trains: more signals coloured on the map
-* **Signalling tables:** six more train describer areas come built in, read from the Open Rail Data wiki pages that set their tables out differently (Inverness, Liverpool, Crewe South, Crewe Independent Lines, Westbury and Bowesfield), so 81 areas in all. A saved page in any of those layouts can also be added in *Settings > Accounts and keys*.
-* **Signals on the network:** a signal Live knows is matched to the map's signal of the same number up to 100 m away, not only within 30 m, so far fewer show as a second dot beside a plain one.
-* **Shared signalling:** the GitHub job that learns signalling for every copy now listens three times a week for five and a half hours (a weekday morning peak, a weekday evening peak and a Saturday), not once for four.
 
 ## Command line (optional)
 

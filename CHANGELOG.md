@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.16** - Live trains: more signals coloured on the map
+* **Signalling tables:** six more train describer areas come built in, read from the Open Rail Data wiki pages that set their tables out differently (Inverness, Liverpool, Crewe South, Crewe Independent Lines, Westbury and Bowesfield), so 81 areas in all. A saved page in any of those layouts can also be added in *Settings > Accounts and keys*.
+* **Signals on the network:** a signal Live knows is matched to the map's signal of the same number up to 100 m away, not only within 30 m, so far fewer show as a second dot beside a plain one.
+* **Shared signalling:** the GitHub job that learns signalling for every copy now listens three times a week for five and a half hours (a weekday morning peak, a weekday evening peak and a Saturday), not once for four.
+
 **5.0.15** - Network map: signals no longer look red when Live does not know them
 * **Track map:** a signal whose aspect Live trains has not learned is now drawn in the map's own ink, not red. Most signals are not learned, so the map looked as if most were at danger; red and green now mean only what Live has heard.
 

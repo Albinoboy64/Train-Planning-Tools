@@ -609,8 +609,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the app also works each one out itself from where the units stand: the platform or siding road'
              ' each unit berths on, the order units came in (front first, as Attune lists a coupled train) and'
              ' which end of each road is closed. A train entering at one end puts its units at that end; a train'
-             ' leaving takes the units nearest the end it leaves by, front first. The chart still shows Attune\'s'
-             ' pairing; where the berths give another diagram, the Notes list both.'),
+             ' leaving takes the units nearest the end it leaves by, front first. A train that turns back at a'
+             ' signal just outside the station (Barnham\'s platform 1 through signal BH115) comes in from that'
+             " signal's side, placed from Network Rail's TPS model; one that turns back through a yard on its way"
+             ' in or out (Streatham Hill\'s Up Sidings) gives no end. Where the XML names no road there is no'
+             " order to go by: a departure takes the unit Attune's notes name, else one they send nowhere else."
+             ' The chart still shows Attune\'s pairing; where the berths give another diagram, the Notes list'
+             ' both, unless the two diagrams leave together and do the same work all day.'),
             ('• Road ends...: which end of each platform or siding road is closed, for working out next-day'
              " workings. Each road units berth on in the XML is listed with its guess: from the berthing chart's"
              " notes (LE: closed at the London end, CE: closed at the Country end), else Network Rail's track"
