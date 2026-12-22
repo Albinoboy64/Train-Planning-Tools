@@ -142,7 +142,7 @@ def _mark_activities(xmls, keep, berthing, colours: dict, checker=None, depots_d
     cars_of = checker.cars_of if checker is not None else (lambda f: None)
     if any(colours.get(k) for k in A.KINDS):
         found += A.check(best, berthing.links, road, where, cars_of) + \
-            A.across_versions([d for x in xmls for d in x.diagrams], road, where) + \
+            A.across_versions([d for x in xmls for d in x.diagrams], road, where, best) + \
             A.wash_timing(best, road, where, cars_of, _names(xmls))
         if depots_done:
             found = A.depots_done(found)

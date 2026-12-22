@@ -138,6 +138,23 @@ def test_a_road_blocked_by_anothers_cars():
     links.append(link("BI4", "377/4"))
     found = R.check(rules, {}, links, lambda *a: "", CARS)
     assert [(m.kind, m.key) for m in found] == [(R.BLOCKED, "BI3")]
+    assert "Up Siding has more than 8 cars when this unit comes in or leaves on Monday night" in found[0].why
+
+
+def test_a_road_is_blocked_only_while_the_other_holds_too_much():
+    """(22 Dec 2026) Horsham: No. 3 Down Siding filled at 19:08 and left at 08:06, while No. 2 held 8 cars (more
+    than its 6) from 01:10 to 05:25 only: the way onto No. 3 was never needed while it was blocked."""
+    rule = R.Rule("block", "Townville", "No 2", 6, ("No 3",))
+    rules = placed((rule, {("TOWNSDG", "S2")}, {("TOWNSDG", "S3")}))
+    three = link("BI3", "377/4", road="S3", arrived=19 * 3600, left=8 * 3600)
+    two = [link(k, "377/4", road="S2", arrived=25 * 3600 - 3000, left=5 * 3600) for k in ("BI1", "BI2")]
+    assert not R.check(rules, {}, [three] + two, lambda *a: "", CARS)
+    # in after the pair came: blocked as it comes in
+    late = link("BI4", "377/4", road="S3", arrived=25 * 3600, left=8 * 3600)
+    assert [m.key for m in R.check(rules, {}, [late] + two, lambda *a: "", CARS)] == ["BI4"]
+    # out before the pair left: blocked as it leaves
+    early = link("BI5", "377/4", road="S3", arrived=19 * 3600, left=4 * 3600)
+    assert [m.key for m in R.check(rules, {}, [early] + two, lambda *a: "", CARS)] == ["BI5"]
 
 
 def test_attaching_where_it_is_not_allowed():
@@ -273,7 +290,8 @@ def test_a_formation_other_than_those_a_capacity_names_blocks_the_road_it_is_rea
     assert not R.check(rules, {}, four + [south], lambda *a: "", {"377/4": 4, "377/6": 5}.get)
     found = R.check(rules, {}, pair + [south], lambda *a: "", {"377/4": 4, "377/6": 5}.get)
     assert [(m.kind, m.key) for m in found] == [(R.BLOCKED, "BI9")]
-    assert "No 2 Carriage has a formation other than 8 or 4 cars on Monday night" in found[0].why
+    assert "No 2 Carriage has a formation other than 8 or 4 cars when this unit comes in or leaves on Monday " \
+        "night" in found[0].why
     assert not R.check(rules, {}, pair, lambda *a: "", {"377/4": 4, "377/6": 5}.get)   # Down Siding South empty
 
 
@@ -287,3 +305,8 @@ def test_the_built_in_layout_reads_horsham_and_the_sidings_the_xml_cannot_tell_a
     assert got[("Preston Park", "Siding 1 and Siding 2")].cars == 24
     assert ("Preston Park", "Siding 1") not in got
     assert got[("Victoria", "Plat 15")].cars == 12
+
+
+def test_a_tpr_named_tpr_is_not_called_tpr_twice():
+    assert R._tpr_source("C:/x/TPR 2027 V4 SX.pdf") == "TPR 2027 V4 SX"
+    assert R._tpr_source("C:/x/Sussex 2027.pdf") == "TPR Sussex 2027"

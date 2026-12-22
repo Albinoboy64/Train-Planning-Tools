@@ -89,6 +89,12 @@ def test_a_wash_one_version_has_is_due_in_another_that_stands_as_long():
                               no_road)
     assert sorted((m.kind, m.days) for m in found) == [("wash", "Thursday"), ("wash", "Tuesday")]
     assert "(16/09/27 to 11/12/27) has none" in next(m.why for m in found if m.days == "Thursday")
+    # (22 Dec 2026) a part of a date split lists only the versions it shows: the main part shows Thursday's
+    # earlier version (washed), so the later one without a wash is not put on its cell; the later part shows it
+    early = version((3,), 3600, True, "2027-05-16", "2027-09-15")
+    late = version((3,), 3600, False, "2027-09-16", "2027-12-11")
+    assert A.across_versions([early, late], no_road, None, {(3, "BI1"): early}) == []
+    assert [m.at for m in A.across_versions([early, late], no_road, None, {(3, "BI1"): late})] == [((3, "BI1"),)]
 
 
 def test_the_chart_fills_units_missing_an_activity(plan):  # noqa: F811

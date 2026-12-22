@@ -511,7 +511,13 @@ def read_tpr_rules(path: str, places: Sequence[str]) -> List[Rule]:
     for k, (_sec, text, page) in enumerate(doc.paragraphs):
         items.append((page, 10 ** 6 + k, "p", [text]))
     return rules_from_tpr_items([(kind, body) for _pg, _k, kind, body in sorted(items, key=lambda x: (x[0], x[1]))],
-                                places, f"TPR {os.path.splitext(os.path.basename(path))[0]}")
+                                places, _tpr_source(path))
+
+
+def _tpr_source(path: str) -> str:
+    """A TPR as a rule's source: 'TPR' and its file's name, said once ('TPR 2027 V4 SX', not 'TPR TPR 2027 V4 SX')."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    return stem if re.match(r"TPR\b", stem, re.I) else f"TPR {stem}"
 
 
 def _place_of(text: str, starts: Dict[str, FrozenSet[str]]) -> str:
@@ -918,11 +924,9 @@ _JOINS = {"ATTACH", "ATTTT", "DETACH", "DETTT"}
 _DAY, _WEEK = 86400, 7 * 86400
 
 
-def _at_once(links: Sequence, total: Callable[[Sequence], int]) -> Dict[Tuple[str, str], Dict[int, Tuple]]:
-    """For each road and night, the most cars on it at one time that night, the units there then, and every unit
-    there that night: (TIPLOC, road) -> night -> (cars, the units there at the peak, all).
-    A unit is there from its arrival to its departure, round the week; one with no departure in the week is
-    counted for its own night only (to noon the next day). A night runs from noon to noon."""
+def _spells(links: Sequence) -> Dict[Tuple[str, str], List[Tuple[int, int, Any]]]:
+    """Each road's units, (TIPLOC, road) -> [(arrival, departure, link)] in seconds from Monday 00:00; a unit with no
+    departure in the week stays to noon the next day."""
     spells: Dict[Tuple[str, str], List[Tuple[int, int, Any]]] = defaultdict(list)
     for lk in links:
         a = lk.day * _DAY + lk.arrived
@@ -933,8 +937,37 @@ def _at_once(links: Sequence, total: Callable[[Sequence], int]) -> Dict[Tuple[st
         else:
             b = max(a + 1, (lk.day + 1) * _DAY + _DAY // 2)
         spells[(lk.loc, lk.road)].append((a, b, lk))
+    return spells
+
+
+def _there_at(spells: Sequence[Tuple[int, int, Any]], t: int) -> List:
+    """The units on a road at a moment (seconds from Monday 00:00), round the week."""
+    t %= _WEEK
+    return [u for a, b, u in spells for w in (-_WEEK, 0, _WEEK) if a + w <= t < b + w]
+
+
+def _access(lk) -> List[int]:
+    """When a unit needs the way onto its road: as it comes in and, when it leaves in the week, as it leaves."""
+    a = lk.day * _DAY + lk.arrived
+    return [a] + ([lk.next_day * _DAY + lk.left] if lk.next_day >= 0 else [])
+
+
+def _too_much(rule: Rule, units: Sequence, cars_of: Callable[[str], Optional[int]],
+              total: Callable[[Sequence], int]) -> bool:
+    """Whether the units on a road at one moment block the roads its rule names: a formation other than the
+    rule's sizes (FORMATION), else more cars than it allows."""
+    if rule.what == FORMATION:
+        return any(n not in rule.sizes for n in _formations(units, cars_of))
+    return total(units) > rule.cars
+
+
+def _at_once(links: Sequence, total: Callable[[Sequence], int]) -> Dict[Tuple[str, str], Dict[int, Tuple]]:
+    """For each road and night, the most cars on it at one time that night, the units there then, and every unit
+    there that night: (TIPLOC, road) -> night -> (cars, the units there at the peak, all).
+    A unit is there from its arrival to its departure, round the week; one with no departure in the week is
+    counted for its own night only (to noon the next day). A night runs from noon to noon."""
     out: Dict[Tuple[str, str], Dict[int, Tuple]] = {}
-    for k, got in spells.items():
+    for k, got in _spells(links).items():
         round_week = [(a + w, b + w, u) for a, b, u in got for w in (-_WEEK, 0, _WEEK)]
         nights: Dict[int, Tuple] = {}
         for a, _b, _u in round_week:
@@ -1069,32 +1102,26 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
         for _cars, units, _all in over.values():
             for u in units:
                 add(OVER, u.key, (u.day, u.key), loc, rd, u.train_in, u.train_out, f"{what}: {_said(rule)}")
+    # (22 Dec 2026) a road is blocked only while the other holds too much: a unit on it is flagged when it comes in
+    # or leaves at such a time (Horsham's No. 3 Down Siding filled at 19:08 and left at 08:06, while No. 2 held 8
+    # cars from 01:10 to 05:25 only)
+    spells = _spells(links)
     for p in blocking:
         for (loc, rd) in p.roads:
-            if p.rule.what == FORMATION:
-                # each formation standing there that night (the units one train brings in), any but those named
-                full = sorted(night for night, got in by_road.get((loc, rd), {}).items()
-                              if any(n not in p.rule.sizes for n in _formations(got[2], cars_of)))
-                for (bl, br) in sorted(p.blocks):
-                    hit = [night for night in full if by_road.get((bl, br), {}).get(night)]
-                    for night in hit:
-                        for u in by_road[(bl, br)][night][2]:
-                            add(BLOCKED, u.key, (u.day, u.key), bl, br, u.train_in, u.train_out,
-                                f"{p.rule.road} has a formation other than "
-                                f"{' or '.join(str(n) for n in p.rule.sizes)} cars on {night_words(hit)}, which "
-                                f"blocks this road: {_said(p.rule)}")
+            there = spells.get((loc, rd), [])
+            if not there:
                 continue
-            full = [night for night, got in by_road.get((loc, rd), {}).items() if got[0] > p.rule.cars]
-            if not full:
-                continue
+            said = (f"{p.rule.road} has a formation other than {' or '.join(str(n) for n in p.rule.sizes)} cars"
+                    if p.rule.what == FORMATION else
+                    f"{p.rule.road or 'Another road'} has "
+                    f"{f'more than {p.rule.cars} cars' if p.rule.cars else 'units'}")
             for (bl, br) in sorted(p.blocks):
-                hit = [night for night in full if by_road.get((bl, br), {}).get(night)]
-                for night in hit:
-                    for u in by_road[(bl, br)][night][2]:
-                        add(BLOCKED, u.key, (u.day, u.key), bl, br, u.train_in, u.train_out,
-                            f"{p.rule.road or 'Another road'} has "
-                            f"{f'more than {p.rule.cars} cars' if p.rule.cars else 'units'} on {night_words(hit)}, "
-                            f"which blocks this road: {_said(p.rule)}")
+                hit = [lk for _a, _b, lk in spells.get((bl, br), [])
+                       if any(_too_much(p.rule, _there_at(there, t), cars_of, total) for t in _access(lk))]
+                for u in hit:
+                    add(BLOCKED, u.key, (u.day, u.key), bl, br, u.train_in, u.train_out,
+                        f"{said} when this unit comes in or leaves on {night_words([u.day])}, which blocks this "
+                        f"road: {_said(p.rule)}")
     out = []
     for (kind, key, loc, rd, tin, tout, why, ends), ats in grouped.items():
         ats = sorted(set(ats))

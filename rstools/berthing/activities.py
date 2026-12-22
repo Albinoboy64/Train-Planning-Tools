@@ -252,12 +252,16 @@ def _stands(d: UnitDiagram, road: Road) -> List[_Stand]:
     return out
 
 
-def across_versions(diagrams: Sequence[UnitDiagram], road: Road, found=None) -> List[Missing]:
+def across_versions(diagrams: Sequence[UnitDiagram], road: Road, found=None,
+                    shown: Optional[Dict[Key, UnitDiagram]] = None) -> List[Missing]:
     """CET and WASH missing where another version of the same stand has it: the same diagram on other days or
     dates, or the same train in another diagram, standing at the same place on the same road. One without it is
     listed when it stands at least as long as one with it (overnight counts as long as any). `found`: CET only
     where it can be done, and WASH only at a place with a washer whose shunt times are not given (those are
-    wash_timing()'s)."""
+    wash_timing()'s). `shown`: a chart part's diagrams ((weekday, diagram) as nextday.chosen gives them): a
+    version is then listed only on the days that part shows it, while the versions it is compared with are still
+    every one given (22 Dec 2026: a Leaf fall version without CET marked the main part's cell, whose own version
+    has it)."""
     groups: Dict[Tuple, List[_Stand]] = defaultdict(list)
     for d in diagrams:
         if _maint(d):
@@ -281,12 +285,15 @@ def across_versions(diagrams: Sequence[UnitDiagram], road: Road, found=None) -> 
                         and (s.length is None or (h.length is not None and s.length >= h.length))]
                 if not like:
                     continue
+                days = sorted(day for day in s.d.days if shown is None or shown.get((day, s.d.key)) is s.d)
+                if not days:
+                    continue
                 h = like[0]
                 other = "the same diagram" if h.d.key == s.d.key else f"{h.d.key}"
                 out.append(Missing(kind, s.d.key, _day_words(s.d.days), s.loc, s.road, s.train_in, s.train_out,
                                    f"{other} has {'CET' if kind == CET else 'WASH'} here on "
                                    f"{_day_words(h.d.days)}{_dates(h.d)}, standing as long or less; this version"
-                                   f"{_dates(s.d)} has none.", tuple((day, s.d.key) for day in sorted(s.d.days)),
+                                   f"{_dates(s.d)} has none.", tuple((day, s.d.key) for day in days),
                                    s.ends))
     return tidy(out)
 
