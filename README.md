@@ -445,6 +445,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.23** - Berthing chart: tab colours and red tabs
+* **Date split tabs** are in their part's colour, as on the Calendar, never one of the layout's tab colours (Summer was the same blue as most tabs); the base tab keeps the layout's.
+* A date split tab whose trains, times and roads are the same as its base tab's, differing only in unit order or next-day workings, says the split may only be due to an error (May 27: Victoria's summer tab).
+* **Red tabs:** a tab with a light orange next-day fault or a broken berthing rule is red, listed in the Notes; it is worked out each time, so the next chart of a plan put right shows the usual colour.
+
 **5.0.22** - Berthing chart: rule checks made exact
 * **Date splits:** a diagram version without CET or a wash that runs only in a later part no longer marks the main part's cell, whose own version has it; each part lists the versions it shows, under its own dates. May 2027: 12 lines moved to their own part, and one wrong line went.
 * **Blocked roads:** a road is flagged as blocked only when a unit on it comes in or leaves while the other road holds too much, not whenever both are used on the same night (Horsham's No. 3 Down Siding: 2 false flags gone). Horsham's *8/4* likewise.
@@ -460,11 +465,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Worked out from the berths:** two units that leave together and do the same work all day can take each other's diagrams without being listed (East Grinstead). Where the XML names no road, a unit Attune's notes keep for a later working is left for it (St Leonards' depot, where each unit stands two nights). On the December 2026 timetable, 4 differences are listed, not 27.
 * **Brighton Down Siding:** Down Sdg No 1 (roads 1N and 1S) and No 2 (road 2) now show the Thameslink units that stable there.
 * **Date splits:** a note the main part already lists is no longer listed again for each part.
-
-**5.0.19** - Unit reports: units followed by the siding or platform they stable on
-* **Next-day workings without a number (most TLGN diagrams):** a unit is now followed by the siding road or platform where it stables, read from the TRENT print's AP and DP columns (S2, 10, and 8F / 8R for the front and rear of a platform), to the train that leaves that road the next day. Whole trains are matched together, and in a train of two or more units the unit at the front on arrival leaves at the rear, as against the buffers. These links show as *>* and *Siding or platform* under *Linked by*, not as inferred. On the SNGX plan with the XML's next-day numbers set aside, 437 of the 511 such links the XML also gives agreed with it; before, 78 were made.
-* **Depots and sidings with no road shown:** a unit's cycle ends at the major depots' own roads, where units are sorted out on the ground (Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges Thameslink Up depot, Bedford Cauldwell depot), rather than the unit being listed as missing its next-day number. Their sidings are paired like any other. Where the print shows no road, a unit is paired only when its train is the only one of its kind there; otherwise its cycle ends there too, as at a depot. One that ends its cycle at a depot with no WASH, CET or FUEL shown there is listed on *Next-Day Checks*.
-* **Next-Day Checks:** units that stood together on one road and could form the same diagrams share one row, with a *Location* column. The TLGN print of December 2026 now gives 29 rows, not 954. A stabled unit is matched to the nearest day first.
 
 ## Command line (optional)
 
