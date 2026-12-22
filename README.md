@@ -424,10 +424,10 @@ Data that comes with the app:
 
 * Section 4 possessions (the Section 4 check's built-in rule set): Network Rail's Engineering Access Statement, 2027 timetable, version 4.
 * Station locations: the Department for Transport's NaPTAN rail stops (Open Government Licence v3.0).
-* Railway lines, route mileages, points, buffer stops and mileposts: Network Rail's track model, extract of 10 February 2025 (Open Government Licence v3.0). Contains OS data © Crown copyright and database rights 2023 Ordnance Survey AC0000849662.
+* Railway lines, route mileages, points, buffer stops and mileposts: Network Rail's track model, extract of 23 November 2026 (Open Government Licence v3.0). Contains OS data © Crown copyright and database rights 2023 Ordnance Survey AC0000849662.
 * Signals, level crossings, platforms, tunnels, bridges and electrified lines: © OpenStreetMap contributors (Open Database Licence).
 * Background map: Ordnance Survey's OS Open Zoomstack. Contains OS data © Crown copyright and database right (Open Government Licence v3.0).
-* Running lines, sectional running times and timing points: Network Rail's BPLAN geography (Open Government Licence v3.0).
+* Running lines, sectional running times and timing points: Network Rail's BPLAN geography, from the Rail Data Marketplace (Open Government Licence v3.0).
 * Platforms, running lines and signals for Live: Network Rail's TPS network model (Network Rail's data feeds licence).
 * Station codes for the capacity report: Network Rail's CORPUS (data feeds licence). Train service codes: Network Rail's CORPUS Train Service Codes, from the Rail Data Marketplace.
 * Delay reasons, and the names of the train describer's signalling bits: the Open Rail Data wiki (CC BY-SA 4.0). What the bits mean is learned from Network Rail's train describer feed (data feeds licence).
@@ -445,6 +445,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.24** - Credits: the map data's sources as shipped
+* **Credits:** the README and the notices inside the app named the track model as the extract of 10 February 2025, though 5.0.2 moved the map to the extract of 23 November 2026; both now give the right date, and a test checks it against the shipped tracks. BPLAN is now credited to the Rail Data Marketplace, where it comes from, not the Open Rail Data wiki.
+
 **5.0.23** - Berthing chart: tab colours and red tabs
 * **Date split tabs** are in their part's colour, as on the Calendar, never one of the layout's tab colours (Summer was the same blue as most tabs); the base tab keeps the layout's.
 * A date split tab whose trains, times and roads are the same as its base tab's, differing only in unit order or next-day workings, says the split may only be due to an error (May 27: Victoria's summer tab).
@@ -459,12 +462,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Berthing chart:** *Rows for each berth* (`--rows`): *As built*, *To each berth's capacity* (a row per 4 cars; 13 to 16 cars: 4 rows) or *To the units shown*; a note with no room becomes a hover note, its berth's name ending *(note)*. Victoria platform 15 holds 12 cars. At Horsham No 2 Carriage (*8/4*) another formation blocks Down Siding South. Preston Park's sidings hold their capacities together. A siding's road reads *road 2*, not *platform 2*.
 * **Unit reports:** *Carry over the week* repeats only units followed Monday to Sunday (TLGN: 26 flagged, not 1,961); MAINT units and units that never run are not held to the limits.
 * **Major depots:** *Assume units at the major depots get a wash, CET and fuel* (`--depot-acts`, off unless ticked), for unit reports and chart highlights.
-
-**5.0.20** - Berthing chart: fewer false alerts, and Brighton's Down Sidings shown
-* **Next-day checks:** a train that turns back at a signal just outside a station now counts as coming in from that signal's side (placed from Network Rail's TPS model), so Barnham's platform 1 is no longer flagged every night. One that turns back through a yard on its way in (Streatham Hill's Up Sidings) gives no end, as the yard may lead to either.
-* **Worked out from the berths:** two units that leave together and do the same work all day can take each other's diagrams without being listed (East Grinstead). Where the XML names no road, a unit Attune's notes keep for a later working is left for it (St Leonards' depot, where each unit stands two nights). On the December 2026 timetable, 4 differences are listed, not 27.
-* **Brighton Down Siding:** Down Sdg No 1 (roads 1N and 1S) and No 2 (road 2) now show the Thameslink units that stable there.
-* **Date splits:** a note the main part already lists is no longer listed again for each part.
 
 ## Command line (optional)
 

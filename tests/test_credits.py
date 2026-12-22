@@ -61,3 +61,15 @@ def test_the_readme_credits_each_data_source_the_notices_name():
                  "Met Office", "Estimates of station usage", "Qt for Python", "pypdfium2", "PyInstaller"):
         assert name in part, name
     assert not re.search(r"charset", part)                       # (left out of the exe: not credited as used)
+
+
+def test_the_track_models_credit_gives_the_extract_the_app_ships():
+    """The README's data list and the notices name the track model's extract by date: both must give the one the
+    shipped tracks were made from (5.0.2 moved to the 23 November 2026 extract and both still said 10 February
+    2025 until 5.0.24)."""
+    from rstools.network import datadates
+    day = datadates._day(datadates.model_date())
+    assert day
+    for text in (_read("README.md"), _read("rstools", "assets", "THIRD_PARTY_NOTICES.txt")):
+        said = re.findall(r"[Tt]rack [Mm]odel,? extract of (\d{1,2} [A-Z][a-z]+ \d{4})", text)
+        assert said and set(said) == {day}, said
