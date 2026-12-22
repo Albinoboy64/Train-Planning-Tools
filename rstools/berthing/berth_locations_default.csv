@@ -19,8 +19,8 @@ Brighton,Plat 8,BRGHTN,8;8F,
 Brighton,Plat 3N 4 car MAX,BRGHTN,3N,
 Brighton,Wall Siding RECP,BRGHWS,REC,
 Brighton,Wall Siding 2,BRGHWS,S2,
-Brighton,Down Sdg No 1,,,No TIPLOC in the XML yet: add it here when known
-Brighton,Down Sdg No 2,,,No TIPLOC in the XML yet: add it here when known
+Brighton,Down Sdg No 1,BRGHTTY,1N;1S,
+Brighton,Down Sdg No 2,BRGHTTY,2,
 Caterham,Plat 1,CATERHM,1;1F,
 Caterham,Plat 2,CATERHM,2;2F,
 Caterham,Siding,CATECHS,*,

@@ -1364,7 +1364,10 @@ def test_stage14_the_built_in_chart_has_the_owner_s_corrections_q029():
     listed = load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-such-list.csv")).sheets
     assert listed[norm("Haywards Heath")][norm("Plat 4")].tiploc == "HYWRDSH"
     assert listed[norm("Hove Yard")][norm("Up Loop (Plat 1)")].tiploc == "HOVE"
-    assert listed[norm("Brighton")][norm("Down Sdg No 1")].tiploc == ""          # (no TIPLOC in the XML yet)
+    # (5.0.20) Brighton Down Siding, the Thameslink top yard: No 1 is roads 1N and 1S, No 2 is road 2
+    assert (listed[norm("Brighton")][norm("Down Sdg No 1")].tiploc,
+            listed[norm("Brighton")][norm("Down Sdg No 1")].codes) == ("BRGHTTY", ("1N", "1S"))
+    assert listed[norm("Brighton")][norm("Down Sdg No 2")].codes == ("2",)
     assert norm("No 3 Carriage") not in listed[norm("Horsham")]
 
 

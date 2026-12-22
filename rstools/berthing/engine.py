@@ -1260,6 +1260,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     flagged = any(s.flag for s in berthing.stays) or any(s.flag for s in berthing.alone)
     if main_span is not None and split_dates:
         parts = []
+        # (5.0.20) a part's note the main part already has is the same thing again: listed once, without dates
+        main_notes, main_acts = set(notes_only), set(acts)
         for other in spans:
             if other == main_span:
                 continue
@@ -1267,7 +1269,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             read_p = _stays(xml_paths, lambda m: None, next_day, _keep_for(other, spans), xmls)
             if marks:
                 acts += [f"{other.label()}: {n}" for n in _mark_activities(xmls, _keep_for(other, spans), read_p[1],
-                                                                            marks, checker)]
+                                                                            marks, checker) if n not in main_acts]
             colour = (split_colours or {}).get(other.dates(), "")
             if split_all and colour:
                 changed = _changed(versions(main_span, seen), versions(other, seen))
@@ -1280,7 +1282,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             _p, lay, more = _fill(layout, xml_paths, lambda m: None, fleets, read_p, extra, maint)
             parts.append((other, lay))
             warnings += [f"{other.label()}: {w}" for w in more if w not in warnings]
-            notes_only += [f"{other.label()}: {n}" for n in read_p[1].notes if not n.endswith(":")]
+            notes_only += [f"{other.label()}: {n}" for n in read_p[1].notes
+                           if not n.endswith(":") and n not in main_notes]
             flagged = flagged or any(s.flag for s in read_p[1].stays + read_p[1].alone)
         left: List[str] = []
         filled, n_split = _split_sheets(filled, main_span, parts, split_colours, split_all, left)
