@@ -1684,7 +1684,7 @@ def test_inferred_links_work_out_each_place_pair_once(monkeypatch):
     monkeypatch.setattr(U, "_closeness", lambda a, b, d: (calls.append((a, b)), real(a, b, d))[1])
     diagrams = [TrentDiagram("BI", str(k), "SX", "LTP", "13/12/2026", "15/05/2027", "377/4",
                              [TrentRow(loc, None, 300 + k, f"5A{k:02d}BI", "", [str(k)], 1.0),
-                              TrentRow(end, 900, None, "", "STABLD", [], None)], 1.0, 0.0, 1.0)
+                              TrentRow(end, 900, None, "", "STABLD", [], None, ap="1")], 1.0, 0.0, 1.0)
                 for k, (loc, end) in enumerate([("BRGHTN", "HORSHAM"), ("HORSHAM", "BRGHTN"), ("VICTRIC", "BRGHTN"),
                                                 ("BRGHTN", "VICTRIC")] * 3)]
     U.follow_units(TrentData("t", diagrams, [], "VL29"), None, list(range(5)))

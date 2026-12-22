@@ -255,31 +255,34 @@ def _closeness(a: str, b: str, depots: Optional["Depots"]) -> Optional[int]:
     return 2 if len(a) >= 4 and a[:4] == b[:4] else None
 
 
-# The major depots, whose units are sorted out on the ground (the owner, 22 Dec 2026): a unit stabling here
-# could form anything the next day, so its cycle ends here unless the XML names its next working (never matched
-# or inferred, even on a road the print shows)
-CYCLE_END_DEPOTS = frozenset({"Lovers Walk", "Stewarts Lane", "Selhurst", "Three Bridges", "Hornsey",
-                              "Bedford Cauldwell", "Cricklewood"})
-_CYCLE_END_TIPLOCS = frozenset({"LOVRSWS", "STWTTMD", "STWTBS", "SLHRSTD", "SLHRSTF", "SLHDGUL", "SLHDSRX",
-                                "SLHDTRB", "SLHDYRD", "THBDUTD", "THBDUTE", "THBDNCS", "THBDDTE", "THBDTGS",
-                                "THBDTGE", "HRNSYMD", "HRNSDRS", "HRNS176", "BEDFDCD", "BEDFDWR", "BEDFDCS",
-                                "BEDFCW2", "CRKLDAE", "CRKLDPS", "CRKLWRL", "CRKLREC", "CRKLDNJ"})
-# Berthing sidings at those depots, paired like any other siding (the owner, 22 Dec 2026): by the XML's next-day
-# number, else by the road the print shows; a unit there with no road shown ends its cycle
-ROAD_SIDINGS = frozenset({"SLHRSTF", "STWTBS", "THBDTGS", "THREE BRIDGES TILGATE SDGS"})
+# The major depots' own roads, where units are sorted out on the ground (the owner, 22 Dec 2026): a unit stabling
+# here could form anything the next day, so its cycle ends here unless the XML names its next working (never
+# matched by road or inferred). Everywhere else, the depots' sidings included, a unit is paired by the XML's
+# next-day number or the road the print shows; with no road shown, only a train that is the only one of its kind
+# there is paired, and otherwise the unit's cycle ends there too
+DEPOT_ROADS = frozenset({
+    "LOVRSWS",                                                      # Lovers Walk T&RSMD
+    "SLHRSTD", "SLHDGUL", "SLHDSRX", "SLHDTRB", "SLHDYRD",          # Selhurst T&RSMD and its depot roads
+    "STWTTMD",                                                      # Stewarts Lane T&RSMD
+    "HRNSYMD", "HRNS176", "HORNSEY E.M.U.D.", "HORNSEY EMUD",       # Hornsey EMUD
+    "THBDUTD", "THBDUTE", "THREE BRIDGES UP TL DEPOT",              # Three Bridges TL Up Depot
+    "BEDFDCD", "BEDFDWR", "BEDFCW2", "BEDFORD CAULDWELL DEPOT",     # Bedford Cauldwell Depot
+})
+
+
+def depot_road(loc: str) -> bool:
+    """True for a major depot's own road (DEPOT_ROADS), where units are never paired but by the XML."""
+    return " ".join(loc.split()).upper() in DEPOT_ROADS
 
 
 def ends_cycle(loc: str, depots: Optional["Depots"], road: Optional[str] = None) -> bool:
-    """True where a unit's cycle ends rather than being matched onwards: the major depots (CYCLE_END_DEPOTS), and
-    any other depot where the print shows no road it stands on (`road` ''; None: not asked), as the depot can send out
-    any of its units the next day. At a major depot's sidings that show roads (ROAD_SIDINGS) only a unit with no
-    road shown ends its cycle."""
-    if " ".join(loc.split()).upper() in ROAD_SIDINGS:
-        return not road
-    if depots is not None:
-        depot = depots.depot_of(loc)
-        return depot in CYCLE_END_DEPOTS or bool(depot and road == "")
-    return loc.upper() in _CYCLE_END_TIPLOCS
+    """True where a unit's cycle ends rather than being matched onwards by road: a major depot's own road
+    (DEPOT_ROADS), and anywhere the print shows no road (`road` ''). With `road` None (not asked), any depot."""
+    if depot_road(loc):
+        return True
+    if road is None:
+        return bool(depots is not None and depots.depot_of(loc))
+    return road == ""
 
 
 def idle_depot(x: DayDiagram, depots: Optional["Depots"]) -> str:
@@ -398,10 +401,16 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
     berthed = 0
     for i, d in enumerate(days[:-1]):
         later = days[i + 1:]
-        open_ends = [x for x in per_day[d] if (d, x.key) not in succ and not ends_cycle(x.end_loc, depots, x.end_road)
+        open_ends = [x for x in per_day[d] if (d, x.key) not in succ and not depot_road(x.end_loc)
                      and (d not in covered or (d, x.key) in stabled or (d, x.key) not in links)]
-        # first whole trains, by the siding or platform road they stable on and leave from the next day
-        for x, y, kind in berth_match(open_ends, [y for y in per_day[later[0]] if (later[0], y.key) not in pred]):
+        # first whole trains, by the siding or platform road they stable on and leave from the next day; then, with
+        # no road shown, a train that is the only one of its kind there
+        pairs = berth_match([x for x in open_ends if x.end_road],
+                            [y for y in per_day[later[0]] if (later[0], y.key) not in pred])
+        ended, formed = {x.key for x, _y, _k in pairs}, {y.key for _x, y, _k in pairs}
+        pairs += berth_match([x for x in open_ends if not x.end_road and x.key not in ended],
+                             [y for y in per_day[later[0]] if (later[0], y.key) not in pred and y.key not in formed])
+        for x, y, kind in pairs:
             succ[(d, x.key)] = ((later[0], y.key), kind)
             pred.add((later[0], y.key))
             if kind == "berth":
@@ -411,6 +420,8 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
             detail[(d, x.key)] = _why((d, x.key), (later[0], y.key), node, depots, 0, cause_of(d, x)
                                       + ", and its train is the only one of its kind to stable there and the only "
                                       "one of its kind to leave the next day (no road shown)")
+        # with no road shown and its train not the only one of its kind, the unit's cycle ends there, as at a depot
+        open_ends = [x for x in open_ends if (d, x.key) not in succ and x.end_road]
         # a unit that stands all day (or whose note skips days) can form a diagram on any later day
 
         def free(x: DayDiagram, d: int = d, later: List[int] = later) -> Tuple[int, List[Tuple[int, DayDiagram]]]:
@@ -458,7 +469,7 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
             found_text = (", ".join(f"{DAYS[d2]} {k}" for d2, k in found_keys[:8])
                           + (" ..." if len(found_keys) > 8 else ""))
             if len(group) > 1:
-                stood = f"{len(group)} units stable here{' on road ' + road if road else ' (no road shown)'}"
+                stood = f"{len(group)} units stable here on road {road}"
                 what = (f"{stood} and {plural(len(found_keys), 'diagram')} could be formed from them ({found_text}); "
                         "which unit forms which is not known" if len(found_keys) >= len(group) else
                         f"{stood} but only {plural(len(found_keys), 'diagram')} could be formed from them "
@@ -470,7 +481,7 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
             for x in group:
                 ambiguous[(d, x.key)] = {
                     "day": DAYS[d], "diagram": x.key, "fleet": fleet,
-                    "check": "Units alike, no road shown" if len(group) > 1 and not road else "Next-day number missing",
+                    "check": "Next-day number missing",
                     "where": f"{names.get(loc, loc)} ({loc})" + (f" road {road}" if road else ""),
                     "detail": what + f"{DASH}not followed further"}
     if ambiguous:

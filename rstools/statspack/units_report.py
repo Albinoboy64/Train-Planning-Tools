@@ -417,8 +417,7 @@ def attach_possible(units: List[UnitWeek], per_day: Dict[int, List[DayDiagram]],
                                                            if mode == "over" else "Every unit is listed."))]
 
 
-CHECK_ORDER = ("Next-day number missing", "Berthed in a different place", "No WASH, CET or FUEL at the depot",
-               "Units alike, no road shown")
+CHECK_ORDER = ("Next-day number missing", "Berthed in a different place", "No WASH, CET or FUEL at the depot")
 
 
 def checks_report(units: List[UnitWeek]) -> List[Report]:

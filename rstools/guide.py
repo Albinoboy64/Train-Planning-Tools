@@ -1223,15 +1223,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' fleet starting where it stabled (same place, then the same depot, then the same station area);'
              ' those links are shown as >? and counted under Linked by as inferred, and the Notes tab says which'
              ' days were inferred.'),
-            ("Depots end a unit's cycle where the print shows no road the unit stands on. The major depots,"
-             ' where units are sorted out on the ground, always do: Lovers Walk, Selhurst, Stewarts Lane, Three'
-             ' Bridges, Hornsey, Bedford Cauldwell and Cricklewood. Their berthing sidings (Selhurst Field Sidings,'
-             ' Stewarts Lane Berthing Sidings and Three Bridges Tilgate Sidings) are paired like any other siding.'
-             " A depot can send out any of its units the next day, so nothing is inferred from there and the"
-             " unit's cycle ends (shown as the"
-             ' end of its chain). A next-day working the XML states is still followed. A unit ending its cycle at'
-             ' a depot with no WASH, CET or FUEL shown at any of its roads is listed on Next-Day Checks, so the'
-             ' work it gets there can be checked.'),
+            ("A unit's cycle ends at the major depots' own roads, where units are sorted out on the ground:"
+             ' Lovers Walk, Selhurst, Stewarts Lane, Hornsey, the Three Bridges Thameslink Up depot and Bedford'
+             ' Cauldwell depot. Only a next-day working the XML states is followed from there. Everywhere else,'
+             ' the depots\' sidings included (Selhurst Field, Stewarts Lane Berthing, Tilgate, Bedford C S,'
+             ' Cricklewood), a unit is paired by the XML\'s next-day number or the road the print shows. Where the'
+             ' print shows no road, a unit is paired only when its train is the only one of its kind to stable'
+             ' there and to leave the next day; otherwise its cycle ends there too, as at a depot (shown as the'
+             ' end of its chain). A unit ending its cycle at a depot with no WASH, CET or FUEL shown at any of its'
+             ' roads is listed on Next-Day Checks, so the work it gets there can be checked.'),
             ("Which locations are depots: the depot list in Settings > Depots has every road of GTR's depots"
              ' (SNGX: Lovers Walk, Selhurst, St Leonards and Stewarts Lane; TLGN: Hornsey, Three Bridges with its'
              ' Down Thameslink and Tilgate sidings, Bedford Cauldwell and Cricklewood), grouped by depot (so'
@@ -1250,8 +1250,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' starting where it stabled, best match first: same place, same depot, same station area); it is'
              ' marked inferred with the reason next-day number missing. If more than one could be formed, or'
              ' another unit could form the same one, the unit is not followed further: it is listed on Next-Day'
-             ' Checks with the candidates, one row for the units that stood together (Units alike, no road'
-             ' shown: a siding of identical units where the print shows no roads). A unit that stands'
+             ' Checks with the candidates, one row for the units that stood together on the same road. A unit that'
+             ' stands'
              ' (berths) all day is followed to the diagram that leaves where it stands, on the days after; if it'
              ' stands somewhere other than where it arrived (a different siding), or the diagram it forms starts'
              ' somewhere else, that is flagged there too.'),
