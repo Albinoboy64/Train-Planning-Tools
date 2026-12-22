@@ -530,6 +530,7 @@ TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [-
                [--calendar]   (with --split-dates: a Calendar tab after the cover, every date in its part's colour)
                [--cell-notes units acts trains] [--only-changed]   (a hover note on each unit's cells: its units and next-day diagram, activities, trains in and out; with --mark-splits, only the changed words marked)
                [--colour-key]   (a key beside each sheet to the colours used on it)
+               [--rows full|capacity|shown]   (each berth's rows: as built, a row per 4 cars, or only those its units need)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml ...] [NEXT_TT.xml ...] --period FIRST:LAST [--sheets whole|weekly|both]   (a dated chart; also --others, --summary, --mark-activities, --mark-rules)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--short-weeks] [--each-split] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
                [--operators SNGX,TLGN,Other] [--cell-notes units acts trains]   (only those operators' units; a hover note on each row)

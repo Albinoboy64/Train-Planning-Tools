@@ -1,0 +1,94 @@
+"""(5.0.21) A berthing chart's three layouts: each berth's box as built, to its capacity (a row for each 4 cars),
+or to the units shown, with any note that no longer fits put in a hover note on the berth's name."""
+import openpyxl
+import pytest
+
+from rstools.berthing import writer
+from rstools.berthing.layout import NOTE_MARK, Block, Cell, GridSheet, Layout, read_chart
+
+
+def _row(*texts):
+    return [Cell(t) if t else None for t in texts] + [None] * (16 - len(texts))
+
+
+def _layout():
+    full = Block("Plat 1", "12", units={0: _row("4 377 2340", "4 377 0608"), 1: _row("(4 377)")})
+    long_cap = Block("Plat 2", "14", units={0: _row("4 387 0041")}, notes={1: ("CET", "")})
+    empty = Block("Plat 3", "8", notes={1: ("No", "Permissive")})
+    say = "Overnight berthing preference: Plat 4, then 1, then 2, and nothing over 8 cars after 22:00."
+    boxed = Block("Plat 4", "4", units={0: _row("4 171 2311")}, notes={1: (say, "")})
+    return Layout("", "Cover", [], [GridSheet("Sheet", blocks=[full, long_cap, empty, boxed],
+                                              sections=["Platforms"])]), say
+
+
+@pytest.mark.parametrize("cap, rows", [("12", 3), ("13", 4), ("16", 4), ("8/4", 2), ("12 GX", 3), ("", 1)])
+def test_a_box_is_a_row_for_each_4_cars_its_berth_holds(cap, rows):
+    assert writer.box_rows(Block("Plat", cap), "capacity", 9) == rows
+
+
+def test_a_box_holds_every_unit_on_it_whatever_its_capacity():
+    blk = Block("Plat", "4", units={2: _row("X")})
+    assert writer.box_rows(blk, "capacity", 9) == 3 and writer.box_rows(blk, "shown", 9) == 3
+    assert writer.box_rows(Block("Plat", "12"), "shown", 9) == 1
+    assert writer.box_rows(blk, "full", 9) == 9
+
+
+def _boxes(path):
+    ws = openpyxl.load_workbook(path)["Sheet"]
+    starts = {}
+    for r in range(1, ws.max_row + 1):
+        a = ws.cell(r, 1).value
+        if isinstance(a, str) and a.startswith("Plat "):
+            starts[a] = r
+    return ws, starts
+
+
+def test_each_layout_sizes_the_boxes_and_moves_notes_with_no_room(tmp_path):
+    layout, say = _layout()
+    heights = {}
+    for mode in writer.ROW_MODES:
+        path = str(tmp_path / f"{mode}.xlsx")
+        writer.write(layout, path, rows=mode)
+        ws, starts = _boxes(path)
+        names = sorted(starts, key=starts.get)
+        heights[mode] = [starts[b] - starts[a] for a, b in zip(names, names[1:])]
+        if mode == "full":
+            assert names == ["Plat 1", "Plat 2", "Plat 3", "Plat 4"]
+            assert not any(ws.cell(r, 1).comment for r in starts.values())
+        elif mode == "capacity":
+            assert "Plat 3" in starts and "Plat 4" + NOTE_MARK in starts        # 8 cars: room for its note
+        if mode == "shown":
+            # the notes under Plat 3's name have no room when it shows nothing: kept whole in its hover note
+            r = starts["Plat 3" + NOTE_MARK]
+            assert ws.cell(r, 1).comment.text == "No Permissive"
+            values = [ws.cell(x, c).value for x in range(1, ws.max_row + 1) for c in (1, 2)]
+            assert "No" not in values and "Permissive" not in values
+            r = starts["Plat 4" + NOTE_MARK]
+            assert ws.cell(r, 1).comment.text == say
+            assert say not in [c.value for row in ws.iter_rows() for c in row]
+            assert ws.cell(starts["Plat 2" + NOTE_MARK], 1).comment.text == "CET"
+    assert heights["full"][0] == heights["full"][1] == heights["full"][2]       # as built: every box alike
+    assert heights["capacity"] == [3, 4, 2]                                    # 12, 14 and 8 cars
+    assert heights["shown"] == [2, 1, 1]                                       # Plat 2's CET note: hover note
+
+
+def test_a_compressed_chart_reads_back_with_the_same_berths_and_units(tmp_path):
+    layout, _say = _layout()
+    for mode in writer.ROW_MODES:
+        path = str(tmp_path / f"{mode}.xlsx")
+        writer.write(layout, path, rows=mode)
+        back = read_chart(path)
+        blocks = back.sheets[0].blocks
+        assert [b.label for b in blocks] == ["Plat 1", "Plat 2", "Plat 3", "Plat 4"], mode
+        assert [sorted(c.text for row in b.units.values() for c in row if c) for b in blocks] == \
+            [sorted(["4 377 2340", "4 377 0608", "(4 377)"]), ["4 387 0041"], [], ["4 171 2311"]], mode
+
+
+def test_the_command_line_takes_rows_only_for_a_new_chart(capsys):
+    import TrainPlanningTools as tpt
+    with pytest.raises(SystemExit):
+        tpt.main(["berthing", "--compare", "a.xlsx", "b.xlsx", "--rows", "shown"])
+    assert "--rows cannot be used with --compare" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        tpt.main(["berthing", "--xml", "a.xml", "--rows", "tiny"])
+    assert "invalid choice" in capsys.readouterr().err

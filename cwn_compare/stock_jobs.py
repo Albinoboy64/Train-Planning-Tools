@@ -133,7 +133,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                        short_weeks=o.berth_short_weeks, part=part,
                                        cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed,
                                        calendar=o.berth_calendar, colour_key=o.berth_colour_key,
-                                       maint=o.berth_maint)
+                                       maint=o.berth_maint, rows=o.berth_box_rows)
             res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks) if o.berth_split_files
                    else chart())
         elif mode == "berth_dated":
@@ -150,7 +150,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                      others=mine(2), summary=o.berth_summary, rule_files=o.berth_rule_files,
                                      activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
                                      rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
-                                     maint=o.berth_maint)
+                                     maint=o.berth_maint, rows=o.berth_box_rows)
             except dated.NeedsFiles as exc:
                 q.put(("berth_needs", str(exc)))
                 return

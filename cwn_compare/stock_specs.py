@@ -8,7 +8,8 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "book_station", "book_platforms", "book_list", "book_group", "book_notes", "book_hidden_ops",
               "book_timetable",
               "book_services", "book_label", "book_merge", "book_days", "berth_files", "berth_issue", "berth_counts",
-              "berth_summary", "berth_maint", "berth_notes", "berth_timetable", "berth_next", "berth_split",
+              "berth_summary", "berth_maint", "berth_box_rows", "berth_notes", "berth_timetable", "berth_next",
+              "berth_split",
               "berth_mark_acts",
               "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_short_weeks", "berth_split_files",
               "berth_mark_rules", "berth_cell_notes", "berth_only_changed", "berth_colour_key", "split_staggers",
@@ -126,6 +127,8 @@ NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
 # a dated chart's sheets (rstools.berthing.dated.SHEETS): (key, words)
 PERIOD_SHEETS = (("whole", "A sheet for each location"), ("weekly", "A sheet for each location and week"),
                  ("both", "Both"))
+# (5.0.21) how tall each berth's box is on a new chart (rstools.berthing.writer.ROW_MODES): (key, words)
+BOX_ROWS = (("full", "As built"), ("capacity", "To each berth's capacity"), ("shown", "To the units shown"))
 CELL_NOTES = (("units", "Show unit numbers"), ("acts", "Show activities"), ("trains", "Show trains in and out"))
 # the merge check's day groups (rstools.statspack.merges.GROUPINGS; a Stats Pack task before 5.0.8)
 MERGE_DAYS = (("neighbours", "Neighbouring days only (SX, MTWO, TWThO...)"), ("any", "Any days (MWFO, TThO...)"))

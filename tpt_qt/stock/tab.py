@@ -431,6 +431,14 @@ class StockTab(RunPage, QWidget):
         self.period_sheets.setToolTip("One sheet for each location across every night, a sheet for each location "
                                       "and week (Friday night to Saturday morning), or both.")
         self.period_lbl = form.add_row("Nights", self.period, self.period_sheets, key="period")
+        from cwn_compare.stock_specs import BOX_ROWS
+        self.box_rows = QComboBox()
+        for key, words in BOX_ROWS:
+            self.box_rows.addItem(words, key)
+        self.box_rows.setToolTip("How tall each berth's box is: as the layout has it, a row for each 4 cars the "
+                                 "berth holds, or only the rows its units need. A note with no room goes in a hover "
+                                 "note on the berth's name.")
+        self.box_rows_lbl = form.add_row("Rows for each berth", self.box_rows, key="box_rows")
         self.counts = QCheckBox("Show unit counts for each siding location")
         self.notes = QCheckBox("Show location notes on the chart")
         self.summary = QCheckBox("Add a front page with each location's counts")
@@ -714,6 +722,7 @@ class StockTab(RunPage, QWidget):
         self.counts.setChecked(f.berth_counts)
         self.summary.setChecked(f.berth_summary)
         self.maint.setChecked(f.berth_maint)
+        self.box_rows.setCurrentIndex(max(0, self.box_rows.findData(f.berth_box_rows)))
         self.use_others.setChecked(f.use_others)
         self.operator.set_chosen([f.berth_operator])
         self.berth_leave_out, self.berth_add = f.berth_leave_out, f.berth_add
@@ -788,7 +797,7 @@ class StockTab(RunPage, QWidget):
             berth_dates=self.cover_dates.text(), berth_period=self.period.text(),
             berth_period_sheets=self.period_sheets.currentData() or "whole",
             berth_counts=self.counts.isChecked(), berth_summary=self.summary.isChecked(),
-            berth_maint=self.maint.isChecked(),
+            berth_maint=self.maint.isChecked(), berth_box_rows=self.box_rows.currentData() or "full",
             use_others=self.use_others.isChecked(), berth_operator=self.operator.value() or "SNGX",
             berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=self.notes.isChecked(),
             berth_next=self.next_from.currentData() or "attune", berth_split=self.split.isChecked(),
@@ -1006,7 +1015,7 @@ class StockTab(RunPage, QWidget):
                         ("use_others", (self.use_others,)),
                         ("operator", (self.op_lbl, self.operator, self.places, self.places_lbl)),
                         ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,)),
-                        ("maint", (self.maint,)),
+                        ("maint", (self.maint,)), ("box_rows", (self.box_rows_lbl, self.box_rows)),
                         ("next_day", (self.next_lbl, self.next_from, self.road_ends)),
                         ("split", (self.split,)),
                         ("name_splits", (self.name_splits,)), ("parts", (self.short_weeks, self.split_files))):

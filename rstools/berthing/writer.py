@@ -13,8 +13,8 @@ from rstools.clock import clock as _hhmm
 from dataclasses import dataclass, field
 
 from .chart import FLAG_FILL, STP_FILL, fix_text
-from .layout import (COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, SECTION_HEAD, SECTION_LINE, Block,
-                     Cell, CoverRow, DepotSheet, GridSheet, Layout, text_shade)
+from .layout import (COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, NOTE_MARK, SECTION_HEAD,
+                     SECTION_LINE, Block, Cell, CoverRow, DepotSheet, GridSheet, Layout, text_shade)
 
 FONT = "Arial"
 HEADER_FILL = "FFFF00"
@@ -26,7 +26,12 @@ COUNT_FILL = "EDEDED"
 OVER_FILL = "FFC7CE"            # more cars than the siding location holds
 DAY_WIDTH = 17.0
 ROW_HEIGHT = 15.0
-MIN_ROWS = 3                    # rows in every berth's box, at least
+MIN_ROWS = 3                    # rows in every berth's box, at least (as built: ROW_MODES' "full")
+# (5.0.21, the owner) how tall each berth's box is: "full", as built (every box on a sheet as tall as its tallest, at
+# least MIN_ROWS); "capacity", one row for each 4 cars it holds, rounded up (12 cars: 3 rows; 13 to 16: 4), or as
+# many as the units shown need; "shown", only the rows its units need. A note that no longer fits goes in a hover
+# note on the berth's name, which ends NOTE_MARK
+ROW_MODES = ("full", "capacity", "shown")
 LONG_NOTE = 40                  # a note longer than this goes on its own full-width row under the location
 OTHER_PREFIX = "Other – "          # the label of a berth made for a location that is not on the chart's sheets
 WIDE_LABEL_CAP = 80.0           # column A's widest, for the 'Other - ...' labels and the counts headings
@@ -217,14 +222,24 @@ def _border(left: str = "", right: str = "", bottom: str = "", left_colour: str 
 def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
           legend: Sequence[str] = (), notes: Sequence[str] = (), counts: bool = False,
           summary: Optional[tuple] = None, mark: Optional[Marking] = None,
-          calendar: Optional[Callable[[Any, int], Any]] = None):
+          calendar: Optional[Callable[[Any, int], Any]] = None, rows: str = "full"):
     """Save the chart. `mark`: the hover notes and word marking the planner chose (Marking; None: neither).
     `calendar(wb, index)` adds the date splits' Calendar tab after the cover (and the front page).
     `cover` rewrites each cover line (issue, dates); `legend` lines are added to the cover;
     `notes` go on a Notes sheet at the end; `counts` adds the unit counts of each siding location. `summary`
     (its title and the most diagrams of each unit type, berthing.summary.diagram_counts) adds the front page
     after the cover, its counts Excel formulas over the location sheets; a third item, a dated chart's dates,
-    gives it a column group for each date."""
+    gives it a column group for each date. `rows`: how tall each berth's box is (ROW_MODES)."""
+    token = _ROWS.set(rows if rows in ROW_MODES else "full")
+    try:
+        _write(layout, path, cover, legend, notes, counts, summary, mark, calendar)
+    finally:
+        _ROWS.reset(token)
+
+
+def _write(layout: Layout, path: str, cover: Callable[[str], str], legend: Sequence[str], notes: Sequence[str],
+           counts: bool, summary: Optional[tuple], mark: Optional[Marking],
+           calendar: Optional[Callable[[Any, int], Any]]):
     import openpyxl
     from rstools.xlsave import save_workbook
     from rstools.fsutil import sheet_title
@@ -405,6 +420,24 @@ def _put(cell, unit: Optional[Cell], mark: Optional[Marking]) -> bool:
 
 
 _LAST: ContextVar[int] = ContextVar("berthing_last_column", default=18)
+_ROWS: ContextVar[str] = ContextVar("berthing_row_mode", default="full")
+
+
+def capacity_cars(capacity: str) -> Optional[int]:
+    """The cars a berth holds, from its capacity ('12', '8/4' or '12 (8 car)': the first number), or None."""
+    m = re.match(r"\s*(\d+)", capacity or "")
+    return int(m.group(1)) if m and int(m.group(1)) > 0 else None
+
+
+def box_rows(blk: Block, mode: str, sheet_rows: int) -> int:
+    """How many rows a berth's box takes (ROW_MODES): `sheet_rows` as built, else its own height."""
+    if mode == "full":
+        return sheet_rows
+    used = [o for o, row in blk.units.items() if any(row)] + [
+        o for (o, _i), t in blk.data_notes.items() if len(t) <= LONG_DATA_NOTE]
+    need = max(used) + 1 if used else 1
+    cars = capacity_cars(blk.capacity) if mode == "capacity" else None
+    return max(need, -(-cars // 4) if cars else 1)
 
 
 def _last() -> int:
@@ -455,7 +488,8 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
             continue
         _note_row(ws, r, a, b)
         _frame(ws, r)
-    height = max([rows_needed(b) for b in sheet.blocks] + [MIN_ROWS])      # every box on the sheet the same
+    tallest = max([rows_needed(b) for b in sheet.blocks] + [MIN_ROWS])      # as built: every box the same
+    mode = _ROWS.get()
     sections = sorted({b.section for b in sheet.blocks})
     for sec in sections:
         blocks = [b for b in sheet.blocks if b.section == sec]
@@ -467,13 +501,21 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
         for blk in blocks:
             short, _long = _short_notes(blk)
             notes, first = _box_notes(blk), _notes_start(blk)
+            height = box_rows(blk, mode, tallest)
+            hidden: List[str] = []
+            if len(short) > height - 1:     # the notes under its name read on from row to row: all of them, or none
+                hidden.append(" ".join(t for pair in short for t in pair if t))
+                short = []
+            hidden += [t for j, t in enumerate(notes) if first + j >= height]
             cap = (blk.capacity or "").strip()
             rows.berths.append(Berth(r + 1, r + height, int(cap) if cap.isdecimal() else None, sec))
             for off in range(height):
                 r += 1
                 if off == 0:
                     side = blk.notes[0][1] if 0 in blk.notes else ""
-                    _siding(ws, r, fix_text(blk.label), blk.capacity, side)
+                    _siding(ws, r, fix_text(blk.label) + (NOTE_MARK if hidden else ""), blk.capacity, side)
+                    if hidden:                  # the notes this smaller box has no room for: on its name
+                        ws.cell(r, 1).comment = _note("\n".join(fix_text(t) for t in hidden))
                 else:
                     a, b = short[off - 1] if off - 1 < len(short) else ("", "")
                     _note_row(ws, r, a, b)

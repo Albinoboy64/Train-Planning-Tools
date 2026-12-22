@@ -132,7 +132,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
              sheets: str = "whole", cell_notes: Sequence[str] = (), only_changed: bool = False,
              others: Sequence[str] = (), activity_colours: Optional[dict] = None,
              rule_files: Sequence[str] = (), rule_colours: Optional[dict] = None, summary: bool = False,
-             maint: bool = False):
+             maint: bool = False, rows: str = "full"):
     """A dated chart of the nights from `first` to `last` (both included), from every file of the timetables that
     run then (LTP and STP XMLs, of one timetable or of both sides of a change). sheets: 'whole' (a sheet a
     location across every night), 'weekly' (a sheet a location a week) or 'both'. NeedsFiles when the files
@@ -216,7 +216,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     E._save(lambda: writer.write(filled, path, writer.cover_rewriter("", first.isoformat(), last.isoformat()),
                                  legend, E._notes(xml_paths, where, warnings, others) + notes_only, counts,
                                  E._front(summary, auto.timetable_name(E._ltp(xmls).start), xmls, operator, table,
-                                          dates), mark), path)
+                                          dates), mark, rows=rows), path)
     on_chart = sum(1 for s in berthing.stays if s.first_night < len(dates) - 1)
     return E.Result(path, "", f"{plural(on_chart, 'unit stay')} placed over "
                     f"{plural(len(dates) - 1, 'night')} on {plural(len(filled.sheets), 'sheet')}."

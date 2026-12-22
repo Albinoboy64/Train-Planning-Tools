@@ -1034,6 +1034,10 @@ def berthing_cli(argv):
     ap.add_argument("--calendar", action="store_true",
                     help="with --xml and --split-dates: a Calendar tab after the cover, every date in its part's "
                          "colour")
+    ap.add_argument("--rows", default="full", choices=["full", "capacity", "shown"],
+                    help="with --xml: how tall each berth's box is: full (as built, the default), capacity (a row "
+                         "for each 4 cars it holds) or shown (only the rows its units need); a note with no room "
+                         "goes in a hover note on the berth's name")
     ap.add_argument("--operators", default="",
                     help="with --next-list: only these operators' units, e.g. SNGX,TLGN (SNGX, TLGN, Other; "
                          "default: all)")
@@ -1102,12 +1106,12 @@ def berthing_cli(argv):
                "--xml": [("--original", a.original), ("--updated", a.updated), ("--colour", a.colour)],
                "--chart": [("--layout", a.layout), ("--next-list", a.next_list), ("--split-dates", a.split_dates),
                            ("--short-weeks", a.short_weeks), ("--each-split", a.each_split),
-                           ("--calendar", a.calendar)]
+                           ("--calendar", a.calendar), ("--rows", a.rows != "full")]
                + chart_only}
     ignored["--compare"] += [("--next-day", a.next_day != "attune"), ("--next-list", a.next_list),
                              ("--split-dates", a.split_dates), ("--short-weeks", a.short_weeks),
                              ("--each-split", a.each_split), ("--cell-notes", a.cell_notes),
-                             ("--calendar", a.calendar), ("--maint", a.maint)]
+                             ("--calendar", a.calendar), ("--maint", a.maint), ("--rows", a.rows != "full")]
     used = "--compare" if a.compare else "--xml" if a.xml else "--chart"
     extra = [flag for flag, value in ignored[used] if value]
     if extra:
@@ -1124,7 +1128,8 @@ def berthing_cli(argv):
                                                 ("--mark-all-splits", a.mark_all_splits),
                                                 ("--mark-rules", a.mark_rules),
                                                 ("--only-changed", a.only_changed), ("--calendar", a.calendar),
-                                                ("--colour-key", a.colour_key), ("--maint", a.maint)]
+                                                ("--colour-key", a.colour_key), ("--maint", a.maint),
+                                                ("--rows", a.rows != "full")]
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
@@ -1172,7 +1177,8 @@ def berthing_cli(argv):
                                  sheets=a.sheets, cell_notes=a.cell_notes, only_changed=a.only_changed,
                                  others=a.others, summary=a.summary, rule_files=a.rules,
                                  activity_colours=_activity_colours() if a.mark_activities else None,
-                                 rule_colours=_rule_colours() if a.mark_rules else None, maint=a.maint)
+                                 rule_colours=_rule_colours() if a.mark_rules else None, maint=a.maint,
+                                 rows=a.rows)
         except (dated.DatedError, _BE) as exc:
             _fail(exc)
         print(res.summary)
@@ -1203,7 +1209,7 @@ def berthing_cli(argv):
                              rule_colours=_rule_colours() if a.mark_rules else None,
                              short_weeks=a.short_weeks, part=part, cell_notes=a.cell_notes,
                              only_changed=a.only_changed, calendar=a.calendar, colour_key=a.colour_key,
-                             maint=a.maint)
+                             maint=a.maint, rows=a.rows)
     try:
         if a.xml:
             run = listed if a.next_list else chart

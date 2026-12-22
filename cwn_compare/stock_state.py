@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .options import Options
-from .stock_specs import (BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES, MERGE_DAYS,
-                          PERIOD_SHEETS, REPORT_FORMATS, STOCK_KEYS)
+from .stock_specs import (BERTH_MODES, BOOK_GROUPS, BOX_ROWS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES,
+                          MERGE_DAYS, PERIOD_SHEETS, REPORT_FORMATS, STOCK_KEYS)
 
 CELL_NOTES = tuple(k for k, _words in CELL_NOTE_TICKS)
 
@@ -38,6 +38,7 @@ class Fields:
     berth_counts: bool = False
     berth_summary: bool = False
     berth_maint: bool = False
+    berth_box_rows: str = "full"
     use_others: bool = True
     berth_operator: str = "SNGX"
     berth_leave_out: Dict[str, List[str]] = field(default_factory=dict)
@@ -107,6 +108,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_dates = f.berth_dates.strip()
     o.berth_counts, o.berth_summary = bool(f.berth_counts), bool(f.berth_summary)
     o.berth_maint = bool(f.berth_maint)
+    o.berth_box_rows = f.berth_box_rows if f.berth_box_rows in dict(BOX_ROWS) else "full"
     o.use_others, o.berth_operator = bool(f.use_others), f.berth_operator
     o.berth_leave_out = {k: list(v) for k, v in f.berth_leave_out.items()}
     o.berth_add = {k: list(v) for k, v in f.berth_add.items()}
@@ -578,6 +580,7 @@ class BerthCard:
     acts: bool = False           # (5.0.0) Highlight units missing an activity / that break a berthing rule, and
                                  # Berthing rules..., without the date splits' highlights (a dated chart)
     maint: bool = False          # Show MAINT units (18 Dec 2026: left off unless asked for)
+    box_rows: bool = False       # (5.0.21) Rows for each berth: as built, to its capacity, or to the units shown
 
 
 SPLIT_OPERATORS = ("SNGX", "TLGN", "Other")         # the date splits report's operator choice (model.operator_of)
@@ -608,7 +611,8 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      colour_key=mode in ("berth_make", "berth_round", "berth_compare"),
                      cwn_build=mode == "cwn_build", periods=mode == "cwn_periods", dated=mode == "berth_dated",
                      acts=mode == "berth_dated", merges=mode == "merges", places=mode == "places",
-                     maint=mode in ("berth_make", "berth_round", "berth_dated"))
+                     maint=mode in ("berth_make", "berth_round", "berth_dated"),
+                     box_rows=mode in ("berth_make", "berth_dated"))
 
 
 # the CWN tools' choices (4.48.0), kept in one setting: key -> default
@@ -785,7 +789,9 @@ def fields_from(o: Options) -> Fields:
                   berth_files=berth_files, berth_issue=o.berth_issue, berth_timetable=o.berth_timetable,
                   berth_dates=o.berth_dates,
                   berth_counts=bool(o.berth_counts), berth_summary=bool(o.berth_summary),
-                  berth_maint=bool(o.berth_maint), use_others=bool(o.use_others), berth_operator=o.berth_operator,
+                  berth_maint=bool(o.berth_maint),
+                  berth_box_rows=o.berth_box_rows if o.berth_box_rows in dict(BOX_ROWS) else "full",
+                  use_others=bool(o.use_others), berth_operator=o.berth_operator,
                   berth_leave_out={k: list(v) for k, v in o.berth_leave_out.items()},
                   berth_add={k: list(v) for k, v in o.berth_add.items()}, berth_notes=bool(o.berth_notes),
                   berth_next=o.berth_next if o.berth_next in ("attune", "berths") else "attune",

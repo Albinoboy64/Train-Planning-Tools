@@ -597,6 +597,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " and its diagram ends there with Stabld, no next working) is shown the same way but not filled, and"
              ' listed apart in the Notes under Departures formed by a unit stabled there. Units of MAINT'
              ' diagrams (maintenance moves) are left off the chart unless Show MAINT units is ticked (--maint).'
+             ' Rows for each berth sets how tall each box is (--rows): As built keeps the layout\'s rows; To each'
+             " berth's capacity gives a row for each 4 cars it holds (12 cars, 3 rows; 13 to 16 cars, 4), and To the"
+             ' units shown only the rows its units need. A box is never shorter than its units. A note with no'
+             ' room left goes in a hover note on the berth\'s name, which ends (note).'
              ' A departure on the day after one the XML has no diagrams for (an export of part of the week) is'
              ' shown the same way, but not filled or listed: no unit could be linked into it. So is one that'
              " another date version of a diagram forms (a date split: a chart of the standard week shows one"

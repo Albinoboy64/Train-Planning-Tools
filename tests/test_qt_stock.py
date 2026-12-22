@@ -145,6 +145,7 @@ def _tasks(f: dict, d: str):
              ("berth_next", [f["berth"], ""], {}),
              ("berth_next", [f["split"], ""], by_berths),
              ("berth_make", [f["split"], "", "", ""], by_berths),
+             ("berth_make", [f["berth"], "", "", ""], dict(berth_box_rows="shown")),
              ("cwn_split", [f["split_cwn"], f["split"], ""], {}),
              ("cwn_build", [f["split"], "", f["split_cwn"]], {}),
              ("cwn_periods", [f["a"], f["b"], "", ""], {}),
@@ -153,7 +154,7 @@ def _tasks(f: dict, d: str):
              ("cwn_periods", [f["split_cwn"], "", f["split"], ""], {}),
              ("date_check", [f["split"], ""], {}),
              ("berth_dated", [f["berth"], "", ""], dict(berth_period="01/01/2027 to 14/01/2027",
-                                                    berth_period_sheets="both"))]
+                                                    berth_period_sheets="both", berth_box_rows="capacity"))]
     out = [("compare", {"orig": f["a"], "upd": f["b"]}, dict(original=f["a"], updated=f["b"])),
            ("batch", {"orig": os.path.join(d, "bo"), "upd": os.path.join(d, "bu")},
             dict(original=os.path.join(d, "bo"), updated=os.path.join(d, "bu"))),
@@ -165,7 +166,8 @@ def _tasks(f: dict, d: str):
     for mode, files, choices in berth:
         fill = {"berth": files, "next": choices.get("berth_next", "attune"), "places": choices.get("places", {}),
                 "split": choices.get("berth_split", False), "period": choices.get("berth_period", ""),
-                "period_sheets": choices.get("berth_period_sheets", "whole")}
+                "period_sheets": choices.get("berth_period_sheets", "whole"),
+                "box_rows": choices.get("berth_box_rows", "full")}
         shared = [files[OTHER_ROW[mode]]] if mode in OTHER_ROW and files[OTHER_ROW[mode]] else []
         out.append((mode, fill, dict(berth_files={**empty, mode: list(files)}, other_files=shared, **choices)))
     assert {m for m, _f, _o in out} == {m for m, _label in STOCK_TASKS} - {"stp_macro"}  # (every task of the tab:
@@ -247,6 +249,8 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
                 tab._set_places(value)
             elif key == "period_sheets":
                 tab.period_sheets.setCurrentIndex(tab.period_sheets.findData(value))
+            elif key == "box_rows":
+                tab.box_rows.setCurrentIndex(tab.box_rows.findData(value))
             else:
                 getattr(tab, key).set_text(value)
         tab.out_dir.set_text(qt_out)
@@ -263,8 +267,8 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
         expected = Options(mode=mode, output_dir=direct_out, output_name=f"out{i}", **made)
         got = stock_state.collect(tab._fields(), Options())
         want = stock_state.collect(stock_state.fields_from(expected), Options())
-        assert (got.berth_files, got.berth_next, got.berth_split) == (want.berth_files, want.berth_next,
-                                                                       want.berth_split), mode
+        assert (got.berth_files, got.berth_next, got.berth_split, got.berth_box_rows) == \
+            (want.berth_files, want.berth_next, want.berth_split, want.berth_box_rows), mode
         _direct(expected, mode)
         qt_files, direct_files = _outputs(qt_out), _outputs(direct_out)
         assert qt_files, (mode, os.listdir(qt_out))

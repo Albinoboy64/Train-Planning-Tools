@@ -29,6 +29,7 @@ SECTION_HEAD = "Location"               # the banner row above each siding locat
 COVER_DATES = re.compile(r"\s*\d{1,2}/\d{1,2}/\d{2,4}\s*[-\u2013]\s*\d{1,2}/\d{1,2}/\d{2,4}\s*")
 #   a cover's date range, '13/12/26 – 15/05/27' (an en dash; charts made before it, and the planners' own, a hyphen)
 COUNTS_END = "Cars"                     # ... and its last row
+NOTE_MARK = " (note)"                   # (5.0.21) ends a berth's name when its notes are in its hover note
 SECTION_LINE = "1F4E79"                 # the line under the last berth of a siding location (app-made charts)
 _DEPOT_TITLE = re.compile(r"^\s*\d{1,2}\s+\d{3}(?:/\d)?\s*$")
 
@@ -349,6 +350,8 @@ def _read_sheet(ws, locations: Optional[Locations]) -> Optional[Sheet]:
                 cur.height = offset + 1
         last = r
         a, b = _text(ws.cell(r, 1).value), _text(ws.cell(r, 2).value) if col0 > 2 else ""
+        if a.endswith(NOTE_MARK):           # (5.0.21) a smaller box's name: its notes are in its hover note
+            a = a[:-len(NOTE_MARK)].rstrip()
         data = [ws.cell(r, col0 + i) for i in range(16)]
         if a.startswith(SECTION_HEAD + " \u2013 ") and not any(_text(c.value) for c in data):
             # the banner above a siding location: it names the next berths' location and is not a berth or a note

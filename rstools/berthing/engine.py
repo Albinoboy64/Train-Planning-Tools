@@ -1155,7 +1155,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              split_all: bool = False, rule_files: Sequence[str] = (),
              rule_colours: Optional[dict] = None, short_weeks: bool = False, part: str = "",
              cell_notes: Sequence[str] = (), only_changed: bool = False, calendar: bool = False,
-             colour_key: bool = False, maint: bool = False) -> Result:
+             colour_key: bool = False, maint: bool = False, rows: str = "full") -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -1341,7 +1341,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         cal = lambda wb, at: splitother.add_calendar(wb, spans, at, split_colours or None)   # noqa: E731
     _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span), legend,
                                _notes(xml_paths, where, warnings, others) + notes_only,
-                               counts, _front(summary, _timetable(xmls), xmls, operator, table), mark, cal), path)
+                               counts, _front(summary, _timetable(xmls), xmls, operator, table), mark, cal,
+                               rows), path)
     n = _count(filled)
     return Result(path, "", f"{plural(n, 'unit stay')} placed on {plural(len(filled.sheets), 'sheet')}." +
                   (" STP trains are in bold on lavender." if stp else ""), warnings, informs)
