@@ -445,6 +445,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.21** - Berthing chart layouts, and unit reports checked again
+* **Berthing chart:** *Rows for each berth* (`--rows`) sets how tall each berth's box is: *As built* (as before), *To each berth's capacity* (a row for each 4 cars it holds: 12 cars 3 rows, 13 to 16 cars 4) or *To the units shown*. A box always holds its units; a note with no room goes in a hover note on the berth's name, which ends *(note)*. Names Attune runs together are parted in the Notes (*Three Bridges Tilgate Sdgs*).
+* **Unit reports:** with *Carry over the week*, only a unit followed from Monday to Sunday is taken as repeating, so a unit followed for part of the week is no longer flagged for washes it was never due (on the TLGN print, 26 units, not 1,961). MAINT units, and units that never run on the days followed, are listed but not held to the wash and CET limits. A unit linked as the only one of its kind to stable there and leave the next day is shown as *>* (*Only unit there*), not as inferred.
+
 **5.0.20** - Berthing chart: fewer false alerts, and Brighton's Down Sidings shown
 * **Next-day checks:** a train that turns back at a signal just outside a station now counts as coming in from that signal's side (placed from Network Rail's TPS model), so Barnham's platform 1 is no longer flagged every night. One that turns back through a yard on its way in (Streatham Hill's Up Sidings) gives no end, as the yard may lead to either.
 * **Worked out from the berths:** two units that leave together and do the same work all day can take each other's diagrams without being listed (East Grinstead). Where the XML names no road, a unit Attune's notes keep for a later working is left for it (St Leonards' depot, where each unit stands two nights). On the December 2026 timetable, 4 differences are listed, not 27.
@@ -460,8 +464,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Victoria (VC):** eleven of the signals in the Open Rail Data wiki's Victoria table (265 to 274, 266 and 4001) did not match the train describer: in two days of recordings their bits never changed as those signals, or any signal near them, would. Live no longer shows them from the table and learns those bits instead, as it does for any bit no table names. Victoria's routes were checked the same way and are right.
 * **Weekly signalling job:** last week's file now sits under the app's own tables, so a table line corrected in a release is not put back by the following week's file.
 
-**5.0.17** - Live trains: signalling tables for 15 more areas
-* **Signalling tables:** Network Rail's signalling output lists for 15 more train describer areas, from the Open Rail Data wiki, are now built in: Ashford (A2 and AD), Stratford (Q1), Shenfield (Q2), Colchester (CC), Coventry (CV), East Hampshire (EH), East Kent (EK), Gloucester (G2), Norwich (NM), Bexley (BX), BP, W2, X3 and Sutton (SU). That makes 96 areas and about 8,400 signals that show red or green as soon as Live hears them, with no learning. Each list was checked against two days of recorded train describer messages before it was added; lists that no longer match the railway were left out.
 
 ## Command line (optional)
 
