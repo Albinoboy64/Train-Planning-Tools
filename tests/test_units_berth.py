@@ -102,7 +102,8 @@ def test_a_depot_with_no_road_shown_ends_the_cycle_and_its_missing_work_is_flagg
 
 def test_a_siding_with_no_roads_shown_pairs_only_the_one_unit_of_its_kind():
     """Where the print shows no road, two alike units end their cycle there (as at a depot, with no check row and
-    no WASH/CET flag, as the siding is not a depot); the one unit of another kind is paired."""
+    no WASH/CET flag, as the siding is not a depot); the one unit of another kind is paired, a sure link (5.0.21,
+    the owner: only that unit could form it), not an inferred one."""
     with tempfile.TemporaryDirectory() as d:
         lines = (stables(19, "MO", "SIDINGD", "") + stables(20, "MO", "SIDINGD", "")
                  + leaves(21, "TO", "SIDINGD", "") + leaves(22, "TO", "SIDINGD", "", at="07+30"))
@@ -114,7 +115,8 @@ def test_a_siding_with_no_roads_shown_pairs_only_the_one_unit_of_its_kind():
             act("BRGHTN", "4", "08+00", "STABLD")], 0.0, 30.0)
         first, units, *_rest = follow(lines, d)
         assert len(first["HE19"].diagrams) == 1 and len(first["HE20"].diagrams) == 1
-        assert [x.key for x in first["HE35"].diagrams] == ["HE35", "HE36"] and first["HE35"].links == ["inferred"]
+        assert [x.key for x in first["HE35"].diagrams] == ["HE35", "HE36"] and first["HE35"].links == ["only"]
+        assert not first["HE35"].inferred
         assert not [r for rep in checks_report(units) for r in rep.rows]
 
 

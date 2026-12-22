@@ -85,7 +85,7 @@ def _pairs(a: Train, b: Train) -> List[Tuple[DayDiagram, DayDiagram]]:
 
 
 def match(ends: Sequence[DayDiagram], starts: Sequence[DayDiagram]) -> List[Tuple[DayDiagram, DayDiagram, str]]:
-    """(diagram, next day's diagram, 'berth' where both show the same road, else 'inferred'), for the trains that
+    """(diagram, next day's diagram, 'berth' where both show the same road, else 'only'), for the trains that
     can only be one another: the one train of its kind ending there and the one of its kind leaving."""
     arrive, leave = trains(ends, True), trains(starts, False)
     out: List[Tuple[DayDiagram, DayDiagram, str]] = []
@@ -100,7 +100,7 @@ def match(ends: Sequence[DayDiagram], starts: Sequence[DayDiagram]) -> List[Tupl
                 if len(could) != 1 or sum(1 for a2 in left_in if _fits(a2, could[0])) != 1:
                     continue
                 b = could[0]
-                kind = "berth" if (a.road and b.road) else "inferred"
+                kind = "berth" if (a.road and b.road) else "only"
                 out += [(x, y, kind) for x, y in _pairs(a, b)]
                 left_in.remove(a)
                 free.remove(b)

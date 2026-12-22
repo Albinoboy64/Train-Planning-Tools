@@ -398,7 +398,7 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
             return "its diagram ends 'Stabld', so the next working is not named"
         return "the XML and TRENT print give no next-day working for it"
     from .units_berth import match as berth_match
-    berthed = 0
+    berthed = only = 0
     for i, d in enumerate(days[:-1]):
         later = days[i + 1:]
         open_ends = [x for x in per_day[d] if (d, x.key) not in succ and not depot_road(x.end_loc)
@@ -411,15 +411,14 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         pairs += berth_match([x for x in open_ends if not x.end_road and x.key not in ended],
                              [y for y in per_day[later[0]] if (later[0], y.key) not in pred and y.key not in formed])
         for x, y, kind in pairs:
+            # (5.0.21) the only train of its kind to stable there and the only one to leave the next day is a sure
+            # link (the owner, 22 Dec 2026: only that unit could form it), shown as '>' like a road
             succ[(d, x.key)] = ((later[0], y.key), kind)
             pred.add((later[0], y.key))
             if kind == "berth":
                 berthed += 1
-                continue
-            inferred += 1
-            detail[(d, x.key)] = _why((d, x.key), (later[0], y.key), node, depots, 0, cause_of(d, x)
-                                      + ", and its train is the only one of its kind to stable there and the only "
-                                      "one of its kind to leave the next day (no road shown)")
+            else:
+                only += 1
         # with no road shown and its train not the only one of its kind, the unit's cycle ends there, as at a depot
         open_ends = [x for x in open_ends if (d, x.key) not in succ and x.end_road]
         # a unit that stands all day (or whose note skips days) can form a diagram on any later day
@@ -461,7 +460,8 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         names = depots.names if depots is not None else {}
         alike: Dict[Tuple[str, str, str, Tuple[Tuple[int, str], ...]], List[DayDiagram]] = defaultdict(list)
         for x in open_ends:
-            if (d, x.key) not in succ:
+            # (5.0.21, the owner) MAINT units (maintenance moves) are not listed for checking
+            if (d, x.key) not in succ and x.fleet.upper() != "MAINT":
                 _tier, found = free(x)
                 if found:
                     alike[(x.end_loc, x.end_road, x.fleet, tuple((d2, y.key) for d2, y in found))].append(x)
@@ -495,6 +495,10 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         warnings.append(f"{plural(berthed, 'unit')} with no next-day number {agree(berthed, 'was', 'were')} followed "
                         f"by the siding road or platform where {agree(berthed, 'it', 'they')} stabled and the train "
                         "that leaves from it the next day (shown as '>', as from the XML).")
+    if only:
+        warnings.append(f"{plural(only, 'unit')} with no next-day number and no road shown "
+                        f"{agree(only, 'was', 'were')} followed as the only unit of {agree(only, 'its', 'their')} "
+                        "kind to stable there and to leave the next day (shown as '>').")
     lacking = [DAY_NAMES[d] for d in days[:-1] if d not in covered]
     if lacking and not (attune is not None and attune.path):
         warnings.append(f"{plural(inferred, 'link')} {agree(inferred, 'was', 'were')} inferred: without an XML, "

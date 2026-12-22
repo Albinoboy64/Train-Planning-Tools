@@ -333,8 +333,27 @@ def test_wash_gap_can_carry_over_the_week():
     assert UnitWeek(thursday).wash_gap == 3                             # Mon-Wed, or Fri-Sun
     assert UnitWeek(thursday, carry=True).wash_gap == 6                 # Fri to the next Wed
     assert UnitWeek([dd(d) for d in range(7)], carry=True).wash_gap == 7    # never washed
-    assert UnitWeek([dd(0, 1), dd(4)], carry=True).wash_gap == 6         # stabled days count, round the week
-    assert UnitWeek([dd(2, 1)], carry=True).wash_gap == 6                # one diagram a week
+    assert UnitWeek([dd(0, 1), dd(4), dd(6)], carry=True).wash_gap == 6  # stabled days count, round the week
+    # (5.0.21) a unit followed for part of the week is not taken as repeating: TO HE311, a Hornsey diagram with no
+    # wash, starts and ends at the depot, so its unit is followed for that day alone (it read as 7 days)
+    assert UnitWeek([dd(1)], carry=True).wash_gap == 1
+    assert UnitWeek([dd(2, 1)], carry=True).wash_gap == 0
+    assert UnitWeek([dd(0, 1), dd(4)], carry=True).wash_gap == 4         # Tue to Fri, not round the week
+
+
+def test_maint_units_and_units_that_never_run_are_not_held_to_the_limits():
+    """(5.0.21, the owner) MAINT units (maintenance moves) and units standing all week are listed but not flagged."""
+    from rstools.statspack.units import DayDiagram, UnitWeek, over_cet_limit, over_wash_limit
+
+    def dd(day, fleet="377/4", standing=False):
+        return DayDiagram(day, f"BI{day}", fleet, "BTN", 300, "BTN", 1400, 0, 0, 0, standing=standing,
+                          passenger=not standing and fleet != "MAINT")
+    running = UnitWeek([dd(d) for d in range(7)])
+    maint = UnitWeek([dd(d, "MAINT") for d in range(7)])
+    stands = UnitWeek([dd(d, standing=True) for d in range(7)])
+    assert over_wash_limit([running, maint, stands]) == [running]
+    assert over_cet_limit([running, maint, stands]) == [running]
+    assert maint.wash_gap == 7 and maint.unchecked and stands.unchecked and not running.unchecked
 
 
 def test_wash_carry_needs_whole_week_unit_reports():

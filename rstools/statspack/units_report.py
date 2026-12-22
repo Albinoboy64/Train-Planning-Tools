@@ -50,18 +50,20 @@ def _chain(u: UnitWeek) -> str:
     return out
 
 
-LINK_WORDS = {"XML": "XML", "TRENT": "TRENT", "berth": "Siding or platform"}   # how each step was linked
+LINK_WORDS = {"XML": "XML", "TRENT": "TRENT", "berth": "Siding or platform",     # how each step was linked
+              "only": "Only unit there"}
 
 
 def _linked(u: UnitWeek) -> str:
     """How the unit's days were linked: 'XML + Siding or platform', '2 inferred' (the guesses counted)."""
-    sure = [LINK_WORDS.get(k, k) for k in ("XML", "TRENT", "berth") if k in u.links]
+    sure = [LINK_WORDS.get(k, k) for k in ("XML", "TRENT", "berth", "only") if k in u.links]
     guessed = u.links.count("inferred")
     return " + ".join(sure + ([f"{guessed} inferred"] if guessed else []))
 
 
-CHAIN_NOTE = ("Each unit followed through the week: '>' from the next-day working in the XML, or where it stabled on "
-              "a siding road or platform and the train that leaves from it the next day; '>?' inferred (see "
+CHAIN_NOTE = ("Each unit followed through the week: '>' from the next-day working in the XML, where it stabled on "
+              "a siding road or platform and the train that leaves from it the next day, or as the only unit of its "
+              "kind to stable there and to leave the next day; '>?' inferred (see "
               "Inferred Links). A unit's cycle ends at a depot where the print shows no road, as the depot can "
               "send out any of its units.")
 
@@ -76,11 +78,11 @@ def _period(period) -> str:
 
 
 def over_wash_limit(units: List[UnitWeek]) -> List[UnitWeek]:
-    return [u for u in units if u.wash_gap > WASH_LIMIT]
+    return [u for u in units if not u.unchecked and u.wash_gap > WASH_LIMIT]
 
 
 def over_cet_limit(units: List[UnitWeek]) -> List[UnitWeek]:
-    return [u for u in units if u.cet_gap > CET_LIMIT]
+    return [u for u in units if not u.unchecked and u.cet_gap > CET_LIMIT]
 
 
 def wash_cet_reports(units: List[UnitWeek], per_day: Dict[int, List[DayDiagram]], period=True,
@@ -130,12 +132,13 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
         if kind == "washes":
             gap = u.wash_gap
             rows.append([first.label, first.fleet, len(u.diagrams), u.washes, sum(x.fuels for x in u.diagrams), gap,
-                         "OK" if gap <= WASH_LIMIT else f"More than {WASH_LIMIT} days without a wash"]
+                         "OK" if gap <= WASH_LIMIT or u.unchecked else f"More than {WASH_LIMIT} days without a wash"]
                         + ([_could(u, "WASH")] if possible else []) + [_chain(u), linked])
         else:
             gap = u.cet_gap
             rows.append([first.label, first.fleet, len(u.diagrams), u.cets, gap,
-                         "OK" if gap <= CET_LIMIT else f"More than {CET_LIMIT} days in service without a CET"]
+                         "OK" if gap <= CET_LIMIT or u.unchecked
+                         else f"More than {CET_LIMIT} days in service without a CET"]
                         + ([_could(u, "CET")] if possible else []) + [_chain(u), linked])
     extra = ["Could be added at"] if possible else []
     if kind == "washes":
@@ -143,8 +146,9 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
         note = (CHAIN_NOTE + " A unit should not go more than "
                 f"{WASH_LIMIT} days without a wash"
                 + (f": {plural(len(late), 'unit')} {agree(len(late), 'does', 'do')}." if late else ": none do.")
-                + (" The week is taken as repeating (Washes: carry over the week): the days without a wash at its "
-                   "end run on into its start." if any(u.carry for u in units) else ""))
+                + " MAINT units, and units that do not run on any day followed, are not held to the limit."
+                + (" A unit followed from Monday to Sunday is taken as repeating (Washes: carry over the week): the "
+                   "days without a wash at its end run on into its start." if any(u.carry for u in units) else ""))
         return Report("Washes by Unit", "Washes per unit",
                       ["Unit (first diagram)", "Fleet", "Days", "Washes", "Fuel", "Days without a wash (most)",
                        f"Wash every {WASH_LIMIT} days"] + extra + ["Diagrams worked", "Linked by"], rows,
@@ -154,7 +158,8 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
                   ["Unit (first diagram)", "Fleet", "Days", "CETs", "Days in service without a CET (most)",
                    f"CET every {CET_LIMIT} days"] + extra + ["Diagrams worked", "Linked by"], rows,
                   ["body"] * len(rows),
-                  CHAIN_NOTE + " Only days in passenger service count towards the limit: a "
+                  CHAIN_NOTE + " MAINT units, and units that do not run on any day followed, are not held to the "
+                  "limit. Only days in passenger service count towards the limit: a "
                   f"unit should not go more than {CET_LIMIT} days in service without a CET"
                   + (f": {plural(len(late_cet), 'unit')} "
                      f"{agree(len(late_cet), 'does', 'do')}." if late_cet else ": none do."))
@@ -392,7 +397,7 @@ def attach_possible(units: List[UnitWeek], per_day: Dict[int, List[DayDiagram]],
     rows: List[list] = []
     for u in units:
         first = u.diagrams[0]
-        over = {"WASH": u.wash_gap > WASH_LIMIT, "CET": u.cet_gap > CET_LIMIT,
+        over = {"WASH": not u.unchecked and u.wash_gap > WASH_LIMIT, "CET": not u.unchecked and u.cet_gap > CET_LIMIT,
                 "FUEL": first.fleet in diesel and fuel_over(u, days)}
         for act in ACTIVITIES:
             if act == "FUEL" and first.fleet not in diesel:

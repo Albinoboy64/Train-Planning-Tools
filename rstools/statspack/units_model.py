@@ -51,6 +51,18 @@ class UnitWeek:
     carry: bool = False         # the week repeats: days without a wash at its end run on into its start
 
     @property
+    def whole_week(self) -> bool:
+        """Followed from Monday to Sunday (DAYS 0 to 6)."""
+        return bool(self.diagrams) and self.diagrams[0].day == 0 and self.diagrams[-1].day == 6
+
+    @property
+    def unchecked(self) -> bool:
+        """Never held to the wash and CET limits (the owner, 22 Dec 2026): a MAINT unit (maintenance moves), and
+        a unit that does not run on any day followed (it stands all week)."""
+        return (any(d.fleet.upper() == "MAINT" for d in self.diagrams)
+                or all(d.standing for d in self.diagrams))
+
+    @property
     def washes(self) -> int:
         return sum(d.washes for d in self.diagrams)
 
@@ -61,9 +73,10 @@ class UnitWeek:
     @property
     def wash_gap(self) -> int:
         """Most calendar days in a row the unit goes without a wash (a day it stables with no diagram counts). With
-        `carry`, the week is taken as repeating: the days after its last wash run on into the days before its first
-        (a unit never washed in the week goes all 7 days, and on)."""
-        if self.carry and self.diagrams:
+        `carry`, a unit followed from Monday to Sunday is taken as repeating: the days after its last wash run on
+        into the days before its first (a unit never washed in the week goes all 7 days, and on). A unit followed
+        for part of the week is not (5.0.21: one followed for a day, as a depot's units are, read as 7 days)."""
+        if self.carry and self.whole_week:
             return self._carried_wash_gap()
         best = run = 0
         prev: Optional[DayDiagram] = None
