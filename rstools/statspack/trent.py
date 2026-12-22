@@ -16,7 +16,10 @@ Layout of each diagram (fixed-width text, one paragraph per line):
    Mileage:  (Loaded)  562.50   (Empty)   28.55   (Total)  591.05
 
 Movement rows carry the headcode, the coupled diagrams in position order
-('801(1)\\854(2)') and the miles from this location to the next row's location.
+('801(1)\\854(2)') and the miles from this location to the next row's location. AP and DP are the
+arrival and departure platform or siding road ('10', '3A', 'S2'), with the unit's place on it where
+two units share it ('10F' the front, '10R' the rear); the print cuts some lettered roads short in AP
+('RE' for 'REC').
 """
 from __future__ import annotations
 
@@ -68,6 +71,8 @@ class TrentRow:
     activity: str               # activity rows (ATTACH, DETACH, REVRSE, STABLD, CET...)
     positions: List[str]        # coupled diagram numbers in position order (front first)
     miles: Optional[float]      # miles from this location to the next row's location
+    ap: str = ""                # arrival platform or road ('10', '3A', 'S1'), with the unit's place on it at the end
+    dp: str = ""                # ('10F': the front of the platform, '10R': the rear); departure platform or road
 
 
 @dataclass
@@ -158,6 +163,7 @@ def _parse_row(line: str) -> Optional[TrentRow]:
     if loc.startswith("*"):
         return None                     # a note such as '*(Hand Bash Then via WM)*' or '*TRAFFIC SPARE*'
     arr_t, dep_t = line[21:28].strip(), line[28:35].strip()
+    ap, dp = line[12:17].strip(), line[17:21].strip()      # the AP and DP columns (TIPLOCs are 7 letters at most)
     rest = line[35:].split()
     headcode = activity = ""
     positions: List[str] = []
@@ -173,7 +179,7 @@ def _parse_row(line: str) -> Optional[TrentRow]:
     elif rest:
         activity = rest[0]
     return TrentRow(loc=loc, arr=_minutes(arr_t), dep=_minutes(dep_t), headcode=headcode, activity=activity,
-                    positions=positions, miles=miles)
+                    positions=positions, miles=miles, ap=ap, dp=dp)
 
 
 _NAMES: Dict[str, Dict[str, str]] = {}

@@ -441,7 +441,7 @@ def test_no_inference_at_lovers_walk_stewarts_lane_selhurst():
         chains = {u.diagrams[0].key: [x.key for x in u.diagrams] for u in units}
         assert chains["SX1"] == ["SX1"] and chains["SX3"] == ["SX3"] and chains["SX5"] == ["SX5"], chains
         assert chains["SX7"] == ["SX7", "SX8"], chains
-    assert ends_cycle("STWTBS", None) and not ends_cycle("SELHRST", None)       # the station is not the depot
+    assert ends_cycle("STWTTMD", None) and not ends_cycle("SELHRST", None)       # the station is not the depot
 
 
 def test_operators():
@@ -1110,14 +1110,16 @@ def test_missing_next_day_number_is_inferred_only_when_one_diagram_fits():
         rep = checks_report(units)[0]
         assert rep.name == "Next-Day Checks"
         row = next(r for r in rep.rows if r[1] == "SX10")
-        assert row[3] == "Next-day number missing" and "TO SX20" in row[4] and "TO SX21" in row[4]
+        assert row[3] == "Next-day number missing" and "TO SX20" in row[5] and "TO SX21" in row[5]
         assert any("could form more than one diagram" in w for w in warnings)
         # two units that could only form the same diagram: neither is chosen for it
         plan = _plan_of([("MO", 10, "377/4", "BRGHTN", "BRGHTN"), ("MO", 11, "377/4", "BRGHTN", "BRGHTN"),
                          ("TO", 20, "377/4", "BRGHTN", "BRGHTN")], d)
         units, _pd, _w = follow_units(plan.trent, None, [0, 1])
         assert all(len(u.diagrams) == 1 for u in units if u.diagrams[0].day == 0)
-        assert any("another unit could form it too" in r[4] for r in checks_report(units)[0].rows)
+        rows = checks_report(units)[0].rows                     # one row for the two units that stood together
+        assert [(r[1], r[3]) for r in rows] == [("SX10, SX11", "Next-day number missing")], rows
+        assert "2 units stable here on road 4 but only 1 diagram could be formed from them (TO SX20)" in rows[0][5]
 
 
 def test_a_unit_that_berths_all_day_forms_the_diagram_that_leaves_after_it():

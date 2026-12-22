@@ -445,6 +445,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.19** - Unit reports: units followed by the siding or platform they stable on
+* **Next-day workings without a number (most TLGN diagrams):** a unit is now followed by the siding road or platform where it stables, read from the TRENT print's AP and DP columns (S2, 10, and 8F / 8R for the front and rear of a platform), to the train that leaves that road the next day. Whole trains are matched together, and in a train of two or more units the unit at the front on arrival leaves at the rear, as against the buffers. These links show as *>* and *Siding or platform* under *Linked by*, not as inferred. On the SNGX plan with the XML's next-day numbers set aside, 437 of the 511 such links the XML also gives agreed with it; before, 78 were made.
+* **Depots:** the major depots, where units are sorted out on the ground (Lovers Walk, Selhurst, Stewarts Lane, Three Bridges, Hornsey, Bedford Cauldwell, Cricklewood), end a unit's cycle, and so does any other depot where the print shows no road, rather than the unit being listed as missing its next-day number. Their berthing sidings (Selhurst Field, Stewarts Lane, Tilgate) are paired like any other siding. One that ends its cycle at a depot with no WASH, CET or FUEL shown there is listed on *Next-Day Checks*.
+* **Next-Day Checks:** units that stood together and could form the same diagrams share one row, with a *Location* column; a siding of identical units with no roads shown is *Units alike, no road shown*. The TLGN print of December 2026 now gives 130 rows, not 954. A stabled unit is matched to the nearest day first.
+
 **5.0.18** - Live trains: Victoria's wrong signal lines taken out
 * **Victoria (VC):** eleven of the signals in the Open Rail Data wiki's Victoria table (265 to 274, 266 and 4001) did not match the train describer: in two days of recordings their bits never changed as those signals, or any signal near them, would. Live no longer shows them from the table and learns those bits instead, as it does for any bit no table names. Victoria's routes were checked the same way and are right.
 * **Weekly signalling job:** last week's file now sits under the app's own tables, so a table line corrected in a release is not put back by the following week's file.
@@ -456,9 +461,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Signalling tables:** six more train describer areas come built in, read from the Open Rail Data wiki pages that set their tables out differently (Inverness, Liverpool, Crewe South, Crewe Independent Lines, Westbury and Bowesfield), so 81 areas in all. A saved page in any of those layouts can also be added in *Settings > Accounts and keys*.
 * **Signals on the network:** a signal Live knows is matched to the map's signal of the same number up to 100 m away, not only within 30 m, so far fewer show as a second dot beside a plain one.
 * **Shared signalling:** the GitHub job that learns signalling for every copy now listens three times a week for five and a half hours (a weekday morning peak, a weekday evening peak and a Saturday), not once for four.
-
-**5.0.15** - Network map: signals no longer look red when Live does not know them
-* **Track map:** a signal whose aspect Live trains has not learned is now drawn in the map's own ink, not red. Most signals are not learned, so the map looked as if most were at danger; red and green now mean only what Live has heard.
 
 ## Command line (optional)
 

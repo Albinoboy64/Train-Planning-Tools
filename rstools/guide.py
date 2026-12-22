@@ -1214,13 +1214,24 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' SO, the one for that day; of the parts of a date split, the one valid longest). For exact results'
              ' the XML must contain'
              ' the unit diagrams for every day you tick. For a day the XML does not cover, or a diagram that ends'
-             ' Stabld, the unit is matched to a diagram on the same fleet starting where it stabled (same place,'
-             ' then the same depot, then the same station area); those links are shown as >? and counted under'
-             ' Linked by as inferred, and the Notes tab says which days were inferred.'),
-            ("Lovers Walk, Stewarts Lane and Selhurst end a unit's cycle. Those depots do whatever the units"
-             ' need, so a unit stabling there could form anything the next day: no next-day working is inferred'
-             " from them, and the unit's cycle ends there (shown as the end of its chain). A next-day working the"
-             ' XML or TRENT print states is still followed.'),
+             " Stabld (nearly all of TLGN's do), the unit is followed by where it stabled: first by the siding"
+             " road or platform the print's AP and DP columns show (S2, 10, and the place on it: 8F the front of"
+             ' platform 8, 8R the rear), the whole train together, where it is the one train of its kind to stable'
+             ' there and the one to leave the next day. Those links are shown as > and counted under Linked by'
+             ' as Siding or platform. In a train of two or more units, the unit at the front on arrival is taken'
+             ' to leave at the rear, as against the buffers. Anything else is matched to a diagram on the same'
+             ' fleet starting where it stabled (same place, then the same depot, then the same station area);'
+             ' those links are shown as >? and counted under Linked by as inferred, and the Notes tab says which'
+             ' days were inferred.'),
+            ("Depots end a unit's cycle where the print shows no road the unit stands on. The major depots,"
+             ' where units are sorted out on the ground, always do: Lovers Walk, Selhurst, Stewarts Lane, Three'
+             ' Bridges, Hornsey, Bedford Cauldwell and Cricklewood. Their berthing sidings (Selhurst Field Sidings,'
+             ' Stewarts Lane Berthing Sidings and Three Bridges Tilgate Sidings) are paired like any other siding.'
+             " A depot can send out any of its units the next day, so nothing is inferred from there and the"
+             " unit's cycle ends (shown as the"
+             ' end of its chain). A next-day working the XML states is still followed. A unit ending its cycle at'
+             ' a depot with no WASH, CET or FUEL shown at any of its roads is listed on Next-Day Checks, so the'
+             ' work it gets there can be checked.'),
             ("Which locations are depots: the depot list in Settings > Depots has every road of GTR's depots"
              ' (SNGX: Lovers Walk, Selhurst, St Leonards and Stewarts Lane; TLGN: Hornsey, Three Bridges with its'
              ' Down Thameslink and Tilgate sidings, Bedford Cauldwell and Cricklewood), grouped by depot (so'
@@ -1234,11 +1245,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the file and date it was found in, and the run log says so; change or remove rows as you like. (A'
              ' depot list from an earlier version has its not a depot rows moved here the first time it is used.)'),
             'Next-day numbers, berths and limits',
-            ("• Where the XML and TRENT print give no next-day number, a unit is linked to the next day's diagram"
-             ' only if it is the only one it could form (same fleet, starting where it stabled, best match first:'
-             ' same place, same depot, same station area); it is marked inferred with the reason next-day number'
-             ' missing. If more than one could be formed, or another unit could form the same one, the unit is'
-             ' not followed further: it is listed on Next-Day Checks with the candidates. A unit that stands'
+            ("• Where the XML gives no next-day number and the siding road or platform does not settle it, a"
+             " unit is linked to the next day's diagram only if it is the only one it could form (same fleet,"
+             ' starting where it stabled, best match first: same place, same depot, same station area); it is'
+             ' marked inferred with the reason next-day number missing. If more than one could be formed, or'
+             ' another unit could form the same one, the unit is not followed further: it is listed on Next-Day'
+             ' Checks with the candidates, one row for the units that stood together (Units alike, no road'
+             ' shown: a siding of identical units where the print shows no roads). A unit that stands'
              ' (berths) all day is followed to the diagram that leaves where it stands, on the days after; if it'
              ' stands somewhere other than where it arrived (a different siding), or the diagram it forms starts'
              ' somewhere else, that is flagged there too.'),

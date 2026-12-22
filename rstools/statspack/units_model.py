@@ -29,6 +29,11 @@ class DayDiagram:
     running_min: Optional[int] = None    # minutes the unit spends moving (None: not known, taken as running)
     stops: List[Tuple[str, int, int]] = field(default_factory=list)      # (location, arrives, departs) where it waits
     done: List[Tuple[str, str, int]] = field(default_factory=list)       # (WASH / CET / FUEL, location, minute)
+    start_road: str = ""        # the platform or siding road it leaves from ('' if the print shows none)
+    end_road: str = ""          # ... and stables on, with its place on it ('10F' front, '10R' rear)
+    number: str = ""            # the diagram number without its depot ('209' of HE209)
+    came_as: Tuple[str, ...] = ()       # the diagram numbers of the train it arrives in last, front first
+    left_as: Tuple[str, ...] = ()       # ... and of the train it leaves in first
 
     @property
     def label(self) -> str:
@@ -39,7 +44,7 @@ class DayDiagram:
 class UnitWeek:
     """One unit followed through the days considered."""
     diagrams: List[DayDiagram]
-    links: List[str] = field(default_factory=list)      # how each step was linked: 'XML' / 'TRENT' / 'inferred'
+    links: List[str] = field(default_factory=list)      # how each step was linked: 'XML' / 'berth' / 'inferred'
     inferred: List[dict] = field(default_factory=list)  # for each inferred link: where and why (see follow_units)
     checks: List[dict] = field(default_factory=list)    # next-day numbers missing, berths in another place
     could: Dict[str, List[str]] = field(default_factory=dict)    # WASH / CET / FUEL: where it could be added

@@ -2,6 +2,7 @@
 where washes, CETs and fuel could be done, and the checks (split from units.py, which still gives every name)."""
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Collection, Dict, List, Optional, Sequence, Tuple, cast
@@ -47,6 +48,22 @@ def _chain(u: UnitWeek) -> str:
     for d, how in zip(u.diagrams[1:], u.links):
         out += (" >? " if how == "inferred" else " > ") + d.label
     return out
+
+
+LINK_WORDS = {"XML": "XML", "TRENT": "TRENT", "berth": "Siding or platform"}   # how each step was linked
+
+
+def _linked(u: UnitWeek) -> str:
+    """How the unit's days were linked: 'XML + Siding or platform', '2 inferred' (the guesses counted)."""
+    sure = [LINK_WORDS.get(k, k) for k in ("XML", "TRENT", "berth") if k in u.links]
+    guessed = u.links.count("inferred")
+    return " + ".join(sure + ([f"{guessed} inferred"] if guessed else []))
+
+
+CHAIN_NOTE = ("Each unit followed through the week: '>' from the next-day working in the XML, or where it stabled on "
+              "a siding road or platform and the train that leaves from it the next day; '>?' inferred (see "
+              "Inferred Links). A unit's cycle ends at a depot where the print shows no road, as the depot can "
+              "send out any of its units.")
 
 
 WASH_LIMIT = 3          # a unit should not go more than this many days without a wash
@@ -109,8 +126,7 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
     rows = []
     for u in sorted(units, key=lambda u: (u.diagrams[0].fleet, u.diagrams[0].day, u.diagrams[0].key)):
         first = u.diagrams[0]
-        linked = (" + ".join(sorted(set(u.links))) if "inferred" not in u.links
-                  else f"{u.links.count('inferred')} inferred")
+        linked = _linked(u)
         if kind == "washes":
             gap = u.wash_gap
             rows.append([first.label, first.fleet, len(u.diagrams), u.washes, sum(x.fuels for x in u.diagrams), gap,
@@ -124,8 +140,7 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
     extra = ["Could be added at"] if possible else []
     if kind == "washes":
         late = over_wash_limit(units)
-        note = ("Each unit followed through the week with the next-day workings ('>' from the XML or TRENT print, "
-                "'>?' inferred: see Inferred Links). A unit should not go more than "
+        note = (CHAIN_NOTE + " A unit should not go more than "
                 f"{WASH_LIMIT} days without a wash"
                 + (f": {plural(len(late), 'unit')} {agree(len(late), 'does', 'do')}." if late else ": none do.")
                 + (" The week is taken as repeating (Washes: carry over the week): the days without a wash at its "
@@ -139,8 +154,7 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
                   ["Unit (first diagram)", "Fleet", "Days", "CETs", "Days in service without a CET (most)",
                    f"CET every {CET_LIMIT} days"] + extra + ["Diagrams worked", "Linked by"], rows,
                   ["body"] * len(rows),
-                  "Each unit followed through the week with the next-day workings ('>' from the XML or TRENT print, "
-                  "'>?' inferred: see Inferred Links). Only days in passenger service count towards the limit: a "
+                  CHAIN_NOTE + " Only days in passenger service count towards the limit: a "
                   f"unit should not go more than {CET_LIMIT} days in service without a CET"
                   + (f": {plural(len(late_cet), 'unit')} "
                      f"{agree(len(late_cet), 'does', 'do')}." if late_cet else ": none do."))
@@ -152,7 +166,9 @@ def inferred_links(units: List[UnitWeek]) -> Report:
             for u in units for n in u.inferred]
     return Report("Inferred Links", "Links inferred from where units stabled",
                   ["Day", "Diagram", "Fleet", "Stabled at", "Forms", "Matched on", "Why it was inferred"], rows,
-                  ["body"] * len(rows), "Where the XML or TRENT print names the next working, nothing is inferred.")
+                  ["body"] * len(rows), "Nothing is inferred where the XML names the next working, or where the "
+                  "unit stabled on a siding road or platform the print shows and one train of its kind leaves from "
+                  "it the next day.")
 
 
 def _agg(items) -> Dict[str, List[int]]:
@@ -401,19 +417,38 @@ def attach_possible(units: List[UnitWeek], per_day: Dict[int, List[DayDiagram]],
                                                            if mode == "over" else "Every unit is listed."))]
 
 
+CHECK_ORDER = ("Next-day number missing", "Berthed in a different place", "No WASH, CET or FUEL at the depot",
+               "Units alike, no road shown")
+
+
 def checks_report(units: List[UnitWeek]) -> List[Report]:
-    """Next-day numbers that are missing where more than one diagram could be formed, and berths (standing
-    diagrams) in a different place from where the unit arrived or leaves for."""
-    seen, rows = set(), []
+    """Next-day numbers that are missing where more than one diagram could be formed (units that stood together and
+    could form the same diagrams on one row), berths (standing diagrams) in a different place from where the unit
+    arrived or leaves for, and units ending their cycle at a depot with no WASH, CET or FUEL shown there."""
+    groups: Dict[Tuple[str, str, str, str, str], List[str]] = {}
     for u in units:
         for c in u.checks:
-            key = (c["day"], c["diagram"], c["check"], c["detail"])
-            if key not in seen:
-                seen.add(key)
-                rows.append([c["day"], c["diagram"], c["fleet"], c["check"], c["detail"]])
-    if not rows:
+            key = (c["day"], c["check"], c.get("where", ""), c["fleet"], c["detail"])
+            keys = groups.setdefault(key, [])
+            if c["diagram"] not in keys:
+                keys.append(c["diagram"])
+    if not groups:
         return []
-    return [Report("Next-Day Checks", "Next-day workings to check", ["Day", "Diagram", "Fleet", "Check", "Detail"],
-                   rows, ["body"] * len(rows),
-                   "Where the XML and TRENT print give no next-day number, a unit is followed only if it could form "
-                   "one diagram. A unit that stands all day is followed to the diagram that leaves where it stands.")]
+    order = {c: i for i, c in enumerate(CHECK_ORDER)}
+    rows = [[day, ", ".join(sorted(keys, key=_diagram_order)), fleet, check, where, detail]
+            for (day, check, where, fleet, detail), keys in sorted(
+                groups.items(), key=lambda kv: (order.get(kv[0][1], 9), DAYS.index(kv[0][0]), kv[0][2], kv[0][3],
+                                                _diagram_order(kv[1][0])))]
+    return [Report("Next-Day Checks", "Next-day workings to check",
+                   ["Day", "Diagram", "Fleet", "Check", "Location", "Detail"], rows, ["body"] * len(rows),
+                   "Where the XML gives no next-day number, a unit is followed by the siding road or platform it "
+                   "stables on, or else only where it could form one diagram; units that stood together and could "
+                   "form the same diagrams share a row. A unit that stands all day is followed to the diagram that "
+                   "leaves where it stands. A unit ending its cycle at a depot should have its WASH, CET or FUEL "
+                   "shown there.")]
+
+
+def _diagram_order(key: str) -> Tuple[str, int, str]:
+    """BI2 before BI10."""
+    m = re.match(r"^([A-Z]*)(\d*)(.*)$", key)
+    return (m.group(1), int(m.group(2) or 0), m.group(3)) if m else (key, 0, "")

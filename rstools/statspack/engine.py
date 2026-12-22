@@ -439,9 +439,15 @@ def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], 
                           [[w] for w in warnings] + [[n] for n in ran_notes] + [[
                               "Days: " + ", ".join(DAY_NAMES[d] for d in days) + ". Depots: locations named "
                               "T&RSMD, TMD, EMUD, Depot, Shed or Traincare, plus the depot list (Settings > "
-                              "Depots). Units stabling at Lovers Walk, Stewarts Lane or Selhurst end their "
-                              "cycle there unless the XML or TRENT print names their next working (never "
-                              "inferred), as those depots form whatever is needed the next day."]]))
+                              "Depots). A unit ends its cycle at a depot where the print shows no road it stands "
+                              "on, and always at the major depots (Lovers Walk, Selhurst, Stewarts Lane, Three "
+                              "Bridges, Hornsey, Bedford Cauldwell and Cricklewood; at the berthing sidings of "
+                              "Selhurst, Stewarts Lane and Tilgate only with no road shown), unless the XML "
+                              "names its next working: the depot can send out any of its units the next day. "
+                              "Elsewhere, a unit with no next-day number is followed by the siding road or "
+                              "platform it stables on and the train that leaves from it the next day, the whole "
+                              "train together (a unit at the front on arrival is taken to leave at the rear, as "
+                              "against the buffers)."]]))
     return reports, warnings
 
 
