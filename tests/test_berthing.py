@@ -1359,7 +1359,8 @@ def test_stage14_the_built_in_chart_has_the_owner_s_corrections_q029():
     assert {berth("Tattenham Corner", f"Platform {n}").capacity for n in range(1, 4)} == {"8"}
     assert "LE" in says(berth("Oxted", "3")).split() and "CE" not in says(berth("Oxted", "3")).split()
     assert "LE" in says(berth("Dorking", "Down Sdg")).split() and "No Permissive" in says(berth("Dorking", "Down Sdg"))
-    assert berth("Victoria", "Plat 15").capacity == "10" and berth("Stew Lane Berth Siding", "1").capacity == "10"
+    # (Victoria P15: the owner, 22 Dec 2026, "Victoria P15 is 12 cars", in place of the rule book's 10)
+    assert berth("Victoria", "Plat 15").capacity == "12" and berth("Stew Lane Berth Siding", "1").capacity == "10"
     assert [b.label for b in sheets["Haywards Heath"].blocks] == ["Plat 1", "Plat 4", "Down Siding"]
     listed = load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-such-list.csv")).sheets
     assert listed[norm("Haywards Heath")][norm("Plat 4")].tiploc == "HYWRDSH"
