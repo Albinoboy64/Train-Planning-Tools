@@ -445,6 +445,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.22** - Berthing chart: rule checks made exact
+* **Date splits:** a diagram version without CET or a wash that runs only in a later part no longer marks the main part's cell, whose own version has it; each part lists the versions it shows, under its own dates. May 2027: 12 lines moved to their own part, and one wrong line went.
+* **Blocked roads:** a road is flagged as blocked only when a unit on it comes in or leaves while the other road holds too much, not whenever both are used on the same night (Horsham's No. 3 Down Siding: 2 false flags gone). Horsham's *8/4* likewise.
+* A TPR named *TPR ...* is no longer called *TPR TPR ...* as a rule's source.
+
 **5.0.21** - Berthing chart layouts and capacities, unit reports checked again
 * **Berthing chart:** *Rows for each berth* (`--rows`): *As built*, *To each berth's capacity* (a row per 4 cars; 13 to 16 cars: 4 rows) or *To the units shown*; a note with no room becomes a hover note, its berth's name ending *(note)*. Victoria platform 15 holds 12 cars. At Horsham No 2 Carriage (*8/4*) another formation blocks Down Siding South. Preston Park's sidings hold their capacities together. A siding's road reads *road 2*, not *platform 2*.
 * **Unit reports:** *Carry over the week* repeats only units followed Monday to Sunday (TLGN: 26 flagged, not 1,961); MAINT units and units that never run are not held to the limits.
@@ -460,11 +465,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Next-day workings without a number (most TLGN diagrams):** a unit is now followed by the siding road or platform where it stables, read from the TRENT print's AP and DP columns (S2, 10, and 8F / 8R for the front and rear of a platform), to the train that leaves that road the next day. Whole trains are matched together, and in a train of two or more units the unit at the front on arrival leaves at the rear, as against the buffers. These links show as *>* and *Siding or platform* under *Linked by*, not as inferred. On the SNGX plan with the XML's next-day numbers set aside, 437 of the 511 such links the XML also gives agreed with it; before, 78 were made.
 * **Depots and sidings with no road shown:** a unit's cycle ends at the major depots' own roads, where units are sorted out on the ground (Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges Thameslink Up depot, Bedford Cauldwell depot), rather than the unit being listed as missing its next-day number. Their sidings are paired like any other. Where the print shows no road, a unit is paired only when its train is the only one of its kind there; otherwise its cycle ends there too, as at a depot. One that ends its cycle at a depot with no WASH, CET or FUEL shown there is listed on *Next-Day Checks*.
 * **Next-Day Checks:** units that stood together on one road and could form the same diagrams share one row, with a *Location* column. The TLGN print of December 2026 now gives 29 rows, not 954. A stabled unit is matched to the nearest day first.
-
-**5.0.18** - Live trains: Victoria's wrong signal lines taken out
-* **Victoria (VC):** eleven of the signals in the Open Rail Data wiki's Victoria table (265 to 274, 266 and 4001) did not match the train describer: in two days of recordings their bits never changed as those signals, or any signal near them, would. Live no longer shows them from the table and learns those bits instead, as it does for any bit no table names. Victoria's routes were checked the same way and are right.
-* **Weekly signalling job:** last week's file now sits under the app's own tables, so a table line corrected in a release is not put back by the following week's file.
-
 
 ## Command line (optional)
 

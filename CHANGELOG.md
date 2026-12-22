@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.18** - Live trains: Victoria's wrong signal lines taken out
+* **Victoria (VC):** eleven of the signals in the Open Rail Data wiki's Victoria table (265 to 274, 266 and 4001) did not match the train describer: in two days of recordings their bits never changed as those signals, or any signal near them, would. Live no longer shows them from the table and learns those bits instead, as it does for any bit no table names. Victoria's routes were checked the same way and are right.
+* **Weekly signalling job:** last week's file now sits under the app's own tables, so a table line corrected in a release is not put back by the following week's file.
+
 **5.0.17** - Live trains: signalling tables for 15 more areas
 * **Signalling tables:** Network Rail's signalling output lists for 15 more train describer areas, from the Open Rail Data wiki, are now built in: Ashford (A2 and AD), Stratford (Q1), Shenfield (Q2), Colchester (CC), Coventry (CV), East Hampshire (EH), East Kent (EK), Gloucester (G2), Norwich (NM), Bexley (BX), BP, W2, X3 and Sutton (SU). That makes 96 areas and about 8,400 signals that show red or green as soon as Live hears them, with no learning. Each list was checked against two days of recorded train describer messages before it was added; lists that no longer match the railway were left out.
 
