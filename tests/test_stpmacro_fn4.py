@@ -83,3 +83,16 @@ def test_stage14_the_macro_finds_what_the_app_finds_and_marks_the_berths(files):
 @NEEDS_LIBREOFFICE
 def test_stage14_the_macro_agrees_when_every_working_works(files):
     assert F.check(str(files / "plan.xml"), str(files / "chart.xlsx"), str(files / "run")) == []
+
+
+@NEEDS_LIBREOFFICE
+def test_the_macro_words_a_sidings_roads_and_parts_its_name_as_the_app_does(files):
+    """(5.0.21, the owner) a numbered road at a place named as a siding is a road, not a platform; a name Attune ran
+    together is parted. The macro's lines are the app's, word for word."""
+    (files / "siding.xml").write_text(faults_plan().replace('longDesc="Brighton"',
+                                                            'longDesc="Brighton BerthingDown Siding"'))
+    got = F.app_lines(str(files / "siding.xml"))
+    assert "Brighton Berthing Down Siding, road 2, Monday night: BI7 (377/4) in on 5X07BS: Berthed on road 2, but " \
+           "2X70BS leaves from road 3." in "\n".join(got)
+    _done, said, _marks = F.run_macro(str(files / "siding.xml"), str(files / "chart.xlsx"), str(files / "run"))
+    assert said.split("\n") == got

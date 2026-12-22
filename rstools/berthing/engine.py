@@ -185,7 +185,8 @@ def _mark_next(berthing, worked, names: dict, by_berths=None) -> None:
         if lk is None:
             continue
         wrong = lk.faults
-        place = f"{names.get(lk.loc, lk.loc)}" + (f", {nextday._road_words(lk.road)}" if lk.road else "")
+        place = f"{names.get(lk.loc, lk.loc)}" + (f", {nextday.road_words(lk.road, names.get(lk.loc, ''))}"
+                                                  if lk.road else "")
         head = f"{place}, {DAY_NAMES[lk.day]} night: {lk.key} ({lk.fleet}) in on {lk.train_in}"
         if wrong:
             s.flag = " ".join(wrong)

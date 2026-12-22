@@ -100,3 +100,14 @@ def test_names_attune_runs_together_are_parted_and_others_left():
     for name in ("MacDonald Road", "Lovers Walk T&R.S.M.D", "3Bdgs Down Thameslink Sdgs", "P'Boro Eastfield Jn",
                  "Stewarts Lane T&RSMD", "London Victoria (C)"):
         assert RUN_TOGETHER.sub(" ", name) == name
+
+
+@pytest.mark.parametrize("name, words", [
+    ("Brighton", "platform 2"), ("London Victoria (C)", "platform 2"), ("Sidcup", "platform 2"),
+    ("Brighton Down Siding", "road 2"), ("Lovers Walk T&R.S.M.D", "road 2"), ("Gatwick Airport C.H.S.", "road 2"),
+    ("Hornsey E.M.U.D.", "road 2"), ("Bedford C S", "road 2"), ("Selhurst Depot Field Sidin", "road 2"),
+    ("Epsom - Down Sidings", "road 2"), ("", "platform 2")])
+def test_a_numbered_road_is_a_platform_only_at_a_station(name, words):
+    from rstools.berthing.nextday import road_words
+    assert road_words("2", name) == words
+    assert road_words("S2", name) == "road S2" and road_words("", name) == "an unnamed road"

@@ -275,8 +275,8 @@ Private Function CiReadXml(ByVal path As String) As Boolean
     End If
     For Each n In d.selectNodes("//*[local-name()='location']")
         If Trim$(Attr(n, "tiploc")) <> "" Then
-            CiPut ciNames, Trim$(Attr(n, "tiploc")), CiFirstOf(Attr(n, "longDesc"), Attr(n, "shortDesc"), _
-                                                                 Trim$(Attr(n, "tiploc")))
+            CiPut ciNames, Trim$(Attr(n, "tiploc")), CiParted(CiFirstOf(Attr(n, "longDesc"), _
+                                                                 Attr(n, "shortDesc"), Trim$(Attr(n, "tiploc"))))
         End If
     Next n
     For Each n In d.selectNodes("//*[local-name()='trainList']/*[local-name()='train']")
@@ -708,15 +708,63 @@ Private Function CiLabel(ByVal k As String) As String
     CiLabel = CiDiagOf(k) & " (" & Left$(DayName(CiDayOf(k)), 3) & ")"
 End Function
 
-Private Function CiRoadWords(ByVal road As String) As String
-    ' nextday._road_words.
+Private Function CiRoadWords(ByVal road As String, ByVal loc As String) As String
+    ' nextday.road_words: a plain number is a platform, but a road at a place named as a siding, yard or depot.
     If road = "" Then
         CiRoadWords = "an unnamed road"
-    ElseIf CiAllDigits(road) Then
+    ElseIf CiAllDigits(road) And Not CiNotStation(CiName(loc)) Then
         CiRoadWords = "platform " & road
     Else
         CiRoadWords = "road " & road
     End If
+End Function
+
+Private Function CiNotStation(ByVal name As String) As Boolean
+    ' nextday.not_a_station: a word of NOT_A_STATION in the name, its full stops out, single letters joined up.
+    Dim w As Variant, t As String, run As String, words As String
+    words = " "
+    For Each w In Split(Replace(LCase$(name), ".", "") & " ", " ")
+        t = CStr(w)
+        Do While Len(t) > 0 And InStr("(),-", Left$(t, 1)) > 0
+            t = Mid$(t, 2)
+        Loop
+        Do While Len(t) > 0 And InStr("(),-", Right$(t, 1)) > 0
+            t = Left$(t, Len(t) - 1)
+        Loop
+        If Len(t) = 1 Then
+            run = run & t
+        ElseIf CStr(w) <> "" Or Len(run) > 0 Then
+            If Len(run) > 0 Then words = words & run & " ": run = ""
+            If Len(t) > 1 Then words = words & t & " "
+        End If
+    Next w
+    If Len(run) > 0 Then words = words & run & " "
+    For Each w In Split("sdg sdgs siding sidings sidin sid yard depot shed chs t&rsmd tmd emud cs csd carriage", " ")
+        If InStr(words, " " & CStr(w) & " ") > 0 Then CiNotStation = True: Exit Function
+    Next w
+End Function
+
+Private Function CiParted(ByVal s As String) As String
+    ' xmlread.RUN_TOGETHER: a space where Attune ran two words together ('Three BridgesTilgate Sdgs'): three
+    ' small letters, then a capital and a small letter.
+    Dim i As Long, out As String
+    For i = 1 To Len(s)
+        If i >= 4 And i < Len(s) Then
+            If CiAsciiLower(Mid$(s, i - 3, 1)) And CiAsciiLower(Mid$(s, i - 2, 1)) And _
+               CiAsciiLower(Mid$(s, i - 1, 1)) And CiAsciiUpper(Mid$(s, i, 1)) And _
+               CiAsciiLower(Mid$(s, i + 1, 1)) Then out = out & " "
+        End If
+        out = out & Mid$(s, i, 1)
+    Next i
+    CiParted = out
+End Function
+
+Private Function CiAsciiLower(ByVal c As String) As Boolean
+    CiAsciiLower = AscW(c) >= 97 And AscW(c) <= 122
+End Function
+
+Private Function CiAsciiUpper(ByVal c As String) As Boolean
+    CiAsciiUpper = AscW(c) >= 65 And AscW(c) <= 90
 End Function
 
 Private Function CiEvents() As Variant
@@ -1243,8 +1291,8 @@ Private Sub CiWorkOut()
                                 lk(LK_POS) = pos(i)
                                 lk(LK_TOUT) = e(EV_TRAIN)
                                 If why(i) = "road" Then
-                                    s = "Berthed on " & CiRoadWords(CStr(u(UN_ROAD))) & ", but " & e(EV_TRAIN) & _
-                                        " leaves from " & CiRoadWords(CStr(e(EV_ROAD))) & "."
+                                    s = "Berthed on " & CiRoadWords(CStr(u(UN_ROAD)), loc) & ", but " & e(EV_TRAIN) & _
+                                        " leaves from " & CiRoadWords(CStr(e(EV_ROAD)), loc) & "."
                                     lk(LK_FLAGS) = CiJoin(lk(LK_FLAGS), s)
                                 ElseIf why(i) = "fleet" Then
                                     lk(LK_FLAGS) = CiJoin(lk(LK_FLAGS), "A " & u(UN_FLEET) & " unit, but " & _
@@ -1403,7 +1451,7 @@ Private Sub CiFindings()
             End If
             If faults <> "" Then
                 place = CiName(CStr(lk(LK_LOC)))
-                If lk(LK_ROAD) <> "" Then place = place & ", " & CiRoadWords(CStr(lk(LK_ROAD)))
+                If lk(LK_ROAD) <> "" Then place = place & ", " & CiRoadWords(CStr(lk(LK_ROAD)), CStr(lk(LK_LOC)))
                 ciRows.Add Array(lk(LK_LOC), lk(LK_ROAD), lk(LK_DAY), lk(LK_KEY), lk(LK_FLEET), lk(LK_TIN), _
                                  place & ", " & DayName(CLng(lk(LK_DAY))) & " night: " & lk(LK_KEY) & " (" & _
                                  lk(LK_FLEET) & ") in on " & lk(LK_TIN) & ": " & faults)

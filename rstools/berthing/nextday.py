@@ -114,6 +114,7 @@ class Places:
                     lines = []
         self.at = at
         self.signals: Set[str] = set()      # timing points placed at their signal (add_signals): exact places
+        self.names: Dict[str, str] = {}     # (5.0.21) the XMLs' place names (add_signals), for road_words
         self.lines = list(lines or [])
         self._boxes = [(min(x for x, _y, _m in pts) - ON_ROUTE, min(y for _x, y, _m in pts) - ON_ROUTE,
                         max(x for x, _y, _m in pts) + ON_ROUTE, max(y for _x, y, _m in pts) + ON_ROUTE)
@@ -763,11 +764,13 @@ def work_out(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVe
                 link.left, link.train_out = e.when - e.day * 86400, e.train
                 link.position, link.of = pos, of
                 if why == "behind":
-                    link.flags.append(f"Not at the {SIDES[end]} of {_road_words(e.road)} when {e.train} leaves "
+                    link.flags.append(f"Not at the {SIDES[end]} of {road_words(e.road, places.names.get(loc, ''))} "
+                                      f"when {e.train} leaves "
                                       f"({_ordinal(pos)} of {of}).")
                 elif why == "road":
-                    link.flags.append(f"Berthed on {_road_words(u.road)}, but {e.train} leaves from "
-                                      f"{_road_words(e.road)}.")
+                    here = places.names.get(loc, "")
+                    link.flags.append(f"Berthed on {road_words(u.road, here)}, but {e.train} leaves from "
+                                      f"{road_words(e.road, here)}.")
                 elif why == "fleet":
                     link.flags.append(f"A {u.fleet} unit, but {_label(e.day, key)} needs a {fleet}.")
                 elif why == "order":
@@ -829,10 +832,31 @@ def _not_taken(lk: Link, best: Dict[Key, UnitDiagram], named_twice: Dict[Key, Li
     return f"Nothing takes it out again during the week (Attune's notes send it to {target})."
 
 
-def _road_words(road: str) -> str:
+# (5.0.21, the owner) a word in a place's name that says it is not a station, its full stops taken out: its
+# numbered roads are roads, not platforms (the STP macro's CiNotStation has the same list)
+NOT_A_STATION = frozenset("sdg sdgs siding sidings sidin sid yard depot shed chs t&rsmd tmd emud cs csd "
+                          "carriage".split())
+
+
+def not_a_station(name: str) -> bool:
+    """Whether a place's name has a word of NOT_A_STATION, letters written apart joined up ('Bedford C S')."""
+    words = [w.strip("(),-") for w in name.lower().replace(".", "").split()]
+    run = ""
+    for w in words + [""]:
+        if len(w) == 1:
+            run += w
+        elif run:
+            words.append(run)
+            run = ""
+    return any(w in NOT_A_STATION for w in words)
+
+
+def road_words(road: str, name: str = "") -> str:
+    """A road as the Notes name it: 'platform 2' at a station, 'road 2' at a place whose name (`name`, the XML's)
+    says it is a siding, yard or depot, and 'road S2' or 'road 8F' for any road that is not a plain number."""
     if not road:
         return "an unnamed road"
-    return f"platform {road}" if road.isdecimal() else f"road {road}"
+    return f"platform {road}" if road.isdecimal() and not not_a_station(name) else f"road {road}"
 
 
 def _ordinal(n: int) -> str:
@@ -860,7 +884,9 @@ def from_xmls(xmls: Sequence[BerthXML], mode: str = "berths", keep: Optional[Kee
 
 def add_signals(places: Places, xmls: Sequence[BerthXML]) -> int:
     """Place the XMLs' signal timing points (Places.add_signals)."""
-    return places.add_signals(location_names(xmls), (t for x in xmls for t in x.trains.values()))
+    names = location_names(xmls)
+    places.names.update(names)
+    return places.add_signals(names, (t for x in xmls for t in x.trains.values()))
 
 
 def location_names(xmls: Sequence[BerthXML]) -> Dict[str, str]:
@@ -958,8 +984,9 @@ def list_rows(worked: Worked, names: Dict[str, str]) -> Tuple[List[list], Dict[i
             fills[len(rows)] = "bad"
         elif lk.agrees is False:
             fills[len(rows)] = "review"
-        rows.append([DAY_NAMES[lk.day][:3], names.get(lk.loc, lk.loc), lk.loc, _road_words(lk.road)[:1].upper()
-                     + _road_words(lk.road)[1:] if lk.road else "Not given", ends,
+        said = road_words(lk.road, names.get(lk.loc, ""))
+        rows.append([DAY_NAMES[lk.day][:3], names.get(lk.loc, lk.loc), lk.loc, said[:1].upper()
+                     + said[1:] if lk.road else "Not given", ends,
                      f"{lk.position} of {lk.of}" if lk.position else "", lk.key, lk.fleet, lk.train_in,
                      hhmm(lk.arrived, "+"), lk.next_key, DAY_NAMES[lk.next_day][:3] if lk.next_key else "",
                      lk.train_out, hhmm(lk.left, "+") if lk.next_key else "",

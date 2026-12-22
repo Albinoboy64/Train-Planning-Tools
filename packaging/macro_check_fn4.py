@@ -29,7 +29,9 @@ def app_lines(xml_path: str) -> List[str]:
     from rstools.berthing.xmlread import platform, read_xml
     x = read_xml(xml_path)
     best, trains = nextday.chosen([x])
-    worked = nextday.work_out(best, trains, platform, mode="attune", places=nextday.Places({}, []), ends={})
+    places = nextday.Places({}, [])
+    places.names.update(nextday.location_names([x]))          # (as add_signals gives them, without placing)
+    worked = nextday.work_out(best, trains, platform, mode="attune", places=places, ends={})
     berthing = stays.build([x])
     berthing.warnings, berthing.notes = [], []
     engine._mark_next(berthing, worked, engine._names([x]))

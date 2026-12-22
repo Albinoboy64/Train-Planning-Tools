@@ -91,6 +91,8 @@ class Placed:
 _SHOWN: ContextVar[Optional[List[datetime.date]]] = ContextVar("berthing_dated_days", default=None)
 # the orders _arrange chose while a chart is filled, by the group's shape (the same group comes back each night)
 _ARRANGED: ContextVar[Optional[Dict[Tuple, List[int]]]] = ContextVar("berthing_arranged", default=None)
+# (5.0.21) the places' names while a chart is filled (place()), so a siding's numbered road reads 'road 2'
+_NAMES: ContextVar[Optional[Dict[str, str]]] = ContextVar("berthing_place_names", default=None)
 
 
 def night_list() -> List[int]:
@@ -260,11 +262,13 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
     pair of columns for each of its nights. maint: show MAINT diagrams' units too (left off by default)."""
     token = _SHOWN.set(list(berthing.cal.dates) if berthing.cal is not None else None)
     arranged = _ARRANGED.set({})
+    named = _NAMES.set(dict(names or {}))
     try:
         return _place(layout, berthing, locations, units, warnings, fleets, names, maint)
     finally:
         _SHOWN.reset(token)
         _ARRANGED.reset(arranged)
+        _NAMES.reset(named)
 
 
 def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Units,
@@ -399,7 +403,8 @@ def split_ends(s: Stay) -> List[Stay]:
 
 
 def _road(loc: str, plat: str) -> str:
-    return f"{'platform' if plat.isdecimal() else 'road'} {plat}" if plat else loc
+    from .nextday import road_words
+    return road_words(plat, (_NAMES.get() or {}).get(loc, "")) if plat else loc
 
 
 Portions = Dict[Tuple[Tuple[int, str], int], List[Tuple[str, str]]]
