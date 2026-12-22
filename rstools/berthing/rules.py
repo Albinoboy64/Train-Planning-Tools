@@ -22,6 +22,7 @@ was not, so none is used unseen (the 'Rules read' sheet of the next-day list).
 """
 from __future__ import annotations
 
+import dataclasses
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -31,6 +32,9 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 NO_ATTACH, OVER, BLOCKED, NO_700 = "no_attach", "over", "blocked", "no_700"
+# (5.0.21, the owner) a capacity such as Horsham No 2 Carriage's '8/4': an 8- or 4-car formation fits, any other
+# blocks the berth its note says it is reached through (Down Siding South)
+FORMATION = "formation"
 # where CET and washing can be done (not rules a unit breaks): a CET road, a place with a carriage washer, and a
 # place whose CET is done on the way into its sidings in a set time
 CET_ROAD, WASH_AT, CET_AT = "cet_road", "wash_at", "cet_at"
@@ -50,6 +54,7 @@ RULE_COLOURS = {NO_ATTACH: "FF7C80", OVER: "CCC0DA", BLOCKED: "66FFFF", NO_700: 
                 FULL_BERTH: "B4C6E7", DEPOT_PREP: "C6E0B4", BY_ASSOCIATION: "FFE699"}
 # what a rule is, in the Rules read sheet
 WHAT = {NO_ATTACH: "No attaching or detaching", "cars": "Holds", "block": "Blocks when over",
+        FORMATION: "Blocks unless formed of",
         NO_700: "No 12-car Class 700", CLASS_ONLY: "Only these classes berth", FULL_BERTH: "Full berth and prep "
         "every night", DEPOT_PREP: "Prepped by depot staff", BY_ASSOCIATION: "Signed by association",
         CET_ROAD: "CET road", WASH_AT: "Carriage washer", CET_AT: "CET on the way in"}
@@ -77,6 +82,7 @@ class Rule:
     # WASH_AT, CET_AT: the shunt's time with it, by train length and route: (fewest cars, most cars, seconds,
     # route words such as 'station to shed', '' for any)
     times: Tuple[Tuple[int, int, int, str], ...] = ()
+    sizes: Tuple[int, ...] = ()     # FORMATION: the formations (cars) that leave the road it blocks clear
 
 
 @dataclass
@@ -254,6 +260,38 @@ def from_layout(layout) -> List[Rule]:
                         out.append(rule)
                 if any(r.what == "block" and r.source == src for r in out):
                     break
+            sizes = re.fullmatch(r"\s*(\d{1,2})\s*/\s*(\d{1,2})\s*", b.capacity or "")
+            via = [r for r in out if r.what == "block" and r.source == src and (r.tiploc, r.codes) != (tip, codes)]
+            if sizes and via:
+                out = [r for r in out if not (r.what == "cars" and r.source == src)]
+                out.append(Rule(FORMATION, sh.name, b.label, blocks=(via[0].road,), source=src,
+                                text=f"Capacity {b.capacity}", tiploc=tip, codes=codes,
+                                block_codes=tuple((via[0].tiploc, c) for c in via[0].codes),
+                                sizes=(int(sizes.group(1)), int(sizes.group(2)))))
+    return _shared_capacity(out)
+
+
+def _shared_capacity(rules: List[Rule]) -> List[Rule]:
+    """(5.0.21, the owner) berths of one sheet that the XML cannot tell apart (one TIPLOC, the same road codes, as
+    Preston Park's two sidings) hold their capacities together: one 'cars' rule with their sum, in place of each."""
+    groups: Dict[Tuple[str, str, Tuple[str, ...]], List[Rule]] = defaultdict(list)
+    for r in rules:
+        if r.what == "cars" and r.tiploc:
+            groups[(r.place, r.tiploc, tuple(sorted(r.codes)))].append(r)
+    out: List[Rule] = []
+    done: Set[Tuple[str, str, Tuple[str, ...]]] = set()
+    for r in rules:
+        k = (r.place, r.tiploc, tuple(sorted(r.codes)))
+        shared = groups.get(k, []) if r.what == "cars" and r.tiploc else []
+        if len(shared) < 2:
+            out.append(r)
+        elif k not in done:
+            done.add(k)
+            out.append(dataclasses.replace(
+                r, road=" and ".join(x.road for x in shared), cars=sum(x.cars for x in shared),
+                source=f"Chart: {r.place}, " + " and ".join(x.road for x in shared),
+                text=f"Capacity {sum(x.cars for x in shared)} together ("
+                     + ", ".join(f"{x.road} {x.cars}" for x in shared) + ")"))
     return out
 
 
@@ -916,6 +954,14 @@ def _at_once(links: Sequence, total: Callable[[Sequence], int]) -> Dict[Tuple[st
     return out
 
 
+def _formations(units: Sequence, cars_of: Callable[[str], Optional[int]]) -> List[int]:
+    """The cars of each formation among a night's units at a berth: those one train brought in together."""
+    by_train: Dict[Tuple[int, str], int] = defaultdict(int)
+    for u in units:
+        by_train[(u.day, u.train_in)] += cars_of(u.fleet) or 0
+    return sorted(by_train.values())
+
+
 def _said(r: Rule) -> str:
     return f"{r.text.strip()} ({r.source})" if r.text else f"({r.source})"
 
@@ -944,7 +990,7 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
                 no700.setdefault(k, p.rule)
             elif p.rule.what in (CLASS_ONLY,) + NOTE_KINDS:
                 notes[p.rule.what].setdefault(k, p.rule)
-        if p.rule.what == "block" and p.blocks:
+        if p.rule.what in ("block", FORMATION) and p.blocks:
             blocking.append(p)
     grouped: Dict[Tuple, List[Tuple[int, str]]] = defaultdict(list)
 
@@ -1025,6 +1071,19 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
                 add(OVER, u.key, (u.day, u.key), loc, rd, u.train_in, u.train_out, f"{what}: {_said(rule)}")
     for p in blocking:
         for (loc, rd) in p.roads:
+            if p.rule.what == FORMATION:
+                # each formation standing there that night (the units one train brings in), any but those named
+                full = sorted(night for night, got in by_road.get((loc, rd), {}).items()
+                              if any(n not in p.rule.sizes for n in _formations(got[2], cars_of)))
+                for (bl, br) in sorted(p.blocks):
+                    hit = [night for night in full if by_road.get((bl, br), {}).get(night)]
+                    for night in hit:
+                        for u in by_road[(bl, br)][night][2]:
+                            add(BLOCKED, u.key, (u.day, u.key), bl, br, u.train_in, u.train_out,
+                                f"{p.rule.road} has a formation other than "
+                                f"{' or '.join(str(n) for n in p.rule.sizes)} cars on {night_words(hit)}, which "
+                                f"blocks this road: {_said(p.rule)}")
+                continue
             full = [night for night, got in by_road.get((loc, rd), {}).items() if got[0] > p.rule.cars]
             if not full:
                 continue

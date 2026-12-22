@@ -260,3 +260,30 @@ def test_a_damaged_rule_book_is_left_out_with_a_warning(tmp_path, body):
     path = _docx(tmp_path / "Rule book.docx", body)
     _found, warnings = rules.gather([path], [])
     assert any("Rule book.docx" in w and "could not be read" in w for w in warnings)
+
+
+def test_a_formation_other_than_those_a_capacity_names_blocks_the_road_it_is_reached_through():
+    """(5.0.21, the owner) Horsham No 2 Carriage's '8/4': an 8- or 4-car formation fits; any other (two 5-car units
+    coupled) is not over capacity, but blocks Down Siding South, through which it is reached, on that night."""
+    rule = R.Rule(R.FORMATION, "Townville", "No 2 Carriage", blocks=("Down Siding South",), sizes=(8, 4))
+    rules = placed((rule, {("TOWNSDG", "S1")}, {("TOWNSDG", "S2")}))
+    pair = [SimpleNamespace(**{**vars(link(k, "377/6")), "train_in": "5A07"}) for k in ("SL1", "SL2")]
+    south = link("BI9", "377/4", road="S2")
+    four = [link("BI1", "377/4")]
+    assert not R.check(rules, {}, four + [south], lambda *a: "", {"377/4": 4, "377/6": 5}.get)
+    found = R.check(rules, {}, pair + [south], lambda *a: "", {"377/4": 4, "377/6": 5}.get)
+    assert [(m.kind, m.key) for m in found] == [(R.BLOCKED, "BI9")]
+    assert "No 2 Carriage has a formation other than 8 or 4 cars on Monday night" in found[0].why
+    assert not R.check(rules, {}, pair, lambda *a: "", {"377/4": 4, "377/6": 5}.get)   # Down Siding South empty
+
+
+def test_the_built_in_layout_reads_horsham_and_the_sidings_the_xml_cannot_tell_apart():
+    """(5.0.21, the owner) Horsham No 2 Carriage's '8/4' is a formation rule, not 8 cars; Preston Park's two
+    12-car sidings, one road in the XML, hold 24 together; Victoria platform 15 holds 12."""
+    from rstools.berthing import layout as L
+    got = {(r.place, r.road): r for r in R.from_layout(L.load_default()) if r.what in ("cars", R.FORMATION)}
+    horsham = got[("Horsham", "No 2 Carriage")]
+    assert horsham.what == R.FORMATION and horsham.sizes == (8, 4) and horsham.block_codes == (("HORSMS", "*"),)
+    assert got[("Preston Park", "Siding 1 and Siding 2")].cars == 24
+    assert ("Preston Park", "Siding 1") not in got
+    assert got[("Victoria", "Plat 15")].cars == 12
