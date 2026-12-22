@@ -63,6 +63,13 @@ class Check:
     suite: bool = False           # a full test suite: never two at once (half the PC each)
 
 
+# Advisories pip-audit lets through, each with the pin it was judged for (the owner's choice, 22 Dec 2026). The
+# workflow's audit step ignores the same ones, and tests/test_release.py fails once the pin changes, so each is
+# looked at again when the package is upgraded. CVE-2026-137940: Pillow's ImageMath can crash on a crafted TIFF;
+# no fixed release yet, and the app ships neither ImageMath (PIL._imagingmath) nor Pillow's image format readers.
+AUDIT_IGNORED = (("CVE-2026-137940", "pillow==13.0.0"),)
+
+
 def _git(*args: str) -> str:
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True, cwd=ROOT).stdout.strip()
 
@@ -129,8 +136,9 @@ def plan(prose: bool, lowest: bool, py: str = sys.executable) -> List[Check]:
     checks.append(Check("smoke tests from source", [py, os.path.join("packaging", "smoke.py"), "--source",
                                                     "--workers", "4"]))
     audit = _venv_python(".venv-audit")
+    ignored = [arg for vuln, _pin in AUDIT_IGNORED for arg in ("--ignore-vuln", vuln)]
     checks.append(Check("pip-audit",
-                        [audit, "-m", "pip_audit", "--strict", "--disable-pip", "--require-hashes", "-r",
+                        [audit, "-m", "pip_audit", "--strict", "--disable-pip", "--require-hashes", *ignored, "-r",
                          os.path.join("packaging", "build-requirements.txt")],
                         missing="" if os.path.exists(audit)
                         else "no .venv-audit (python packaging/prepush.py --setup)"))

@@ -247,7 +247,8 @@ jobs:
       - name: Install pip-audit (its own hash-checked pins, apart from the app's)
         run: python -m pip install --require-hashes -r packaging/audit-requirements.txt
       - name: Audit the pinned packages for known vulnerabilities
-        run: pip-audit --strict --disable-pip --require-hashes -r packaging/build-requirements.txt
+        # --ignore-vuln: the advisories in packaging/prepush.py's AUDIT_IGNORED, each judged for one pin
+        run: pip-audit --strict --disable-pip --require-hashes --ignore-vuln CVE-2026-137940 -r packaging/build-requirements.txt
 
   lowest:
     # The tests with the oldest versions requirements.txt allows (.github/workflows/lowest.yml, which also runs them

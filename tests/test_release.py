@@ -349,3 +349,15 @@ def test_the_zip_size_limit_is_set_once(tmp_path):
             make_portable.make(str(app), str(out))
     finally:
         make_portable.MAX_MB = old
+
+
+def test_audit_exceptions_are_the_same_in_the_workflow_and_prepush_and_lapse_with_their_pin():
+    """pip-audit lets an advisory through only as packaging/prepush.py's AUDIT_IGNORED lists it, in both places,
+    and only while the package is still pinned at the version it was judged for."""
+    import prepush
+    flow = _read(".github", "workflows", "build-windows.yml")
+    assert sorted(re.findall(r"--ignore-vuln (\S+)", flow)) == sorted(v for v, _pin in prepush.AUDIT_IGNORED)
+    pins = {line.split()[0].lower() for line in _read("packaging", "build-requirements.txt").splitlines()
+            if "==" in line and not line.startswith("#")}
+    for vuln, pin in prepush.AUDIT_IGNORED:
+        assert pin in pins, f"{pin} changed: check whether {vuln} still needs ignoring, then update AUDIT_IGNORED"
