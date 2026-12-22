@@ -6,6 +6,7 @@ import dataclasses
 import datetime
 import os
 import re
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -15,7 +16,8 @@ from rstools.fsutil import output_folder, unique_stem
 from . import auto, writer
 from .chart import STP_FILL, Units, place
 from .compare import carry_colours, colour_name, diff_all, highlight, write_report
-from .layout import COVER_DATES, DAY_COLUMNS, GridSheet, Layout, changed_words, read_chart
+from .layout import (COVER_DATES, DAY_COLUMNS, ORDER_ONLY_LINE, RED_TAB, DepotSheet, GridSheet,
+                     Layout, changed_words, read_chart, red_note)
 from .mapping import load as load_locations
 from .names import default_name  # noqa: F401  (named here too, as before)
 from .stays import build
@@ -920,7 +922,8 @@ def _vacate(blk, off: int, col: int, was, colour: str, room: Optional[int] = Non
 
 
 def _split_sheets(main_layout: Layout, main_span, others: list, colours: Optional[dict] = None,
-                  marked: bool = False, vacated: Optional[List[str]] = None) -> Tuple[Layout, int]:
+                  marked: bool = False, vacated: Optional[List[str]] = None, tab_colours: Optional[dict] = None,
+                  suspect: Optional[List[str]] = None) -> Tuple[Layout, int]:
     """The chart with every sheet that a date split changes given tabs beside it: first the base tab (the main
     part's, under the location's own name), then a tab for each other part that shows it differently, named with
     the part's name or dates. The owner's choice (4.37.25): a part that shows a sheet as the main part does (a
@@ -930,7 +933,11 @@ def _split_sheets(main_layout: Layout, main_span, others: list, colours: Optiona
     sheets were split. colours: each part's colour by its dates (Span.dates()), its changes filled in it on its
     tabs (none given: not marked). marked: the parts' diagrams that changed though the chart shows them the same
     are already filled in their part's colour, and count as a change. vacated: given a list, a line is added to it
-    for each cell a part's tab shows a unit has left ('tab, berth, COLUMN: Vacated: was ...', for the Notes)."""
+    for each cell a part's tab shows a unit has left ('tab, berth, COLUMN: Vacated: was ...', for the Notes).
+    tab_colours: each part's colour by its dates, for its tabs (22 Dec 2026, the owner: a split tab in its part's
+    colour, as on the Calendar; the base tab keeps the layout's). suspect: given a list, the name of each part's tab
+    that differs from its base tab only in the order of its units or their next-day workings is added to it, and
+    the tab says so (ORDER_ONLY_LINE)."""
     import copy
     from rstools import datesplit as DS
     out = copy.deepcopy(main_layout)
@@ -963,17 +970,79 @@ def _split_sheets(main_layout: Layout, main_span, others: list, colours: Optiona
             left = []
             if colours and first != main_span and first.dates() in colours:
                 left = _mark_changes(sheet, part, colours[first.dates()])
+            lead = [(runs_words(spans), "")]
             if first == main_span:
                 part.name = base                         # (the base tab: the location's own name, kept)
             else:
                 part.name = DS.tab_name(base, first, names)
                 names.append(part.name)
+                if tab_colours and first.dates() in tab_colours:
+                    part.tab = tab_colours[first.dates()]
+                if _order_only(sheet, own[first]):
+                    lead.append((ORDER_ONLY_LINE.format(base=base), ""))
+                    if suspect is not None:
+                        suspect.append(part.name)
             if vacated is not None:
                 vacated += [f"{part.name}, {berth}, {DAY_COLUMNS[col]}: {note}" for berth, col, note in left]
-            part.preface = [(runs_words(spans), "")] + list(part.preface)
+            part.preface = lead + list(part.preface)
             sheets.append(part)
     out.sheets = sheets
     return out, split
+
+
+TAB_LEGEND = "Tab colours: each date split's own tabs are in its part's colour, as on the Calendar."
+RED_LEGEND = ("A red tab has a unit whose next-day working does not work at the berth or that breaks a berthing "
+              "rule. Once the plan is put right, the next chart made from it shows the tab in its usual colour.")
+
+
+def _berth_view(sheet) -> tuple:
+    """What a sheet shows berth by berth and night by night, unit numbers and the order of the units set aside:
+    on each berth, for each column, the cells' texts and colours, and apart from them the trains in and out and the
+    activities (22 Dec 2026: Victoria's summer tab differed only in the order Attune gave 1L06BS's units)."""
+    out = []
+    for b in sheet.blocks:
+        cols: Dict[int, Tuple[Counter, Counter]] = defaultdict(lambda: (Counter(), Counter()))
+        for row in b.units.values():
+            for i, c in enumerate(row):
+                if c is None or not c.text:
+                    continue
+                a = c.about
+                cols[i][0][(c.text, c.colour)] += 1
+                cols[i][1][(a.came, tuple(g[:3] for g in a.goes), a.acts) if a is not None else None] += 1
+        out.append((b.label, tuple(sorted((i, tuple(sorted(t.items(), key=repr)), tuple(sorted(w.items(), key=repr)))
+                                          for i, (t, w) in cols.items()))))
+    return tuple(out)
+
+
+def _order_only(main, part) -> bool:
+    """Whether a part's copy of a sheet differs from the main part's only in the order of its units or their
+    next-day workings (and so the split may only be due to an error in the plan)."""
+    return isinstance(main, GridSheet) and isinstance(part, GridSheet) and _berth_view(main) == _berth_view(part)
+
+
+def _faulty(sheet, rule_colours: Optional[dict]) -> bool:
+    """Whether a sheet has a unit to check: a cell filled light orange (a next-day working that does not work at
+    the berth), or filled for a broken berthing rule (not the kinds that are only notes)."""
+    from .chart import FLAG_FILL
+    from .rules import NOTE_KINDS
+    faults = {c.upper()[-6:] for k, c in (rule_colours or {}).items() if c and k not in NOTE_KINDS}
+    rows = ([row for b in sheet.blocks for row in b.cells] if isinstance(sheet, DepotSheet) else
+            [row for b in sheet.blocks for row in b.units.values()])
+    return any(c is not None and c.fill and (c.fill.upper()[-6:] == FLAG_FILL
+                                             or (c.rule and c.fill.upper()[-6:] in faults))
+               for row in rows for c in row)
+
+
+def red_tabs(layout: Layout, rule_colours: Optional[dict] = None) -> List[str]:
+    """(22 Dec 2026, the owner) each sheet with a unit to check (_faulty) gets a red tab; the names of those
+    sheets, for the Notes (layout.red_note). Worked out each time a chart is made, so a chart of a plan put right
+    has none (no line is added above a sheet's header: its rows would move between charts)."""
+    out = []
+    for sheet in layout.sheets:
+        if isinstance(sheet, (GridSheet, DepotSheet)) and _faulty(sheet, rule_colours):
+            sheet.tab = RED_TAB
+            out.append(sheet.name)
+    return out
 
 
 def runs_words(spans) -> str:
@@ -1220,16 +1289,23 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         spans = DS.name_all(spans, split_names or {})
         main_span = DS.main(spans)
     clashes: List[str] = []
+    # (22 Dec 2026) a part's colour is also its tabs': none of the layout's own tab colours, nor red (a tab to check)
+    marked = list((activity_colours or {}).values()) + list((rule_colours or {}).values())
+    near = sorted({sh.tab.upper()[-6:] for sh in layout.sheets if getattr(sh, "tab", "")}) + [RED_TAB]
+    avoid = marked + near
+    tab_colours: Dict[str, str] = {}
     if split_colours is not None:
-        marked = list((activity_colours or {}).values()) + list((rule_colours or {}).values())
-        split_colours = (DS.colours_for(spans, split_colours, marked) if main_span is not None and split_dates
+        split_colours = (DS.colours_for(spans, split_colours, avoid, near) if main_span is not None and split_dates
                          else {})
+        tab_colours = dict(split_colours)
         from . import activities as A, rules as R
         clashes = DS.colour_clashes(split_colours, {s.dates(): s.label() for s in spans},
                                     {**{f"Missing activity: {A.KIND_NAMES[k]}": c
                                         for k, c in (activity_colours or {}).items()},
                                      **{f"Berthing rule broken: {R.RULE_NAMES[k]}": c
                                         for k, c in (rule_colours or {}).items()}})
+    elif main_span is not None and split_dates:
+        tab_colours = DS.colours_for(spans, DS.load_colours(), avoid, near)
     read = _stays(xml_paths, log, next_day, _keep_for(main_span, spans) if main_span and split_dates else whole,
                   xmls)
     xmls, berthing = read
@@ -1262,6 +1338,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     informs: List[str] = []                     # of the warnings, those that only inform (Result.notes)
     notes_only = list(berthing.notes)
     flagged = any(s.flag for s in berthing.stays) or any(s.flag for s in berthing.alone)
+    split_tabs = False
     if main_span is not None and split_dates:
         parts = []
         # (5.0.20) a part's note the main part already has is the same thing again: listed once, without dates
@@ -1291,7 +1368,14 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                            if not n.endswith(":") and n not in main_notes]
             flagged = flagged or any(s.flag for s in read_p[1].stays + read_p[1].alone)
         left: List[str] = []
-        filled, n_split = _split_sheets(filled, main_span, parts, split_colours, split_all, left)
+        suspect: List[str] = []
+        filled, n_split = _split_sheets(filled, main_span, parts, split_colours, split_all, left, tab_colours,
+                                        suspect)
+        split_tabs = n_split > 0
+        if suspect:
+            notes_only += [f"{plural(len(suspect), 'date split tab')} may only be due to an error in the plan: "
+                           f"{', '.join(suspect)}. Their trains, times and roads are the same as on the base tab; "
+                           "only the order of the units or their next-day workings differ."]
         if left:
             notes_only += ["Cells a unit has left, filled in their part's colour with a note:"] + left
         info = split_details(seen, spans)
@@ -1316,6 +1400,9 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                        "main part does not have. Tick Split tabs by date to give each part tabs of its own.")
         warnings.append(informs[-1])
     _location_notes(filled, xmls, show_notes, log, operator)
+    red = red_tabs(filled, rule_colours)
+    if red:
+        notes_only += [red_note(red)]
     progress(0.6, "Writing the chart...")
     stp = len(xml_paths) > 1
     if only is not None:
@@ -1331,6 +1418,10 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     if marks:
         notes_only += ([("Missing activities and berthing rules broken:" if activity_colours and rule_colours else
                          "Berthing rules broken:" if rule_colours else "Missing activities:")] + acts) if acts else []
+    if tab_colours and split_tabs:
+        legend.append(TAB_LEGEND)
+    if red:
+        legend.append(RED_LEGEND)
     if split_colours and main_span is not None and split_dates:
         from cwn_compare.options import colour_name
         legend.append("Changes in each part of a date split, on its tabs: " + ", ".join(
@@ -1346,7 +1437,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     cal = None
     if calendar and split_dates and main_span is not None and len(spans) > 1:
         from . import splitother
-        cal = lambda wb, at: splitother.add_calendar(wb, spans, at, split_colours or None)   # noqa: E731
+        cal = lambda wb, at: splitother.add_calendar(wb, spans, at, tab_colours or None)   # noqa: E731
     _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span), legend,
                                _notes(xml_paths, where, warnings, others) + notes_only,
                                counts, _front(summary, _timetable(xmls), xmls, operator, table), mark, cal,

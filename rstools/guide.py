@@ -586,7 +586,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' flagged when their diagrams do the same work all day (the same trains, end and activities, so they'
              ' stay coupled): the train is the same whichever unit works which. A unit whose next working does'
              ' not work at the berth is filled'
-             " light orange and listed in the Notes sheet with why, and the run's message says how many. A unit"
+             " light orange and listed in the Notes sheet with why, and the run's message says how many. A tab"
+             ' with such a unit, or with a broken berthing rule, is red (the Notes list these tabs); the colour'
+             ' is worked out each time, so once the plan is put right the next chart shows the tab in its usual'
+             " colour (a missing activity does not make a tab red). A unit"
              ' that Attune has leaving from another road than it berthed on is shown arriving on its own road'
              ' and leaving from the other. A departure no unit is linked into (no diagram\'s next-working note'
              ' leads to it, such as a spare unit with no arrival) is shown on the road it'
@@ -635,7 +638,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the summer, say) has no tab of its own: its dates are listed on the base tab. Parts that show the'
              ' sheet alike share one tab, which lists all their dates. Each part is shown for its first whole week,'
              ' from a Friday night to the next Saturday morning, so the first and last columns are that part\'s too;'
-             ' the tab says which week (a part shorter than that says so). Every tab lists every unit berthed there:'
+             ' the tab says which week (a part shorter than that says so). A part\'s own tabs are in its colour,'
+             ' as on the Calendar (a colour none of the layout\'s tabs uses); the base tab keeps the layout\'s.'
+             ' A part\'s tab whose trains, times and roads are the same as the base tab\'s, and which differs only'
+             ' in the order of its units or their next-day workings, says that the split may only be due to an'
+             ' error in the plan (the Notes list these tabs too). Every tab lists every unit berthed there:'
              ' a diagram with no version of its own in a part (one that ends before it, say) is shown as the nearest'
              ' part has it. A sheet is split only where something the chart shows differs: an arrival or departure'
              ' time, the siding, road or platform, the formation or the unit type. A change it does not show (a'

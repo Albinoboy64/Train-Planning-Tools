@@ -530,15 +530,19 @@ def save_colours(colours: Dict[str, str], path: str = "") -> bool:
     return write_json(path or colours_path(), {k: v.upper() for k, v in sorted(colours.items()) if v})
 
 
-def colours_for(found: Sequence[Span], kept: Dict[str, str], avoid: Sequence[str] = ()) -> Dict[str, str]:
+def colours_for(found: Sequence[Span], kept: Dict[str, str], avoid: Sequence[str] = (),
+                near: Sequence[str] = ()) -> Dict[str, str]:
     """Each part's colour (by its dates) but the main part's: the planner's, else the next of COLOURS that `avoid`
-    (the colours the chart's rules and activities use) and the planner's own do not have."""
+    (the colours the chart's rules and activities use) and the planner's own do not have, nor one that looks like
+    a colour in `near` (a berthing chart's own tab colours and its red: 22 Dec 2026, a part's tabs take its
+    colour, and Summer's 00CC99 was hard to tell from the layout's green 00B050)."""
     main_span = main(found) if found else None
     have = carried(found, kept)             # (a colour kept for a part whose dates have moved goes with it)
     marked = {c.upper()[-6:] for c in avoid if c}
     have = {d: c for d, c in have.items() if not (c.upper() in OLD_COLOURS and c.upper() in marked)}
     taken = marked | {c.upper() for c in have.values()}
-    free = [c for c in COLOURS if c not in taken] or list(COLOURS)
+    free = [c for c in COLOURS if c not in taken and not any(_alike(c, n) for n in near)] or \
+        [c for c in COLOURS if c not in taken] or list(COLOURS)
     out: Dict[str, str] = {}
     n = 0
     for s in found:
@@ -548,6 +552,16 @@ def colours_for(found: Sequence[Span], kept: Dict[str, str], avoid: Sequence[str
         if not have.get(s.dates()):
             n += 1
     return out
+
+
+def _alike(a: str, b: str) -> bool:
+    """Whether two colours ('RRGGBB') look alike on a tab: less than 112 apart in RGB (00CC99 and 00B050 are 78
+    apart, FF6600 and FF0000 102, CC99FF and 00B0F0 205)."""
+    try:
+        x, y = [tuple(int(c.upper()[-6:][i:i + 2], 16) for i in (0, 2, 4)) for c in (a, b)]
+    except ValueError:
+        return False
+    return sum((p - q) ** 2 for p, q in zip(x, y)) < 112 ** 2
 
 
 def colour_clashes(parts: Dict[str, str], labels: Dict[str, str], marks: Dict[str, str]) -> List[str]:

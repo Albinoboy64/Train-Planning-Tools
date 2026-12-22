@@ -129,11 +129,16 @@ def filled(plan, text, **kw):  # noqa: F811
     return out
 
 
+# (22 Dec 2026) a part's colour is also its tabs': the built-in layout's tabs are 00B0F0 blue and 00B050 green,
+# so the part skips 00B0F0 and 00CC99 (too like the green)
+FIRST_FREE = DS.COLOURS[2]
+
+
 def test_what_a_date_split_changes_is_filled_in_its_colour(plan):  # noqa: F811
     tabs = filled(plan, later_plan(arrive="22:45:00"), split_colours={})
     later = next(v for n, v in tabs.items() if n.endswith("16.09-11.12"))
     main = next(v for n, v in tabs.items() if not n.endswith("16.09-11.12"))     # (the base tab: its own name)
-    first = DS.COLOURS[0]                                                  # (the first part's own colour)
+    first = FIRST_FREE                     # (the first part's own colour: the first the layout's tabs leave free)
     assert {v for v, f in later if f == first} == {"4 377 22+45"}          # only the changed arrival
     assert not any(f == first for _v, f in main)
 
@@ -201,7 +206,7 @@ def test_with_marks_and_splits_on_the_base_tab_names_no_change(plan):  # noqa: F
     assert changed and not any("Berthing rule" in v or "Missing activity" in v for v in changed)
     fills = {c.fill.fgColor.rgb[-6:] for row in later.iter_rows(max_col=18) for c in row
              if c.value and c.fill.fill_type == "solid"}
-    assert DS.COLOURS[0] in fills
+    assert FIRST_FREE in fills and later.sheet_properties.tabColor.rgb[-6:] == FIRST_FREE
 
 
 def test_a_chosen_split_colour_a_mark_uses_is_warned_of(plan):  # noqa: F811

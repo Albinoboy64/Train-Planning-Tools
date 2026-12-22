@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING
 
 from rstools.naming import plural
 
+from .layout import red_note
+
 if TYPE_CHECKING:
     from .layout import Layout
 
@@ -210,7 +212,12 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     where = layout_path or layout.path
     legend = E._legend(stp, operator, bool(others)) + [writer.FLAG_LEGEND] + E.mark_legend(activity_colours,
                                                                                          rule_colours, checker)
+    red = E.red_tabs(filled, rule_colours)             # (22 Dec 2026: a tab with a unit to check is red)
+    if red:
+        legend.append(E.RED_LEGEND)
     notes_only = list(berthing.notes)
+    if red:
+        notes_only.append(red_note(red))
     if acts:
         notes_only += [("Missing activities and berthing rules broken:" if activity_colours and rule_colours else
                         "Berthing rules broken:" if rule_colours else "Missing activities:")] + acts

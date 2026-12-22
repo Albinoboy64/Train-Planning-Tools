@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from .mapping import Locations, norm
 from .xmlread import BerthingError
@@ -260,6 +260,13 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
                 out.sheets.append(sheet)
             elif not out.cover and not out.sheets:
                 out.cover_name, out.cover = ws.title.strip() or "Cover", _read_cover(ws)
+        # (22 Dec 2026) a chart's red tabs are worked out afresh each time: read back as a layout, they lose it
+        red = {n for ws in wb.worksheets if ws.title == "Notes"
+               for (v,) in ws.iter_rows(min_col=1, max_col=1, values_only=True)
+               if isinstance(v, str) and (m := _RED_NOTE.match(v)) for n in m.group(1).split(", ")}
+        for sh in out.sheets:
+            if sh.name in red and sh.tab.upper()[-6:] == RED_TAB:
+                sh.tab = ""
     finally:
         wb.close()
     if not out.sheets:
@@ -309,6 +316,25 @@ def _widths(ws) -> Dict[int, float]:
     return out
 
 
+ORDER_ONLY_LINE = ("This date split may only be due to an error: the trains, times and roads here are the same as on "
+                   "the {base} tab; only the order of the units or their next-day workings differ. Check these "
+                   "dates' diagrams in Attune.")
+RED_TAB = "FF0000"
+_RED_NOTE = re.compile(r"\d+ tabs? in red, with a unit to check: (.*)\.$")
+
+
+def red_note(names: Sequence[str]) -> str:
+    """The Notes line naming a chart's red tabs (and how a chart read back as a layout knows them: _RED_NOTE)."""
+    from rstools.naming import plural
+    return f"{plural(len(names), 'tab')} in red, with a unit to check: {', '.join(names)}."
+
+
+def _own_line(text: str) -> bool:
+    """Whether a line above a sheet's header is one the chart itself wrote about a suspect date split
+    (ORDER_ONLY_LINE), which a chart used as a layout must not carry into the next chart."""
+    return text.startswith(ORDER_ONLY_LINE.split("{")[0])
+
+
 def _tab(ws) -> str:
     return _rgb(ws.sheet_properties.tabColor) if ws.sheet_properties.tabColor is not None else ""
 
@@ -325,6 +351,7 @@ def _read_sheet(ws, locations: Optional[Locations]) -> Optional[Sheet]:
                       widths=_widths(ws))
     sheet.preface = [(_text(ws.cell(r, 1).value), _text(ws.cell(r, 2).value)) for r in range(1, hdr)
                      if _text(ws.cell(r, 1).value) or _text(ws.cell(r, 2).value)]
+    sheet.preface = [(a, b) for a, b in sheet.preface if not _own_line(a)]
     known = locations.sheet(sheet.name) if locations is not None else {}
     cur: Optional[Block] = None
     offset = 0

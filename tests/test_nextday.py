@@ -313,6 +313,95 @@ def test_a_visible_change_splits_the_tab_and_every_train_shows_on_each(plan, cha
         assert any("22+45" in v for v in later) and not any("22+30" in v for v in later)
 
 
+def test_a_split_tab_is_in_its_parts_colour_and_the_base_tab_keeps_the_layouts(plan):
+    """(22 Dec 2026, the owner) each date split's own tab takes its part's colour, as on the Calendar, never one of
+    the layout's tab colours nor red; the base tab keeps the layout's colour."""
+    (plan / "later.xml").write_text(later_plan(arrive="22:45:00"))
+    r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True)
+    wb = openpyxl.load_workbook(r.chart)
+    layout = {ws.sheet_properties.tabColor.rgb[-6:] for ws in wb.worksheets
+              if ws.sheet_properties.tabColor is not None and "." not in ws.title}
+    base = wb["Hove Yard"].sheet_properties.tabColor
+    split = next(ws for ws in wb.worksheets if ws.title.startswith("Hove Yard 16.09"))
+    colour = split.sheet_properties.tabColor.rgb[-6:]
+    wb.close()
+    assert colour in DS.COLOURS and colour not in layout and colour != engine.RED_TAB
+    assert base is None or base.rgb[-6:] != colour
+
+
+def test_a_chart_read_back_as_a_layout_drops_its_red_tab_and_fault_lines(plan):
+    """A chart used as the next chart's layout does not carry its red tab nor its lines about faults or a suspect
+    date split: they are worked out afresh each time."""
+    from rstools.berthing.layout import read_chart
+    from rstools.berthing.mapping import load
+    (plan / "later.xml").write_text(later_plan(arrive="22:45:00"))
+    r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True)
+    wb = openpyxl.load_workbook(r.chart)
+    ws = next(w for w in wb.worksheets if w.title.startswith("Hove Yard 16.09"))
+    ws.cell(1, 1).value = engine.ORDER_ONLY_LINE.format(base="Hove Yard")
+    name = ws.title
+    for w in (ws, wb["Brighton"]):
+        w.sheet_properties.tabColor = "FF" + engine.RED_TAB
+    notes = wb["Notes"] if "Notes" in wb.sheetnames else wb.create_sheet("Notes")
+    notes.cell(notes.max_row + 2, 1).value = engine.red_note([name])
+    wb.save(plan / "again.xlsx")
+    back = {sh.name: sh for sh in read_chart(str(plan / "again.xlsx"), load()).sheets}
+    assert back[name].tab == "" and not any("may only be due" in a for a, _b in back[name].preface)
+    assert back["Brighton"].tab == engine.RED_TAB            # (red in the layout itself, not named red: kept)
+
+
+def _sheet(*rows):
+    """A one-berth sheet: each row's cells (column: (text, came, goes))."""
+    from rstools.berthing.layout import Block, Cell, CellAbout, GridSheet
+    units = {}
+    for n, row in enumerate(rows):
+        cells = [None] * 16
+        for col, (text, came, goes, nxt) in row.items():
+            cells[col] = Cell(text, about=CellAbout(came=came, goes=goes, next=nxt))
+        units[n] = cells
+    return GridSheet("Victoria", tab="00B0F0", blocks=[Block("Plat 15", units=units)])
+
+
+IN_A = ("2F67", "BRGHTN", 84300)
+IN_B = ("1L71", "LTLHMPT", 85980)
+OUT_A = (("1L06", "BRGHTN", 25200, "157"),)
+
+
+def test_a_split_only_in_unit_order_or_links_is_said_to_be_maybe_an_error():
+    """(22 Dec 2026) Victoria's summer tab: the same trains in and out, at the same times on the same platform,
+    only on other rows with other next-day workings. Another time or train is a real change."""
+    base = _sheet({0: ("4 377 2325", IN_A, (), "BI157")}, {0: ("4 377 2333", IN_B, (), "BI156")})
+    moved = _sheet({0: ("4 377 2333", IN_B, (), "BI157")}, {0: ("4 377 2325", IN_A, (), "BI156")})
+    later = _sheet({0: ("4 377 2340", IN_A, (), "BI157")}, {0: ("4 377 2333", IN_B, (), "BI156")})
+    assert engine._order_only(base, moved)
+    assert not engine._order_only(base, later)
+    assert not engine._order_only(base, _sheet({0: ("4 377 2325", IN_A, (), "")}))
+    other = _sheet({0: ("4 377 2325", IN_A, (), "BI157")}, {0: ("4 377 2333", ("1L73", "LTLHMPT", 85980), (), "")})
+    assert not engine._order_only(base, other)
+
+
+def test_a_tab_with_a_unit_to_check_is_red_until_the_fault_is_gone():
+    """(22 Dec 2026, the owner) a light orange cell or a broken berthing rule makes the tab red, with a line saying
+    why; a missing activity or a note-only rule does not; a chart of the plan put right keeps the layout's colour."""
+    from rstools.berthing.chart import FLAG_FILL
+    from rstools.berthing import rules as R
+    from rstools.berthing.rules import NOTE_KINDS
+    sheet = _sheet({0: ("4 377 2325", IN_A, OUT_A, "BI157")})
+    assert engine.red_tabs(engine.Layout("t", sheets=[sheet]), {R.OVER: "FF7C80"}) == []
+    assert sheet.tab == "00B0F0" and not sheet.preface
+    cell = sheet.blocks[0].units[0][0]
+    cell.fill = "FFC000"                                        # (a missing activity: not a fault)
+    assert engine.red_tabs(engine.Layout("t", sheets=[sheet]), {R.OVER: "FF7C80"}) == []
+    cell.fill, cell.rule = "FF7C80", True
+    note = next(iter(NOTE_KINDS))
+    assert engine.red_tabs(engine.Layout("t", sheets=[sheet]), {note: "FF7C80"}) == []
+    assert engine.red_tabs(engine.Layout("t", sheets=[sheet]), {R.OVER: "FF7C80"}) == ["Victoria"]
+    assert sheet.tab == engine.RED_TAB and not sheet.preface
+    fresh = _sheet({0: ("4 377 2325", IN_A, OUT_A, "BI157")})
+    fresh.blocks[0].units[0][0].fill = FLAG_FILL
+    assert engine.red_tabs(engine.Layout("t", sheets=[fresh])) == ["Victoria"]
+
+
 def returning_plan(ranges):
     """BI1 berths at Hove Yard all timetable: arriving 22:30 (the base timetable) except over `ranges`
     ((start, end) dates), where it arrives at 22:45. Each 22:45 range is its own part of the date split."""
