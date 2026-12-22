@@ -132,7 +132,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
              sheets: str = "whole", cell_notes: Sequence[str] = (), only_changed: bool = False,
              others: Sequence[str] = (), activity_colours: Optional[dict] = None,
              rule_files: Sequence[str] = (), rule_colours: Optional[dict] = None, summary: bool = False,
-             maint: bool = False, rows: str = "full"):
+             maint: bool = False, rows: str = "full", depots_done: bool = False):
     """A dated chart of the nights from `first` to `last` (both included), from every file of the timetables that
     run then (LTP and STP XMLs, of one timetable or of both sides of a change). sheets: 'whole' (a sheet a
     location across every night), 'weekly' (a sheet a location a week) or 'both'. NeedsFiles when the files
@@ -186,7 +186,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
         from . import rules
         progress(0.2, "Checking the berthing rules...")
         checker = rules.prepare(list(rule_files), xmls, layout, log, table)
-    acts = marks(xmls, cal, berthing, marks_on, checker) if any(marks_on.values()) else []
+    acts = marks(xmls, cal, berthing, marks_on, checker, depots_done) if any(marks_on.values()) else []
     progress(0.4, "Placing the units...")
     _x, filled, warnings = E._fill(layout, xml_paths, log, fleets, (xmls, berthing), extra, maint)
     warnings = picked + warnings
@@ -201,6 +201,9 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     informs = [f"A dated chart of {plural(len(dates) - 1, 'night')}, {first:%a %d/%m/%Y} to {last:%a %d/%m/%Y}: "
                "each date's diagrams are those valid on it, an STP version in place of the LTP one on its own "
                "dates" + (f", across the change from {tts[0]} to {tts[-1]}" if len(tts) > 1 else "") + "."]
+    if depots_done and any(marks_on.values()):
+        from .activities import DEPOTS_DONE_NOTE
+        informs.append(DEPOTS_DONE_NOTE)
     warnings += informs
     default = f"Berthing Chart {first:%d.%m.%y}-{last:%d.%m.%y}" + (f" {issue}" if issue else "")
     path = E._out(out_dir, name, default)
@@ -254,7 +257,7 @@ def date_runs(dates: Sequence[_dt.date]) -> str:
     return ", ".join(f"{r[0]:%A %d/%m}" + (f" to {r[-1]:%A %d/%m}" if len(r) > 1 else "") for r in runs)
 
 
-def marks(xmls, cal, berthing, colours: dict, checker=None) -> List[str]:
+def marks(xmls, cal, berthing, colours: dict, checker=None, depots_done: bool = False) -> List[str]:
     """engine._mark_activities for a dated chart: the activity and rule checks work on a week of weekdays, so each
     night is checked with the diagrams of the real dates around it (the night before and the five after, a week
     of distinct weekdays, moved inside the period at its ends), and only its own arrivals and that morning's
@@ -295,6 +298,8 @@ def marks(xmls, cal, berthing, colours: dict, checker=None) -> List[str]:
                 found += A.check(week, links, road, where, cars_of) + \
                     A.across_versions(list({id(d): d for d in week.values()}.values()), road, where) + \
                     A.wash_timing(week, road, where, cars_of, names)
+                if depots_done:
+                    found = A.depots_done(found)
             if checker is not None and any(colours.get(k) for k in R.RULE_KINDS):
                 found += checker.check(week, links, road)
             found_for[sig] = sorted((m for m in found if colours.get(m.kind)), key=lambda m: order.index(m.kind))

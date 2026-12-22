@@ -168,7 +168,10 @@ class Depots:
         return hit
 
 
-def day_diagrams(trent: TrentData, day: int) -> List[DayDiagram]:
+def day_diagrams(trent: TrentData, day: int, depot_acts: bool = False) -> List[DayDiagram]:
+    """A day's diagrams as the unit reports follow them. depot_acts (5.0.21, the owner's option, off unless
+    chosen): a diagram ending at a major depot's own road (DEPOT_ROADS) is taken to have a WASH, CET and FUEL
+    there, any the print does not show added at its last time."""
     out = []
     picked, _notes = _pick_diagrams(trent, day)
     for td in picked:
@@ -206,6 +209,14 @@ def day_diagrams(trent: TrentData, day: int) -> List[DayDiagram]:
             if r.ap or r.dp:
                 end_road = r.ap or r.dp
                 break
+        assumed = False
+        if depot_acts and depot_road(rows[-1].loc):
+            for act in ("WASH", "CET", "FUEL"):
+                if not acts.get(act):
+                    acts[act], assumed = 1, True
+                    done.append((act, rows[-1].loc, last_time))
+                    if act == "FUEL":
+                        fuel_times.append(last_time)
         moves = [i for i, r in enumerate(rows) if r.headcode]
         came = tuple(rows[moves[-1]].positions or [td.number]) if moves else (td.number,)
         left = tuple(rows[moves[0]].positions or [td.number]) if moves else (td.number,)
@@ -213,7 +224,7 @@ def day_diagrams(trent: TrentData, day: int) -> List[DayDiagram]:
                               acts.get("WASH", 0), acts.get("CET", 0), acts.get("FUEL", 0), fuel_times,
                               standing=not heads, passenger=any(h[:1] in ("1", "2", "9") for h in heads),
                               running_min=running, stops=stops, done=done, start_road=first.dp,
-                              end_road=end_road, number=td.number, came_as=came, left_as=left))
+                              end_road=end_road, number=td.number, came_as=came, left_as=left, assumed=assumed))
     return sorted(out, key=lambda d: (d.fleet, d.key))
 
 
@@ -310,11 +321,12 @@ def _why(src: Tuple[int, str], dest: Tuple[int, str], node, depots: Optional["De
 
 
 def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[int],
-                 depots: Optional["Depots"] = None):
-    """Link the chosen days' diagrams into units. Returns ([UnitWeek], {day: [DayDiagram]}, warnings)."""
+                 depots: Optional["Depots"] = None, depot_acts: bool = False):
+    """Link the chosen days' diagrams into units. Returns ([UnitWeek], {day: [DayDiagram]}, warnings).
+    depot_acts: units ending a day at a major depot are taken as washed, CET'd and fuelled (day_diagrams)."""
     days = sorted(days)
     order = {d: i for i, d in enumerate(days)}
-    per_day = {d: day_diagrams(trent, d) for d in days}
+    per_day = {d: day_diagrams(trent, d, depot_acts) for d in days}
     node = {(d, x.key): x for d in days for x in per_day[d]}
     links, stabled, covered = xml_links(attune)
     succ: Dict[Tuple[int, str], Tuple[Tuple[int, str], str]] = {}

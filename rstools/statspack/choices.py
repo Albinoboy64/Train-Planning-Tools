@@ -120,6 +120,10 @@ FINISHED = {"create": "Stats pack", "plans": "Plan comparison", "packs": "Stats 
             "units_compare": "Unit report comparison", "seats_compare": "Capacity report comparison",
             "summary": "Timetable summary", "summaries": "Timetable summary comparison"}   # (finish titles)
 WASH_CARRY = "Carry wash gaps over into the next week"
+DEPOT_ACTS = "Assume units at the major depots get a wash, CET and fuel"
+DEPOT_ACTS_TIP = ("A unit ending its day at Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges or "
+                  "Bedford Cauldwell depot is taken as washed, CET'd and fuelled there, though the TRENT print "
+                  "does not show it.")
 DAYS_OFF = {"packs": "Two stats packs are compared as they were made: days are not chosen.",
             "mileage": "Mileage counts every date in the period: days are not chosen."}
 JOURNEY_NOTE = "(departing the first station)"
@@ -562,7 +566,7 @@ def defaults() -> Dict[str, Any]:
             "compare": {k: k == "summary" for k, _t in COMPARE_CHOICES}, "flag_on": True, "flag_miles": 10.0,
             "unit_reports": {k: k not in ("ran", "allowances") for k in UNIT_REPORTS}, "unit_period": "week",
             "unit_possible": "every",
-            "wash_carry": False, "seats": default_seats(),
+            "wash_carry": False, "depot_acts": False, "seats": default_seats(),
             "mileage": {"kind": "timetable", "month": "", "rail": "", "from": "", "to": ""}}
 
 
@@ -599,6 +603,7 @@ def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     possible = s.get("unit_possible")
     out["unit_possible"] = possible if possible in dict(UNIT_POSSIBLE) else "every"
     out["wash_carry"] = s.get("wash_carry") is True
+    out["depot_acts"] = s.get("depot_acts") is True
     seats = s.get("seats")
     if isinstance(seats, dict):
         st = out["seats"]
@@ -651,6 +656,7 @@ def settings_of(state: Dict[str, Any], fleets_shown: Dict[str, bool]) -> Dict[st
             "fleets": dict(fleets_shown), "compare": dict(state["compare"]), "flag_miles": state_flag(state),
             "unit_reports": dict(state["unit_reports"]), "unit_period": state["unit_period"],
             "unit_possible": state["unit_possible"], "wash_carry": state["wash_carry"],
+            "depot_acts": state["depot_acts"],
             "seats": {**seat_state(state), "loadings": [], "consists": []}, "fmt": state["fmt"],
             "mileage": mileage_state(state)}
 
@@ -661,7 +667,8 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
             "output_dir": state["output_dir"], "output_name": state["output_name"], "days": list(state["days"]),
             "operators": dict(state["operators"]), "compare": dict(state["compare"]), "flag_miles": state_flag(state),
             "unit_reports": dict(state["unit_reports"]), "unit_period": state["unit_period"],
-            "unit_possible": state["unit_possible"], "wash_carry": state["wash_carry"], "seats": seat_state(state),
+            "unit_possible": state["unit_possible"], "wash_carry": state["wash_carry"],
+            "depot_acts": state["depot_acts"], "seats": seat_state(state),
             "mileage": mileage_state(state)}
 
 
@@ -845,7 +852,8 @@ def run_args(state: Dict[str, Any], fleets: Optional[set]) -> Tuple[Dict[str, st
                        fleets=fleets, output=state["output"], output_dir=state["output_dir"].strip().strip('"'),
                        output_name=state["output_name"].strip(),
                        compare=CompareOptions(**dict(state["compare"]), flag_miles=state_flag(state)),
-                       fmt=state["fmt"], possible=state["unit_possible"], wash_carry=state["wash_carry"])
+                       fmt=state["fmt"], possible=state["unit_possible"], wash_carry=state["wash_carry"],
+                       depot_acts=state["depot_acts"])
     extra = {"two_plans": mode in REPORT_OF, "seats": seat_state(state),
              "which": [k for k, on in state["unit_reports"].items() if on], "unit_period": state["unit_period"],
              "mileage": mileage_state(state)}

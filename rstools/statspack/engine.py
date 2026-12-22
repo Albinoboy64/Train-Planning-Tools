@@ -52,6 +52,7 @@ class PackOptions:
     fmt: str = "xlsx"                 # xlsx | pdf | docx
     possible: str = "every"           # unit reports: where a WASH / CET / FUEL could be added - every | over | off
     wash_carry: bool = False          # whole-week unit reports: days without a wash carry on into the next week
+    depot_acts: bool = False          # unit reports: a day ending at a major depot counts as WASH, CET and FUEL
 
 
 @dataclass
@@ -374,7 +375,7 @@ def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], 
     names = plan.attune.locations
     depots = Depots.load(names)
     progress(0.2, "Following units through the week..." if week else "Reading the diagrams...")
-    units, per_day, warnings = follow_units(plan.trent, plan.attune, days, depots)
+    units, per_day, warnings = follow_units(plan.trent, plan.attune, days, depots, opts.depot_acts)
     table = FleetTable.load()
     depot_of = {d.key: d.depot for d in plan.trent.diagrams}
 

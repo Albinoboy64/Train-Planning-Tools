@@ -145,7 +145,8 @@ def _tasks(f: dict, d: str):
              ("berth_next", [f["berth"], ""], {}),
              ("berth_next", [f["split"], ""], by_berths),
              ("berth_make", [f["split"], "", "", ""], by_berths),
-             ("berth_make", [f["berth"], "", "", ""], dict(berth_box_rows="shown")),
+             ("berth_make", [f["berth"], "", "", ""], dict(berth_box_rows="shown", berth_mark_acts=True,
+                                                           berth_depots_done=True)),
              ("cwn_split", [f["split_cwn"], f["split"], ""], {}),
              ("cwn_build", [f["split"], "", f["split_cwn"]], {}),
              ("cwn_periods", [f["a"], f["b"], "", ""], {}),
@@ -167,7 +168,9 @@ def _tasks(f: dict, d: str):
         fill = {"berth": files, "next": choices.get("berth_next", "attune"), "places": choices.get("places", {}),
                 "split": choices.get("berth_split", False), "period": choices.get("berth_period", ""),
                 "period_sheets": choices.get("berth_period_sheets", "whole"),
-                "box_rows": choices.get("berth_box_rows", "full")}
+                "box_rows": choices.get("berth_box_rows", "full"),
+                "ticks": {"mark_acts": choices.get("berth_mark_acts", False),
+                          "depots_done": choices.get("berth_depots_done", False)}}
         shared = [files[OTHER_ROW[mode]]] if mode in OTHER_ROW and files[OTHER_ROW[mode]] else []
         out.append((mode, fill, dict(berth_files={**empty, mode: list(files)}, other_files=shared, **choices)))
     assert {m for m, _f, _o in out} == {m for m, _label in STOCK_TASKS} - {"stp_macro"}  # (every task of the tab:
@@ -251,6 +254,9 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
                 tab.period_sheets.setCurrentIndex(tab.period_sheets.findData(value))
             elif key == "box_rows":
                 tab.box_rows.setCurrentIndex(tab.box_rows.findData(value))
+            elif key == "ticks":
+                for name, on in value.items():
+                    getattr(tab, name).setChecked(on)
             else:
                 getattr(tab, key).set_text(value)
         tab.out_dir.set_text(qt_out)
@@ -267,8 +273,8 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
         expected = Options(mode=mode, output_dir=direct_out, output_name=f"out{i}", **made)
         got = stock_state.collect(tab._fields(), Options())
         want = stock_state.collect(stock_state.fields_from(expected), Options())
-        assert (got.berth_files, got.berth_next, got.berth_split, got.berth_box_rows) == \
-            (want.berth_files, want.berth_next, want.berth_split, want.berth_box_rows), mode
+        assert (got.berth_files, got.berth_next, got.berth_split, got.berth_box_rows, got.berth_depots_done) == \
+            (want.berth_files, want.berth_next, want.berth_split, want.berth_box_rows, want.berth_depots_done), mode
         _direct(expected, mode)
         qt_files, direct_files = _outputs(qt_out), _outputs(direct_out)
         assert qt_files, (mode, os.listdir(qt_out))

@@ -39,6 +39,7 @@ class Fields:
     berth_summary: bool = False
     berth_maint: bool = False
     berth_box_rows: str = "full"
+    berth_depots_done: bool = False
     use_others: bool = True
     berth_operator: str = "SNGX"
     berth_leave_out: Dict[str, List[str]] = field(default_factory=dict)
@@ -109,6 +110,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_counts, o.berth_summary = bool(f.berth_counts), bool(f.berth_summary)
     o.berth_maint = bool(f.berth_maint)
     o.berth_box_rows = f.berth_box_rows if f.berth_box_rows in dict(BOX_ROWS) else "full"
+    o.berth_depots_done = bool(f.berth_depots_done)
     o.use_others, o.berth_operator = bool(f.use_others), f.berth_operator
     o.berth_leave_out = {k: list(v) for k, v in f.berth_leave_out.items()}
     o.berth_add = {k: list(v) for k, v in f.berth_add.items()}
@@ -791,6 +793,7 @@ def fields_from(o: Options) -> Fields:
                   berth_counts=bool(o.berth_counts), berth_summary=bool(o.berth_summary),
                   berth_maint=bool(o.berth_maint),
                   berth_box_rows=o.berth_box_rows if o.berth_box_rows in dict(BOX_ROWS) else "full",
+                  berth_depots_done=bool(o.berth_depots_done),
                   use_others=bool(o.use_others), berth_operator=o.berth_operator,
                   berth_leave_out={k: list(v) for k, v in o.berth_leave_out.items()},
                   berth_add={k: list(v) for k, v in o.berth_add.items()}, berth_notes=bool(o.berth_notes),

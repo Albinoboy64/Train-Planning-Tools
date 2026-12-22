@@ -148,7 +148,8 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
                 + (f": {plural(len(late), 'unit')} {agree(len(late), 'does', 'do')}." if late else ": none do.")
                 + " MAINT units, and units that do not run on any day followed, are not held to the limit."
                 + (" A unit followed from Monday to Sunday is taken as repeating (Washes: carry over the week): the "
-                   "days without a wash at its end run on into its start." if any(u.carry for u in units) else ""))
+                   "days without a wash at its end run on into its start." if any(u.carry for u in units) else "")
+                + DEPOT_NOTE * _assumed(units))
         return Report("Washes by Unit", "Washes per unit",
                       ["Unit (first diagram)", "Fleet", "Days", "Washes", "Fuel", "Days without a wash (most)",
                        f"Wash every {WASH_LIMIT} days"] + extra + ["Diagrams worked", "Linked by"], rows,
@@ -162,7 +163,16 @@ def _by_unit(units: List[UnitWeek], kind: str, possible: bool = False) -> Report
                   "limit. Only days in passenger service count towards the limit: a "
                   f"unit should not go more than {CET_LIMIT} days in service without a CET"
                   + (f": {plural(len(late_cet), 'unit')} "
-                     f"{agree(len(late_cet), 'does', 'do')}." if late_cet else ": none do."))
+                     f"{agree(len(late_cet), 'does', 'do')}." if late_cet else ": none do.")
+                  + DEPOT_NOTE * _assumed(units))
+
+
+DEPOT_NOTE = (" A unit ending its day at a major depot is taken as washed, CET'd and fuelled there (the depot "
+              "option), where the TRENT print does not show it.")
+
+
+def _assumed(units: List[UnitWeek]) -> bool:
+    return any(d.assumed for u in units for d in u.diagrams)
 
 
 def inferred_links(units: List[UnitWeek]) -> Report:
@@ -341,7 +351,8 @@ def fuel_reports(units: List[UnitWeek], diesel: Collection[str], days: Sequence[
                    "included. Part week: gaps before the first fuel and after the last are measured from the "
                    "start of its first diagram / to the end of its last, so check those units across the "
                    "week boundary. A gap over 48 hours is a problem only if the unit really runs (moves for two "
-                   "hours or more) on at least two days of it, else it is marked 'mostly stationary'.")]
+                   "hours or more) on at least two days of it, else it is marked 'mostly stationary'."
+                   + DEPOT_NOTE * _assumed(units))]
 
 
 # --------------------------------------------------------------------------- #

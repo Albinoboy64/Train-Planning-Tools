@@ -219,6 +219,9 @@ class StatsTab(RunPage, QWidget):
         self.wash_carry = QCheckBox(choices.WASH_CARRY)
         self.wash_carry.setToolTip(choices.WASH_CARRY_TIP)
         ul.addWidget(self.wash_carry)
+        self.depot_acts = QCheckBox(choices.DEPOT_ACTS)
+        self.depot_acts.setToolTip(choices.DEPOT_ACTS_TIP)
+        ul.addWidget(self.depot_acts)
         self.possible_label = QLabel(form_label_text("Show where a wash, CET or fuel could be added"))
         self.possible = QComboBox()
         self.possible.setAccessibleName("Show where a wash, CET or fuel could be added")
@@ -521,6 +524,7 @@ class StatsTab(RunPage, QWidget):
                 "unit_reports": {k: t.isChecked() for k, t in self.unit_ticks.items()},
                 "unit_period": next((k for k, b in self.unit_periods.items() if b.isChecked()), "week"),
                 "unit_possible": self.possible.currentData() or "every", "wash_carry": self.wash_carry.isChecked(),
+                "depot_acts": self.depot_acts.isChecked(),
                 "seats": {"kind": kind if kind in choices.SEAT_KINDS else JOURNEY,
                           "groups": {k: b.currentText() for k, b in self.seat_groups.items()},
                           "corridor_dir": next((k for k, b in self.corridor_dir_buttons.items() if b.isChecked()),
@@ -568,6 +572,7 @@ class StatsTab(RunPage, QWidget):
             self.unit_periods[st["unit_period"]].setChecked(True)
             self.possible.setCurrentIndex(max(0, self.possible.findData(st["unit_possible"])))
             self.wash_carry.setChecked(bool(st["wash_carry"]))
+            self.depot_acts.setChecked(bool(st["depot_acts"]))
             seats = st["seats"]
             self.seat_kinds[seats["kind"]].setChecked(True)
             for k, combo in self.seat_groups.items():

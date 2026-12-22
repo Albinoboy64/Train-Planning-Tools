@@ -356,6 +356,14 @@ def test_maint_units_and_units_that_never_run_are_not_held_to_the_limits():
     assert maint.wash_gap == 7 and maint.unchecked and stands.unchecked and not running.unchecked
 
 
+def test_the_depot_options_need_unit_reports_and_activity_marks():
+    from test_cli import _run
+    code, _out, err = _run(["statspack", "--xml", "x.xml", "--trent", "t.docx", "--depot-acts"])
+    assert code == 2 and "--depot-acts is used with --unit-reports" in err
+    code, _out, err = _run(["berthing", "--xml", "x.xml", "--depot-acts"])
+    assert code == 2 and "--depot-acts is used with --mark-activities" in err
+
+
 def test_wash_carry_needs_whole_week_unit_reports():
     from test_cli import _run
     code, _out, err = _run(["statspack", "--xml", "x.xml", "--trent", "t.docx", "--wash-carry"])

@@ -508,6 +508,10 @@ class StockTab(RunPage, QWidget):
         self.act_colours.setToolTip("Choose the colour for each kind of missing activity.")
         self.act_colours.clicked.connect(self._choose_activity_colours)
         self.acts_row = _row(self.mark_acts, self.act_colours)
+        self.depots_done = QCheckBox("Assume units at the major depots get a wash and CET")
+        self.depots_done.setToolTip("List no missing CET or wash at Lovers Walk, Selhurst, Stewarts Lane, Hornsey, "
+                                    "Three Bridges TL Up Depot or Bedford Cauldwell.")
+        self.depots_row = _row(self.depots_done)
         self.mark_rules = QCheckBox("Highlight units that break a berthing rule")
         self.mark_rules.setToolTip("Fill each unit that attaches or detaches where it is not allowed, overfills or "
                                    "blocks a road, or is a 12-car Class 700 where one must not be planned, and list "
@@ -552,7 +556,8 @@ class StockTab(RunPage, QWidget):
         for title, rows in (("The chart", (self.counts, self.notes, self.links_row, self.summary, self.maint,
                                            self.colour_key)),
                             ("Date splits", (self.split_row, self.parts_row, self.extra_row, self.marks_row)),
-                            ("Highlights", (self.acts_row, self.rules_row, self.only_changed, self.split_all_row)),
+                            ("Highlights", (self.acts_row, self.depots_row, self.rules_row, self.only_changed,
+                                            self.split_all_row)),
                             ("Notes on each unit's cell", (self.cell_notes_row,))):
             heading = GroupHeading(title, rows)
             self.group_headings.append(heading)
@@ -730,6 +735,7 @@ class StockTab(RunPage, QWidget):
         self.next_from.setCurrentIndex(max(0, self.next_from.findData(f.berth_next)))
         self.split.setChecked(f.berth_split)
         self.mark_acts.setChecked(f.berth_mark_acts)
+        self.depots_done.setChecked(f.berth_depots_done)
         self.berth_act_colours = dict(f.berth_act_colours)
         self.mark_rules.setChecked(f.berth_mark_rules)
         self.berth_rule_files = list(f.berth_rule_files)
@@ -802,6 +808,7 @@ class StockTab(RunPage, QWidget):
             berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=self.notes.isChecked(),
             berth_next=self.next_from.currentData() or "attune", berth_split=self.split.isChecked(),
             berth_mark_acts=self.mark_acts.isChecked(), berth_act_colours=dict(self.berth_act_colours),
+            berth_depots_done=self.depots_done.isChecked(),
             berth_mark_rules=self.mark_rules.isChecked(), berth_rule_files=list(self.berth_rule_files),
             berth_mark_splits=self.mark_splits.isChecked(), berth_split_all=self.split_all.isChecked(),
             berth_short_weeks=self.short_weeks.isChecked(), berth_split_files=self.split_files.isChecked(),
@@ -1042,6 +1049,7 @@ class StockTab(RunPage, QWidget):
         for w in self.period_rows:
             w.setVisible(mode in BERTH_MODES and card.periods)
         self.acts_row.setVisible(mode in BERTH_MODES and (card.marks or card.acts))
+        self.depots_row.setVisible(mode in BERTH_MODES and (card.marks or card.acts))
         self.rules_row.setVisible(mode in BERTH_MODES and (card.rules or card.acts))
         self.mark_rules.setVisible(mode in BERTH_MODES and (card.marks or card.acts))
         self.marks_row.setVisible(mode in BERTH_MODES and card.marks)
@@ -1551,6 +1559,7 @@ class StockTab(RunPage, QWidget):
         if not hasattr(self, "split_all"):          # (still being built)
             return
         set_enabled(self.act_colours, self.mark_acts.isChecked(), "Tick Highlight units missing an activity first.")
+        set_enabled(self.depots_done, self.mark_acts.isChecked(), "Tick Highlight units missing an activity first.")
         set_enabled(self.mark_splits, self.split.isChecked(), "Tick Split tabs by date first.")
         set_enabled(self.split_all, self.split.isChecked() and self.mark_splits.isChecked(),
                     "Tick Highlight what each date split changes first.")

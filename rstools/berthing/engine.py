@@ -127,7 +127,7 @@ def _stays(paths: Sequence[str], log: Log, next_day: str = "", keep=None, xmls=N
     return xmls, berthing
 
 
-def _mark_activities(xmls, keep, berthing, colours: dict, checker=None) -> List[str]:
+def _mark_activities(xmls, keep, berthing, colours: dict, checker=None, depots_done: bool = False) -> List[str]:
     """Each stay whose arrival or departure diagram is missing an activity (rstools.berthing.activities), or that
     breaks a berthing rule (`checker`: rstools.berthing.rules.Checker), gets that cell filled in the kind's colour
     from `colours` (a kind left out is not marked; a broken rule before a missing activity). Returns the Notes
@@ -144,6 +144,8 @@ def _mark_activities(xmls, keep, berthing, colours: dict, checker=None) -> List[
         found += A.check(best, berthing.links, road, where, cars_of) + \
             A.across_versions([d for x in xmls for d in x.diagrams], road, where) + \
             A.wash_timing(best, road, where, cars_of, _names(xmls))
+        if depots_done:
+            found = A.depots_done(found)
     if checker is not None and any(colours.get(k) for k in R.RULE_KINDS):
         found += checker.check(best, berthing.links or [], road)
     order = list(R.RULE_KINDS) + list(A.KINDS)
@@ -1156,7 +1158,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              split_all: bool = False, rule_files: Sequence[str] = (),
              rule_colours: Optional[dict] = None, short_weeks: bool = False, part: str = "",
              cell_notes: Sequence[str] = (), only_changed: bool = False, calendar: bool = False,
-             colour_key: bool = False, maint: bool = False, rows: str = "full") -> Result:
+             colour_key: bool = False, maint: bool = False, rows: str = "full", depots_done: bool = False) -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -1166,7 +1168,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     others: other operators' files (Attune XML, VPT or CIF) whose units are added in grey (rstools.berthing.others).
     show_notes: the location notes, with any edited in the app for the XML's timetable (berthing.notes); False
     leaves every note off. summary: a front page with each location's counts (berthing.summary).
-    maint: MAINT diagrams' units shown too (18 Dec 2026, the owner: left off unless asked for).
+    maint: MAINT diagrams' units shown too (18 Dec 2026, the owner: left off unless asked for). depots_done:
+    no CET or wash problem at the major depots (activities.depots_done; 5.0.21, off unless chosen).
     next_day: 'attune' (Attune's next-day notes, checked against the berths) or 'berths' (worked out from the
     berths: rstools.berthing.nextday). split_dates: where the XML has date splits, each sheet a split changes gets
     a tab for each part, named from `split_names` (a part's dates -> its name) or by its dates. activity_colours:
@@ -1250,7 +1253,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         progress(0.2, "Checking the berthing rules...")
         checker = rules.prepare(list(rule_files), xmls, layout, log, table)
     marks = {**(activity_colours or {}), **(rule_colours or {})}
-    acts = _mark_activities(xmls, main_keep, berthing, marks, checker) if marks else []
+    acts = _mark_activities(xmls, main_keep, berthing, marks, checker, depots_done) if marks else []
     _x, filled, warnings = _fill(layout, xml_paths, log, fleets, read, extra, maint)
     warnings = picked + warnings
     if clashes:
@@ -1270,7 +1273,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             read_p = _stays(xml_paths, lambda m: None, next_day, _keep_for(other, spans), xmls)
             if marks:
                 acts += [f"{other.label()}: {n}" for n in _mark_activities(xmls, _keep_for(other, spans), read_p[1],
-                                                                            marks, checker) if n not in main_acts]
+                                                                            marks, checker, depots_done)
+                         if n not in main_acts]
             colour = (split_colours or {}).get(other.dates(), "")
             if split_all and colour:
                 changed = _changed(versions(main_span, seen), versions(other, seen))
@@ -1302,6 +1306,9 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                                  "one tab for each location."))
     if hidden:
         informs.append(short_weeks_note(hidden, spans))
+    if depots_done and marks:
+        from .activities import DEPOTS_DONE_NOTE
+        informs.append(DEPOTS_DONE_NOTE)
     warnings += informs + split_flags(seen, spans)
     if main_span is not None and not split_dates:
         informs.append(f"The XML has date splits ({', '.join(s.dates() for s in spans)}); this chart shows the "

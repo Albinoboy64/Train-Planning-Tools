@@ -469,6 +469,8 @@ def statspack_cli(argv):
     ap.add_argument("--wash-carry", action="store_true",
                     help="unit reports, whole week: take the week as repeating, so the days without a wash at its "
                          "end run on into its start")
+    ap.add_argument("--depot-acts", action="store_true",
+                    help="unit reports: take a unit ending its day at a major depot as washed, CET'd and fuelled")
     ap.add_argument("--capacity-group", "--seats-group", dest="seats_group", default="",
                     help="capacity report for a service group, e.g. 1F")
     ap.add_argument("--capacity-corridor", "--seats-corridor", dest="seats_corridor", default="",
@@ -516,7 +518,8 @@ def statspack_cli(argv):
                                           ("--capacity-to", a.seats_to), ("--mileage-period", a.mileage_period),
                                           ("--per-day", a.per_day), ("--output", a.output != "totals_days"),
                                           ("--possible", a.possible), ("--wash-carry", a.wash_carry),
-                                          ("--unit-period", a.unit_period), ("--between", a.between), ("--at", a.at),
+                                          ("--depot-acts", a.depot_acts), ("--unit-period", a.unit_period),
+                                          ("--between", a.between), ("--at", a.at),
                                           ("--direction", a.direction), ("--no-seating", a.no_seating),
                                           ("--no-standing", a.no_standing),
                                           ("--corridor-direction", a.corridor_direction != "both"),
@@ -568,6 +571,8 @@ def statspack_cli(argv):
         ap.error("--unit-period is used with --unit-reports")
     if a.possible and not a.unit_reports:
         ap.error("--possible is used with --unit-reports")
+    if a.depot_acts and not a.unit_reports:
+        ap.error("--depot-acts is used with --unit-reports")
     if a.wash_carry and (not a.unit_reports or a.per_day or a.unit_period in ("days", "timetable")):
         ap.error("--wash-carry is used with --unit-reports for the whole week")
     if a.unit_period and a.per_day:
@@ -603,7 +608,7 @@ def statspack_cli(argv):
         o = PackOptions(days=days, operators={x.strip().upper() for x in a.operators.split(",") if x.strip()},
                         fleets={x.strip() for x in a.fleets.split(",") if x.strip()} or None,
                         output=a.output, output_dir=a.out, output_name=a.name, compare=cmp, fmt=a.format,
-                        possible=a.possible or "every", wash_carry=a.wash_carry)
+                        possible=a.possible or "every", wash_carry=a.wash_carry, depot_acts=a.depot_acts)
         # one run for the window and the command line (IMP-03): the original plan (if any) is 'a', the new 'b'
         seats = a.seats_group or a.seats_corridor or a.seats_from or a.seats_to
         mode = ("summaries" if a.timetable_summary and a.old_xml else "summary" if a.timetable_summary
@@ -1004,6 +1009,9 @@ def berthing_cli(argv):
     ap.add_argument("--mark-activities", action="store_true",
                     help="with --xml: fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, a "
                          "colour for each (as chosen in the app), and list them in the Notes")
+    ap.add_argument("--depot-acts", action="store_true",
+                    help="with --mark-activities: take units at the major depots as washed and CET'd there, so "
+                         "no missing CET or wash is listed for them")
     ap.add_argument("--short-weeks", action="store_true",
                     help="with --xml: show short weeks (a week or less) and small splits (two weeks or less with "
                          "1 diagram in 20 or fewer changed) as parts of their own; by default short weeks are left "
@@ -1133,6 +1141,8 @@ def berthing_cli(argv):
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
+    if a.depot_acts and not a.mark_activities:
+        ap.error("--depot-acts is used with --mark-activities")
     if a.mark_splits and not a.split_dates:
         ap.error("--mark-splits needs --split-dates")
     if a.calendar and not a.split_dates:
@@ -1178,7 +1188,7 @@ def berthing_cli(argv):
                                  others=a.others, summary=a.summary, rule_files=a.rules,
                                  activity_colours=_activity_colours() if a.mark_activities else None,
                                  rule_colours=_rule_colours() if a.mark_rules else None, maint=a.maint,
-                                 rows=a.rows)
+                                 rows=a.rows, depots_done=a.depot_acts)
         except (dated.DatedError, _BE) as exc:
             _fail(exc)
         print(res.summary)
@@ -1209,7 +1219,7 @@ def berthing_cli(argv):
                              rule_colours=_rule_colours() if a.mark_rules else None,
                              short_weeks=a.short_weeks, part=part, cell_notes=a.cell_notes,
                              only_changed=a.only_changed, calendar=a.calendar, colour_key=a.colour_key,
-                             maint=a.maint, rows=a.rows)
+                             maint=a.maint, rows=a.rows, depots_done=a.depot_acts)
     try:
         if a.xml:
             run = listed if a.next_list else chart

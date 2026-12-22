@@ -304,6 +304,18 @@ def _mins(secs: int) -> str:
     return plural(round(secs / 60), "minute")
 
 
+DEPOTS_DONE_NOTE = ("Units at the major depots (Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges TL "
+                     "Up Depot, Bedford Cauldwell) are taken as washed and CET'd there: no CET or wash problem is "
+                     "listed for them.")
+
+
+def depots_done(found: Sequence[Missing]) -> List[Missing]:
+    """(5.0.21, the owner's option, off unless chosen) the problems left once units at the major depots' own roads
+    (rstools.statspack.units.DEPOT_ROADS) are taken as washed and CET'd there: no CET or wash problem there."""
+    from rstools.statspack.units import depot_road
+    return [m for m in found if not (m.kind in (CET, WASH, WASH_SHORT, WASH_FIT) and depot_road(m.loc))]
+
+
 def wash_timing(best: Dict[Key, UnitDiagram], road: Road, found, cars_of: Callable[[str], Optional[int]],
                 names: Optional[Dict[str, str]] = None) -> List[Missing]:
     """Each shunt into the sidings of a place whose wash time a source gives (Facilities.wash_times) against that

@@ -761,8 +761,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the time (WASH, but not the time) and Wash could fit (not the time, but the unit\'s own wait and'
              ' the other trains through the same sidings leave room for it), each in its own colour. Moves'
              ' through a washer shown as its own stop count as one shunt. A cell is filled only for a problem at'
-             ' its own berth: one elsewhere in the diagram\'s day is listed in the Notes. Command line:'
-             ' --mark-activities, --mark-splits and --mark-all-splits.'),
+             ' its own berth: one elsewhere in the diagram\'s day is listed in the Notes. Assume units at the'
+             ' major depots get a wash and CET (off unless ticked; --depot-acts) lists no CET or wash problem at'
+             ' Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges TL Up Depot or Bedford Cauldwell,'
+             ' and the Notes say so. Command line: --mark-activities, --mark-splits and --mark-all-splits.'),
             ('• Highlight units that break a berthing rule (option): each unit that attaches or detaches where'
              ' that is not allowed (an ATTACH or DETACH planned there, or a formation that changes overnight at'
              ' the berth), is on a road holding more cars at one time that night than it takes (or any, where'
@@ -773,7 +775,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' or station-by-station rule book (Word) added under Berthing rules..., which also chooses the'
              ' colours. The files are read when the chart is made and never kept in the app; a place or road the'
              ' XML does not use is left out. Where two sources give a road different capacities, the smaller is'
-             ' used. Command line: --mark-rules and --rules.'),
+             ' used; berths of one sheet the XML cannot tell apart (Preston Park\'s two sidings) hold their'
+             ' capacities together. A capacity of two formations, such as Horsham No 2 Carriage\'s 8/4, with a'
+             ' note that the berth is reached through another: any other formation is not over capacity, but'
+             ' blocks that berth (Down Siding South) on the nights it is used. Command line: --mark-rules and'
+             ' --rules.'),
             ('• Create a berthing chart for chosen dates: the chart over real dates in place of the standard'
              ' week, from one night up to a whole timetable, with each date over its FINISH and START columns'
              ' (FRI 04/06 FINISH, SAT 05/06 START...). Choose every Attune XML of the timetables that run then:'
@@ -1278,6 +1284,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " week is taken as repeating, so the days without a wash after a unit's last wash of the week run on"
              ' into the days before its first, so a unit washed only on Thursday shows 6 days without a wash'
              ' (Friday to Wednesday) rather than 3.'),
+            ("• Assume units at the major depots get a wash, CET and fuel (off unless ticked; --depot-acts): a"
+             ' unit ending its day at Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges TL Up Depot'
+             ' or Bedford Cauldwell depot is taken as washed, CET\'d and fuelled there, though the TRENT print'
+             ' does not show it, and the reports say so.'),
         ]),
         ('Output formats', [
             ('Every Stats Pack output (stats packs, comparisons and unit reports) can be saved as Excel (the'

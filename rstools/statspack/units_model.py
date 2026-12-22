@@ -34,6 +34,7 @@ class DayDiagram:
     number: str = ""            # the diagram number without its depot ('209' of HE209)
     came_as: Tuple[str, ...] = ()       # the diagram numbers of the train it arrives in last, front first
     left_as: Tuple[str, ...] = ()       # ... and of the train it leaves in first
+    assumed: bool = False       # (5.0.21) a WASH, CET or FUEL taken as done at the major depot it ends at
 
     @property
     def label(self) -> str:

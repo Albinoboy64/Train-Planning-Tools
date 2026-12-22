@@ -75,6 +75,7 @@ class Options:
     berth_summary: bool = False      # berthing chart: a front page with each location's counts (berthing.summary)
     berth_maint: bool = False        # berthing chart: MAINT diagrams' units shown (18 Dec 2026: off unless asked for)
     berth_box_rows: str = "full"     # berthing chart: each berth's rows (rstools.berthing.writer.ROW_MODES, 5.0.21)
+    berth_depots_done: bool = False  # berthing chart: units at the major depots taken as washed and CET'd (5.0.21)
     berth_notes: bool = True         # berthing chart: location notes shown (with those edited for the timetable)
     berth_next: str = "attune"       # berthing chart: next-day workings from Attune's notes or worked out from berths
     berth_split: bool = False        # berthing chart: a tab for each part of a date split where the sheet differs

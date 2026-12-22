@@ -111,3 +111,15 @@ def test_a_numbered_road_is_a_platform_only_at_a_station(name, words):
     from rstools.berthing.nextday import road_words
     assert road_words("2", name) == words
     assert road_words("S2", name) == "road S2" and road_words("", name) == "an unnamed road"
+
+
+def test_the_depot_option_lists_no_cet_or_wash_problem_at_the_major_depots():
+    """(5.0.21, the owner's option, off unless chosen) units at the major depots are taken as washed and CET'd:
+    no CET or wash problem there; one elsewhere, or of another kind, stays."""
+    from rstools.berthing import activities as A
+    found = [A.Missing(A.CET, "BI1", "Monday", "LOVRSWS", "", "5A01", "", "why"),
+             A.Missing(A.WASH, "BI2", "Monday", "SLHRSTD", "", "5A02", "", "why"),
+             A.Missing(A.WASH_SHORT, "BI3", "Monday", "STWTTMD", "", "5A03", "", "why"),
+             A.Missing(A.STABLED, "BI4", "Monday", "LOVRSWS", "", "5A04", "", "why"),
+             A.Missing(A.CET, "BI5", "Monday", "BRGHTN", "1", "5A05", "", "why")]
+    assert [m.key for m in A.depots_done(found)] == ["BI4", "BI5"]

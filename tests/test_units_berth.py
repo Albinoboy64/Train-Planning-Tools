@@ -27,12 +27,12 @@ def leaves(num, days, loc, road, route=None, at="07+00"):
         act("BRGHTN", "4", "08+00", "STABLD")], 0.0, 30.0)
 
 
-def follow(lines, folder):
+def follow(lines, folder, depot_acts=False):
     p = os.path.join(folder, f"p{len(os.listdir(folder))}.docx")
     write_docx(p, lines)
     plan = load_plan(PlanInputs("", p), xml_optional=True)
     depots = Depots.load({}, os.path.join(folder, "none.csv"))
-    units, per_day, warnings = follow_units(plan.trent, None, [0, 1], depots)
+    units, per_day, warnings = follow_units(plan.trent, None, [0, 1], depots, depot_acts)
     return {u.diagrams[0].key: u for u in units if u.diagrams[0].day == 0}, units, per_day, warnings, plan
 
 
@@ -98,6 +98,25 @@ def test_a_depot_with_no_road_shown_ends_the_cycle_and_its_missing_work_is_flagg
         rows = checks_report(units)[0].rows
         assert [(r[0], r[1], r[3]) for r in rows] == [("MO", "HE15", "No WASH, CET or FUEL at the depot")], rows
         assert "ends its cycle at Hornsey depot" in rows[0][5]
+
+
+def test_the_depot_option_takes_units_at_the_major_depots_as_washed_cet_d_and_fuelled():
+    """(5.0.21, the owner's option, off unless chosen) a unit ending its day at a major depot is taken as having a
+    WASH, CET and FUEL there: no check row for it, and the reports say why; elsewhere nothing changes."""
+    with tempfile.TemporaryDirectory() as d:
+        lines = stables(15, "MO", "HRNSYMD", "") + stables(16, "MO", "SIDINGA", "S1") + leaves(17, "TO", "HRNSYMD", "")
+        first, units, per_day, *_rest = follow(lines, d, depot_acts=True)
+        hornsey, siding = first["HE15"].diagrams[0], first["HE16"].diagrams[0]
+        assert (hornsey.washes, hornsey.cets, hornsey.fuels, hornsey.assumed) == (1, 1, 1, True)
+        assert [a for a, _loc, _t in hornsey.done] == ["WASH", "CET", "FUEL"]
+        assert (siding.washes, siding.assumed) == (0, False)
+        assert not [r for rep in checks_report(units) for r in rep.rows]
+        rep = next(r for r in wash_cet_reports(units, per_day, True) if r.name == "Washes by Unit")
+        assert "taken as washed, CET'd and fuelled there (the depot option)" in rep.note
+        _first, off, off_days, *_rest = follow(lines, d)
+        assert [r[3] for rep in checks_report(off) for r in rep.rows] == ["No WASH, CET or FUEL at the depot"]
+        rep = next(r for r in wash_cet_reports(off, off_days, True) if r.name == "Washes by Unit")
+        assert "depot option" not in rep.note
 
 
 def test_a_siding_with_no_roads_shown_pairs_only_the_one_unit_of_its_kind():
