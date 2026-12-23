@@ -967,6 +967,7 @@ class CrewLink:
     join: int
     least: int                  # walking time, seconds
     weekdays: Set[int]
+    walk_from: str = "Same place"       # or 'Walking times', or that they give no walk between the two places
 
 
 def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[CrewLink], int]:
@@ -979,14 +980,20 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
         lists = compendium.load(os.path.join(where, compendium.FOLDER) if where else None)
     except OSError:
         return [], 0
-    rows = lists.get("crew_work", [])
-    walks: Dict[Tuple[str, str], float] = {}
-    for r in lists.get("walking", []):
-        try:
-            walks.setdefault(((r.get("From") or "").strip().upper(), (r.get("To") or "").strip().upper()),
-                             float(r.get("Minutes") or ""))      # (of two rows for one walk, the first)
-        except ValueError:
-            continue
+    from rstools.crew.reliefs import only_worked
+    from rstools.crewstands import Walks
+    from rstools.network import places as PL, stations as ST
+    rows = only_worked(lists.get("crew_work", []))
+    # (the walking times name their places: looked up by TIPLOC, no walk was ever found)
+    walks = Walks(lists.get("walking", []), lists.get("sign_on", []), ST.load(), (), lists.get("relief_points", []))
+    names = {tiploc: p.name for tiploc, p in PL.load().items()}
+    known: Dict[Tuple[str, str, str, str], Optional[float]] = {}
+
+    def walk_between(a: str, plat_a: str, b: str, plat_b: str) -> Optional[float]:
+        key = (a, plat_a, b, plat_b)
+        if key not in known:
+            known[key] = walks.across(*key, names)
+        return known[key]
     trains: Dict[str, List[Any]] = defaultdict(list)
     for part in parts:
         for t in part.trains:
@@ -995,15 +1002,15 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
 
     def find(head: str, tip: str, when: Optional[int], wds: Set[int], leaving: bool):
         if when is None:
-            return None
+            return None, ""
         for t in trains.get(head.upper()[:4], ()):
             if wds and not wds & set(t.weekdays):
                 continue
             for c in _calls(t):
                 at = (c.arr if c.arr is not None else c.dep) if leaving else (c.dep if c.dep is not None else c.arr)
                 if place(c.loc) == place(tip) and at is not None and abs(at % DAY - when % DAY) <= 300:
-                    return t
-        return None
+                    return t, str(c.plat or "")
+        return None, ""
     by_turn: Dict[Tuple[str, str, str, str], List[dict]] = defaultdict(list)
     for r in rows:
         by_turn[(r.get("Print", ""), r.get("Depot", ""), r.get("Turn", ""), r.get("Days", ""))].append(r)
@@ -1016,13 +1023,15 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
         for r1, r2 in zip(rs, rs[1:]):
             leave, join = CK.work_secs(r1.get("Leaves at", "")), CK.work_secs(r2.get("Joins at", ""))
             t1, t2 = (r1.get("Leaves TIPLOC") or "").strip(), (r2.get("Joins TIPLOC") or "").strip()
-            a = find(r1.get("Train", ""), t1, leave, wds, True)
-            b = find(r2.get("Train", ""), t2, join, wds, False)
+            a, plat_a = find(r1.get("Train", ""), t1, leave, wds, True)
+            b, plat_b = find(r2.get("Train", ""), t2, join, wds, False)
             if a is None or b is None or a is b or leave is None or join is None:
                 continue
-            walk = 0 if place(t1) == place(t2) else int(walks.get((t1.upper(), t2.upper()), 0) * 60)
-            out.append(CrewLink(f"{depot} {turn}".strip(), a, t1, leave, b, join, walk,
-                                (wds or set(a.weekdays)) & set(a.weekdays) & set(b.weekdays)))
+            here = place(t1) == place(t2)
+            walk = 0 if here else walk_between(t1.upper(), plat_a, t2.upper(), plat_b)
+            out.append(CrewLink(f"{depot} {turn}".strip(), a, t1, leave, b, join, int((walk or 0) * 60),
+                                (wds or set(a.weekdays)) & set(a.weekdays) & set(b.weekdays),
+                                "Same place" if here else "Walking times" if walk is not None else "No walk listed"))
     return out, len(rows)
 
 
@@ -1043,7 +1052,7 @@ def changeover_links(crews: Sequence[CrewLink]) -> List[Link]:
         same = c.a.key == c.b.key
         kind = "Same train" if same else "Changeover"
         out[k] = Link("", c.leave_loc, c.a, c.b, c.leave, c.join, kind, (c.turn,), (), set(c.weekdays), c.least,
-                      "Walking times" if c.least else "Same place")
+                      c.walk_from)
     return sorted((x for x in out.values() if x.kind != "Same train"),
                   key=lambda x: (x.arr, x.inbound.headcode, x.outbound.headcode))
 

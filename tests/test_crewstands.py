@@ -96,7 +96,7 @@ def test_crw3_the_signing_on_point_is_the_depot_not_its_start_and_end_locations(
     assert w.to_sign_on("NEARBY", "1") == (14.0, "Bigcity", CS.FROM_LIST)              # a walk to a depot's station
     # no depot here: the nearest by the map (a walk to the station's own taxi point is no walk to a signing-on point)
     assert w.to_sign_on("HALT", "1") == (10.0, "Townville", CS.FROM_MAP)
-    assert w.to_sign_on("OTHRTN", "1") == (20.0, "Townville", CS.FROM_MAP)
+    assert w.to_sign_on("OTHRTN", "1") == (None, "", CS.NO_WALK)                       # 20 minutes: not walked
     assert w.to_sign_on("WESTBIG", "1") == (12.5, "Bigcity", CS.FROM_MAP)              # not Bigcity's own station
     assert CS.Walks(walking, [{"Location": "Taxi Point"}], stations).to_sign_on("HALT", "1") == (None, "", CS.UNKNOWN)
 
@@ -135,3 +135,72 @@ def test_audit5_two_platforms_not_known_are_not_the_same_platform():
     w = CS.Walks([], [], {}, [])
     assert w.between("XTN", "", "") == (None, CS.UNKNOWN)
     assert w.between("XTN", "DM", "DM") == (0.0, CS.SAME_PLACE)
+
+
+def test_a_short_name_several_stations_start_with_is_settled_by_the_crew_prints():
+    """'Sutton' in a walking list matched no station: Sutton (London), Sutton Common and others all start with it."""
+    stations = {"DALEC": ("Dale City", 0.0, 0.0), "DALEA": ("Dale Abbey", 9000.0, 0.0),
+                "MOORL": ("Moor (London)", 20000.0, 0.0), "MOORP": ("Moor Parkway", 90000.0, 0.0),
+                "FENA": ("Fen North", 40000.0, 0.0), "FENB": ("Fen South", 50000.0, 0.0)}
+    walking = [{"From": f"{n} Platforms", "To": f"{n} Platforms", "Minutes": m}
+               for n, m in (("Dale", "3"), ("Moor", "4"), ("Fen", "5"))]
+    points = [{"Place": "DaleC", "TIPLOC": ""}, {"Place": "Moor", "TIPLOC": "MOORL"},
+              {"Place": "FenNorth", "TIPLOC": "FENA"}, {"Place": "FenSouth", "TIPLOC": "FENB"}]
+    w = CS.Walks(walking, [], stations, (), points)
+    assert w.between("DALEC", "1", "2") == (3.0, CS.FROM_LIST) and w.between("MOORL", "1", "2") == (4.0, CS.FROM_LIST)
+    assert w.between("DALEA", "1", "2") == w.between("FENA", "1", "2") == (None, CS.UNKNOWN)
+    assert w.settled == {"dale": "dale city", "moor": "moor london"}
+    assert w.unsettled == {"fen": ["fen north", "fen south"]}                          # both: not guessed
+    assert CS.Walks(walking, [], stations).between("DALEC", "1", "2") == (None, CS.UNKNOWN)
+
+
+def _travel(steps, walking=()):
+    """Travel from one turn's lines: (activity, place, arrives, leaves, headcode)."""
+    from rstools.crew import turnsplits
+    from rstools.crew.prints import Step, Time, Version
+
+    def at(t):
+        return None if t is None else Time(int(t[:2]) * 3600 + int(t[3:]) * 60, False, False)
+    v = Version("LTP", "TVD", "", "1", "DVR", "SX",
+                steps=[Step(act=a, place=p, arr=at(x), dep=at(d), train=t) for a, p, x, d, t in steps])
+    row = {"Print": "SNGX DVR", "Plan": "LTP", "Depot": "TVD", "Turn": "1", "Days": "SX",
+           "Work": turnsplits.work_of(v)}
+    points = [{"Place": "Dale", "TIPLOC": "DALE"}, {"Place": "Moor", "TIPLOC": "MOOR"}]
+    stations = {"DALE": ("Dale", 0.0, 0.0), "MOOR": ("Moor", 90000.0, 0.0)}
+    return CS.Travel([row], points, CS.Walks(walking, [], stations, (), points))
+
+
+def _stand(arrives, arr, leaves, dep):
+    def secs(t):
+        return int(t[:2]) * 3600 + int(t[3:]) * 60
+    return CS.Stand("Main", "DALE", "Turns round", arrives, leaves, secs(arr), secs(dep), "1", "1", ("1",),
+                    set(range(5)))
+
+
+def test_how_the_crew_travels_is_read_from_its_turn():
+    """With no depot and no walk at a place, the report gave hours of walking to the nearest depot on the map."""
+    got = _travel([("", "Moor", None, "08:00", "1A01"), ("", "Dale", "09:00", None, ""),
+                   ("PASS", "Dale", None, "09:20", "2B02"), ("", "Moor", "09:50", None, ""),
+                   ("TAXI", "Moor", None, "10:00", ""), ("", "Dale", "10:25", None, ""),
+                   ("", "Dale", None, "10:40", "1C03"), ("", "Moor", "11:40", None, "")],
+                  [{"From": "Dale Platforms", "To": "Dale Taxi Point", "Minutes": "4"}])
+    # leaving 1A01: from setting off to arriving; the turn is named
+    mins, text = got.at(_stand("1A01", "09:00", "1Z99", "09:10"))
+    assert mins == 65.0 and text == ("Off 1A01: PASS on 2B02, Dale 09:20 to Moor 09:50, then Taxi, Moor 10:00 to "
+                                     "Dale 10:25: TVD 1 SX (DVR)")
+    # joining 1C03: it comes by taxi, with the listed walk from the taxi point
+    mins, text = got.at(_stand("1Z98", "10:30", "1C03", "10:40"))
+    assert text == ("To 1C03: PASS on 2B02, Dale 09:20 to Moor 09:50, then Taxi, Moor 10:00 to Dale 10:25, then walk "
+                    "from the taxi point (4 min): TVD 1 SX (DVR)")
+    assert got.at(_stand("1Z98", "10:30", "1Z99", "10:40")) == (None, "No turn read changes trains here at this time")
+    assert got.at(_stand("1A01", "12:00", "1Z99", "12:10"))[0] is None                 # another time of day
+
+
+def test_where_the_turn_does_not_say_how_the_crew_travels_there_is_no_time():
+    got = _travel([("", "Moor", None, "08:00", "1A01"), ("", "Dale", "09:00", None, ""),
+                   ("", "Moor", None, "10:40", "1C03"), ("", "Dale", "11:40", None, "")])
+    assert got.at(_stand("1A01", "09:00", "1Z99", "09:10")) == (
+        None, "The turn does not say how the crew gets between here and Moor")
+    assert got.at(_stand("1C03", "11:40", "1Z99", "11:50")) == (None, "The turn signs on or off here")
+    walks = CS.Walks([], [], {})
+    assert "read the crew prints again" in CS.Travel([], [], walks).at(_stand("1A01", "09:00", "1Z99", "09:10"))[1]

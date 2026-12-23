@@ -229,7 +229,8 @@ BOOK = [("h", "Full Berth Locations"), ("p", "Trains berthed overnight here must
 def test_a_compendium_gives_each_rule_list(tmp_path):
     from rstools.crew import compendium as C
     got = C.read(compendium_docx(tmp_path / "book.docx", BOOK))
-    rows = {k: [tuple(v for c, v in r.items() if c != "Source") for r in rs] for k, rs in got.items()}
+    rows = {k: [tuple(v for c, v in r.items() if c not in ("Operator", "Source")) for r in rs]
+            for k, rs in got.items()}
     assert rows["full_berth"] == [("Townville Down Siding South",), ("Otherton Yard",)]
     assert rows["depot_prep"] == [("Townville Depot", "377 387")]
     assert rows["by_association"] == [("Otherton Up Sidings",), ("Bigcity Carriage Sidings",)]
@@ -600,9 +601,12 @@ def test_a_train_with_a_bracketed_departure_is_not_joined(tmp_path):
         row(15, "377", "PPTC", "Bigcity", "", "(12+10)", "5B14")])
     v, = prints.read_print(path).versions
     rows, work, turns, _said = reliefs.read_prints([path])
-    assert [(w["Train"], w["Joins"], w["Joins at"], w["Leaves"], w["Leaves at"]) for w in work] == [
-        ("5P03", "Otherton Sdg", "05:32", "Bigcity", "06:40")]
-    assert turns[0]["Trains"] == "5P03"
+    # those it only prepares are listed too, marked with their activity (the owner, 23 Dec 2026)
+    assert [(w["Train"], w["Prep"], w["Joins"], w["Joins at"], w["Leaves"], w["Leaves at"]) for w in work] == [
+        ("5H10", "PPTC", "Otherton Sdg", "06:49", "", ""), ("5P03", "", "Otherton Sdg", "05:32", "Bigcity", "06:40"),
+        ("5B14", "PPTC", "Bigcity", "12:10", "", "")]
+    assert [w["Train"] for w in reliefs.only_worked(work)] == ["5P03"]
+    assert (turns[0]["Trains"], turns[0]["Prepares"]) == ("5P03", "5H10 5B14")
     assert [(r["Place"], r["Joins"], r["Leaves"]) for r in rows] == [("Bigcity", "0", "1"), ("Otherton Sdg", "1", "0")]
     # the work kept knows it is in brackets; one kept before 5.0.32 does not, and still reads
     kept = {"Plan": "LTP", "Depot": "TVD", "Turn": "1", "Days": "SX", "Work": turnsplits.work_of(v)}
@@ -750,3 +754,39 @@ def test_audit5_fuzz_a_damaged_compendium_is_refused_in_plain_words(tmp_path):
     _kept, errors = C.add([cut, newer], where)
     assert errors == ["cut.docx: its text is damaged or was not saved in full. Save it again in Word.",
                       "newer.docx: it is packed in a way the app cannot open. Save it again in Word."]
+
+
+def test_a_relief_after_midnight_continues_the_turns_times(tmp_path):
+    """The turn's own times run on past midnight (24:45); its relief was kept as 00:45, before it signed on."""
+    late = TLGN_HEAD + [
+        row(8, "LTP  ABD    1"), row(9, "DVR"),
+        row(13, "On", "17.09", "", "Dale", "", "23.24", "9Y78"), row(13, "Off", "01.31", "", "Bigcity", "00.44"),
+        row(12, "RELD", "by PED 704 at 00.45"), row(13, "Days", "SX")]
+    v, = prints.read_print(docx(tmp_path / "tlgn.docx", late)).versions
+    assert _hm(v.on) == "17:09" and [_hm(r.at) for r in v.reliefs] == ["24:45"]
+
+
+def test_each_operators_compendium_keeps_its_own_lists(tmp_path):
+    """A second operator's Word compendium replaced the first's lists, the walking times apart."""
+    from rstools.crew import compendium as C
+    assert C.operator_of("D006-A Northshire & Coast Express Traincrew diagram Compendium Taxi Times.docx"
+                         ) == "Northshire & Coast Express"
+    assert C.operator_of("Drivers Compendium - May 2026.pdf") == "" == C.operator_of("Walking times.docx")
+    where = str(tmp_path / "crew_rules")
+
+    def book(name, title, siding, minutes):
+        return compendium_docx(tmp_path / name, [
+            ("p", title), ("h", "Sidings Signed By Association"), ("p", siding), ("h", "Walking Times"),
+            ("t", [["From", "To", "Time (Minutes)"], [f"{siding} Room", f"{siding} Depot", minutes]])])
+
+    def kept(name, column):
+        return [(r["Operator"], r[column]) for r in C.load(where)[name]]
+    C.add([book("a1.docx", "Northshire Traincrew Diagram Compendium", "Otherton Sidings", "5")], where)
+    C.add([book("b1.docx", "Southmoor Drivers Diagram Compendium", "Townville Sidings", "6")], where)
+    assert sorted(kept("by_association", "Siding")) == [("Northshire", "Otherton Sidings"),
+                                                        ("Southmoor", "Townville Sidings")]
+    assert sorted(kept("walking", "Minutes")) == [("Northshire", "5"), ("Southmoor", "6")]
+    C.add([book("a2.docx", "Northshire Traincrew Diagram Compendium", "Bigcity Sidings", "7")], where)     # reissued
+    assert sorted(kept("by_association", "Siding")) == [("Northshire", "Bigcity Sidings"),
+                                                        ("Southmoor", "Townville Sidings")]
+    assert sorted(kept("walking", "Minutes")) == [("Northshire", "7"), ("Southmoor", "6")]

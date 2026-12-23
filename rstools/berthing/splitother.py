@@ -8,6 +8,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from rstools import trainchange as TC
 
+from .layout import CALENDAR
 from .splitcrew import Parts
 
 ACTIVITY_NAMES = {"CET": "CET", "WASH": "Wash", "FUEL": "Fuel", "STABLD": "Stable", "ATTACH": "Attach",
@@ -121,7 +122,7 @@ def calendar(wb, spans, main, first: datetime.date, last: datetime.date, colours
 
     from rstools.timetable.xlstyle import print_setup
     ws = wb.create_sheet("Calendar")
-    ws.cell(1, 1, "Every date of the timetable, filled in its part's colour").font = Font(size=13, bold=True)
+    ws.cell(1, 1, CALENDAR).font = Font(size=13, bold=True)
     fills = {s.dates(): PatternFill("solid", fgColor="FF" + (colours.get(s.dates()) or "E2EFDA")) for s in spans}
     heads = ["Week from", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     for c, h in enumerate(heads, start=1):

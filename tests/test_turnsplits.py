@@ -100,7 +100,7 @@ def test_crw8_lines_that_differ_are_said_beside_the_other_differences():
         return [Step("Bigcity", act, dep=Time(dep), train=train), Step("Townville", arr=Time(5 * 3600 + 2400))]
     ref = shuttle("SX", extra=by("PASS", 5 * 3600 + 1200, "2K12"))
     assert TS.differences(shuttle("SO", on=5 * 3600 + 300, extra=by("TAXI", 5 * 3600 + 1500)), ref) == [
-        "Signs on 05:05, not 05:00", "Other lines of work: 1 line differ"]
+        "Signs on 05:05, not 05:00", "Other lines of work: 1 line differs"]
     # what is said of the trains is not said again: one retimed, one gained, one lost
     assert TS.differences(shuttle("SO", back=12 * 3600 + 300, extra=by("PASS", 5 * 3600 + 1200, "2K12")), ref) == [
         "Times and places: 2C10 joined at Otherton 12:05, not Otherton 12:00 and left at Townville 12:35, not "
@@ -110,7 +110,7 @@ def test_crw8_lines_that_differ_are_said_beside_the_other_differences():
     # but an activity that differs on a retimed train is
     other = shuttle("SO", back=12 * 3600 + 300, extra=by("PASS", 5 * 3600 + 1200, "2K12"))
     other.steps[4].act = "PC"
-    assert TS.differences(other, ref)[-1] == "Other lines of work: 1 line differ"
+    assert TS.differences(other, ref)[-1] == "Other lines of work: 1 line differs"
 
 
 def test_weekend_versions_are_never_merged_into_weekdays():

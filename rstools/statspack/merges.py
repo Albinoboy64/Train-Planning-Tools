@@ -289,14 +289,14 @@ class TurnMerge:
     turn: str                           # 'SNGX DVR BHD 101'
     days: List[str]                     # each version's days code, in order
     merged: Set[int]
-    trains: List[str]
+    trains: List[str]                   # those it works, then those it only prepares ('5H10 (prep)')
     trains_merge: bool = False          # a train merge found here touches its trains
 
 
 def turn_merges(turns: Sequence[dict], how: str = "neighbours", train_heads: Iterable[str] = ()) -> List[TurnMerge]:
     """Versions of a crew turn (the crew turns list kept by Read crew prints..., rstools.crew.reliefs.turn_print)
     the same in everything but their days and dates: weekday versions of one plan, starting and ending in the same
-    weeks. `train_heads`: headcodes with a train merge, marked on the turns that work them."""
+    weeks. `train_heads`: headcodes with a train merge, marked on the turns that work or prepare them."""
     from rstools.days import days_of_code
     heads = {h[:4].upper() for h in train_heads}
     by: Dict[tuple, List[Item]] = defaultdict(list)
@@ -314,6 +314,7 @@ def turn_merges(turns: Sequence[dict], how: str = "neighbours", train_heads: Ite
     for (prt, depot, turn, *_rest), items in sorted(by.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
         for g in groups(items, how):
             trains = str(g[0].ref.get("Trains", "")).split()                       # type: ignore[attr-defined]
+            trains += [f"{t} (prep)" for t in str(g[0].ref.get("Prepares", "")).split()]  # type: ignore[attr-defined]
             out.append(TurnMerge(f"{prt} {depot} {turn}", [str(it.ref.get("Days")) for it in g],  # type: ignore[attr-defined]
                                  set().union(*(it.days for it in g)), trains,
                                  any(t[:4].upper() in heads for t in trains)))
@@ -625,7 +626,7 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
                for t in got.turns], [26, 30, 12, 70, 14], heading="Crew turns that could be one version",
               note="Versions of a turn in the crew prints read under Settings > Crew rules that are the same in "
                    "everything but their days and dates: every line of work, time, break, unit type, relief and "
-                   "note. A train merge too: a train it works has a train merge."
+                   "note. A train merge too: a train it works has a train merge. Prep: the turn only prepares it."
                    + ("" if got.crew_read else " No crew prints have been read."))
     add_sheet(wb, "Suggested numbering", ["Day", "Depot", "Unit type", "Number now", "Suggested number"],
               [[DAY_NAMES[r.day], r.depot, r.fleet, r.old, r.new] for r in got.renumber], [12, 8, 10, 14, 18],

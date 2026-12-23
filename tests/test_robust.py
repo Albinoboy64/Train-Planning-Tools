@@ -359,3 +359,40 @@ def test_audit5_stop_during_the_replay_saves_no_report(data):
     with pytest.raises(Exception, match="Stopped"):
         robustreport.run(_query(data, "replay", dates=(DAYS[0], DAYS[-1])), str(data), "r", stop=lambda: True)
     assert not [f for f in os.listdir(data) if f.startswith("r.")]
+
+
+def test_a_crews_walk_between_two_places_is_found_by_their_names():
+    """The walking times name their places; they were looked up by TIPLOC, so no walk was ever found and a changeover
+    between two places was measured as one at the same place."""
+    from rstools import crewstands as CS
+    stations = {"DALE": ("Dale", 0.0, 0.0), "MOOR": ("Moor", 900.0, 0.0)}
+    names = {"DALE": "Dale", "MOORUS": "Moor Up Sdgs", "MOORSD": "Moor Sdgs", "FENCHS": "Fen C.H.S."}
+    walks = CS.Walks([{"From": a, "To": b, "Minutes": m} for a, b, m in (
+        ("Dale Platforms", "Moor Platforms", "9"), ("Dale Room", "Moor Up Sidings", "20"),
+        ("Moor Platforms", "Moor Up Sidings", "6"), ("Moor Platforms", "Moor Down Sidings", "8"),
+        ("Moor Platforms", "Fen Carriage Sidings", "12"))], [], stations)
+    assert walks.across("DALE", "1", "MOOR", "2", names) == 9.0
+    assert walks.across("MOORUS", "", "MOOR", "2", names) == 6.0                        # either way round
+    assert walks.across("MOOR", "2", "MOORSD", "", names) is None                       # Up or Down: they differ
+    assert walks.across("DALE", "1", "MOORUS", "", names) is None                       # from the room, not a platform
+    assert walks.across("MOOR", "2", "FENCHS", "", names) == 12.0
+
+
+def test_a_changeover_between_two_places_takes_the_listed_walk(data):
+    """1A01's crew leaves it at Haywards Heath and joins 1B01 at Victoria; a train it only prepares between is no
+    part of the changeover."""
+    from rstools.crew import compendium
+    turn = {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Source": "Crew prints"}
+    work = [{**turn, "Train": "1A01", "Leaves": "Hay Hth", "Leaves at": "07:15", "Leaves TIPLOC": "HYWRDSH"},
+            {**turn, "Train": "1A03", "Prep": "PP", "Joins": "Hay Hth", "Joins at": "07:24",
+             "Joins TIPLOC": "HYWRDSH"},
+            {**turn, "Train": "1B01", "Joins": "Victoria", "Joins at": "08:05", "Joins TIPLOC": "VICTRIC"}]
+    where = str(data / "data" / "crew_rules")
+    compendium.save({"crew_work": work, "walking": [
+        {"From": "Haywards Heath Platforms", "To": "Victoria Platforms", "Minutes": "45", "Source": "b"}]}, where)
+    x, = _run(data, "crew").links
+    assert (x.inbound.headcode, x.outbound.headcode, x.least, x.least_from) == ("1A01", "1B01", 45 * 60,
+                                                                               "Walking times")
+    compendium.save({"walking": []}, where)
+    x, = _run(data, "crew").links
+    assert (x.least, x.least_from) == (0, "No walk listed")

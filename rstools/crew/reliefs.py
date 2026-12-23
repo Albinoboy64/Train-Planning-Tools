@@ -11,6 +11,10 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from .prints import Step, Version
 
 NOT_WORKED = ("PASS", "TAXI")       # travelling as a passenger or by taxi: no train worked
+# the activity codes that prepare a train, by what they start with (the compendiums' definitions: partial prep, prepare
+# from berth, prepare circuits, full preparation, Hornsey preparation, third party prep, mobilise). UP is a train
+# prepared by another driver, and IMM, BRTS and DISP put one away
+PREP_CODES = ("PP", "PB", "PC", "PU", "HP", "FMOB", "MOB")
 
 
 @dataclass
@@ -181,6 +185,29 @@ def worked(v: Version) -> List[Worked]:
     return out
 
 
+def prepared(v: Version) -> List[Tuple[int, Step]]:
+    """The trains a version only prepares, in order, each as its position in the steps and its line: a prep
+    activity whose departure is in brackets (when someone else takes the train out), of a train the turn does not
+    work as well. Listed with the turns a changed train touches, marked as prep (the owner, 23 Dec 2026)."""
+    mine = {train for train, *_r in worked(v)}
+    out: Dict[str, Tuple[int, Step]] = {}
+    for i, s in enumerate(v.steps):
+        if s.train and s.train not in mine and s.dep is not None and s.dep.info and s.act.startswith(PREP_CODES):
+            out.setdefault(s.train, (i, s))
+    return list(out.values())
+
+
+def is_prep(row: dict) -> bool:
+    """Whether a crew work row is of a train the turn only prepares (its Prep column has the activity)."""
+    return bool(str(row.get("Prep") or "").strip())
+
+
+def only_worked(rows: Iterable[dict]) -> List[dict]:
+    """The crew work rows of trains the turns work: those they only prepare are no part of their connections, walks
+    or route knowledge."""
+    return [r for r in rows if not is_prep(r)]
+
+
 def turn_print(v: Version) -> str:
     """A short fingerprint of everything in a turn version but its days and dates (the merge check compares
     versions by it): its work, breaks, reliefs, routes, notes and times. A line's own day code is left out where
@@ -204,7 +231,8 @@ def turn_print(v: Version) -> str:
 
 def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: None
                 ) -> Tuple[List[dict], List[dict], List[dict], str]:
-    """The relief points list's rows, the crew work list's rows (each version's trains worked: crew_work) and the
+    """The relief points list's rows, the crew work list's rows (each version's trains worked, and those it only
+    prepares, with their activity under Prep: crew_work) and the
     crew turns list's rows (each turn version with its fingerprint, turn_print: crew_turns) worked out from crew
     prints (Word), each place linked to its TIPLOC through the XMLs given, and a line saying what was read."""
     import os
@@ -244,18 +272,25 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
     work = []
     for v in versions:
         before: Optional[int] = None                # when the train before was left
-        for train, joins, at, leaves, off in worked(v):
-            work.append({"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn,
-                         "Days": v.days, "From": list_date(v.start),
-                         "To": list_date(v.end), "Signs on": _hhmm(v.on),
-                         "Signs off": _hhmm(v.off), "Break before": _break_between(v, before, at), "Train": train,
-                         "Joins": joins, "Joins at": _hhmm(at), "Joins TIPLOC": tip(joins), "Leaves": leaves,
-                         "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves), "Source": src})
+        turn = {"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn, "Days": v.days,
+                "From": list_date(v.start), "To": list_date(v.end), "Signs on": _hhmm(v.on),
+                "Signs off": _hhmm(v.off), "Source": src}
+        its = []
+        for (i, _j), (train, joins, at, leaves, off) in zip(stretches(v), worked(v)):
+            its.append((i, {**turn, "Break before": _break_between(v, before, at), "Train": train, "Prep": "",
+                            "Joins": joins, "Joins at": _hhmm(at), "Joins TIPLOC": tip(joins), "Leaves": leaves,
+                            "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves)}))
             before = off
+        for i, s in prepared(v):                    # (Joins at: when the train leaves, by which it is matched)
+            its.append((i, {**turn, "Break before": "", "Train": s.train, "Prep": s.act, "Joins": s.place,
+                            "Joins at": _hhmm(s.dep.secs if s.dep else None), "Joins TIPLOC": tip(s.place),
+                            "Leaves": "", "Leaves at": "", "Leaves TIPLOC": ""}))
+        work += [r for _i, r in sorted(its, key=lambda x: x[0])]
     turn_rows = [{"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn, "Plan": v.plan,
                   "Days": v.days, "From": list_date(v.start),
                   "To": list_date(v.end), "Signs on": _hhmm(v.on), "Signs off": _hhmm(v.off),
-                  "Trains": " ".join(t for t, *_r in worked(v)), "Fingerprint": turn_print(v),
+                  "Trains": " ".join(t for t, *_r in worked(v)),
+                  "Prepares": " ".join(s.train for _i, s in prepared(v)), "Fingerprint": turn_print(v),
                   "Routes": " ".join(dict.fromkeys(v.routes)), "Work": work_of(v), "Source": src}
                  for v in versions]
     from rstools.naming import plural

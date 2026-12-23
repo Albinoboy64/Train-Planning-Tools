@@ -81,7 +81,8 @@ def how_to_read(check: str) -> List[str]:
         return [
             "A changeover here is a crew leaving one train and joining another, from the crew prints read under "
             "Settings > Crew rules > Read crew prints...: a relief, a change of train or travelling as a passenger. "
-            "The least time is the walk between the two (the walking times list), none at the same place.",
+            "The least time is the walk between the two where the walking times list gives one, none at the same place "
+            "or where it does not (the crew may travel by train or taxi).",
             "A day counts as too late when the train left really arrived so late that, with the walk, the crew could "
             "reach the next train a minute or more after its booked departure. The knock-on is how far after that "
             "departure; how late the next train really left is shown beside it, as a late start can have other "

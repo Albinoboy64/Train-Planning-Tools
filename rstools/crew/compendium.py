@@ -5,8 +5,9 @@ compendiums are for internal use only: read on the planner's PC, never shipped; 
 A compendium is read by its headings, as its writers lay it out: each rule is the paragraphs or table under the
 heading that names it, wherever in the file that heading comes again (a part for one operator or one depot repeats
 the headings with tables of its own). A heading the file does not have leaves that list empty, and a list the planner
-has edited is kept until a compendium is read again. The walking times are kept by what gave them (keep_walks), as
-they also come in a file of their own and from a compendium given as PDF."""
+has edited is kept until a compendium is read again. Each operator's lists are kept apart, by the operator its
+compendium's title names (operator_of): reading one replaces that operator's rows only. The walking times are also
+kept by what gave them (keep_walks), as they come in a file of their own and from a compendium given as PDF too."""
 from __future__ import annotations
 
 import os
@@ -44,11 +45,12 @@ LISTS: Dict[str, Tuple[Tuple[str, ...], str]] = {
     "relief_points": (("Place", "TIPLOC", "Joins", "Leaves", "Depots", "Source"), "Relief points worked out from "
                       "the crew prints (add your own rows)"),
     "crew_work": (("Print", "Depot", "Turn", "Days", "From", "To", "Signs on", "Signs off", "Break before", "Train",
-                   "Joins",
+                   "Prep", "Joins",
                    "Joins at", "Joins TIPLOC", "Leaves", "Leaves at", "Leaves TIPLOC", "Source"),
-                  "Each turn's trains worked, from the crew prints (for the date splits report's crew tabs)"),
+                  "Each turn's trains worked, from the crew prints (for the date splits report's crew tabs), and "
+                  "the trains it only prepares (Prep: the activity)"),
     "crew_turns": (("Print", "Depot", "Turn", "Plan", "Days", "From", "To", "Signs on", "Signs off", "Trains",
-                    "Fingerprint", "Routes", "Work", "Source"),
+                    "Prepares", "Fingerprint", "Routes", "Work", "Source"),
                    "Each turn version from the crew prints, with its work (for the merge check)"),
     "taxi": (("From", "To", "Day minutes", "Night minutes", "Source"), "Taxi times in minutes (day 06:00-21:59, "
              "night 22:00-05:59)"),
@@ -57,6 +59,10 @@ LISTS: Dict[str, Tuple[Tuple[str, ...], str]] = {
                      "booked turns, and the code whose booked work keeps them up (blank: any one of the codes "
                      "listed together keeps up the others)"),
 }
+FROM_PRINTS = ("relief_points", "crew_work", "crew_turns")
+# a compendium's lists say whose compendium each row is from, so that one operator's never replaces another's
+LISTS.update({name: (cols[:-1] + ("Operator", "Source"), what) for name, (cols, what) in LISTS.items()
+              if name not in FROM_PRINTS})
 
 _ROUTE_CODE = re.compile(r"^[A-Z]{2,4}\d{2,5}[A-Z]?$")
 
@@ -182,10 +188,29 @@ def _within(end: str, areas: Iterable[str]) -> bool:
     return any(re.match(re.escape(a) + r"(?!\w)", end, re.I) for a in areas)
 
 
+_TITLE = re.compile(r"(?:.*\bD\d{3}(?:-\w)?\s+)?(.*?)[\s–-]*\b(?:train\s?crew|crew|drivers?|conductors?|obs|train|"
+                    r"diagram\w*|compendium)\b", re.I)
+
+
+def operator_of(title: str) -> str:
+    """The operator a compendium's title or file name gives: the words before what it is ('Southern & Gatwick
+    Express Traincrew Diagram Compendium' -> 'Southern & Gatwick Express', and the same after a document number);
+    '' when it names none ('Drivers Compendium') or is no compendium's title."""
+    title = " ".join(str(title or "").replace("_", " ").split())
+    m = _TITLE.match(title) if "compendium" in title.lower() and len(title) <= 200 else None
+    return re.sub(r"(?i)^the\b\s*", "", m.group(1)).strip(" ,.–-") if m else ""
+
+
+def _same_operator(a: str, b: str) -> bool:
+    return re.sub(r"[^a-z0-9]", "", a.lower().replace("&", "and")) == re.sub(
+        r"[^a-z0-9]", "", b.lower().replace("&", "and"))
+
+
 def read(path: str) -> Dict[str, List[Dict[str, str]]]:
-    """Every list a compendium gives (a list it does not give is left out), each row with its Source. A compendium
-    given only as PDF gives its walking times (rstools.crew.pdfbook)."""
+    """Every list a compendium gives (a list it does not give is left out), each row with its Operator and Source. A
+    compendium given only as PDF gives its walking times (rstools.crew.pdfbook)."""
     src = os.path.basename(path)
+    operator = operator_of(src)
     if path.lower().endswith(".pdf"):
         from .pdfbook import PdfBookError, walks as pdf_walks
         try:
@@ -195,12 +220,14 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
         if not rows:
             raise CompendiumError("it has no walking times table (Location, From, To, Mins) the app can read. From "
                                   "a PDF only the walking times are read: save the compendium as Word for the rest.")
-        return {"walking": [{**r, "Source": src} for r in rows]}
+        return {"walking": [{**r, "Operator": operator, "Source": src} for r in rows]}
     secs = sections(path)
+    titles = [t for s in secs[:2] for t in [s.heading] + s.paras[:5]]           # (before or as the first heading)
+    operator = next((op for op in map(operator_of, titles) if op), operator)
     out: Dict[str, List[Dict[str, str]]] = {}
 
     def put(name: str, row: Dict[str, str]) -> None:
-        kept = {**row, "Source": src}
+        kept = {**row, "Operator": operator, "Source": src}
         if kept not in out.setdefault(name, []):            # (a part's own table repeats rows of the main one)
             out[name].append(kept)
     for place in _items(_find(secs, "full berth")):
@@ -367,10 +394,36 @@ def _walk_source(row: Dict[str, str], others: Iterable[str]) -> str:
     return (COMPENDIUM if source in others else WALKS) if source.lower().endswith((".docx", ".docm")) else ""
 
 
+def _operator(row: Dict[str, str]) -> Optional[str]:
+    """A kept row's operator: '' when its compendium named none. A row kept before 5.0.33 has no Operator column:
+    the operator its Source's file name gives, else None (not known)."""
+    if "Operator" in row:
+        return str(row["Operator"] or "")
+    source = str(row.get("Source") or "")
+    return operator_of(source.split(": ", 1)[-1]) or None
+
+
+def _read_again(row: Dict[str, str], operators: Iterable[str]) -> bool:
+    """Whether a kept row goes when these operators' compendiums are read: its own operator's, or a row nothing says
+    whose it is."""
+    mine = _operator(row)
+    return mine is None or not str(row.get("Source") or "").strip() or any(_same_operator(mine, x) for x in operators)
+
+
+def _operators(rows: Iterable[Dict[str, str]]) -> List[str]:
+    return list(dict.fromkeys(str(r.get("Operator") or "") for r in rows))
+
+
+def _others(kept: Iterable[Dict[str, str]]) -> List[Dict[str, str]]:
+    """Rows kept from other operators' compendiums, each with its operator (one from before 5.0.33 had none)."""
+    return [{**r, "Operator": _operator(r) or ""} for r in kept]
+
+
 def keep_walks(read_now: Dict[str, List[Dict[str, str]]], where: Optional[str] = None) -> List[Dict[str, str]]:
     """The walking list with the walks just read ({what they were read from: rows}): they replace those read before
-    from the same (its next issue has another file name), and the rest stay beside them. Each file read took every
-    other's walks away. The first of two rows for one walk is the one used (`Walks`), so the order is what wins: the
+    from the same operator's same kind of file (its next issue has another file name), and the rest stay beside them.
+    Each file read took every other's walks away. The first of two rows for one walk is the one used (`Walks`), so
+    the order is what wins: the
     planner's own rows, then what was read last, and of files read together a walking times file, then a compendium,
     then one in PDF."""
     kept = load(where)
@@ -379,12 +432,14 @@ def keep_walks(read_now: Dict[str, List[Dict[str, str]]], where: Optional[str] =
     return ([r for kind, r in old if not kind]
             + [{**r, "Source": f"{kind}: {r['Source']}"} for kind in (WALKS, COMPENDIUM, PDF)
                for r in read_now.get(kind, ())]
-            + [r for kind, r in old if kind and kind not in read_now])
+            + _others(r for kind, r in old if kind and not (kind in read_now and _read_again(
+                r, _operators(read_now[kind])))))
 
 
 def add(paths: Sequence[str], where: Optional[str] = None) -> Tuple[Dict[str, int], List[str]]:
-    """Read each compendium and keep its lists ((list name -> rows kept), a message for each file that could not
-    be read). Lists from several files given together are joined."""
+    """Read each compendium and keep its lists ((list name -> rows read), a message for each file that could not
+    be read). Lists from several files given together are joined; another operator's rows read before stay, before
+    these (where two operators give one traction an allowance, the one read last is used, as with one operator's)."""
     joined: Dict[str, List[Dict[str, str]]] = {}
     walks: Dict[str, List[Dict[str, str]]] = {}         # what gave them -> its walks
     errors = []
@@ -402,5 +457,8 @@ def add(paths: Sequence[str], where: Optional[str] = None) -> Tuple[Dict[str, in
             join(joined.setdefault(name, []), rows)
         if "walking" in lists:
             join(walks.setdefault(_walks_from(lists, p), []), lists["walking"])
-    save({**joined, "walking": keep_walks(walks, where)} if walks else joined, where)
+    before = load(where) if joined else {}
+    made = {name: _others(r for r in before[name] if not _read_again(r, _operators(rows))) + rows
+            for name, rows in joined.items() if name != "walking"}
+    save({**made, "walking": keep_walks(walks, where)} if walks else made, where)
     return {name: len(rows) for name, rows in joined.items()}, errors

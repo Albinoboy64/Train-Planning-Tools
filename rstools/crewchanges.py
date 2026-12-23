@@ -133,6 +133,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
     sheet("Crew Turns", ["Train", "Days", "What changed", "Turns that work it", "Depots"], turns, [9, 14, 28, 70, 20],
           "The crew turns each change touches",
           "Each train that changes, with the turns that work it in the crew prints (by headcode, days and time). "
+          "Prep: the turn only prepares it. "
           "Added trains are left out: no turn works them yet.")
     sheet("Crew Rules", ["Turn", "Train", "Days", "What may break"], rules, [30, 9, 14, 90],
           "Crew rules after the change",

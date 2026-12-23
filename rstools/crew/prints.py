@@ -76,7 +76,7 @@ class Relief:
     kind: str                   # 'relieved' (RELD: relieved by) or 'relieves' (REL)
     depot: str
     turn: str
-    at: Optional[int] = None
+    at: Optional[int] = None    # seconds after midnight, continued past 24:00 as the turn's times are
 
 
 @dataclass
@@ -352,4 +352,7 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
     for v in out.versions:
         if v.on is not None and v.off is not None:
             v.off = clock.roll_on(v.off, v.on)
+        for r in v.reliefs:                 # (past midnight as the turn's own times are: 24:45, not 00:45)
+            if r.at is not None:
+                r.at = clock.roll_on(r.at, v.on)
 

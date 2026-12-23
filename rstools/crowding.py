@@ -1376,7 +1376,8 @@ def _compendium(where: Optional[str] = None) -> Tuple[Dict[str, float], Dict[str
     turns: Dict[str, List[str]] = defaultdict(list)
     for r in lists.get("crew_work", []):
         head = (r.get("Train") or "").strip().upper()[:4]
-        turn = " ".join(x for x in ((r.get("Depot") or "").strip(), (r.get("Turn") or "").strip()) if x)
+        turn = " ".join(x for x in ((r.get("Depot") or "").strip(), (r.get("Turn") or "").strip(),
+                                    "(prep)" if (r.get("Prep") or "").strip() else "") if x)
         if head and turn and turn not in turns[head]:
             turns[head].append(turn)
     return attach, dict(turns)

@@ -5,7 +5,8 @@
 - What splits a crew diagram: trains retimed at relief points, formation, unit type, next-day working and activity
   changes, counted for each part.
 - Unit starts and finishes: diagrams whose first departure, last arrival or stabling place changes.
-- Crew turns: each train that changes, with the turns (drivers, on-board staff) that work it in the crew prints.
+- Crew turns: each train that changes, with the turns (drivers, on-board staff) that work it in the crew prints,
+  and those that only prepare it, marked prep.
 - Crew rules after the change: turns whose connections or breaks a retimed train shortens, or whose sign-on or
   sign-off moves.
 - Route knowledge: trains that run somewhere new, with the depots whose turns work them and that work no other
@@ -86,10 +87,12 @@ def _days(code: str) -> Set[int]:
 
 
 def _turn(r: dict) -> str:
-    """'BHD 101 SX (DVR)'."""
+    """'BHD 101 SX (DVR)'; 'BHD 101 SX (DVR, prep)' for a row of a train the turn only prepares."""
+    from rstools.crew.reliefs import is_prep
     grade = str(r.get("Print", "")).split(" ")[-1] if " " in str(r.get("Print", "")) else ""
+    said = ", ".join(x for x in (grade, "prep" if is_prep(r) else "") if x)
     return " ".join(x for x in (str(r.get("Depot", "")), str(r.get("Turn", "")), str(r.get("Days", ""))) if x) + (
-        f" ({grade})" if grade else "")
+        f" ({said})" if said else "")
 
 
 def _within(secs: Optional[int], run: Optional[TC.Run]) -> bool:
@@ -102,10 +105,17 @@ def _within(secs: Optional[int], run: Optional[TC.Run]) -> bool:
 
 
 def turns_of(crew: Crew, headcode: str, days: Sequence[int], run: Optional[TC.Run]) -> List[dict]:
-    """The crew work rows (trains worked) of a train: its headcode (four characters, as the prints write it), on
-    any of `days`, joined while it runs."""
+    """The crew work rows of a train: its headcode (four characters, as the prints write it), on any of `days`,
+    joined while it runs. The turns that only prepare it are among them (reliefs.is_prep; _turn marks them)."""
     wanted = set(days)
     return [r for r, on, joined in crew.by_train(headcode[:4].upper()) if on & wanted and _within(joined, run)]
+
+
+def _working(crew: Crew, headcode: str, days: Sequence[int], run: Optional[TC.Run]) -> List[dict]:
+    """turns_of without the turns that only prepare the train: they do not run with it, so its connections, route
+    and unit type are not theirs."""
+    from rstools.crew.reliefs import only_worked
+    return only_worked(turns_of(crew, headcode, days, run))
 
 
 class Parts:
@@ -329,8 +339,9 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
     """Crew rules after the change: for each turn that works a retimed train, the connections and breaks the
     change shortens (below SHORT_CONNECTION, or below the break's length), a train it no longer meets at its
     relief point, and a sign-on or sign-off that moves."""
+    from rstools.crew.reliefs import only_worked
     by_turn: Dict[tuple, List[dict]] = defaultdict(list)
-    for w in crew.work:
+    for w in only_worked(crew.work):
         by_turn[(w.get("Print"), w.get("Depot"), w.get("Turn"), w.get("Days"), w.get("From"))].append(w)
     out = []
     for s in p.spans:
@@ -340,7 +351,7 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
             c = r.change
             if c is None or c.was is None or TC.RETIMED not in r.what.split(", ") and TC.SHORT not in r.what:
                 continue
-            for w in turns_of(crew, r.headcode, r.days, c.was):
+            for w in _working(crew, r.headcode, r.days, c.was):
                 turn = by_turn[(w.get("Print"), w.get("Depot"), w.get("Turn"), w.get("Days"), w.get("From"))]
                 i = turn.index(w)
                 said = []
@@ -376,11 +387,12 @@ def route_rows(p: Parts, crew: Crew) -> List[list]:
     """Route knowledge: each train that runs somewhere new in a part, with the depots whose turns work it and
     that work no other train (in the main part) through the new places, and sign no route code (D006-B) whose
     route names them."""
+    from rstools.crew.reliefs import only_worked
     if not crew.read:
         return []
     known: Dict[str, Set[str]] = defaultdict(set)                  # depot -> TIPLOCs its trains pass
     by_hc: Dict[str, Set[str]] = defaultdict(set)
-    for w in crew.work:
+    for w in only_worked(crew.work):
         by_hc[str(w.get("Train", "")).upper()[:4]].add(str(w.get("Depot", "")))
     for wd in range(7):
         for run in p.runs(p.main, wd):
@@ -395,7 +407,7 @@ def route_rows(p: Parts, crew: Crew) -> List[list]:
             if c is None or c.was is None or not {TC.REROUTED, TC.LONGER} & set(r.what.split(", ")):
                 continue
             new = [loc for loc in dict.fromkeys(x.loc for x in c.run.calls) if loc not in {x.loc for x in c.was.calls}]
-            depots = sorted({str(w.get("Depot", "")) for w in turns_of(crew, r.headcode, r.days, c.was)})
+            depots = sorted({str(w.get("Depot", "")) for w in _working(crew, r.headcode, r.days, c.was)})
             unsure = [d for d in depots if any(loc not in known[d] and not _signs_place(crew, d, p.name(loc))
                                                for loc in new)]
             if new and unsure:
@@ -411,10 +423,11 @@ def _signs_place(crew: Crew, depot: str, place: str) -> bool:
 def class_rows(p: Parts, crew: Crew) -> List[list]:
     """Unit classes: each train whose unit type changes, with the depots whose turns work it and that work no
     train of the new type in the main part, so may not know it."""
+    from rstools.crew.reliefs import only_worked
     if not crew.read:
         return []
     by_hc: Dict[str, Set[str]] = defaultdict(set)
-    for w in crew.work:
+    for w in only_worked(crew.work):
         by_hc[str(w.get("Train", "")).upper()[:4]].add(str(w.get("Depot", "")))
     known: Dict[str, Set[str]] = defaultdict(set)                  # depot -> unit types its trains use
     for wd in range(7):
@@ -430,7 +443,7 @@ def class_rows(p: Parts, crew: Crew) -> List[list]:
             if c is None or c.was is None or TC.UNIT_TYPE not in r.what.split(", "):
                 continue
             new = [f for f in c.run.fleets if f not in c.was.fleets]
-            depots = sorted({str(w.get("Depot", "")) for w in turns_of(crew, r.headcode, r.days, c.was)})
+            depots = sorted({str(w.get("Depot", "")) for w in _working(crew, r.headcode, r.days, c.was)})
             unsure = [d for d in depots if any(f not in known[d] for f in new)]
             if new and unsure:
                 out.append([s.label(), r.headcode, weekdays_text(r.days), ", ".join(new), ", ".join(c.was.fleets),
@@ -465,7 +478,7 @@ def sheets(p: Parts, crew: Crew) -> List[Tuple[str, list, list, list, str, str]]
         ("Crew turns", ["Part", "Train", "Days", "What changed", "Turns that work it", "Depots"],
          turn_rows(p, crew), [24, 9, 14, 28, 70, 20], "The crew turns each change touches",
          "Each train that changes, with the turns that work it in the crew prints read (by headcode, days and "
-         "time)." + need),
+         "time). Prep: the turn only prepares it." + need),
         ("Crew rules", ["Part", "Turn", "Train", "Days", "What may break"], rule_rows(p, crew), [24, 30, 9, 14, 90],
          "Crew rules after the change",
          f"Turns that work a retimed train, where the new times cut a connection below {SHORT_CONNECTION // 60} "

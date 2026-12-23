@@ -130,6 +130,15 @@ def test_the_crew_tabs_find_the_turns_rules_and_routes_a_part_touches():
     turns = SCR.turn_rows(p, crew)
     assert [(t[1], t[2], t[4]) for t in turns] == [("1A01", "Every day", "BHD 1 SX (DVR)"),
                                                    ("1C01", "Every day", "BHD 2 SX (DVR)")]
+    # a turn that only prepares a train is listed with the turns the change touches, marked (the owner, 23 Dec 2026),
+    # but its connections, places and depot are no part of the crew rules or route knowledge
+    prep = {"Print": "SNGX DVR", "Depot": "PRD", "Turn": "3", "Days": "SX", "Train": "1C01", "Prep": "PP",
+            "Joins": "Btn", "Joins at": next(w["Joins at"] for w in work if w["Train"] == "1C01"),
+            "Joins TIPLOC": "BTN", "Leaves": "", "Leaves at": ""}
+    more = SCR.Crew({"HHE"}, work + [prep, {**prep, "Train": "1A01", "Joins at": work[0]["Joins at"]}])
+    assert [t[4] for t in SCR.turn_rows(p, more)] == ["BHD 1 SX (DVR), PRD 3 SX (DVR, prep)",
+                                                      "BHD 2 SX (DVR), PRD 3 SX (DVR, prep)"]
+    assert SCR.rule_rows(p, more) == SCR.rule_rows(p, crew) and SCR.route_rows(p, more) == SCR.route_rows(p, crew)
     rules = SCR.rule_rows(p, crew)
     assert rules == [["16/09/27 to 11/12/27", "BHD 1 SX (DVR)", "1A01", "Mon–Fri",
                       "connection at HHeath cut to 0 min (was 5)"]]

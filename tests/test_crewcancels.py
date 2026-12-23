@@ -58,6 +58,9 @@ def test_crew_cancellations_are_traced_to_their_turns(record):
     found[1].start = 6 * 3600                               # with its start, only the 06:00 turn
     CC.trace(found[1], WORK)
     assert found[1].turns == ["BTN 101 SX (DVR)"]
+    CC.trace(found[1], WORK + [{**WORK[0], "Depot": "LWS", "Prep": "PP"}])      # one that only prepares it: marked,
+    assert found[1].turns == ["BTN 101 SX (DVR)", "LWS 101 SX (DVR, prep)"]     # and not counted by depot
+    assert found[1].depots == ["BTN"]
 
 
 def test_the_workbook_by_turn_depot_and_hour(record, tmp_path, monkeypatch):

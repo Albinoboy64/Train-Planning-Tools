@@ -104,6 +104,9 @@ def test_crew_turn_versions_alike_but_for_their_days_merge():
     got = M.turn_merges(rows, "neighbours", ["2B01"])
     assert [(t.turn, t.days, M.days_code(t.merged), t.trains_merge) for t in got] == [
         ("SNGX DVR BHD 101", ["MO", "TO", "WThO"], "MTWThO", True)]
+    # a train the turn only prepares is listed after those it works, marked, and counts for a train merge
+    got = M.turn_merges([{**r, "Prepares": "5H10"} for r in rows], "neighbours", ["5H10"])
+    assert [(t.trains, t.trains_merge) for t in got] == [(["2B01", "1A01", "5H10 (prep)"], True)]
 
 
 def test_the_workbook_and_the_check_after_the_merges(tmp_path):

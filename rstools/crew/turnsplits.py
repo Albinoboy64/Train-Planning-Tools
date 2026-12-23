@@ -250,8 +250,8 @@ def differences(v: Version, ref: Version) -> List[str]:
     a, b = _unsaid(v, said_v), _unsaid(ref, said_ref)
     n = sum((a - b).values()) or sum((b - a).values())
     if n:
-        from rstools.naming import plural
-        out.append(f"Other lines of work: {plural(n, 'line')} differ")
+        from rstools.naming import agree, plural
+        out.append(f"Other lines of work: {plural(n, 'line')} {agree(n, 'differs', 'differ')}")
     elif not out and crew_work(v) != crew_work(ref):
         out.append("Other lines of work: the same lines in another order")
     return out

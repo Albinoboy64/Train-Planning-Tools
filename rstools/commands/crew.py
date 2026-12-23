@@ -43,7 +43,7 @@ def crew_reliefs_cli(argv):
                  description="Save a workbook of where units stand long enough for a crew change at the relief "
                              "points the crew prints give (read under Settings > Crew rules), by station and hour, "
                              "with the walk between the platforms and to the signing-on point (the compendium's "
-                             "walking times, else estimated from the map)")
+                             "walking times, else estimated from the map), or how the crew travels there")
     ap.add_argument("--xml", nargs="+", required=True, help="the timetable's Attune XML (and its STP XMLs)")
     ap.add_argument("--days", default="SX", help="days-run code (default SX: Mondays to Fridays)")
     ap.add_argument("--least", type=int, default=crewstands.LEAST // 60,
@@ -132,7 +132,7 @@ def crew_rules_cli(argv):
             print(f"Error: {exc}")
             sys.exit(1)
         print(f"{said}. The relief points list has {len(reliefs.keep('relief_points', rows))} rows; "
-              f"{len(work):,} trains worked are kept for the date splits report.")
+              f"{len(reliefs.only_worked(work)):,} trains worked are kept for the date splits report.")
         reliefs.keep("crew_work", work)
         reliefs.keep("crew_turns", turns)
     if a.compendiums:
