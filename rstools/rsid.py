@@ -1280,13 +1280,15 @@ def register(trains: Sequence[Train], matched: Dict[int, Before], earlier: bool)
     return rows
 
 
-def _other_ranges(t: Train, matched: Train, earlier: Sequence[Train]) -> List[Tuple[Train, str]]:
+def _other_ranges(t: Train, matched: Train, earlier: Sequence[Train], taken: Set[int]) -> List[Tuple[Train, str]]:
     """The earlier timetable's other records of the train `t` was matched to (the same train between the same ends,
     leaving within EARLIER_NEAR, in another date range or on other days), and how `t` differs from each: `t` runs in
-    place of them all, so none was withdrawn."""
+    place of them all, so none was withdrawn. A record another train of this timetable was matched to (`taken`, by
+    id) is that train's: a train still in two date ranges is compared range with range, not each with both."""
     out = []
     for e in earlier:
-        if (e is matched or e.plan == "C" or not e.passenger or e.train != matched.train or not e.days & t.days
+        if (e is matched or id(e) in taken or e.plan == "C" or not e.passenger or e.train != matched.train
+                or not e.days & t.days
                 or (e.origin, e.dest, e.brand) != (matched.origin, matched.dest, matched.brand)
                 or _overlap(e, matched)):
             continue
@@ -1301,6 +1303,7 @@ def changes(trains: Sequence[Train], earlier: Sequence[Train], matched: Dict[int
     headcode on the same path, and RSIDs changed."""
     rows: List[List] = []
     seen: Set[int] = set()
+    taken = {id(matched[id(t)].train) for t in trains if id(t) in matched}
     for t in _ordered(trains):
         if t.plan == "C" or not t.passenger:
             continue
@@ -1308,7 +1311,7 @@ def changes(trains: Sequence[Train], earlier: Sequence[Train], matched: Dict[int
         if m is None:
             rows.append(["New service", *_where(t), t.code(), "", "", "", ""])
             continue
-        for e, how in [(m.train, m.how), *_other_ranges(t, m.train, earlier)]:
+        for e, how in [(m.train, m.how), *_other_ranges(t, m.train, earlier, taken)]:
             if id(e) in seen and e is not m.train:
                 continue
             seen.add(id(e))

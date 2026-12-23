@@ -221,3 +221,57 @@ def test_a_berth_with_a_note_per_day_code_shows_the_days_own_next_working(tmp_pa
                                         tabs=TABS)}
     berths = sorted((b.content.dest, b.code(FX.WEEKDAYS)) for b in tabs["HOV"].blocks if b.content.berth)
     assert berths == [("Berth BI2 05+00SO", "FO"), ("Berth BI2 06+00MSX", "FSX")]
+
+
+def _out_and_back(tmp_path, moves):
+    """5C01BS runs Hove, Brighton P4, Lovers Walk and back through Brighton P5 to Hove; 2B50BS leaves Brighton
+    between its two calls there. `moves`: unit diagrams, each a list of (origin, leaves, destination, arrives)."""
+    trains = [train("2B50BS", "3", [("BRGHTN", "09:20:00", "WRTHING", "09:40:00", "1", "1")], WEEKDAYS),
+              train("5C01BS", "4", [("HOVE", "09:00:00", "BRGHTN", "09:05:00", "1", "4"),
+                                    ("BRGHTN", "09:10:00", "LOVRSWS", "09:15:00", "4", "1"),
+                                    ("LOVRSWS", "09:20:00", "BRGHTN", "09:25:00", "1", "5"),
+                                    ("BRGHTN", "09:30:00", "HOVE", "09:35:00", "5", "2")], WEEKDAYS)]
+    diagrams = [diagram(n, "387/3", [(a, dep, b, arr, "5C01BS", "4", [n]) for a, dep, b, arr in legs], "Stabld",
+                        WEEKDAYS) for n, legs in enumerate(moves, start=1)]
+    path = tmp_path / "back.xml"
+    path.write_text(xml(trains, diagrams, start="2026-12-13", end="2027-05-15"))
+    tabs = FX.build(read_xml(str(path)), None, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={}, tabs=TABS)
+    return {t.code: [b.content for b in t.blocks if not b.content.berth] for t in tabs}
+
+
+LEGS = [("HOVE", "09:00:00", "BRGHTN", "09:05:00"), ("BRGHTN", "09:10:00", "LOVRSWS", "09:15:00"),
+        ("LOVRSWS", "09:20:00", "BRGHTN", "09:25:00"), ("BRGHTN", "09:30:00", "HOVE", "09:35:00")]
+
+
+def test_cwn1_a_train_calling_twice_at_a_place_is_listed_for_both_visits(tmp_path):
+    """(5.0.30, CWN-1) TRENT's CWN lists both visits; the second was left out. Each sits at its own time."""
+    at = _out_and_back(tmp_path, [[("HOVE", "09:00:00", "HOVE", "09:35:00")]])["BTN"]
+    assert [(c.id, c.time, c.plat, c.inwards) for c in at] == [
+        ("5C01BS", "09+10", "4", "09+05"), ("2B50BS", "09.20", "1", ""), ("5C01BS", "09+30", "5", "09+25")]
+    assert [[u.diag for u in c.units] for c in at if c.id == "5C01BS"] == [["1"], ["1"]]
+
+
+def test_cwn1_a_unit_shown_leg_by_leg_is_on_each_visit_once(tmp_path):
+    """Attune may give a train in a move for each leg: the unit is one unit at each visit, where the first
+    visit showed it three times over as coupled units."""
+    at = _out_and_back(tmp_path, [LEGS])["BTN"]
+    assert [[u.diag for u in c.units] for c in at if c.id == "5C01BS"] == [["1"], ["1"]]
+
+
+def test_cwn1_a_unit_joining_at_the_second_visit_is_not_shown_at_the_first(tmp_path):
+    at = _out_and_back(tmp_path, [[("HOVE", "09:00:00", "HOVE", "09:35:00")], LEGS[3:], LEGS[:1]])["BTN"]
+    first, second = [c for c in at if c.id == "5C01BS"]
+    assert [u.diag for u in first.units] == ["1"] and first.loc == "S"          # (BI3 came off there)
+    assert sorted(u.diag for u in second.units) == ["1", "2"] and second.loc == "S"
+
+
+def test_cwn1_calls_one_after_another_at_one_tabs_places_are_one_visit(tmp_path):
+    trains = [train("2D01BS", "1", [("BRGHTN", "06:00:00", "HOVE", "06:05:00", "1", "1"),
+                                    ("HOVE", "06:06:00", "HOVEYD", "06:08:00", "1", "1"),
+                                    ("HOVEYD", "06:09:00", "WRTHING", "06:20:00", "1", "1")], WEEKDAYS)]
+    path = tmp_path / "pair.xml"
+    unit = diagram(1, "387/3", [("BRGHTN", "06:00:00", "WRTHING", "06:20:00", "2D01BS", "1", [1])], "Stabld", WEEKDAYS)
+    path.write_text(xml(trains, [unit], start="2026-12-13", end="2027-05-15"))
+    tabs = [("HOV", "Hove (HOV)", frozenset({"HOVE", "HOVEYD"}))]
+    (tab,) = FX.build(read_xml(str(path)), None, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={}, tabs=tabs)
+    assert [b.content.time for b in tab.blocks] == ["06.06"]

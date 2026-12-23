@@ -357,15 +357,25 @@ def _short_notes(blk: Block) -> Tuple[List[Tuple[str, str]], List[str]]:
     short: List[Tuple[str, str]] = []
     long: List[str] = []
     for off in sorted(blk.notes):
-        if off == 0:
-            continue                                    # beside the label, in column B
         a, b = blk.notes[off]
+        if off == 0:
+            if _beside(blk) or not b:
+                continue                                # beside the label, in column B
+            a = ""              # its capacity is in column B: the note leads the rows under its name
         long += [t for t in (a, b) if len(t) > LONG_NOTE]
         a = a if len(a) <= LONG_NOTE else ""
         b = b if len(b) <= LONG_NOTE else ""
         if a or b:
             short.append((a, b))
     return short, long
+
+
+def _beside(blk: Block) -> str:
+    """The note written beside a berth's name, in column B: none when its capacity is there (the note is then the
+    first of the rows under its name, _short_notes)."""
+    if blk.capacity or 0 not in blk.notes:
+        return ""
+    return blk.notes[0][1]
 
 
 def _box_notes(blk: Block) -> List[str]:
@@ -512,8 +522,8 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
             for off in range(height):
                 r += 1
                 if off == 0:
-                    side = blk.notes[0][1] if 0 in blk.notes else ""
-                    _siding(ws, r, fix_text(blk.label) + (NOTE_MARK if hidden else ""), blk.capacity, side)
+                    _siding(ws, r, fix_text(blk.label) + (NOTE_MARK if hidden else ""), blk.capacity,
+                            _beside(blk))
                     if hidden:                  # the notes this smaller box has no room for: on its name
                         ws.cell(r, 1).comment = _note("\n".join(fix_text(t) for t in hidden))
                 else:

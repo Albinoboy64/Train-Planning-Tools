@@ -360,26 +360,38 @@ def _built(tabs, cover: Set[int], folder: str, name: str):
         wb.close()
 
 
+SAME_VISIT = 5          # minutes: day variants of one visit to a place may be this far apart; another visit is further
+
+
 def _onto(diffs: List[Diff], against_sm, sm, cover: Set[int]) -> Tuple[List[Diff], int]:
     """Differences between two built weeks laid onto TRENT's tab `sm`: each changed or dropped train is the CWN's
     own row for it on those days (its changed cells by column name), an added one only where the CWN has no
-    such train then. Returns (those differences, how many the CWN has no row for)."""
+    such train then. A train on the tab more than once a day (it calls twice) is laid on the row of that visit, by
+    its time. Returns (those differences, how many the CWN has no row for)."""
     by: Dict[tuple, list] = defaultdict(list)
     for b in sm.blocks:
         by[ident(b)].append((b, days_of(b, cover)))
+    built: Dict[tuple, List[Set[int]]] = defaultdict(list)
+    for b in against_sm.blocks:
+        built[ident(b)].append(days_of(b, cover))
     to_col = {against_sm.cols[f]: sm.cols[f] for f in against_sm.cols if f in sm.cols}
     out: List[Diff] = []
     missed = 0
     for d in diffs:
         if d.kind == "added":
-            if not any(bd & d.days for _b, bd in by.get(ident(d.other), [])):
+            # (as many rows as the first week built has: this one is new, a second visit perhaps)
+            key = ident(d.other)
+            if sum(bool(bd & d.days) for _b, bd in by.get(key, [])) <= sum(bool(bd & d.days)
+                                                                           for bd in built.get(key, [])):
                 out.append(d)
             continue
-        cands = [(len(bd & d.days), b, bd) for b, bd in by.get(ident(d.base), []) if bd & d.days]
+        at = _sort_minutes(d.base)
+        cands = [(abs(_sort_minutes(b) - at), b, bd) for b, bd in by.get(ident(d.base), []) if bd & d.days]
         if not cands:
             missed += 1
             continue
-        _n, b, bd = max(cands, key=lambda c: c[0])
+        near = min(c[0] for c in cands) + SAME_VISIT
+        _gap, b, bd = min((c for c in cands if c[0] <= near), key=lambda c: (-len(c[2] & d.days), c[0]))
         cells = {(0, to_col[c]) for r, c in d.cells if r == 0 and c in to_col}
         out.append(Diff(d.period, d.kind, b, d.other, d.days & bd, cells, d.words, d.short, d.their_cells))
     return out, missed
@@ -825,7 +837,7 @@ def _elsewhere(sm, found: List[Diff], changes: Dict[str, List[Tuple[Set[int], st
     shown: Dict[str, Set[int]] = defaultdict(set)
     for d in found:
         if d.period == period and d.base is not None:
-            shown[d.base.key] |= d.days
+            shown[(d.base.base_id or "").upper()] |= d.days        # (on either row, where it calls twice)
     from .days import sheet_day
     id_col = sm.cols.get("id", 1)
     tab_on = sheet_day(sm)
@@ -835,7 +847,7 @@ def _elsewhere(sm, found: List[Diff], changes: Dict[str, List[Tuple[Set[int], st
             continue
         bd = days_of(b, cover, tab_on)
         for on, words, short in changes.get((b.base_id or "").upper(), []):
-            days = (on & bd) - shown[b.key]
+            days = (on & bd) - shown[(b.base_id or "").upper()]
             if days and words not in ("Added", "Does not run"):
                 out.append(Diff(period, "elsewhere", b, None, days, {(0, id_col)},
                                 f"Changed where the CWN does not show: {words}", f"Changed elsewhere: {short}"))

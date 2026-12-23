@@ -72,13 +72,23 @@ def sheet_day(sm: SheetModel) -> Optional[int]:
 
 
 # a key to the day codes on the cover ('SO – Saturdays only', 'SX = Saturdays excepted') says nothing about the days
-# the CWN is for
+# the CWN is for; one code explained on its own is the CWN's name (_own_name)
 _LEGEND = re.compile(r"\b([A-Za-z]{2,7})\s*[-–:=]\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?[\s,&]*(?:and\s+)?)+"
                      r"(?:only|excepted|except|excluded)\b", re.I)
 
 
 def _not_a_legend(m: re.Match) -> str:
     return " " if split_code(m.group(1)) else m.group(0)
+
+
+def _own_name(hint: str) -> Optional[Set[int]]:
+    """The days of the one day code the wording explains ('SO – Saturdays only' on a Saturday CWN's cover: its own
+    name, where a key explains several codes), an 'X' code within Monday to Friday as in a DAYS cell; None when it
+    explains none or more than one."""
+    codes = {m.group(1).casefold(): m.group(1) for m in _LEGEND.finditer(hint) if split_code(m.group(1))}
+    if len(codes) != 1:
+        return None
+    return code_days(next(iter(codes.values())), WEEKDAYS)
 
 
 def coverage(model: CWNModel, path: str = "") -> Tuple[Set[int], bool]:
@@ -107,6 +117,12 @@ def coverage(model: CWNModel, path: str = "") -> Tuple[Set[int], bool]:
             listed = days_of_tokens(tokens)
             found |= (WEEKDAYS - listed) if suffix == "X" else listed   # 'MX' in a CWN: Tuesday to Friday
     hinted = any(p.search(text) for p, _d in _HINTS) or bool(name_codes)
+    if not hinted:
+        # one code explained and no other wording: the CWN's own name ('SO – Saturdays only'), unless its trains
+        # run on other days (then it is a key after all)
+        own = _own_name(model.day_hint)
+        if own and found <= own:
+            found, hinted = set(own), True
     if not found:
         return set(ALL), True
     if has_blank and not hinted and found & WEEKDAYS:

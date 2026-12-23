@@ -303,6 +303,25 @@ def test_audit5_an_earlier_train_in_two_date_ranges_is_not_withdrawn_when_one_tr
     assert [(r[0], r[9]) for r in got] == [("Retimed", "1A02BS"), ("Withdrawn", "1A06BS")]
 
 
+def test_new1_an_unchanged_train_in_two_date_ranges_is_not_retimed(tmp_path):
+    """(5.0.30, NEW-1) a train in two date ranges leaving a few minutes apart, the same in both timetables: each
+    range was also compared with the other's earlier record, so the unchanged train was listed as Retimed."""
+    first = dict(row("SN020200", "1A02BS", "SX", "06:00"), To="31/01/2027")
+    second = dict(row("SN020200", "1A02BS", "SX", "06:05", uid="P1A02X"), From="01/02/2027")
+    own = dict(second, **{"Full RSID": "SN020600", "RSID Headcode": "206"})
+    ctx = rsid.Context((), rsid.Places())
+    for now in ([first, second], [first, own]):
+        trains = rsid.read(write_csv(tmp_path / "now.csv", now))
+        earlier = rsid.read(write_csv(tmp_path / "before.csv", now))
+        assert rsid.changes(trains, earlier, rsid.match_earlier(trains, earlier, ctx)) == []
+    # ... and a real change to one range is listed once, against its own earlier record
+    later = dict(second, **{"Work Dep": "06:08"})
+    trains = rsid.read(write_csv(tmp_path / "now.csv", [first, later]))
+    earlier = rsid.read(write_csv(tmp_path / "before.csv", [first, second]))
+    got = rsid.changes(trains, earlier, rsid.match_earlier(trains, earlier, ctx))
+    assert [(r[0], r[6], r[11]) for r in got] == [("Retimed", "06:08", "06:05")]
+
+
 def test_the_same_journey_in_another_date_range_keeps_its_rsid(tmp_path):
     first = dict(row("SN020200", "1A02BS", "SX", "06:00"), To="31/01/2027")
     later = dict(row("SN020600", "1A02BS", "SX", "06:00", uid="P1A02X"), From="01/02/2027")

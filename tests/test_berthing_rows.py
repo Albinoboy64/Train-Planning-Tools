@@ -84,6 +84,65 @@ def test_a_compressed_chart_reads_back_with_the_same_berths_and_units(tmp_path):
             [sorted(["4 377 2340", "4 377 0608", "(4 377)"]), ["4 387 0041"], [], ["4 171 2311"]], mode
 
 
+def _label_notes():
+    both = Block("Plat 1", "8", notes={0: ("", "NO ATTACH"), 1: ("", "/DETACH"), 2: ("", "Allowed")})
+    plain = Block("Plat 2", "", notes={0: ("", "CET"), 1: ("", "Max 12")})
+    return Layout("", "Cover", [], [GridSheet("Sheet", blocks=[both, plain], sections=["Platforms"])])
+
+
+def test_ber1_a_berth_with_a_capacity_keeps_the_note_beside_its_name(tmp_path):
+    """(5.0.30, BER-1) a berth's capacity and the note beside its name both want column B: the capacity has it,
+    and the note is the first row under the name, where it was dropped ('/DETACH Allowed' for 'NO ATTACH
+    /DETACH Allowed'). A berth with no capacity keeps the note beside its name."""
+    path = str(tmp_path / "full.xlsx")
+    writer.write(_label_notes(), path)
+    ws, starts = _boxes(path)
+    r = starts["Plat 1"]
+    assert [ws.cell(r + i, 2).value for i in range(4)] == [8, "NO ATTACH", "/DETACH", "Allowed"]
+    assert [ws.cell(r + i, 1).value for i in range(1, 4)] == [None, None, None]
+    r = starts["Plat 2"]
+    assert [ws.cell(r + i, 2).value for i in range(3)] == ["CET", "Max 12", None]
+
+
+def test_ber1_such_a_chart_reads_back_with_the_same_capacity_and_note(tmp_path):
+    both = _label_notes().sheets[0].blocks[0]
+    layout = Layout("", "Cover", [], [GridSheet("Sheet", blocks=[both, Block("Plat 2", "12")], sections=["Platforms"])])
+    path, again = str(tmp_path / "chart.xlsx"), str(tmp_path / "again.xlsx")
+    writer.write(layout, path)
+    back = read_chart(path)
+    blk = back.sheets[0].blocks[0]
+    assert blk.capacity == "8" and [b for _a, b in blk.notes.values()] == ["NO ATTACH", "/DETACH", "Allowed"]
+    writer.write(back, again)                       # ... and is written the same again
+    cells = [[[c.value for c in row] for row in openpyxl.load_workbook(p)["Sheet"].iter_rows()] for p in (path, again)]
+    assert cells[0] == cells[1]
+
+
+def test_ber1_a_smaller_box_puts_that_note_in_the_hover_note_with_the_rest(tmp_path):
+    path = str(tmp_path / "shown.xlsx")
+    writer.write(_label_notes(), path, rows="shown")
+    ws, starts = _boxes(path)
+    r = starts["Plat 1" + NOTE_MARK]
+    assert ws.cell(r, 2).value == 8 and ws.cell(r, 1).comment.text == "NO ATTACH /DETACH Allowed"
+    r = starts["Plat 2" + NOTE_MARK]
+    assert ws.cell(r, 2).value == "CET" and ws.cell(r, 1).comment.text == "Max 12"
+
+
+def test_ber1_every_built_in_berth_with_a_capacity_shows_the_note_beside_its_name(tmp_path):
+    from rstools.berthing.layout import load_default
+    layout = load_default()
+    both = [(sh.name, b.label, b.notes[0][1]) for sh in layout.sheets if isinstance(sh, GridSheet)
+            for b in sh.blocks if b.capacity and b.notes.get(0, ("", ""))[1]]
+    assert both                                     # (the Tilgate sidings and Brighton's platform 4, as shipped)
+    path = str(tmp_path / "built-in.xlsx")
+    writer.write(layout, path)
+    wb = openpyxl.load_workbook(path)
+    titles = {" ".join(ws.title.split()).casefold(): ws for ws in wb}
+    for sheet, label, note in both:
+        ws = titles[" ".join(sheet.split()).casefold()]
+        r = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == label)
+        assert ws.cell(r + 1, 2).value == note, (sheet, label)
+
+
 def test_the_command_line_takes_rows_only_for_a_new_chart(capsys):
     import TrainPlanningTools as tpt
     with pytest.raises(SystemExit):

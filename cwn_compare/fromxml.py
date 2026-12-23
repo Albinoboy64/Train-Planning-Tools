@@ -246,17 +246,12 @@ class _Plan:
 
     def units_leaving(self, t, i: int, day: int) -> list:
         """The diagrams on train `t` as it leaves call `i`, front first: [(diagram, move index)]."""
-        locs = [c.loc for c in t.calls]
         found = []
         for dg, k in self.on.get(t.key, ()):
             if not self.diagram_runs(dg, day):
                 continue
-            mv = dg.moves[k]
-            if mv.origin not in locs or mv.dest not in locs:
-                continue
-            a = locs.index(mv.origin)
-            b = len(locs) - 1 - locs[::-1].index(mv.dest)
-            if a <= i < b:
+            span = _span(t, dg.moves[k])
+            if span is not None and span[0] <= i < span[1]:
                 found.append((dg, k))
         if len(found) > 1:
             order = found[0][0].moves[found[0][1]].coupled
@@ -351,6 +346,43 @@ class _Plan:
                        dep=hm(last.dep, s), inwards=hm(last.arr, s), in_id=last.train, berth=True)
 
 
+def _span(t, mv) -> Optional[Tuple[int, int]]:
+    """The calls of train `t` a unit's move covers: (the call it leaves, the call it arrives at), or None when the
+    train does not call at both. Where the train calls at the place more than once (out to a depot and back), the
+    call is the one at the move's own time; without one, the first for its origin and the last for its
+    destination, as for every other train."""
+    starts = [j for j, c in enumerate(t.calls) if c.loc == mv.origin]
+    ends = [j for j, c in enumerate(t.calls) if c.loc == mv.dest]
+    if not starts or not ends:
+        return None
+    a, b = starts[0], ends[-1]
+    if len(starts) > 1:
+        a = next((j for j in starts if _same_time(t.calls[j].dep, mv.dep)), a)
+    if len(ends) > 1:
+        b = next((j for j in ends if j > a and _same_time(t.calls[j].arr, mv.arr)), b)
+    return a, b
+
+
+def _same_time(call: Optional[int], move: Optional[int]) -> bool:
+    """A call's time and a move's are the same time of day (a diagram counts on past midnight, a train from its
+    own day)."""
+    return call is not None and move is not None and (int(call) - int(move)) % 86400 == 0
+
+
+def _visits(t, where: Dict[str, int]) -> List[Tuple[int, int]]:
+    """(tab, call index) of each visit train `t` makes to a tab's places before its last call: calls one after
+    another at one tab (two TIPLOCs of a station) are one visit, listed at the first; a call there again after
+    the train has been elsewhere is another visit, with rows of its own (TRENT's CWN lists both)."""
+    out: List[Tuple[int, int]] = []
+    before: Optional[int] = None
+    for i, c in enumerate(t.calls[:-1]):
+        at = where.get(c.loc)
+        if at is not None and at != before:
+            out.append((at, i))
+        before = at
+    return out
+
+
 def _off_train(dg, k: int) -> str:
     """Where the unit leaves the train of its move `k` (Attune may give one train in several moves)."""
     while k + 1 < len(dg.moves) and dg.moves[k + 1].key == dg.moves[k].key:
@@ -383,14 +415,11 @@ def build(xml, acts: Optional[dict], learned: Learned, monday: datetime.date, ba
         for t in xml.trains.values():
             if day not in t.days or not _runs(t.start, t.end, date):
                 continue
-            seen: Set[int] = set()
-            for i, c in enumerate(t.calls[:-1]):
-                at = where.get(c.loc)
-                if at is None or at in seen:
-                    continue
-                seen.add(at)
+            nth: Dict[int, int] = defaultdict(int)             # tab -> the train's visits there so far
+            for at, i in _visits(t, where):
                 content = plan.content(t, i, day)
-                found[at][("T", t.id)].setdefault(content, set()).add(day)
+                found[at][("T", t.id, nth[at])].setdefault(content, set()).add(day)
+                nth[at] += 1
         for dg in xml.diagrams:
             if not plan.diagram_runs(dg, day) or not dg.moves:
                 continue

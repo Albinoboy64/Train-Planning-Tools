@@ -237,6 +237,33 @@ def test_the_xml_parts_are_laid_onto_the_first_weeks_cwn(tmp_path):
         P.combine(cwn, [cwn], xml_path=plan, out_dir=str(tmp_path))
 
 
+def test_cwn1_a_change_at_a_second_visit_is_laid_on_that_visits_row(tmp_path):
+    """(5.0.30, CWN-1) A train that calls twice at a place has two rows there: a change to the second visit goes on
+    the second row only, and neither is said to change where the CWN does not show."""
+    from test_berthing import diagram, train, xml
+    days = "NNYYYYYNN"
+
+    def version(key, plat, frm, to):
+        t = train("5C01BS", key, [("BRGHTN", "09:10:00", "LOVRSWS", "09:15:00", "4", "1"),
+                                  ("LOVRSWS", "09:20:00", "BRGHTN", "09:25:00", "1", plat),
+                                  ("BRGHTN", "09:30:00", "HOVE", "09:35:00", plat, "2")], days)
+        d = diagram(int(key), "387/3", [("BRGHTN", "09:10:00", "HOVE", "09:35:00", "5C01BS", key, [])], "Stabld",
+                    days)
+        return (t.replace('<train ', f'<train validFrom="{frm}" validUntil="{to}" '),
+                d.replace('<unitDiagram ', f'<unitDiagram startdate="{frm}" enddate="{to}" '))
+    (t1, d1), (t2, d2) = version("1", "5", "2026-12-13", "2027-02-27"), version("2", "6", "2027-02-28", "2027-05-15")
+    plan = tmp_path / "plan.xml"
+    plan.write_text(xml([t1, t2], [d1, d2]))
+    cwn = X.create_cwn(str(plan), "", "", "SX", "2026-12-14", str(tmp_path), name="first", title="SX Test")["path"]
+    r = P.combine(cwn, [], xml_path=str(plan), all_changes=True, count_diagrams=False, layout="merged",
+                  out_dir=str(tmp_path), name="parts")
+    rows, _ws = _rows(r["path"], "BTN")
+    got = [(row[2], row[3], row[15]) for row in rows if row[0]]
+    assert got == [("09+10", "4", None), ("09+30", "5", "28/02/27 to 15/05/27 (every day): Platform 6 (was 5)"),
+                   ("09+30", "6", "28/02/27 to 15/05/27 (every day): Platform 6 (was 5)")]
+    assert "does not show" not in r["summary"]
+
+
 def test_platform_workings_are_combined_day_tab_by_day_tab(tmp_path):
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
