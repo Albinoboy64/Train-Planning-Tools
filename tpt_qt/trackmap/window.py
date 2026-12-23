@@ -292,6 +292,8 @@ class MapPage(QWidget):
             box.setContentsMargins(pad.left(), top if short else pad.top(), pad.right(), low if short else pad.bottom())
             box.setSpacing(4 if short else gap)
         self.key.set_lines(1 if short else MAX_LINES)
+        self.status.set_short(short)
+        self.loading.set_brief(short)
 
     def _build_controls(self, lay: QVBoxLayout) -> None:
         """The box at the top: the plan's files, the place, page, day and mode, and the bar's buttons."""

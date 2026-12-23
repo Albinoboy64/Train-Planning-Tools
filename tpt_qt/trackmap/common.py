@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import bisect
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QRect, Qt, Signal
 from PySide6.QtGui import QFont, QFontMetricsF
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QWidget
 
@@ -104,15 +105,48 @@ class _ShortenedLabel(QLabel):
 class _StatusLine(QLabel):
     """The page's status line, shown only while it says something (an empty one left a gap over the map). `warn`:
     a failure, or what to do first, in the warning colour (the map has no result bar: a box to close is kept only
-    where the planner must decide); `said(text)` is told each time it changes (the buttons beside it)."""
+    where the planner must decide); `said(text)` is told each time it changes (the buttons beside it). On a short
+    page (set_short) it has two lines at most, the rest of its words in its tooltip: more squeezed the controls."""
 
     def __init__(self, text: str = "", said: Optional[Callable[[str], None]] = None) -> None:
         super().__init__(text)
         self.warn = False
         self._said = said
+        self._full, self._short, self._tip = text, False, ""
+
+    def text(self) -> str:
+        return self._full
+
+    def set_short(self, short: bool) -> None:
+        self._short = short
+        self._fit()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fits(self, text: str) -> bool:
+        fm = self.fontMetrics()
+        room = QRect(0, 0, max(self.width(), 1), 100000)
+        return fm.boundingRect(room, int(Qt.TextFlag.TextWordWrap), text).height() <= 2 * fm.lineSpacing()
+
+    def _fit(self) -> None:
+        shown = self._full
+        if self._short and not self._fits(shown):
+            words = shown.split()
+            n = bisect.bisect_left(range(1, len(words)), True,
+                                   key=lambda k: not self._fits(" ".join(words[:k]) + "..."))
+            shown = " ".join(words[:max(n, 1)]) + "..."
+        if shown != super().text():
+            super().setText(shown)
+        tip = self._full if shown != self._full else ""
+        if tip != self._tip and self.toolTip() in ("", self._tip):       # (a saved file's path stays)
+            self.setToolTip(tip)
+            self._tip = tip
 
     def setText(self, text: str, warn: bool = False) -> None:
-        super().setText(text)
+        self._full = text
+        self._fit()
         self.setVisible(bool(text))
         if warn != self.warn:                    # (restyled only when it changes: the line changes every second
             self.warn = warn                     #  while Live trains runs)

@@ -3018,7 +3018,7 @@ def _layout_faults(page):
 
 
 @pytest.mark.parametrize("text", ["normal", "xlarge"])
-def test_the_page_lays_out_in_a_small_window(page, qtbot, world, text):
+def test_the_page_lays_out_in_a_small_window(page, qtbot, world, monkeypatch, text):
     """A small laptop's window (5.0.33): the map was 300 high in a frame of 135 to 241, Browse lay over its box at 880
     wide, and with Extra large text the controls were squeezed."""
     from tpt_qt import theme
@@ -3044,6 +3044,17 @@ def test_the_page_lays_out_in_a_small_window(page, qtbot, world, text):
         i = next(i for i, r in enumerate(net.net.routes) if r.start > 3600 and net.net.timelines[i][0])
         page.follow(net.net.routes[i])
         check("a train followed on the network")
+        said = "Network: 0 trains running at 01:49. " + "The last one finished at 00:30, the next is at 01:50. " * 4
+        with monkeypatch.context() as m:                                  # (still loading, with a long line beside it)
+            m.setattr(page, "_network_loading", lambda: None)
+            page._load_timer.stop()
+            page.loading.show_step("Putting the trains on their booked tracks", 0.6)
+            page.status.setText(said)
+            check("loading, with a long status line")
+            assert page.status.text() == said == page.status.toolTip()
+            page.loading.end()
+            page.status.setText("")
+            assert page.status.toolTip() == ""
         net._show_panel()
         assert net.panel.isVisible() and net.panel.visibleRegion().boundingRect().height() > 0
         check("the train's panel")

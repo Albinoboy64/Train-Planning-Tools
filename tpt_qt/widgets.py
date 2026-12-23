@@ -894,6 +894,10 @@ class LoadingBar(QWidget):
         row.addWidget(self.words)
         self.hide()
 
+    def set_brief(self, brief: bool) -> None:
+        """The bar alone, its words in its tooltip (a small window has no room for them beside the status line)."""
+        self.words.setHidden(brief)
+
     def show_step(self, words: str, done: Optional[float] = None) -> None:
         """`words`: what is being done; `done`: how much of it (0 to 1), or None while that is not known."""
         if done is None:
@@ -902,6 +906,7 @@ class LoadingBar(QWidget):
             self.bar.setRange(0, 1000)
             self.bar.setValue(round(min(max(done, 0.0), 1.0) * 1000))
         self.words.setText(words)
+        self.bar.setToolTip(words)
         self.bar.setAccessibleDescription(words)
         self.show()
 
