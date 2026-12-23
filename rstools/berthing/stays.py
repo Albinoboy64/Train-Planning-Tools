@@ -318,50 +318,52 @@ def goes_to(d: UnitDiagram, i: int) -> str:
     return d.moves[j].dest
 
 
-def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep] = None,
-          cal: Calendar = WEEK) -> Berthing:
-    """Every overnight stay in the XML(s), each unit paired with its next-day working as Attune's notes give it
-    (the chart shows the plan as made; 4.45.1 dropped pairing worked out from the berths). With several XMLs (an
-    LTP and an STP export), each day's STP diagrams replace the LTP ones; `mark_stp` flags the arrivals and
-    departures that come from STP. keep: only the diagrams of one part of a date split. cal: the days shown (a
-    dated chart's dates; Calendar)."""
-    best = _choose(xmls, keep, cal)
-    trains: Dict[Tuple[int, str], TrainVersion] = {(x.diagrams[0].source if x.diagrams else 0, k): t
-                                                   for x in xmls for k, t in x.trains.items()}
+class _Build:
+    """What build()'s steps share: the diagrams chosen, the stays found so far, what each End came from and the
+    counts for its warnings."""
 
-    def train_of(d: UnitDiagram, m: Move) -> Optional[TrainVersion]:
-        return trains.get((d.source, m.key))
+    def __init__(self, xmls: Sequence[BerthXML], mark_stp: bool, keep: Optional[Keep], cal: Calendar):
+        self.mark_stp, self.cal = mark_stp, cal
+        self.best = _choose(xmls, keep, cal)
+        self.trains: Dict[Tuple[int, str], TrainVersion] = {(x.diagrams[0].source if x.diagrams else 0, k): t
+                                                            for x in xmls for k, t in x.trains.items()}
+        self.stays: List[Stay] = []
+        self.finishes: Dict[str, List[Visit]] = defaultdict(list)
+        self.starts: Dict[str, List[Visit]] = defaultdict(list)
+        self.days = {day for day, _k in self.best}
+        self.claimed: Dict[Tuple[int, str], Stay] = {}
+        self.pool = [d for x in xmls for d in x.diagrams                 # every version the chart may show
+                     if keep is None or any(t is None or t(d) for t in ([keep] if callable(keep) else keep))]
+        self.on_weekday: Dict[int, List[UnitDiagram]] = defaultdict(list)
+        self.week_dates: Dict[Tuple[int, str], Set[Tuple[str, str]]] = defaultdict(set)
+        if not cal.dated:                           # each version by weekday (a dated chart is one date a day)
+            for dg in self.pool:
+                for wd in dg.days:
+                    self.on_weekday[wd].append(dg)
+                    self.week_dates[(wd, dg.key)] |= set(_dates_of(dg))
+        self.starts_on = {d.source: (x.start or "")[:10] for x in xmls for d in x.diagrams[:1]}
+        self.unlinked = self.clashes = self.elsewhere = 0
+        self.ended: List[Stay] = []                 # units whose diagram ends with no next working ('Stabld')
+        self.source: Dict[int, int] = {}            # id(End) -> the XML its diagram came from
+        self.alone: List[Stay] = []
 
-    def is_stp(d: UnitDiagram) -> bool:
-        return mark_stp and d.plan.upper() == "S"
+    def train_of(self, d: UnitDiagram, m: Move) -> Optional[TrainVersion]:
+        return self.trains.get((d.source, m.key))
 
-    stays: List[Stay] = []
-    finishes: Dict[str, List[Visit]] = defaultdict(list)
-    starts: Dict[str, List[Visit]] = defaultdict(list)
-    days = {day for day, _k in best}
-    claimed: Dict[Tuple[int, str], Stay] = {}
-    pool = [d for x in xmls for d in x.diagrams                 # every version the chart may show
-            if keep is None or any(t is None or t(d) for t in ([keep] if callable(keep) else keep))]
-    on_weekday: Dict[int, List[UnitDiagram]] = defaultdict(list)
-    week_dates: Dict[Tuple[int, str], Set[Tuple[str, str]]] = defaultdict(set)
-    if not cal.dated:                           # each version by weekday (a dated chart is one date a day)
-        for dg in pool:
-            for wd in dg.days:
-                on_weekday[wd].append(dg)
-                week_dates[(wd, dg.key)] |= set(_dates_of(dg))
+    def is_stp(self, d: UnitDiagram) -> bool:
+        return self.mark_stp and d.plan.upper() == "S"
 
-    def shown_on(day: int, key: str) -> bool:
-        return (day, key) in best
+    def shown_on(self, day: int, key: str) -> bool:
+        return (day, key) in self.best
 
-    def runs(day: int, key: str) -> Ranges:
-        return tuple(sorted(week_dates.get((day, key)) or {("", "")}))
+    def runs(self, day: int, key: str) -> Ranges:
+        return tuple(sorted(self.week_dates.get((day, key)) or {("", "")}))
 
-    starts_on = {d.source: (x.start or "")[:10] for x in xmls for d in x.diagrams[:1]}
-
-    def before_its_xml(d: UnitDiagram, day: int, feeds: int) -> bool:
+    def before_its_xml(self, d: UnitDiagram, day: int, feeds: int) -> bool:
         """(18 Dec 2026) a departure on the first morning of a new timetable (a dated chart's night `feeds` is
         before its XML's first date) that its own timetable's diagrams form on other weeks: they do not run yet,
         and the old timetable's notes name its own workings, so the unit that comes in is not known."""
+        cal, starts_on, pool = self.cal, self.starts_on, self.pool
         if not cal.dated or not starts_on.get(d.source) or cal.dates[feeds].isoformat() >= starts_on[d.source]:
             return False
         wd, nwd = cal.weekday(feeds), cal.weekday(day)
@@ -371,23 +373,52 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                 if m is not None and nday == nwd and m.group(1) + m.group(2) == d.key:
                     return True
         return False
-    unlinked = clashes = elsewhere = 0
-    ended: List[Stay] = []                      # units whose diagram ends with no next working ('Stabld')
-    source: Dict[int, int] = {}                 # id(End) -> the XML its diagram came from
-    for (day, key), d in sorted(best.items(), key=lambda kv: (kv[0][0], kv[1].moves[-1].arr if kv[1].moves else 0,
-                                                            kv[0][1])):
-        if not d.moves:
-            continue                            # a diagram that only stands somewhere: part of a stay below
-        first, last = d.moves[0], d.moves[-1]
-        starts[first.origin].append(Visit(day, first.dep, first.train, d.fleet, is_empty_headcode(first.train),
-                                          is_stp(d)))
-        finishes[last.dest].append(Visit(day, last.arr, last.train, d.fleet, is_empty_headcode(last.train),
-                                         is_stp(d)))
-        loc = last.dest
-        arrive = End(day, last.arr, last.train, platform(train_of(d, last), loc, True),
-                     is_empty_headcode(last.train), is_stp(d), same_train(last, loc, last.arr), list(last.coupled),
-                     place=came_from(train_of(d, last), d, len(d.moves) - 1))
-        source[id(arrive)] = d.source
+
+    def link_stays(self) -> None:
+        """Each diagram's arrival as a stay, paired with the departure its next-day notes lead to (self.stays, in
+        the order of the arrivals), with the diagrams ending and starting at each place (finishes, starts)."""
+        best, stays = self.best, self.stays
+        train_of, is_stp = self.train_of, self.is_stp
+        for (day, key), d in sorted(best.items(), key=lambda kv: (kv[0][0], kv[1].moves[-1].arr if kv[1].moves else 0,
+                                                                kv[0][1])):
+            if not d.moves:
+                continue                            # a diagram that only stands somewhere: part of a stay below
+            first, last = d.moves[0], d.moves[-1]
+            self.starts[first.origin].append(Visit(day, first.dep, first.train, d.fleet,
+                                                   is_empty_headcode(first.train), is_stp(d)))
+            self.finishes[last.dest].append(Visit(day, last.arr, last.train, d.fleet, is_empty_headcode(last.train),
+                                                  is_stp(d)))
+            loc = last.dest
+            arrive = End(day, last.arr, last.train, platform(train_of(d, last), loc, True),
+                         is_empty_headcode(last.train), is_stp(d), same_train(last, loc, last.arr), list(last.coupled),
+                         place=came_from(train_of(d, last), d, len(d.moves) - 1))
+            self.source[id(arrive)] = d.source
+            nights, stood, past, depart, nxt = self._follow(d, day, loc)
+            if past:
+                stays.append(Stay(key, d.fleet, loc, arrive.plat, day, max(nights, 1), arrive, None,
+                                  acts=_acts_at(d, None, loc)))
+                continue
+            if depart is None or nxt is None:
+                self.unlinked += 1
+                # LOW-139: a stay that went on through a standing-only diagram keeps those nights: up to the day the
+                # missing diagram is named for, or (no note to follow) at least the night after the standing day
+                held = 1 if not stood else min(max(nights if nxt is None else stood + 1, 1), 7)
+                stays.append(Stay(key, d.fleet, loc, arrive.plat, day, held, arrive, None,
+                                  acts=_acts_at(d, None, loc)))
+                self.ended.append(stays[-1])
+                continue
+            stay = Stay(key, d.fleet, loc, arrive.plat, day, min(max(nights, 1), 7), arrive, depart,
+                        acts=_acts_at(d, nxt, loc))
+            self._claim(stay, depart, d, nxt, day, key)
+            stays.append(stay)
+
+    def _follow(self, d: UnitDiagram, day: int, loc: str
+                ) -> Tuple[int, int, bool, Optional[End], Optional[UnitDiagram]]:
+        """Where the next-day notes of a diagram ending at loc on `day` lead: (nights berthed, the nights of them
+        through standing-only diagrams, whether its next working is past a dated chart's last date, the departure,
+        its diagram)."""
+        best, cal = self.best, self.cal
+        train_of, is_stp, shown_on = self.train_of, self.is_stp, self.shown_on
         # follow the next-day working, through any diagrams in which the unit only stands (still berthed)
         here = starts_at(best, loc)
         nights, at, notes, depart, nxt = 0, day, d.notes, None, None
@@ -412,30 +443,22 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                              is_empty_headcode(fm.train), is_stp(nxt), same_train(fm, fm.origin, fm.dep),
                              list(fm.coupled))
                 if fm.origin != loc:
-                    elsewhere += 1
+                    self.elsewhere += 1
                 depart.rp = _moved_in_front(best, nday, nxt.key, fm)
                 depart.unit = nxt.key
                 depart.place = goes_to(nxt, 0)
                 depart.loc = fm.origin
-                source[id(depart)] = nxt.source
+                self.source[id(depart)] = nxt.source
                 break
             at, notes, stood = nday, nxt.notes, nights
             if nights >= 7:
                 break
-        if past:
-            stays.append(Stay(key, d.fleet, loc, arrive.plat, day, max(nights, 1), arrive, None,
-                              acts=_acts_at(d, None, loc)))
-            continue
-        if depart is None or nxt is None:
-            unlinked += 1
-            # LOW-139: a stay that went on through a standing-only diagram keeps those nights: up to the day the
-            # missing diagram is named for, or (no note to follow) at least the night after the standing day
-            held = 1 if not stood else min(max(nights if nxt is None else stood + 1, 1), 7)
-            stays.append(Stay(key, d.fleet, loc, arrive.plat, day, held, arrive, None, acts=_acts_at(d, None, loc)))
-            ended.append(stays[-1])
-            continue
-        stay = Stay(key, d.fleet, loc, arrive.plat, day, min(max(nights, 1), 7), arrive, depart,
-                    acts=_acts_at(d, nxt, loc))
+        return nights, stood, past, depart, nxt
+
+    def _claim(self, stay: Stay, depart: End, d: UnitDiagram, nxt: UnitDiagram, day: int, key: str) -> None:
+        """A stay takes the diagram its unit works next, unless another unit already forms it (it then shows only
+        its arrival)."""
+        best, cal, claimed, runs = self.best, self.cal, self.claimed, self.runs
         # two units cannot form the same diagram: the first keeps it. (18 Dec 2026, the owner: split diagrams can
         # form one that runs the whole timetable) a second whose dates never meet the first's forms it on its own
         target = (depart.day, nxt.key)
@@ -449,15 +472,14 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
             held_by.depart, held_by.nights = None, 1
             claimed[target] = stay
         elif cal.dated or not _disjoint(runs(held_by.first_night, held_by.unit), runs(day, key)):
-            clashes += 1
+            self.clashes += 1
             stay.depart, stay.nights = None, 1
-        stays.append(stay)
-    alone: List[Stay] = []
 
-    def other_version(day: int, key: str, feeds: int) -> Optional[Tuple[str, Ranges]]:
+    def other_version(self, day: int, key: str, feeds: int) -> Optional[Tuple[str, Ranges]]:
         """A date version running on `feeds` but not shown whose note forms (day, key), with its dates (a chart of
         the standard week shows one version of each diagram)."""
-        for o in on_weekday.get(feeds, ()):
+        best, cal, shown_on = self.best, self.cal, self.shown_on
+        for o in self.on_weekday.get(feeds, ()):
             shown = best.get((feeds, o.key))
             # (a version on the same dates is one the shown version replaces, an STP's LTP: not another split)
             if o.moves and shown is not o and (shown is None or _disjoint(_dates_of(shown), _dates_of(o))):
@@ -466,51 +488,76 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                     return o.key, _dates_of(o)
         return None
 
-    for (day, key), d in sorted(best.items()):
-        if not d.moves or (day, key) in claimed:
-            continue
-        fm = d.moves[0]
-        out = End(day, fm.dep, fm.train, platform(train_of(d, fm), fm.origin, False), is_empty_headcode(fm.train),
-                  is_stp(d), same_train(fm, fm.origin, fm.dep), list(fm.coupled), unit=key, place=goes_to(d, 0),
-                  loc=fm.origin)
-        out.rp = _moved_in_front(best, day, key, fm)
-        source[id(out)] = d.source
-        stood = _standing_before(best, day, key, cal)
-        back = cal.back(day, 1 + max(stood - 1, 0))
-        if back is None:                        # (a dated chart's first day: it stood there before the chart)
-            continue
-        night = back
-        feeds = cal.back(day, stood + 1)        # the day a diagram would bring the unit in (before any standing)
-        why: Dict[str, Any] = {}
-        if feeds is None or feeds not in days or before_its_xml(d, day, feeds):
-            # the XML or chart has no diagrams then: who comes in is not known
-            why["before"] = night if feeds is None else feeds
-        elif not stood and not cal.dated and (fed := other_version(day, key, feeds)) is not None:
-            why["fed"] = fed
-        else:
-            why["flag"] = (f"Leaves on {fm.train}, but no unit is linked into it: no diagram's next-day working in "
-                           "Attune's notes leads to it.")
-        alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
-                          End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
-                          stood=stood, **why))
-    _from_stabled(alone, ended, cal)
-    one_platform(stays + alone, source)
+    def lone_departures(self) -> None:
+        """Each departure no stay leads to as a Stay with only='out' (self.alone), with why no unit is linked into
+        it."""
+        best, cal, days = self.best, self.cal, self.days
+        train_of, is_stp = self.train_of, self.is_stp
+        for (day, key), d in sorted(best.items()):
+            if not d.moves or (day, key) in self.claimed:
+                continue
+            fm = d.moves[0]
+            out = End(day, fm.dep, fm.train, platform(train_of(d, fm), fm.origin, False), is_empty_headcode(fm.train),
+                      is_stp(d), same_train(fm, fm.origin, fm.dep), list(fm.coupled), unit=key, place=goes_to(d, 0),
+                      loc=fm.origin)
+            out.rp = _moved_in_front(best, day, key, fm)
+            self.source[id(out)] = d.source
+            stood = _standing_before(best, day, key, cal)
+            back = cal.back(day, 1 + max(stood - 1, 0))
+            if back is None:                        # (a dated chart's first day: it stood there before the chart)
+                continue
+            night = back
+            feeds = cal.back(day, stood + 1)        # the day a diagram would bring the unit in (before any standing)
+            why: Dict[str, Any] = {}
+            if feeds is None or feeds not in days or self.before_its_xml(d, day, feeds):
+                # the XML or chart has no diagrams then: who comes in is not known
+                why["before"] = night if feeds is None else feeds
+            elif not stood and not cal.dated and (fed := self.other_version(day, key, feeds)) is not None:
+                why["fed"] = fed
+            else:
+                why["flag"] = (f"Leaves on {fm.train}, but no unit is linked into it: no diagram's next-day working "
+                               "in Attune's notes leads to it.")
+            self.alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
+                                   End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
+                                   stood=stood, **why))
+
+    def warnings(self) -> List[str]:
+        """The run's warnings: days the XML has no diagrams for, workings two units name, and units that start
+        their next diagram away from their berth."""
+        cal, days, clashes, elsewhere = self.cal, self.days, self.clashes, self.elsewhere
+        warnings = []
+        missing = [] if cal.dated else [DAY_NAMES[i] for i in range(7) if i not in days]
+        if missing:
+            warnings.append("The XML has no diagrams for " + ", ".join(missing) + ", so those days are empty. "
+                            "Use an export covering the whole week.")
+        if clashes:
+            warnings.append(f"{plural(clashes, 'next-day working')} {agree(clashes, 'names', 'name')} a diagram "
+                            "another unit already forms; the first was "
+                            "kept and the other shows only its arrival. Check the plan.")
+        if elsewhere:
+            warnings.append(f"{plural(elsewhere, 'unit')} {agree(elsewhere, 'starts its', 'start their')} next "
+                            f"diagram away from where {agree(elsewhere, 'it', 'they')} berthed (a move the diagrams "
+                            "do not show).")
+        return warnings
+
+
+def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep] = None,
+          cal: Calendar = WEEK) -> Berthing:
+    """Every overnight stay in the XML(s), each unit paired with its next-day working as Attune's notes give it
+    (the chart shows the plan as made; 4.45.1 dropped pairing worked out from the berths). With several XMLs (an
+    LTP and an STP export), each day's STP diagrams replace the LTP ones; `mark_stp` flags the arrivals and
+    departures that come from STP. keep: only the diagrams of one part of a date split. cal: the days shown (a
+    dated chart's dates; Calendar)."""
+    b = _Build(xmls, mark_stp, keep, cal)
+    b.link_stays()
+    b.lone_departures()
+    stays, alone = b.stays, b.alone
+    _from_stabled(alone, b.ended, cal)
+    one_platform(stays + alone, b.source)
     if not cal.dated:
-        ranges = day_ranges(pool)
+        ranges = day_ranges(b.pool)
         stays, alone = join_stays(stays, ranges), join_stays(alone, ranges)
-    warnings = []
-    missing = [] if cal.dated else [DAY_NAMES[i] for i in range(7) if i not in days]
-    if missing:
-        warnings.append("The XML has no diagrams for " + ", ".join(missing) + ", so those days are empty. "
-                        "Use an export covering the whole week.")
-    if clashes:
-        warnings.append(f"{plural(clashes, 'next-day working')} {agree(clashes, 'names', 'name')} a diagram another "
-                        "unit already forms; the first was "
-                        "kept and the other shows only its arrival. Check the plan.")
-    if elsewhere:
-        warnings.append(f"{plural(elsewhere, 'unit')} {agree(elsewhere, 'starts its', 'start their')} next diagram "
-                        f"away from where {agree(elsewhere, 'it', 'they')} berthed (a move the diagrams do not show).")
-    return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked, alone=alone,
+    return Berthing(stays, dict(b.finishes), dict(b.starts), b.days, b.warnings(), b.unlinked, alone=alone,
                     cal=cal if cal.dated else None)
 
 
