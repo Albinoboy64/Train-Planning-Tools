@@ -40,7 +40,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' saves its own report as it would on its own page.'),
             ('Checklist – Checklist.xlsx has a line for each check: done, failed or not run, what it found, and'
              ' its report. A check that fails, or has not got the files it needs, is listed with why, and the'
-             ' others still run. The crowding, robustness and change checks are not included: each needs dates'
+             ' others still run. When one fails the result is red and names it. Stop still saves the checklist,'
+             ' with the checks not reached as not run. A set with none of the files its checks need is not run,'
+             ' and no folder is made. The crowding, robustness and change checks are not included: each needs dates'
              ' or real running chosen for it, so they stay on their own pages.'),
         ]),
         ('The timetable line on each page', [
@@ -951,7 +953,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' matched to the first train that leaves the siding (8 377 for 05+28 TO), looking on to the days'
              ' after if none leaves the next day. The working does not say which road (No 1 / No 2, Rec / 2) a'
              ' unit is on: give the Attune XML and the road comes from it; without one, groups are put on the'
-             ' roads in order and the log says check the road.'),
+             ' roads in order: the result is amber, the log says check the road, and each cell where a road was'
+             ' guessed is filled amber with a note naming the unit.'),
             ('• Wording follows each station: Victoria writes Sunday as SUN, London Bridge adds TLK to 700s (8'
              ' 700 TLK for 09 10 SuO) and joins two lines on a platform with &, Brighton leaves TLK out.'
              ' Platforms and sidings with nothing on them say EMPTY.'),
@@ -1670,6 +1673,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " matched to the XML by name (Network Rail's and Attune's spellings, e.g. Victoria Eastern / London"
              ' Victoria); sections whose places are not in the XML are listed under Places Not Checked, by line'
              ' of route (a place on two lines of route is listed under each).'),
+            ('• Not Checked lists everything the check left out and why: each possession window that could not be'
+             ' read (30 in the built-in rules), then the rows, sections and trains left out, with the sheet that'
+             ' has them. The result is amber while any window could not be read, or when nothing was checked.'),
             ('• Remarks are checked for each train. The REMARKS column can except some trains or limit the'
              ' possession, so it is applied to each clash:'),
             ('• excepted train types (e.g. Except ECS, Not applicable to passenger trains, Freight only), from'
@@ -2358,8 +2364,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' down the left of the window; click one to show it. Ctrl+T and Ctrl+1 to Ctrl+5 show them too, and'
              ' Ctrl+Tab moves to the next. The app opens on the tool that was shown when it was last closed.'),
             ('• When a run ends, a result bar at the foot of the page, above the run button, says what it made'
-             ' (green when it finished, amber with warnings), with buttons to open what it saved; close it with'
-             ' its Close button, or the next run does. A run that fails says why in the same bar. If the app was'
+             ' and whether anything needs looking at: green when it ran and there is nothing to look at, amber'
+             ' when nothing was measured or matched or something needs checking (said first), red when it or part'
+             ' of it failed. Buttons open what it saved; close it with its Close button. The bar, Details and'
+             ' Open are cleared when you choose another task or timetable set, or when a run cannot start, so'
+             ' they are never of another run. If the app was'
              ' in the background, Windows shows a notification instead, so you see it when you come back.'),
             ("• Theme (Settings > Theme, or Settings > General): Follow Windows uses Windows' light or dark mode"
              ' and its accent colour, and High contrast while Windows is in high contrast; Light and Dark keep'
@@ -3140,8 +3149,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the page). About once a day at start-up the app checks; a newer list is mentioned at the top of'
              ' the window and marked on the Help menu, and Update puts it in place, then lists what changed. Each'
              ' PC keeps its own lists. Turn the check at start-up off in Settings > Updates. Under Your own copies'
-             ' (optional) a file chosen for a list is used in place of the kept one, at once; clear the box to go'
-             ' back.'),
+             ' (optional) a file chosen for a list is used in place of the kept one, at once, if it is that list'
+             ' (another file is refused); clear the box to go back.'),
         ]),
         ("Live trains' signalling", [
             ("• Signals and track circuits: the train describer also sends each area's signalling as numbered"

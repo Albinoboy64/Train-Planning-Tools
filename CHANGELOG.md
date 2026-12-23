@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.27** - Quicker runs and smaller CWN files
+* **GTR loadings:** what was read of a loadings workbook is kept in the app's data folder on that PC (never shared or backed up), so the crowding check and the capacity report skip a minute's reading the next time.
+* **Stats Pack as PDF**, the TPR check, the change summary, crew changes and CWNs by period are quicker, with the same results.
+* **Built CWNs and CWNs by period** are smaller files. **A split CWN** no longer carries the headcodes' links between tabs, which made it slow to open.
+* **Change summary:** the lines under *What it leads to* are in diagram order; their order, and which six were shown, could change from run to run.
+* **Change history:** the oldest summaries are dropped before the file is too large to read; it read as empty before.
+* **Track map:** an Attune XML on a network drive that does not answer no longer holds up the window.
+
 **5.0.26** - More fixes from the audit of 5.0.24
 * **Stats Pack and unit reports:** two packs' fleet totals are matched by fleet, so one new fleet no longer marks the rest; next-day links use only the diagram that runs.
 * **Platform workings:** siding moves after midnight are in order, and a unit named two ways is counted once. **RSID check:** rows it cannot read are listed, and suggested RSIDs are never offered twice.
