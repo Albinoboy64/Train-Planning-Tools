@@ -358,9 +358,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     model = parse_workbook(wb)
     if not model.sheets:
         raise SplitError("No CWN location tabs (with an ID / TIME heading row) were found in this file.")
-    from .writer import remove_hyperlinks
-    remove_hyperlinks(wb)               # (the headcodes' links between tabs: copied to every part's tabs, 650,000 of
-    #                                      them made the file slow to open; the owner's choice, 23 Dec 2026)
+    _unlink_rows(wb, model)
     progress(0.6, "Matching trains to the diagrams...")
     from .days import coverage
     cover, assumed = coverage(model, path)
@@ -454,6 +452,14 @@ def _when(group: Sequence[DS.Span]) -> str:
     return s.label() if s.name else f"from {s.dates()}"
 
 
+def _unlink_rows(wb, model) -> None:
+    """The trains' rows carry no link to another tab: copied to every part's tabs, 650,000 of them made the file slow
+    to open (the owner's choice, 23 Dec 2026). The Cover's links to the tabs, and any above a tab's rows, stay."""
+    from .writer import remove_hyperlinks
+    first = {sm.title: min((b.start_row for b in sm.blocks), default=sm.header_row + 1) for sm in model.sheets.values()}
+    remove_hyperlinks(wb, lambda title, row, col: title in first and row >= first[title])
+
+
 def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, colour, log, progress,
                calendar: bool, only_changed: bool, warnings: List[str]) -> dict:
     """split_cwn's separate files: a copy of the CWN for each part, each changed tab as the part runs it."""
@@ -461,7 +467,6 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
     from rstools.naming import output_stem
     from rstools.xlsave import save_workbook
     from .loader import LoadError, load_any
-    from .writer import remove_hyperlinks
     folder = output_folder(out_dir)
     stem = output_stem(name) or default_stem(path)
     outs: List[str] = []
@@ -474,7 +479,7 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
         try:
             book = wb if k == 0 else load_any(path)
             if k:
-                remove_hyperlinks(book)
+                _unlink_rows(book, model)
         except LoadError as exc:
             raise SplitError(str(exc)) from exc
         for title in changed:

@@ -297,3 +297,26 @@ def test_the_change_summarys_diagrams_are_in_order_on_every_run():
     new = CS._Work({"1A01": set(keys)}, {(k, "1A01"): ("2C03", 600) for k in keys}, {}, (0, None))
     lines, changed, _tight = CS.knock_on([SimpleNamespace(headcode="1A01", days=(0,))], {0: old}, {0: new})
     assert changed and [x.split(":")[0] for x in lines[1:7]] == ["BI2", "BI5", "BI9", "BI21", "BI33", "BI60"]
+
+
+@pytest.mark.parametrize("each", [False, True])
+def test_a_split_cwn_keeps_the_covers_links_and_drops_the_trains(tmp_path, each):
+    """The headcodes' links (650,000 of them in a real one) go; the Cover's, which planners get about by, stay."""
+    import openpyxl
+    from test_nextday import split_plan, write_cwn
+
+    from cwn_compare.datesplit import split_cwn
+    xml, path = tmp_path / "split.xml", str(tmp_path / "cwn.xlsx")
+    xml.write_text(split_plan())
+    write_cwn(path)
+    wb = openpyxl.load_workbook(path)
+    ws = wb["HOVEY36"]
+    ws["A1"].hyperlink, ws["A3"].hyperlink = "#'Cover'!A1", "#'HOVEY36'!A4"
+    wb.save(path)
+    got = split_cwn(path, [str(xml)], str(tmp_path), **({"separate": True} if each else {}))
+    for out in got.get("paths") or [got["path"]]:
+        with zipfile.ZipFile(out) as z:
+            links = [m for n in z.namelist() if n.startswith("xl/worksheets/sheet")
+                     for m in re.findall(rb'<hyperlink [^>]*ref="([A-Z]+[0-9]+)"', z.read(n))]
+        assert links and set(links) == {b"A1"}, links
+        assert openpyxl.load_workbook(out)["Cover"]["A1"].hyperlink is not None
