@@ -190,6 +190,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     table = E._table()
     if operator != "SNGX":
         layout.cover = auto.operator_cover(layout.cover, operator, table)
+    look = E.not_on_chart(leave_out, layout, E._names(xmls), berthing)
     picked = E.choose_sheets(layout, xmls, berthing, operator, table, leave_out, add)
     if not layout.sheets:
         raise BerthingError("No locations are left on the chart. Choose at least one location.")
@@ -249,7 +250,8 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     on_chart = sum(1 for s in berthing.stays if s.first_night < len(dates) - 1)
     return E.Result(path, "", f"{plural(on_chart, 'unit stay')} placed over "
                     f"{plural(len(dates) - 1, 'night')} on {plural(len(filled.sheets), 'sheet')}."
-                    + (" STP trains are in bold on lavender." if stp else ""), warnings, informs)
+                    + (" STP trains are in bold on lavender." if stp else ""), warnings, informs,
+                    ([] if E._count(filled) else [E.NO_UNITS]) + look)
 
 
 def on_dates(stays, cal) -> list:

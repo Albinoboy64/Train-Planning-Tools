@@ -324,6 +324,8 @@ def run(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _d
     if worst is not None and worst[7] > 0:
         summary += f"; most time lost {worst[0]} to {worst[2]}, {worst[7]:.1f} min on average"
     warning = f"{cut_short(len(got.unread))} {got.ended}" if got.unread else ""
+    if not res.runs:
+        warning = " ".join(t for t in ("Nothing was measured: no runs were found.", warning) if t)
     return path, summary + ".", warning
 
 

@@ -678,16 +678,17 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
     what = capacity_words(seating, standing)
     book = None
     if loadings:
-        from rstools import cancel
         from .loadings import LoadingsError, read as read_loadings
         try:
-            book = read_loadings(loadings, lambda f, m: progress(0.05 * f, m), cancel.check)
+            book = read_loadings(loadings, lambda f, m: progress(0.05 * f, m))
         except LoadingsError as exc:
             raise StatsPackError(str(exc))
         log(f"Loads: {plural(book.rows, 'count')} from {book.span}")
     ran = _read_consists(consists, progress, log) if consists else None
     reports, found, warnings, group, win = seats_list(plan, opts, group, week, window, direction, progress, log,
                                                        seating, standing, book, ran)
+    none = (f"{NOTHING}: no trains of {group.label}{f', {win.text}' if win else ''} were found on the days chosen. "
+            "Check the choice, the days and the fleets.")     # (said first: a report of no trains reads as an answer)
     seats = sum(hour_figure(s.cap, seating, standing) for s in found)
     where = group.label + (f", {win.text}" if win else "")
     span = (f"{win.text.split(' ')[0]}" + {"arriving": " arr", "departing": " dep"}.get(win.direction, "")
@@ -698,6 +699,10 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
                                                          lambda f, m: None, log, seating, standing, book, ran)
         o_seats = sum(hour_figure(s.cap, seating, standing) for s in o_found)
         warnings = [f"Original: {w}" for w in o_warn] + [f"Updated: {w}" for w in warnings]
+        if not found or not o_found:
+            warnings.insert(0, none if not found and not o_found else
+                            f"No trains of {group.label} were found in the {'updated' if o_found else 'original'} "
+                            "timetable on the days chosen.")
         reports = compare_reports(o_reports, reports, _plan_label(old), _plan_label(plan))
         stem = opts.output_name.strip() or (seats_name(plan.trent, _stem_name(group), opts.days, span) + " compared")
         change = seats - o_seats
@@ -705,6 +710,8 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
                    f"{seats:,} {what} "
                    f"({'+' if change >= 0 else ''}{change:,}).")
     else:
+        if not found:
+            warnings = [none, *warnings]
         stem = opts.output_name.strip() or seats_name(plan.trent, _stem_name(group), opts.days, span)
         def amount(n: float) -> str:                      # ('290 seats', but 'standing room for 290')
             return f"{what} for {n:,.0f}" if what == "standing room" else f"{n:,.0f} {what}"
@@ -830,6 +837,9 @@ def timetable_summary(files: dict, opts: PackOptions, compare: bool,
     return [path], warnings, f"Timetable summary created for {', '.join(DAY_NAMES[d] for d in days)}."
 
 
+NOTHING = "Nothing was measured"          # how the warning that a report is empty starts (choices.to_look_at)
+
+
 def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = None, version: str = "",
              progress: Callable[[float, str], None] = lambda f, m: None,
              log: Callable[..., None] = lambda m, *tag: None,
@@ -845,6 +855,11 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
     extra = extra or {}
     if mode in ("units_compare", "seats_compare"):     # (the window's tasks: the report, of two plans)
         mode, extra = mode[:-len("_compare")], {**extra, "two_plans": True}
+    if mode in ("packs", "plans", "summaries") or extra.get("two_plans"):
+        from .choices import same_both_sides
+        same = same_both_sides(files)
+        if same:
+            raise StatsPackError(same)
     if mode == "packs":
         progress(0.1, "Reading and comparing the stats packs...")
         out, n = compare_packs(files["pack_a"], files["pack_b"], opts.output_dir, opts.output_name, opts.compare,

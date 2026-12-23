@@ -435,14 +435,40 @@ def notes(res: TPRResult) -> List[str]:
     return out
 
 
+def unchecked(res: TPRResult) -> List[Tuple[str, str]]:
+    """(what was not checked at all, why) for the check's two halves; both when it checked nothing."""
+    out = []
+    if not res.rules or not res.trains:
+        out.append(("headways", "the XML has no trains" if not res.trains else
+                    "none of their places are in the XML" if res.unplaced else
+                    "none could be read from the TPR PDFs"))
+    if not res.legs_timed:
+        out.append(("running times", "the XML has no trains" if not res.trains else
+                    "no leg in the XML has a BPLAN running time"))
+    return out
+
+
+def look(res: TPRResult) -> List[str]:
+    """What needs looking at in the check's result, the most important first: a half that checked nothing, then the
+    warnings."""
+    halves = unchecked(res)
+    out = [f"No {what} were checked: {why}." for what, why in halves]
+    if len(halves) == 2:
+        out = ["Nothing was checked: " + ", and ".join(dict.fromkeys(why for _what, why in halves)) + "."]
+    return out
+
+
 def summary(res: TPRResult) -> str:
-    """The check's result in a sentence (counts of 0 left out)."""
+    """The check's result in a sentence (counts of 0 left out). It says there were none only of what was checked."""
     from rstools.naming import nonzero
     heads = sum(1 for b in res.breaches if b.kind == "Headway")
     found = nonzero([(heads, lambda n: "headway" + "s" * (n != 1) + " closer than the rules"),
                      (len(res.breaches) - heads, lambda n: "leg" + "s" * (n != 1) + " faster than BPLAN to check")])
     if not found:
-        return "No headways closer than the rules and no legs faster than BPLAN."
+        left = {what for what, _why in unchecked(res)}
+        none = [words for what, words in (("headways", "no headways closer than the rules"),
+                                          ("running times", "no legs faster than BPLAN")) if what not in left]
+        return (none[0][:1].upper() + " and ".join(none)[1:] + ".") if none else ""
     return found[:1].upper() + found[1:] + "."
 
 
@@ -507,7 +533,9 @@ def report_sections(res: TPRResult, clock: Callable[[int], str]) -> list:
                                             "Running time", "From"],
                  [[b.days_text(), b.place, b.train, clock(b.at), _num(b.required), _num(b.given), b.rule,
                    b.source] for b in runs])
-    notes = Section("Not checked", ["What", "Detail"], [["Places not found", u] for u in res.unplaced]
+    notes = Section("Not checked", ["What", "Detail"],
+                    [[what.capitalize(), f"None were checked: {why}"] for what, why in unchecked(res)]
+                    + [["Places not found", u] for u in res.unplaced]
                     + [["Not read", u] for u in res.unread])
     return [summary, hw, rt, notes]
 

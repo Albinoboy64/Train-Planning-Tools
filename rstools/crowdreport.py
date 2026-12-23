@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import statistics
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.crowding import (CROWDED, MEASURE_NAMES, SOURCE_WORDS, WORST, Checked, Fix, Query, Report,
@@ -237,6 +237,20 @@ class Done:
     workbook: str
     report: Report
     summary: str
+    look: List[str] = field(default_factory=list)       # what needs looking at first (nothing checked or counted)
+
+
+def look(rep: Report) -> List[str]:
+    """What needs looking at first in the check's result: no trains, or none of them counted."""
+    if not rep.found:
+        return ["Nothing was checked: the XML has no trains on the days chosen"
+                + (f" for {', '.join(rep.query.operators)}." if rep.query.operators else ".")]
+    out = []
+    if not any(c.counts for c in rep.found):
+        out.append("No crowding was measured: the loading files have no counts for these trains.")
+    if rep.query.source != "none" and not any(c.fig.days_recorded for c in rep.found):
+        out.append("No running was measured: no real running was found for these trains and dates.")
+    return out
 
 
 def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: None, progress=lambda f, m: None,
@@ -245,6 +259,10 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: Non
     from rstools.docexport import write_docx
     from rstools.fsutil import output_folder, unique_stem
     rep = run_check(q, key, log, progress, stop, opener, where)
+    first = look(rep)
+    for text in first:
+        log("Warning: " + text)
+    rep.notes[:0] = first
     progress(0.95, "Writing the report...")
     folder = output_folder(out_dir)
     stem = name or default_name(q.xmls)
@@ -261,4 +279,4 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: Non
                + f"; {plural(proposed, 'fix', 'fixes')} proposed"
                + (f", {len(rep.fixes) - proposed} waiting on a rule or a check" if len(rep.fixes) > proposed else "")
                + ".")
-    return Done(path, book, rep, summary)
+    return Done(path, book, rep, summary, first)

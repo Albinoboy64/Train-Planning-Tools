@@ -985,6 +985,9 @@ def summarise(old_paths: Sequence[str], new_paths: Sequence[str], operators: Seq
     (old_paths, old_vpts), (new_paths, new_vpts) = split_paths(old_paths), split_paths(new_paths)
     if not old_paths or not new_paths:
         raise SummaryError("Give each timetable's Attune XML: a VPT alone has no unit diagrams.")
+    from rstools.fsutil import same_file
+    if any(same_file(a, b) for a in old_paths for b in new_paths):
+        raise SummaryError("The same XML is in both timetables. Choose the old timetable's XML and the new one's.")
     if bool(old_vpts) != bool(new_vpts):         # (the page says the same before reading; the command line and
         raise SummaryError("Give the VPT of both timetables, or of neither.")      # Side by side meet it here)
     progress(0.02, "Reading the old timetable...")
@@ -1016,6 +1019,12 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
     runs_old = {wd: TC.runs(old.xmls, old.main, wd) for wd in days}
     runs_new = {wd: TC.runs(new.xmls, new.main, wd) for wd in days}
     items = [i for i in items_of(runs_old.__getitem__, runs_new.__getitem__, days) if view.keeps(i)]
+    if view.service_groups:
+        heads = {r.headcode.upper() for side_ in (runs_old, runs_new) for rs in side_.values() for r in rs}
+        for code in view.service_groups:
+            if not any(h.startswith(code) for h in heads):
+                log(f"Warning: No train in either timetable is in service group {code}, so nothing was compared for "
+                    "it.")
     progress(0.5, "Following the changes through the diagrams...")
     work_old = {wd: work(old.xmls, old.main, wd) for wd in days}
     work_new = {wd: work(new.xmls, new.main, wd) for wd in days}
@@ -1421,7 +1430,9 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
     if s.view.narrows:      # (a narrowed summary would put fewer trains in the history than changed, and lose verdicts)
         log("Note: the change history is kept only from a summary that shows every change.")
     else:
-        keep_history(s, log)
+        from rstools import cancel
+        with cancel.finishing():         # (a Stop now would leave the saved summary out of the history)
+            keep_history(s, log)
     progress(1.0, "Done")
     n_trains = len({(i.headcode, i.days) for g in s.groups for i in g.items} | {(i.headcode, i.days)
                                                                                 for i in s.smaller})

@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import time
+import zlib
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -167,13 +168,15 @@ def in_use_text(key: str, where: Optional[str] = None) -> str:
         own = account.service_codes_file()
         if own and os.path.isfile(own):
             return f"Your own file, from {day_text(dated)}" if dated else "Your own file"
+        gone = " (your own file is not there)" if own else ""
         if os.path.isfile(in_use_path(key, where)):
-            return f"From {day_text(dated)}" if dated else "Kept on this PC"
-        return f"Built in, from {day_text(dated)}" if dated else "Built in"
+            return (f"From {day_text(dated)}" if dated else "Kept on this PC") + gone
+        return (f"Built in, from {day_text(dated)}" if dated else "Built in") + gone
     from rstools.livefeed import account
     smart, corpus = account.files()
-    if (corpus if key == CORPUS else smart):
-        return "Your own file"
+    own = corpus if key == CORPUS else smart
+    if own:
+        return "Your own file" if os.path.isfile(own) else "Your own file is not there"
     path = in_use_path(key, where)
     if not os.path.isfile(path):
         return "Built in" if key == CORPUS else "Not on this PC yet"
@@ -195,22 +198,40 @@ def own_file(key: str) -> str:
     return corpus if key == CORPUS else smart
 
 
+class NotThatList(ValueError):
+    """A file chosen as the planner's own copy of a list that is not that list (its words are for the planner)."""
+
+
+def _check_own(key: str, path: str) -> None:
+    """NotThatList unless the file is Network Rail's list `key` (CORPUS or SMART)."""
+    field, column, kind = (("TIPLOCDATA", "TIPLOC", "CORPUS") if key == CORPUS else ("BERTHDATA", "TOBERTH", "SMART"))
+    try:
+        good = any(column in r for r in _rows(path, field))
+    except (OSError, ValueError, EOFError, zlib.error):
+        good = False
+    if not good:
+        raise NotThatList(f"{NAMES[key]}: {os.path.basename(path)} is not Network Rail's {kind} file, so the list in "
+                          "use was not changed. Choose the file downloaded from Network Rail (JSON, gzipped or not).")
+
+
 def set_own_file(key: str, path: str) -> str:
-    """Use the planner's own copy of a list ('' goes back to the kept or built-in one). Returns what to say: the
-    train service codes file is read first (its codes counted; one that cannot be read is said, and the built-in or
-    kept list is used until it can be). OSError when the settings folder cannot be written."""
+    """Use the planner's own copy of a list ('' goes back to the kept or built-in one). Returns what to say. The file
+    is read first: NotThatList, and nothing is changed, when it is not that list. OSError when the settings folder
+    cannot be written."""
     from rstools.livefeed import account
     path = (path or "").strip().strip('"')
     if key == SERVICE_CODES:
-        account.set_service_codes_file(path)
         from rstools.livefeed import servicecodes
-        servicecodes.forget()
-        if not path:
-            return "Train service codes: the kept or built-in list is used again."
         try:
-            return f"Train service codes: your own file has {plural(len(servicecodes.read(path)), 'code')}."
+            codes = len(servicecodes.read(path)) if path else 0
         except OSError as exc:
-            return f"Train service codes: {exc} The kept or built-in list is used until it can be read."
+            raise NotThatList(f"Train service codes: {exc} The list in use was not changed.") from None
+        account.set_service_codes_file(path)
+        servicecodes.forget()
+        return (f"Train service codes: your own file has {plural(codes, 'code')}." if path else
+                "Train service codes: the kept or built-in list is used again.")
+    if path:
+        _check_own(key, path)
     smart, corpus = account.files()
     account.set_files(path if key == SMART else smart, path if key == CORPUS else corpus)
     name = NAMES[key]

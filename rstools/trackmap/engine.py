@@ -180,6 +180,12 @@ def _stands_for(xml, locs: Sequence[str], day: int, night: bool) -> List[Stand]:
     return found
 
 
+def _names_of(xml, locs: Sequence[str], extra: Optional[Mapping[str, str]]) -> Dict[str, str]:
+    """The locations' names: the XML's, else those of the trains shown (`extra`), else the TIPLOC."""
+    names = {**dict(extra or {}), **(xml.locations if xml is not None else {})}
+    return {tip: names.get(tip, tip) for tip in locs}
+
+
 def _place_of(xml_path: str, place: str, day: int, night: bool, extra: Optional[Mapping[str, str]]):
     """(the XML or None, the place's locations, the units standing there): from the XML; with no XML (`extra`: the
     TIPLOC -> name of trains shown without one, such as two train prints compared), its locations only."""
@@ -192,6 +198,8 @@ def _place_of(xml_path: str, place: str, day: int, night: bool, extra: Optional[
         raise TrackMapError(f"This file could not be found: {xml_path}")
     xml = _read_xml(xml_path)
     locs = place_locations(xml.locations, place)
+    if not locs and extra:                      # (a place on the train followed that the XML gives no name)
+        locs = place_locations(dict(extra), place)
     if not locs:
         raise TrackMapError(f"'{place}' is not a location in {os.path.basename(xml_path)}.")
     return xml, locs, _stands_for(xml, locs, day, night)
@@ -245,7 +253,7 @@ def build(map_name: str, page_index: int, xml_path: str, place: str, day: int, n
     from .lengths import berth_cars, chart_cars, road_length, stored
     page = page_of(map_name, page_index)
     xml, locs, found = _place_of(xml_path, place, day, night, extra)
-    names = {tip: (xml.locations if xml is not None else dict(extra or {})).get(tip, tip) for tip in locs}
+    names = _names_of(xml, locs, extra)
     if xml is not None:                         # no platform in the XML: the one its train runs in on (direction)
         by_direction(page, map_name, xml_path, day, found, place, names)
     keys = sorted({(s.loc, s.plat) for s in found} | {k for k in extra_keys if k[0] in locs})
@@ -560,7 +568,7 @@ def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool =
                             "(or Add PDFs...).")
     xml, locs, found = _place_of(xml_path, place, day, night, extra)
     keys = sorted({(s.loc, s.plat) for s in found} | {k for k in extra_keys if k[0] in locs})
-    lnames = {t: (xml.locations if xml is not None else dict(extra or {})).get(t, t) for t in locs}
+    lnames = _names_of(xml, locs, extra)
     return choose_pages({n: load_map(n) for n in names}, place, keys, lnames, locs, depot_locations(lnames),
                         used=roads_used(xml, locs) if xml is not None else None,
                         near=neighbours(xml, locs) if xml is not None else None)

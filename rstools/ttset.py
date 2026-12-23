@@ -29,6 +29,35 @@ FILES: Tuple[Tuple[str, str], ...] = (
 )
 
 
+# what each box takes (rstools.filetypes.KINDS), for its file window and for files that cannot be what it asks for
+KINDS: Dict[str, Tuple[str, ...]] = {
+    "xmls": ("xml",), "stp_xmls": ("xml",), "vpts": ("vpt",), "trent": ("trent",), "crew_prints": ("crew_print",),
+    "compendiums": ("compendium",), "cwns": ("cwn",), "loadings": ("loadings", "train_list"),
+    "section4": ("section4",), "trackers": ("workbook",)}
+
+
+def fitting(key: str, paths: Sequence[str]) -> Tuple[List[str], str]:
+    """(the files that can go in a box, by their type; what to say of the others, '' when there are none)."""
+    from rstools.filetypes import exts
+    takes = exts(*KINDS[key])
+    ok = [p for p in paths if p.lower().endswith(takes)]
+    wrong = [os.path.basename(p) or p for p in paths if p not in ok]
+    if not wrong:
+        return ok, ""
+    label = dict(FILES)[key]
+    return ok, (f"{', '.join(wrong[:3])}{' and others' if len(wrong) > 3 else ''} cannot go in {label}, so "
+                f"{'it was' if len(wrong) == 1 else 'they were'} left out.\n{label} takes {', '.join(takes)} files.")
+
+
+def missing_words(tset: "TimetableSet") -> str:
+    """The set's files that are no longer there, in words ('' when all are)."""
+    labels = [(label, p) for key, label in FILES for p in tset.files(key) if not os.path.isfile(p)]
+    if not labels:
+        return ""
+    return "Not found: " + "; ".join(f"{os.path.basename(p)} ({label})" for label, p in labels[:4]) + (
+        f" and {len(labels) - 4} more" if len(labels) > 4 else "") + ". Choose the file again, or take it out."
+
+
 class SetError(Exception):
     """A set that cannot be made, named or found, in plain words."""
 
@@ -194,6 +223,10 @@ def find(sets: Sequence[TimetableSet], name: str) -> TimetableSet:
 def put(sets: List[TimetableSet], new: TimetableSet, was: str = "") -> List[TimetableSet]:
     """The sets with `new` added, or put in place of `was` (renamed or changed). Names are unique, case aside."""
     new.name = _clean_name(new.name)
+    taken = next((s.name for s in sets if s.name.casefold() == new.name.casefold()
+                  and s.name.casefold() != was.casefold()), "")
+    if taken:                                    # (said first: a set renamed to its earlier timetable's name)
+        raise SetError(f"There is already a timetable set called {taken}: give this one another name.")
     if new.earlier.casefold() == new.name.casefold():
         raise SetError("A timetable set cannot be compared with itself: choose another earlier timetable.")
     out, placed = [], False
@@ -201,8 +234,6 @@ def put(sets: List[TimetableSet], new: TimetableSet, was: str = "") -> List[Time
         if was and s.name.casefold() == was.casefold():
             out.append(new)
             placed = True
-        elif s.name.casefold() == new.name.casefold():
-            raise SetError(f"There is already a timetable set called {s.name}: give this one another name.")
         else:
             out.append(s)
     if not placed:

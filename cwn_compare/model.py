@@ -21,6 +21,8 @@ from rstools.cells import MARKER, cell_text  # noqa: F401  (MARKER: re-exported)
 from rstools.clock import cwn_minutes
 from rstools.days import canon_code, split_code as _day_tokens
 
+TWO_KINDS = "One file is a CWN and the other is platform workings, so they cannot be compared. Choose two of the same."
+
 
 def logged(what: str, exc: BaseException) -> str:
     """For a message about a fault no reader explained: its details go to the error log, and the message says so
@@ -212,6 +214,10 @@ class CWNModel:
     warnings: List[str] = field(default_factory=list)
     day_hint: str = ""                # wording on the cover / above the headings (which days the CWN is for)
     unread: List[str] = field(default_factory=list)     # titles of tabs that could not be read (damaged)
+
+    def workings(self) -> bool:
+        """Platform workings (Train, Ln, Plat, cars, Stock, Op...), not a CWN: they have columns a CWN never has."""
+        return any(set(sm.cols) & {"line", "in_line", "op", "cars"} for sm in self.sheets.values())
 
     def all_train_ids(self) -> set:
         ids = set()

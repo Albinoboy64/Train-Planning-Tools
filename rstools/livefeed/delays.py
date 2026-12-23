@@ -1163,4 +1163,6 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", progress: Progres
     warning = "" if runs else "No runs were found for these trains and dates: " + (
         "Live records cover only days Live was on." if q.source == "live" else
         "check the dates are before today and covered by the XML.")
+    if runs and second is not None and not measured(second.days):
+        warning = "No runs were found on the dates to compare with, so nothing was compared."
     return Result(path, summary, warning, found, second)

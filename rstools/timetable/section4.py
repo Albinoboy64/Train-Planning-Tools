@@ -648,6 +648,19 @@ class CheckResult:
     placed: List[Tuple[Possession, List[Tuple[str, ...]]]] = field(default_factory=list)   # each possession checked,
     #                                                                   its ends' TIPLOCs (for the map)
     routes: Dict[str, List[str]] = field(default_factory=dict)  # place not found -> each note's line of route
+    looked: int = 0                          # train versions looked at
+    out_of_date: int = 0                     # possession rows whose periods are outside the timetable's dates
+    stale: str = ""                          # what the rules do not cover of the timetable's dates
+
+    def nothing(self) -> str:
+        """Why the check checked nothing at all, in words; '' when it checked something. 'No clashes' is said only
+        when there is something it is true of."""
+        if self.checked and self.looked:
+            return ""
+        why = ("the XML has no train to check" if self.checked or not self.looked else
+               "the Section 4 periods are outside the timetable's dates" if not self.periods else
+               "no Section 4 section is between places in the XML")
+        return f"Nothing was checked: {why}."
 
     def not_found_rows(self) -> List[list]:
         """Places Not Checked by line of route: [line of route, place, sections, e.g.], a place on two lines of
@@ -789,7 +802,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
     found: List[Tuple[int, Any, int]] = []
     not_found: Dict[str, List[str]] = {}
     routes: Dict[str, List[str]] = {}
-    checked = 0
+    checked = out_of_date = 0
     placed: List[Tuple[Possession, List[Tuple[str, ...]]]] = []
     # lines of route the timetable reaches: a section between two places both in the XML. A section of one place
     # ('Reedham Station Area') is checked only on such a line: matched by its name alone, it found another station
@@ -798,6 +811,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
     for p in statement.possessions:
         pers = [per for per in p.periods if (per.name, per.start) in used_keys]
         if not pers:
+            out_of_date += 1
             continue
         ends = [tips(e) for e in p.ends]
         missing = [e for e, f in zip(p.ends, ends) if not f]
@@ -882,7 +896,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                         "MAINT diagram) – see 'Trains Not Checked'.")
     other_trains = len({(c.operator, c.train) for c in kept if c.operator})
     return CheckResult(kept, not_found, checked, trains, used, warnings, exempt, sorted(skipped.items()), settled,
-                       other_trains, placed, routes)
+                       other_trains, placed, routes, len(versions), out_of_date)
 
 
 def _vpt_lines(t, by_id, ends, minute: int, day: int) -> Optional[List[str]]:
@@ -1007,6 +1021,38 @@ def _clash_order(c: Clash):
     return (not c.all_lines, c.possession.route, _num_key(c.possession.number), c.period.start, c.day, c.at_a)
 
 
+_WINDOW_NOTE = re.compile(r"(Section .+?) \((.+)\): the possession (window '.*') (could not be read|is longer than \d+ "
+                          r"days) and was not checked\.$", re.S)
+_CHECKED_AS_READ = "checked as read"
+
+
+def not_checked_rows(result: CheckResult, statement: Statement) -> List[list]:
+    """The 'Not Checked' sheet: everything the check left out and why, [what, why, where to look]: each possession
+    window that could not be read, then the rows, sections and trains left out, with the sheet that lists them."""
+    rows: List[list] = []
+    if result.nothing():
+        why = result.nothing().split(": ", 1)[1].rstrip(".")
+        rows.append(["Everything", why[:1].upper() + why[1:], ""])
+    if result.stale:
+        rows.append(["Dates the rules do not cover", result.stale, ""])
+    for w in statement.warnings:
+        m = _WINDOW_NOTE.match(w)
+        if m:
+            rows.append([f"{m[1]}, {m[3]}", f"The window {m[4]}", m[2]])
+        elif _CHECKED_AS_READ not in w:
+            rows.append(["Part of a file", w, ""])
+    if result.out_of_date:
+        rows.append([plural(result.out_of_date, "possession row"), "Their periods are outside the timetable's dates",
+                     ""])
+    if result.not_found:
+        n = sum(len(v) for v in result.not_found.values())
+        rows.append([plural(n, "section end"), "The place is not in the XML", "See 'Places Not Checked'"])
+    if result.skipped:
+        rows.append([plural(len(result.skipped), "train"), "Runs as required and not passenger, or on a MAINT diagram",
+                     "See 'Trains Not Checked'"])
+    return rows
+
+
 def build_workbook(result: CheckResult, statement: Statement, xml: str):
     from .s4remarks import CHECK
     from .xlstyle import add_sheet, new_workbook
@@ -1031,7 +1077,8 @@ def build_workbook(result: CheckResult, statement: Statement, xml: str):
                ["Possession rows read", len(statement.possessions)],
                ["Places not in the XML (sections not checked)", len(result.not_found)]]
     add_sheet(wb, "Summary", ["Figure", "Count"], summary, [62, 12], center=[2],
-              fills={2: "bad" if every else "ok", 4: "review" if to_check else "ok"})
+              fills={2: "bad" if every else "review" if result.nothing() else "ok",
+                     4: "review" if to_check or result.nothing() else "ok"})
     rows: List[list] = []
     fills: Dict[int, str] = {}
     for c in sorted(result.clashes, key=_clash_order):
@@ -1043,6 +1090,8 @@ def build_workbook(result: CheckResult, statement: Statement, xml: str):
     add_sheet(wb, "Clashes", _CLASH_HEAD, rows, _CLASH_WIDTHS, fills=fills, center=[3, 10, 11, 13, 15, 16])
     ex = [clash_row(c) for c in sorted(result.exempt, key=_clash_order)]
     add_sheet(wb, "Exempt", _CLASH_HEAD, ex, _CLASH_WIDTHS, center=[3, 10, 11, 13, 15, 16])
+    add_sheet(wb, "Not Checked", ["What was not checked", "Why", "Where"], not_checked_rows(result, statement),
+              [44, 80, 40])
     add_sheet(wb, "Trains Not Checked", ["Train", "Why it was not checked"], [list(x) for x in result.skipped],
               [12, 80])
     sec_rows = [[k, v] for k, v in sorted(by_section.items(), key=lambda kv: (-kv[1], kv[0]))]
@@ -1083,7 +1132,7 @@ _num_key = natural_key
 def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: str = "xlsx",
               progress=lambda f, m: None, log=lambda m: None, vpt: str = "", others: Sequence[str] = ()):
     """Read the XML and the Section 4 PDFs - or, with no PDFs, the Section 4 rule set in use (Settings >
-    Rules) - check, and save the report. `vpt`: a VPT of the same timetable, for the running lines;
+    Section 4 rules) - check, and save the report. `vpt`: a VPT of the same timetable, for the running lines;
     `others`: other operators' VPTs or Attune Single Train Report (F3) prints, whose trains are checked
     too. Returns (path, result, statement, plan start)."""
     from rstools.stationbook import StationBookError, plan_of
@@ -1098,7 +1147,7 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
         stored = rules.load_set() if info else None
         if info is None or stored is None:
             raise Section4Error("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > "
-                                f"Rules.\n\nThe latest rules can be downloaded from {rules.RULES_URL}")
+                                f"Section 4 rules.\n\nThe latest rules can be downloaded from {rules.RULES_URL}")
         statement = stored
         log(f"Section 4 rule set in use: {info['name']}, {plural(len(statement.possessions), 'possession row')}")
     if not statement.possessions:
@@ -1127,6 +1176,7 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
     stale = rules.coverage_warning(statement, plan.start, plan.end)
     if stale:
         result.warnings.insert(0, stale)
+        result.stale = stale
     progress(0.85, "Saving...")
     from .engine import _out, _save
     path = _out(out_dir, name or naming.clip(f"Section 4 check – {os.path.splitext(os.path.basename(xml))[0]}"),

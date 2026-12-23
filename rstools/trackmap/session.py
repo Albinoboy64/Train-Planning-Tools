@@ -55,12 +55,12 @@ def build_view(xml: str, place: str, day: str, night: bool, page: Optional[Tuple
     pages = None
     target = page
     if target is None:
-        pages = best_pages(ALL_MAPS, place, xml, d, night, extra if only else None, extra_keys)
+        pages = best_pages(ALL_MAPS, place, xml, d, night, extra, extra_keys)
         if not pages:
             raise TrackMapError(f"No page of the track maps kept names {place}. Add the route's track diagram PDF "
                                 "(drop it on this window).")
         target = (pages[0].map_name, pages[0].page.index)
-    view = build(target[0], target[1], xml, place, d, night, extra if only else None, extra_keys)
+    view = build(target[0], target[1], xml, place, d, night, extra, extra_keys)
     graph_of(view.page)                     # the page's track network made here, off the window (and kept: graph_of)
     ghost = None
     if ghost_xml and os.path.isfile(ghost_xml):

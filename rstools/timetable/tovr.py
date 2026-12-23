@@ -849,6 +849,10 @@ def add_to_tracker(tracker: str, rows: Sequence[Row], out: str, operator: bool =
             if _norm(ws.title) == title.casefold() or _norm(ws.title) in names:
                 tabs[title] = ws
                 break
+    if not any("Alteration" in _heading_row(ws)[1] for ws in tabs.values()):
+        raise TovrError(f"{os.path.basename(tracker)} is not a changes tracker: it has no {', '.join(SHEETS[:-1])} or "
+                        f"{SHEETS[-1]} tab with the headings TID and Alteration (no TID heading in the first five "
+                        "rows), so nothing was added to it.")
     model: Any = next(iter(tabs.values()), None)
     added = {t: 0 for t in SHEETS}
     already: List[str] = []

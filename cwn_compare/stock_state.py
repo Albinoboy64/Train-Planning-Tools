@@ -866,24 +866,6 @@ def files_in_state(s: dict) -> List[str]:
     return [p for p in (s.get("original", ""), s.get("updated", "")) if p]
 
 
-RESULT_PARAGRAPHS = 3          # the result bar's paragraphs under its first line (the rest are in the run's details)
-
-
-def short_result(details: str, keep: int = RESULT_PARAGRAPHS) -> str:
-    """A run's closing message under its first line, kept to `keep` paragraphs so the result bar and the run's
-    details (shown together after a warning) leave room for the page; the others are counted, and are all in the
-    log. A '(More in ...)' line of the message's own is replaced by the count."""
-    paras = [p for p in details.split("\n\n") if p.strip()]
-    sheet = bool(paras) and paras[-1].startswith("(More in") and "Notes sheet" in paras[-1]
-    if paras and paras[-1].startswith("(More in"):
-        paras.pop()
-    if len(paras) <= keep:
-        return "\n\n".join(paras)
-    from rstools.naming import plural
-    where = " under Details and on the chart's Notes sheet" if sheet else " under Details"
-    return "\n\n".join(paras[:keep] + [f"({plural(len(paras) - keep, 'more note')}{where}.)"])
-
-
 def period_dates(text: str):
     """A dated berthing chart's nights, typed as '04/06/2027 to 17/06/2027' (or one date for one night), as
     (first, last) dates. Raises ValueError with words to show."""

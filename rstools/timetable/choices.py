@@ -9,7 +9,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from rstools.fsutil import split_paths
+from rstools.fsutil import given_twice, split_paths
 from rstools.naming import agree, file_label, nonzero, plural
 from rstools.filetypes import dialog_filter
 
@@ -494,15 +494,19 @@ def settings_page(text: str) -> str:
     return settings_page_in(text, SETTINGS_PAGES)
 
 
-def problem_parts(text: str) -> Tuple[str, str]:
-    """A message's headline and the rest, for the result bar (rstools.run_texts.problem_parts)."""
-    from rstools.run_texts import problem_parts as parts
-    return parts(text)
-
-
 def warnings_note(count: int) -> str:
     """The line a result adds for the warnings its run logged ('' for none)."""
     return f"{plural(count, 'warning')}: see the log." if count else ""
+
+
+def plain_warnings(warnings: Sequence[str]) -> List[str]:
+    """Warnings without the log's 'Warning: ', for the result bar."""
+    return [w.removeprefix("Warning: ") for w in warnings]
+
+
+def section4_unchecked(count: int) -> str:
+    """The line a Section 4 check adds for its warnings: what they name is in the report's own list."""
+    return f"{plural(count, 'warning')}: see 'Not Checked' in the report, or the log." if count else ""
 
 
 def hsp_key_text(has_key: bool) -> Tuple[str, str]:
@@ -1270,7 +1274,12 @@ def check_changes(files: Dict[str, List[str]]) -> str:
             return f"Choose the {file_label(dict((k, t) for k, t, *_r in CS_BOXES)[key])}: its Attune XML as well."
     if bool(vpts["old"]) != bool(vpts["new"]):
         return "Give the VPT of both timetables, or of neither."
-    if set(files["old"]) & set(files["new"]):
+    return _same_sides(files)
+
+
+def _same_sides(files: Dict[str, List[str]]) -> str:
+    """The same file given for the old and the new timetable ('' when each has its own)."""
+    if given_twice([*files["old"], *files["new"]]):
         return "The same XML is in both timetables. Choose the old timetable's XML and the new one's."
     return ""
 
@@ -1312,8 +1321,9 @@ def check_check(state: Dict[str, Any], has_key: bool) -> str:
                 return f"The {what} should be {' / '.join(exts)} files:\n{p}"
     if len(files["summary"]) > 1:
         return "Choose one change summary."
-    if set(files["old"]) & set(files["new"]):
-        return "The same XML is in both timetables. Choose the old timetable's XML and the new one's."
+    same = _same_sides(files)
+    if same:
+        return same
     try:
         periods = check_periods(state)
     except ValueError as exc:
@@ -1534,6 +1544,9 @@ def check_rsids(state: Dict[str, Any]) -> str:
             return f"This file could not be found:\n{p}"
         if not p.lower().endswith(exts):
             return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
+    if given_twice(list(files.values())):
+        return ("The same file is chosen as the timetable and the earlier timetable.\nChoose the earlier one's own "
+                "file, or leave that box empty.")
     return ""
 
 
@@ -1569,6 +1582,8 @@ def section4_summary(res: Any, st: Any) -> Tuple[List[str], str, int]:
                         "blocked (check the line used)")])
     summary = (f"{plural(res.trains, 'train')} {agree(res.trains, 'runs', 'run')} in a Section 4 possession "
                f"window: {clashes}." if res.clashes else "No train runs in a Section 4 possession window.")
+    if res.nothing():                         # (never 'No train runs...' of a check that checked nothing)
+        summary = res.nothing()
     if res.by_line:
         summary += f" {plural(res.by_line, 'clash')} cleared by the running lines in the VPT."
     more = nonzero([(len(res.exempt), lambda n: "clash" + "es" * (n != 1) + " cleared by the possession remarks"),
@@ -1577,10 +1592,6 @@ def section4_summary(res: Any, st: Any) -> Tuple[List[str], str, int]:
     if more:
         summary += f" {more}."
     return lines, summary, len(st.warnings + res.warnings)
-
-
-def associations_issues(res: Any) -> int:
-    return len(res.rsid) + len(res.dwells) + len(res.cross_check) + len(res.tracker_issues)
 
 
 def readable_error(exc: BaseException, readers: bool = True) -> str:

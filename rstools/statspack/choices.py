@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools.days import DAYS, DAY_NAMES
-from rstools.fsutil import split_paths
+from rstools.fsutil import same_file, split_paths
 from rstools.naming import file_label
 
 from .labels import OUTPUTS, UNIT_REPORTS
@@ -724,6 +724,20 @@ def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------------ the run
+def same_both_sides(files: Dict[str, str]) -> str:
+    """What is wrong when the original and updated files are the same ('' when they are not): both files of a plan the
+    same, or both stats packs. (One shared file is all right: the same XML with a revised TRENT print.)"""
+    def same(key: str) -> bool:
+        a, b = (split_paths(files.get(f"{key}_{side}") or "") for side in "ab")
+        return bool(a) and len(a) == len(b) and all(same_file(x, y) for x, y in zip(a, b))
+    if same("pack"):
+        return "The original and updated stats packs are the same file, so there is nothing to compare."
+    kinds = [k for k in ("xml", "trent") if files.get(f"{k}_a") or files.get(f"{k}_b")]
+    if kinds and all(same(k) for k in kinds):
+        return "The original and updated files are the same, so there is nothing to compare."
+    return ""
+
+
 def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> str:
     """What stops a run, as the message shown ('' when it can run). part 'before': the files, the mileage period,
     days, operators and fleets; 'after': the mileage flag, the unit reports and the capacity report's choices. The
@@ -745,6 +759,9 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> st
                 return f"This file could not be found:\n{p}"
             if not p.lower().endswith(EXT[kind_of(key)]):
                 return f"The {file_label(label)} should be a {' or '.join(EXT[kind_of(key)])} file:\n{p}"
+    twice = same_both_sides(files)
+    if twice:
+        return twice
     if mode == "mileage":
         st = mileage_state(state)
         if st["kind"] == "month" and not st["month"]:
@@ -773,6 +790,17 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> st
         if fleets is not None and not fleets:
             return "Tick at least one fleet."
     return ""
+
+
+def to_look_at(warnings: Sequence[str], missing_days: Sequence[str] = ()) -> List[str]:
+    """What needs looking at after a run: that nothing was measured first, then the ticked days a plan does not have,
+    then how many warnings are under Details."""
+    from rstools.naming import plural
+    from .engine import NOTHING
+    nothing = [w for w in warnings if w.startswith(NOTHING)]
+    rest = len(warnings) - len(nothing)
+    return [*nothing, *([missing_days_text(missing_days)] if missing_days else []),
+            *([f"{plural(rest, 'warning')}, listed under Details."] if rest else [])]
 
 
 def problem_box(state: Dict[str, Any], part: str) -> str:

@@ -603,6 +603,8 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", progress: Progres
                           "No changes") + f" at {plural(len(places), 'location')}."
     else:
         summary = f"{plural(counts['Trains'], 'train')} at {plural(len(places), 'location')}."
+    if not any(counts.values()):
+        warnings = ["No trains were found at the locations on the dates and with the choices given."] + warnings
     return Result(path, summary, warnings, dict(counts))
 
 

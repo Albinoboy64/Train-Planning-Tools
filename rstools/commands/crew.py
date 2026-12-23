@@ -98,6 +98,13 @@ def crew_cancellations_cli(argv):
     print(f"Saved {res.path}")
 
 
+def _list_name(name: str) -> str:
+    """A rule list's name without what explains it: up to its first colon or bracket ('Taxi times in minutes', not
+    'Taxi times in minutes (day 06')."""
+    from rstools.crew import compendium
+    return compendium.LISTS[name][1].split(": ")[0].split(" (")[0]
+
+
 def crew_rules_cli(argv):
     ap = _parser(prog="TrainPlanningTools crew-rules",
                  description="Read crew diagram compendiums (Word) into the crew rules lists kept in the data folder "
@@ -133,10 +140,10 @@ def crew_rules_cli(argv):
         for e in errors:
             print(f"Error: {e}")
         for name, n in kept.items():
-            print(f"{compendium.LISTS[name][1].split(':')[0]}: {n}")
+            print(f"{_list_name(name)}: {n}")
         if errors and not kept:
             sys.exit(1)
     if a.compendiums or a.prints:
         return
     for name, rows in compendium.load(warn=print).items():
-        print(f"{compendium.LISTS[name][1].split(':')[0]}: {len(rows) if rows else 'not read'}")
+        print(f"{_list_name(name)}: {len(rows) if rows else 'not read'}")

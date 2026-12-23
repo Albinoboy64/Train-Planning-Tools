@@ -15,7 +15,7 @@ from .days import coverage, filter_model, label as day_label
 from .compare import CATEGORY_LABELS, Change, compare_models, workings_tab_pairs
 from .loader import load_any
 from .meta import is_comparison_output, read_meta_file, write_meta
-from .model import CWNModel, leave_out_unread, parse_workbook, model_to_dict, model_from_dict
+from .model import TWO_KINDS, CWNModel, leave_out_unread, parse_workbook, model_to_dict, model_from_dict
 from rstools import pools
 from rstools.cancel import Cancelled, finishing
 from rstools.docexport import ext_for
@@ -258,12 +258,25 @@ def _readable_tabs(m_old: CWNModel, m_new: CWNModel, lg):
         raise RunError(NO_TABS.format("the first file"))
     if not m_new.sheets:
         raise RunError(NO_TABS.format("the updated file"))
+    if m_old.workings() != m_new.workings():
+        raise RunError(TWO_KINDS)
     m_old, m_new, unread = leave_out_unread(m_old, m_new)
     for w in unread:
         lg("Warning: " + w)
     if not m_old.sheets or not m_new.sheets:
         raise RunError(NOTHING_LEFT)
     return m_old, m_new
+
+
+def _nothing_matched(m_old: CWNModel, m_new: CWNModel) -> str:
+    """What to say first when the comparison had nothing to compare ('' when it had)."""
+    pairs = {**{k: k for k in m_new.sheets if k in m_old.sheets}, **workings_tab_pairs(m_old, m_new)}
+    if not pairs:
+        return "Nothing was compared: the two CWNs have no location tab in common."
+    if not any({b.base_id for b in m_new.sheets[n].blocks} & {b.base_id for b in m_old.sheets[o].blocks}
+               for n, o in pairs.items()):
+        return "No train is in both CWNs, so every train shows as cancelled or new. Check they are the right files."
+    return ""
 
 
 def _chosen_days(opts: Options, m_old: CWNModel, m_new: CWNModel, lg):
@@ -405,6 +418,9 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     m_old, m_new = _readable_tabs(m_old, m_new, lg)
     m_old, m_new, full_old, full_new, base_old, base_new = _chosen_days(opts, m_old, m_new, lg)
 
+    look = _nothing_matched(m_old, m_new)
+    if look:
+        lg("Warning: " + look)
     # ---- compare
     p(0.5, "Comparing trains...")
     this_round = max((r["round"] for r in rounds), default=0) + 1
@@ -434,7 +450,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     with finishing():               # the CWN is saved: a Stop now is too late, and the report is written too
         lg(f"Saved CWN: {cwn_path}")
         result = {"cwn": cwn_path, "report": None, "changes": len(changes) - sum(left_out.values()),
-                  "carried": len(kept_prev), "tabs": len(summary)}
+                  "carried": len(kept_prev), "tabs": len(summary), "look": look}
         if opts.make_report:
             p(0.93, "Writing change report...")
             _save_report(opts, cumulative, cwn_path, rep_path, all_changes, rounds)

@@ -313,9 +313,13 @@ def day_tabs(model: CWNModel) -> Dict[int, SheetModel]:
     return tabs
 
 
+Guessed = Dict[Tuple[int, str], List[str]]      # (day, siding road) -> the units put there by guess
+
+
 def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int, int, str, int, int], int]] = None,
-                   log: Log = lambda _m: None) -> Dict[int, List[Tuple[str, str]]]:
-    """{day: [(label, text), ...]} for each day tab of the workings (the lines of its section, in order)."""
+                   log: Log = lambda _m: None, guessed: Optional[Guessed] = None) -> Dict[int, List[Tuple[str, str]]]:
+    """{day: [(label, text), ...]} for each day tab of the workings (the lines of its section, in order). `guessed`
+    takes the units put on a road that is only a guess."""
     tabs = day_tabs(model)
     if not tabs:
         raise WorkingsError("No day tabs (MO, TO, WO, ThO, FO, SO, SuO) were found in these platform workings.")
@@ -372,7 +376,7 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
                         f"added from the {DAY_CODES[nd]} tab ({train} leaves a berth there)")
 
     # sidings: stock carried through the week, matched to the next trains out
-    siding_lines = _siding_units(tabs, lay, roads, log)
+    siding_lines = _siding_units(tabs, lay, roads, log, guessed)
     out: Dict[int, List[Tuple[str, str]]] = {}
     for d in tabs:
         rows: List[Tuple[str, str]] = []
@@ -386,6 +390,24 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
             rows.append((lab, text))
         out[d] = rows
     return out
+
+
+GUESS_FILL = "FFFFEB9C"          # the amber the app's reports use for what needs checking
+GUESS_NOTE = "Check the road"    # how a guessed road's note starts (it is taken off when the section is written again)
+
+
+def guess_note(units: Sequence[str], from_xml: bool) -> str:
+    """The hover note on a siding road that units were put on by guess."""
+    why = "the Attune XML does not give the road" if from_xml else "no Attune XML was given to take the road from"
+    return f"{GUESS_NOTE}: {', '.join(units)}. Filled in order, as {why}."
+
+
+def _clear_guess(cell) -> None:
+    """Takes an earlier run's guessed-road mark off a cell."""
+    if cell.comment is not None and (cell.comment.text or "").startswith(GUESS_NOTE):
+        from openpyxl.styles import PatternFill
+        cell.comment = None
+        cell.fill = PatternFill()
 
 
 def platform_notes(model: CWNModel, kinds: Sequence[str] = ("units", "trains")) -> Dict[int, Dict[str, str]]:
@@ -431,7 +453,8 @@ def platform_notes(model: CWNModel, kinds: Sequence[str] = ("units", "trains")) 
     return {d: {k: "\n".join(v) for k, v in notes.items()} for d, notes in out.items()}
 
 
-def _siding_units(tabs: Dict[int, SheetModel], lay: Layout, roads, log: Log) -> Dict[int, List[Tuple[str, str]]]:
+def _siding_units(tabs: Dict[int, SheetModel], lay: Layout, roads, log: Log, guessed: Optional[Guessed] = None
+                  ) -> Dict[int, List[Tuple[str, str]]]:
     if not lay.sidings:
         return {}
     locations = {" ".join(s.location.split()).casefold(): i for i, s in enumerate(lay.sidings)}
@@ -456,7 +479,7 @@ def _siding_units(tabs: Dict[int, SheetModel], lay: Layout, roads, log: Log) -> 
                 end_stock[d][key] = r - low
         for d in order:
             groups = _next_out(d, events, end_stock[d], si)
-            result[d].extend(_assign_roads(d, siding, groups, roads, lay, log))
+            result[d].extend(_assign_roads(d, siding, groups, roads, lay, log, guessed))
     return result
 
 
@@ -492,7 +515,8 @@ def _next_out(d: int, events: Dict[int, List[Move]], stock: Dict[Tuple[str, str]
     return groups
 
 
-def _assign_roads(d: int, siding: Siding, groups: List[Unit], roads, lay: Layout, log: Log) -> List[Tuple[str, str]]:
+def _assign_roads(d: int, siding: Siding, groups: List[Unit], roads, lay: Layout, log: Log,
+                  guessed: Optional[Guessed] = None) -> List[Tuple[str, str]]:
     by_road: Dict[int, List[Unit]] = defaultdict(list)
     one: Dict[Tuple[str, str, str, int, str], Unit] = {}          # units leaving on the same train stand together
     for u in groups:
@@ -512,6 +536,9 @@ def _assign_roads(d: int, siding: Siding, groups: List[Unit], roads, lay: Layout
             log(f"CHECK: {DAY_NAMES[d]} {siding.location}: {u.cars} {u.cls} for {_tt(u.time)} {DAY_CODES[u.day]} "
                 f"is put on {siding.roads[road][0]} – check the road"
                 + ("" if roads is None else " (the XML does not give it)"))
+            if guessed is not None:
+                guessed.setdefault((d, siding.roads[road][0]), []).append(
+                    f"{u.cars} {u.cls} for {_tt(u.time)} {DAY_CODES[u.day]}")
         by_road[road].append(u)
     return [(label, _join(lay, by_road.get(i, []))) for i, (label, _code) in enumerate(siding.roads)]
 
@@ -561,10 +588,11 @@ def _section_rows(lay: Layout, lines: List[Tuple[str, str]]) -> int:
 
 
 def _write(ws, sm: SheetModel, lay: Layout, day: int, lines: List[Tuple[str, str]], log: Log,
-           notes: Optional[Dict[str, str]] = None) -> int:
+           notes: Optional[Dict[str, str]] = None, guessed: Optional[Dict[str, str]] = None) -> int:
     """Write one tab's section in place of the one it has (if any), with a hover note on each line `notes` has
-    (4.37.31). Returns the number of lines that differ from the old section."""
-    from openpyxl.styles import Alignment, Font
+    (4.37.31), and the lines in `guessed` (label -> its note) filled amber: a road to check (5.0.31).
+    Returns the number of lines that differ from the old section."""
+    from openpyxl.styles import Alignment, Font, PatternFill
     last = max((b.end_row for b in sm.blocks), default=sm.header_row)
     old = {e["label"].casefold(): e["text"] for e in sm.footer}
     start = sm.footer[0]["r"] if sm.footer else last + 4
@@ -574,6 +602,7 @@ def _write(ws, sm: SheetModel, lay: Layout, day: int, lines: List[Tuple[str, str
         ws.unmerge_cells(str(m))               # only the old section's own merged cells
     for r in range(start, end + 1):
         for c in range(1, width + 1):
+            _clear_guess(ws.cell(row=r, column=c))
             ws.cell(row=r, column=c).value = None
     need = _section_rows(lay, lines)
     below = next((r for r in range(end + 1, ws.max_row + 1)
@@ -611,6 +640,10 @@ def _write(ws, sm: SheetModel, lay: Layout, day: int, lines: List[Tuple[str, str
         if notes and notes.get(label):
             from rstools.timetable.xlstyle import hover_note
             b.comment = hover_note(notes[label])
+        if guessed and guessed.get(label):
+            from rstools.timetable.xlstyle import hover_note
+            b.fill = PatternFill("solid", fgColor=GUESS_FILL)
+            b.comment = hover_note(guessed[label])
         if siding and lay.siding_merge:
             ws.merge_cells(start_row=r, start_column=lay.siding_merge[0], end_row=r, end_column=lay.siding_merge[1])
             ws.merge_cells(start_row=r, start_column=tc, end_row=r, end_column=lay.siding_text_to or tc)
@@ -684,11 +717,20 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     source = model
     if others:
         source = _with_others(path, others, log)
-    sections = build_sections(source, lay, roads, log)
+    checks: List[str] = []
+
+    def told(line: str) -> None:
+        if line.startswith("CHECK: "):
+            checks.append(line)
+        log(line)
+    guessed: Guessed = {}
+    sections = build_sections(source, lay, roads, told, guessed)
     diffs = 0
     notes = platform_notes(model, cell_notes) if cell_notes else {}
     for day, sm in tabs.items():
-        diffs += _write(wb[sm.title], sm, lay, day, sections[day], log, notes.get(day))
+        diffs += _write(wb[sm.title], sm, lay, day, sections[day], log, notes.get(day),
+                        {label: guess_note(units, roads is not None)
+                         for (d, label), units in guessed.items() if d == day})
     folder = output_folder(out_dir)
     stem = naming.clip(naming.output_stem(name) or default_stem(path))
     stem = unique_stem(folder, stem)
@@ -699,4 +741,13 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
                + (f"; {plural(diffs, 'line')} {agree(diffs, 'differs', 'differ')} from the section that was there "
                   "(see the log)." if diffs else "."))
     log(f"Saved: {out}")
-    return Result(out, "", summary, [])
+    look = []
+    if guessed:
+        units = sum(map(len, guessed.values()))
+        look.append(f"{plural(units, 'unit')} {agree(units, 'was', 'were')} put on a siding road by guess. Check the "
+                    "roads: they are amber on the day tabs, with a note.")
+    others_to_check = len(checks) - sum(map(len, guessed.values()))
+    if others_to_check:
+        look.append(f"{plural(others_to_check, 'other line')} to check, marked CHECK in the log." if guessed else
+                    f"{plural(others_to_check, 'line')} to check, marked CHECK in the log.")
+    return Result(out, "", summary, [], look=look)

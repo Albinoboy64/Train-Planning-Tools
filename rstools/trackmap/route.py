@@ -521,7 +521,9 @@ def follow_target(path: str, route: Route, t: int) -> Tuple[str, str, int]:
     stands at, else the next place it stops at. With no XML (`path` ''), places are named from the route itself."""
     i, _state = route.stop_at(t)
     p = route.points[i]
-    locations = plan_of(path).locations if path else {q.loc: q.name for q in route.points}
+    locations = {q.loc: q.name for q in route.points}
+    if path:                                    # (a place the XML gives no name goes by the app's own, not its code)
+        locations.update(plan_of(path).locations)
     return place_of(locations, p.loc), p.loc, i
 
 

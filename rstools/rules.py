@@ -54,9 +54,12 @@ def _load_index() -> dict:
         return {}
 
 
-def _save_index(data: dict):
+def _save_index(data: dict) -> None:
+    """Keep the list of rule sets. OSError when it cannot be written: the choice is then not kept."""
     from rstools.fsutil import write_json
-    write_json(_index_path(), data)
+    if not write_json(_index_path(), data):
+        raise OSError("The choice could not be kept: the settings folder cannot be written. Check it is not read-only, "
+                      "then try again.")
 
 
 def _sets(idx: dict) -> List[dict]:
@@ -313,20 +316,21 @@ def remove_set(name: str):
         return
     idx = _load_index()
     sets = _sets(idx)
-    for s in sets:
-        path = _set_file(s) if s.get("name") == name else None
+    gone = [_set_file(s) for s in sets if s.get("name") == name]
+    idx["section4"] = [s for s in sets if s.get("name") != name]
+    if idx.get("active_section4") == name:
+        idx["active_section4"] = str(idx["section4"][-1].get("name", "")) if idx["section4"] else ""
+    _save_index(idx)                               # (first: a set still listed keeps its file)
+    for path in gone:
         if path is not None:                       # only a file in the rules folder, never a path rules.json names
             try:
                 os.remove(path)
             except OSError:
                 pass
-    idx["section4"] = [s for s in sets if s.get("name") != name]
-    if idx.get("active_section4") == name:
-        idx["active_section4"] = str(idx["section4"][-1].get("name", "")) if idx["section4"] else ""
-    _save_index(idx)
 
 
-def use_set(name: str):
+def use_set(name: str) -> None:
+    """Make a rule set the one in use. OSError when the choice cannot be kept."""
     idx = _load_index()
     if name == BUILT_IN_S4 or any(s.get("name") == name for s in _sets(idx)):
         idx["active_section4"] = name
@@ -417,8 +421,8 @@ def coverage_warning(statement, start: str, end: str) -> Optional[str]:
     lo, hi = min(p.start for p in periods), max(p.end for p in periods)
     if a > hi or (b and b < lo) or a < lo:
         return (f"The Section 4 rules cover {lo:%d/%m/%Y} to {hi:%d/%m/%Y}, but the timetable starts {a:%d/%m/%Y}: "
-                f"they may be out of date. Download the latest from {RULES_URL} and add them in Settings > "
-                "Rules.")
+                f"they may be out of date. Download the latest from {RULES_URL} and add them in Settings > Section 4 "
+                "rules.")
     return None
 
 

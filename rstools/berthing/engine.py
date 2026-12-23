@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools import naming
-from rstools.fsutil import output_folder, unique_stem
+from rstools.fsutil import given_twice, output_folder, same_file, unique_stem
 
 from . import auto, writer
 from .chart import STP_FILL, Units, place
@@ -34,18 +34,27 @@ class Result:
     summary: str = ""
     warnings: List[str] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)      # those of the warnings that only inform: shown as notes
+    look: List[str] = field(default_factory=list)       # what to look at first, said by the run and not in its output
+    check: bool = False                                 # the summary itself is of things to check (clashes found)
 
 
 def log_lines(res) -> List[str]:
     """A run's warnings for its log: 'Note: ...' for those that only inform (Result.notes), else 'Warning: ...'."""
     notes = getattr(res, "notes", ())
-    return [("Note: " if w in notes else "Warning: ") + w for w in res.warnings]
+    return (["Warning: " + w for w in getattr(res, "look", ())]
+            + [("Note: " if w in notes else "Warning: ") + w for w in res.warnings])
 
 
 def needs_eye(res) -> bool:
     """Whether a run's warnings need the planner's eye (more than notes that only inform)."""
+    return bool(getattr(res, "check", False) or to_look_at(res))
+
+
+def to_look_at(res) -> List[str]:
+    """What a run leaves to look at, the most important first: what it says first (Result.look), then its warnings
+    that do more than inform."""
     notes = getattr(res, "notes", ())
-    return any(w not in notes for w in res.warnings)
+    return [*getattr(res, "look", ()), *(w for w in res.warnings if w not in notes)]
 
 
 def _table():
@@ -90,6 +99,23 @@ def _check_paths(paths: Sequence[str], what: str):
     for p in paths:
         if not os.path.isfile(p):
             raise BerthingError(f"This file could not be found:\n{p}")
+    twice = given_twice(paths)
+    if twice:
+        raise BerthingError(f"The same file is given twice ({os.path.basename(twice)}). Choose a different file for "
+                            "each, or leave the second out.")
+
+
+def not_on_chart(leave_out: Sequence[str], layout: Layout, names: dict, berthing) -> List[str]:
+    """What to say of the places to leave out that are neither a sheet of the chart nor a location at all: a name
+    mistyped, so nothing was left out for it. (Said by the run, not in the chart's notes.)"""
+    sheets = {auto.norm(s.name) for s in layout.sheets}
+    known = {s.loc for s in berthing.stays}
+    wrong = [t for t in leave_out if t.strip() and auto.norm(t) not in sheets and not auto.find_place(t, names, known)]
+    return [f"'{t}' is not a sheet or a location, so nothing was left out for it. Check how it is spelt."
+            for t in wrong]
+
+
+NO_UNITS = "No units were placed on the chart: none in the XML berth at its locations."
 
 
 WITH_REPORT = (".xlsx", " – Change Report.xlsx")       # a chart and its change report: both names must be free
@@ -383,7 +409,9 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         warnings.append(f"{plural(wrong, 'train')} {naming.agree(wrong, 'leaves', 'leave')} a berth with "
                         f"{naming.agree(wrong, 'its', 'their')} units in another order from Attune's: see the Unit "
                         "order sheet.")
-    return Result(path, "", next_day_summary(total, differ, check), warnings, info)
+    return Result(path, "", next_day_summary(total, differ, check), warnings, info,
+                  [] if total else ["No next-day working was found: no unit in the XML ends a diagram where another "
+                                    "starts."], bool(check))
 
 
 def berths_note(agree: int, differ: int) -> str:
@@ -778,7 +806,8 @@ def each_part(xml_paths: Sequence[str], run: Callable[[str], Result], operator: 
     if len(parts) < 2:
         res = run("")
         one = "The XML has no date splits, so one file was saved for the whole timetable."
-        return Result(res.chart, res.report, res.summary, res.warnings + [one], [*getattr(res, "notes", ()), one])
+        return Result(res.chart, res.report, res.summary, res.warnings + [one], [*getattr(res, "notes", ()), one],
+                      res.look, res.check)
     done = []
     for d in parts:
         log(f"Part {d}:")
@@ -789,7 +818,8 @@ def each_part(xml_paths: Sequence[str], run: Callable[[str], Result], operator: 
     return Result(done[0].chart, done[0].report,
                   f"{plural(len(done), 'file')} saved, one for each date split: "
                   + ", ".join(os.path.basename(r.chart) for r in done) + ".", warnings,
-                  [n for r in done for n in getattr(r, "notes", ())])
+                  [n for r in done for n in getattr(r, "notes", ())],
+                  list(dict.fromkeys(t for r in done for t in r.look)), any(r.check for r in done))
 
 
 def timetable_keep(xmls, short_weeks: bool = False) -> Tuple[Optional[list], List[str]]:
@@ -1492,6 +1522,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                   xmls)
     xmls, berthing = read
     table = _table()
+    look = not_on_chart(leave_out, layout, _names(xmls), berthing)
     picked = _pick_sheets(layout, xmls, berthing, operator, table, leave_out, add)
     first, span = _ltp(xmls), _span(xmls)
     layout.cover = auto.set_cover(layout.cover, auto.timetable_name(first.start), issue, clear_issue=True)
@@ -1550,7 +1581,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                                rows), path)
     n = _count(filled)
     return Result(path, "", f"{plural(n, 'unit stay')} placed on {plural(len(filled.sheets), 'sheet')}." +
-                  (" STP trains are in bold on lavender." if stp else ""), warnings, informs)
+                  (" STP trains are in bold on lavender." if stp else ""), warnings, informs,
+                  ([] if n else [NO_UNITS]) + look)
 
 
 def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str] = (), out_dir: str = "",
@@ -1599,6 +1631,7 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
     table = _table()
     if operator != "SNGX":
         layout.cover = auto.operator_cover(layout.cover, operator, table)
+    look = not_on_chart(leave_out, layout, names, berthing)
     warnings = choose_sheets(layout, xmls, berthing, operator, table, leave_out, add, names, blank=True)
     if not layout.sheets:
         raise BerthingError("No locations are on the chart." + (
@@ -1627,7 +1660,7 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
             + (" (locations from " + ", ".join(map(os.path.basename, xml_paths)) + ")" if xml_paths else "") + ".")
     _save(lambda: writer.write(layout, path, cover, _legend(False, operator), [made] + (warnings or []),
                                summary=_front(summary, when, xmls, operator, table)), path)
-    return Result(path, "", f"Blank chart with {plural(len(layout.sheets), 'location sheet')}.", warnings)
+    return Result(path, "", f"Blank chart with {plural(len(layout.sheets), 'location sheet')}.", warnings, look=look)
 
 
 def _read_all(paths: Sequence[str], log: Log) -> list:
@@ -1726,10 +1759,9 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     """The newer chart, tidied, with every cell that differs from the older one filled in `colour` (its own
     earlier highlights kept) and each cell a unit has left filled too with a note (4.37.26), and a change report.
     only_changed, colour_key: as for generate (charts carry no hover notes: those need the XML)."""
-    _check_paths([old_path, new_path], "two berthing charts")
-    from rstools.fsutil import same_file
-    if same_file(old_path, new_path):
+    if old_path and new_path and same_file(old_path, new_path):
         raise BerthingError("The two charts selected are the same file.")
+    _check_paths([old_path, new_path], "two berthing charts")
     locations = load_locations()
     log(f"Reading {os.path.basename(old_path)}")
     progress(0.05, "Reading the older chart...")
@@ -1757,7 +1789,9 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     progress(0.92, "Writing the change report...")
     _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
     return Result(path, report, f"{plural(len(changes), 'difference')} between the charts, highlighted in {shade}."
-                  if changes else "No differences between the charts, so nothing is highlighted.", [])
+                  if changes else "No differences between the charts, so nothing is highlighted.", [],
+                  look=[] if {auto.norm(s.name) for s in old.sheets} & {auto.norm(s.name) for s in new.sheets} else
+                  ["Nothing was compared: the two charts have no location sheet in common."])
 
 
 def _marking(cell_notes: Sequence[str], only_changed: bool, xmls,

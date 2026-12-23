@@ -190,8 +190,8 @@ def _berthing_blank(ap, a, blank_only) -> None:
     except BerthingError as exc:
         _fail(exc)
     print(res.summary)
-    for w in res.warnings:
-        print("Warning:", w)
+    for line in engine.log_lines(res):
+        print(line)
     print("Saved:", res.chart)
 
 
@@ -260,6 +260,10 @@ def _berthing_checks(ap, a, blank_only):
     colour = _colour(ap, a.colour)
     if a.chart and not (a.original and a.updated):
         ap.error("--chart needs --original XML and --updated XML")
+    if a.chart:
+        from rstools.fsutil import same_file
+        if len(a.original) == len(a.updated) and all(any(same_file(x, y) for y in a.updated) for x in a.original):
+            ap.error("--original and --updated are the same XMLs, so there is nothing to add")
     if (a.period or a.sheets != "whole") and not a.xml:
         ap.error("--period and --sheets need --xml")
     if a.sheets != "whole" and not a.period:
@@ -295,8 +299,9 @@ def _berthing_dated(ap, a) -> None:
     except (dated.DatedError, _BE) as exc:
         _fail(exc)
     print(res.summary)
-    for w in res.warnings:
-        print(("Note: " if w in res.notes else "Warning: ") + w)
+    from rstools.berthing.engine import log_lines
+    for line in log_lines(res):
+        print(line)
     print("Saved:", res.chart)
 
 
@@ -417,6 +422,8 @@ def workings_berthing_cli(argv):
         res = add_berthing(a.workings, a.xml, a.out, a.name, log=print, others=a.others, cell_notes=a.cell_notes)
     except WorkingsError as exc:
         _fail(exc)
+    for line in res.look:
+        print("Warning:", line)
     print(res.summary)                          # add_berthing has logged where it saved
 
 
@@ -442,6 +449,8 @@ def workings_check_cli(argv):
         res = check_workings(a.workings, a.out, a.name, log=print, margin=a.margin)
     except WorkingsError as exc:
         _fail(exc)
+    for line in res.unchecked:
+        print("Warning:", line)
     print(res.summary)
 
 

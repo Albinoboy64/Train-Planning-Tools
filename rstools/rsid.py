@@ -1350,7 +1350,7 @@ def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue],
     fills = {n: ("FFC7CE" if i.level == ERROR else "FFEB9C") for n, i in enumerate(issues)}
     add_sheet(wb, "RSID Issues", ["Level", "Issue", "Train", "Days", "From", "To", "Origin", "Departs",
                                   "Destination", "RSID", "What"], rows,
-              [8, 12, 10, 8, 11, 11, 22, 8, 22, 12, 90], formats=dated, fills=fills,
+              [8, 12, 10, 8, 11, 11, 22, 8, 22, 12, 90], formats={5: "dd/mm/yyyy", 6: "dd/mm/yyyy"}, fills=fills,
               heading="RSID issues",
               note="Error: breaks the RSID rules (a passenger train with no RSID, one used twice on a day, a "
                    "portion with no partner, the wrong brand). Check: against the allocation rules, which an RSID "
@@ -1413,7 +1413,9 @@ def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Lo
         progress: Progress = lambda f, m: None, where: Optional[str] = None) -> Done:
     """Check the RSIDs of a VPT export or RSID list (with an earlier timetable's, if given) and save the workbook
     in `out_dir` (a new file, never over another). `where`: the data folder (the settings folder when None)."""
-    from rstools.fsutil import output_folder, unique_stem
+    from rstools.fsutil import output_folder, same_file, unique_stem
+    if earlier and same_file(path, earlier):
+        raise RsidError("The timetable and the earlier timetable are the same file, so there is nothing to compare.")
     progress(0.05, "Reading the trains...")
     trains = read(path)
     if not trains:
@@ -1421,7 +1423,9 @@ def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Lo
         raise RsidError(f"No trains were found in '{os.path.basename(path)}'."
                         + (" " + why[0].removeprefix("Warning: ") if why else ""))
     before = read(earlier) if earlier else []
-    warnings: List[str] = unread_words(trains) + unread_words(before, " in the earlier timetable")
+    nothing = [] if any(t.plan != "C" and t.passenger and t.brand in KNOWN for t in trains) else [
+        "Warning: Nothing was checked: there is no GTR passenger train in the file."]
+    warnings: List[str] = nothing + unread_words(trains) + unread_words(before, " in the earlier timetable")
     unknown, other = _brands(trains)
     _brands(before)
     if unknown:

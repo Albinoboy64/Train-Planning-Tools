@@ -1026,6 +1026,7 @@ class Done:
     path: str
     report: Report
     summary: str
+    look: List[str] = field(default_factory=list)       # what needs looking at first (nothing could be judged)
 
 
 def run(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[str], periods: Periods, out_dir: str,
@@ -1048,8 +1049,14 @@ def run(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[str], p
     said = ", ".join(f"{VERDICT_WORDS[v].lower()} {n}" for v, n in sorted(counts.items(), key=lambda x: x[0]))
     summary = (f"{_count(len(rep.judged), 'reason')} checked" + (f" ({said})" if said else "")
                + (f"; {_count(len(rep.unread), 'reason')} not understood" if rep.unread else "") + ".")
+    judged = sum(n for v, n in counts.items() if v not in (NOT_ENOUGH, NO_VERDICT))
+    first = ([] if judged else
+             ["Nothing was judged: " + ("there is not enough data yet." if counts.get(NOT_ENOUGH) else
+                                        "no reason in the summary could be checked.")])
+    for text in first:
+        log("Warning: " + text)
     keep_verdicts(rep, old_paths, new_paths, log)
-    return Done(path, rep, summary)
+    return Done(path, rep, summary, first)
 
 
 def keep_verdicts(rep: "Report", old_paths: Sequence[str], new_paths: Sequence[str], log=lambda m: None) -> None:

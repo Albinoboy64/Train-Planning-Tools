@@ -138,7 +138,8 @@ def _split_cwn_job(files: List[str], o: Options, log, prog) -> Result:
                      load_names(), log, prog, o.berth_short_weeks, o.berth_split_files,
                      calendar=o.berth_calendar, only_changed=o.berth_only_changed)
     notes = list(done.get("notes", []))
-    return engine.Result(done["path"], "", done["summary"], done["warnings"] + notes, notes)
+    return engine.Result(done["path"], "", done["summary"], done["warnings"] + notes, notes,
+                         [] if done["path"] else [done["summary"]])
 
 
 def _next_day_list(files: List[str], o: Options, log, prog) -> Result:
@@ -169,7 +170,7 @@ def _periods_cwn(files: List[str], o: Options, log, prog) -> Result:
                    log=log, progress=prog, xml_path="" if many else files[2],
                    vpt_path=vpts[0] if vpts and not many else "", vpts=vpts if many else (),
                    all_changes=bool(t.get("all")))
-    return engine.Result(done["path"], "", done["summary"], done["warnings"])
+    return engine.Result(done["path"], "", done["summary"], done["warnings"], look=done["look"])
 
 
 def _places_list(files: List[str], o: Options, q, log, prog) -> Result:
@@ -236,7 +237,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
         elif mode == "work_check":
             from .workings_check import run as check_workings
             got = check_workings(files[0], o.output_dir, o.output_name, log)
-            res = engine.Result(got.path, "", got.summary, list(got.notes), list(got.notes))
+            res = engine.Result(got.path, "", got.summary, [], look=list(got.unchecked), check=bool(got.findings))
         elif mode == "stp_macro":
             from rstools import stpmacro
             path = stpmacro.build(o.output_dir, o.output_name, log=log)
@@ -493,20 +494,18 @@ def book_xml(path: str, token: int, q) -> None:
 
 
 # ------------------------------------------------------------------ the wording of results
-def comparison_message(r: dict, warn: str) -> str:
-    """A comparison's closing message (its result is titled '<task> finished'): what it found, then its files."""
+def comparison_words(r: dict) -> str:
+    """What a comparison found, in a line."""
     return (f"{plural(r['changes'], 'change')} found"
             + (f", {plural(r['carried'], 'earlier change', 'earlier changes')} carried forward"
-               if r.get('carried') else "")
-            + f".\n\nCWN: {r['cwn']}" + (f"\nReport: {r['report']}" if r.get("report") else "")
-            + (f"\n\n{warn}" if warn else ""))
+               if r.get('carried') else "") + ".")
 
 
-def chart_message(summary: str, chart: str, report: str, notes: Sequence[str], notes_sheet: bool = True) -> str:
-    """A berthing task's closing message; `notes_sheet`: the output has a Notes sheet (a chart, not workings)."""
-    more = "\n\n(More in the run log and on the chart's Notes sheet.)" if notes_sheet else "\n\n(More in the run log.)"
-    return (f"{summary}\n\nSaved: {chart}" + (f"\nReport: {report}" if report else "")
-            + "".join(f"\n\n{w}" for w in notes[:4]) + (more if len(notes) > 4 else ""))
+def saved_words(path: str, report: str = "") -> str:
+    """The files a run saved, a line each."""
+    return f"Saved: {path}" + (f"\nReport: {report}" if report else "")
+
+
 
 
 MERGE_TIMINGS_NOTE = ("A train's times, platforms, route and notes must be the same on its tab. Saturday and "
@@ -538,8 +537,16 @@ def reorder_text(n: int, tabs: int, merged: int, merge: bool = False) -> str:
                "another that differs only in its days." if merged else "."))
 
 
-def batch_summary(made: list, failed: int, warn: str) -> str:
-    return (f"{plural(len(made), 'comparison')} made, "
-            f"{plural(sum(r['changes'] for r in made), 'change')} in all."
-            + (f" {failed} could not be compared (Details says why)." if failed else "")
-            + (f"\n\n{warn}" if warn else ""))
+def batch_summary(made: list) -> str:
+    return (f"{plural(len(made), 'comparison')} made, {plural(sum(r['changes'] for r in made), 'change')} in all."
+            if made else "No comparison was made.")
+
+
+def not_compared(failed: int) -> str:
+    """A batch's pairs that could not be compared ('' when all were)."""
+    return f"{plural(failed, 'pair')} could not be compared. Details says why." if failed else ""
+
+
+def nothing_matched(pairs: int) -> str:
+    """A batch's pairs with nothing in common to compare ('' when none)."""
+    return f"{plural(pairs, 'pair')} had no tab or train in common. Details lists them." if pairs else ""

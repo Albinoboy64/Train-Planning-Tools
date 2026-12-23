@@ -41,6 +41,8 @@ class RunResult:
     differences: int = 0
     extra: List[str] = field(default_factory=list)      # other files saved (the highlighted PDFs)
     summary: str = ""                                   # the run's own summary ('' : 'N differences found.')
+    look: List[str] = field(default_factory=list)       # what needs looking at first: nothing matched or checked
+    check: bool = False                                 # what it found is itself to be checked (rules broken)
 
 
 def _workers(paths: Sequence[str], pdfs: bool = False) -> int:
@@ -221,12 +223,16 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         path = _out(out_dir, clip(name or default_name("tprcheck", first, second)), fmt)
         from rstools.fsutil import save_output
         save_output(lambda: write_report(path, cmp, clock), path, TimetableRunError)
-        from .tprcheck import notes as tpr_notes, summary as tpr_summary
+        from .tprcheck import look as tpr_look, notes as tpr_notes, summary as tpr_summary
         lines = [f"{plural(cmp.trains, 'train')} checked against {plural(len(cmp.rules), 'headway')}"]
         notes = tpr_notes(cmp)
         for n in notes:
             lg("Warning: " + n)
-        return RunResult(path, lines, notes, len(cmp.breaches), summary=tpr_summary(cmp))
+        look = tpr_look(cmp)
+        for n in look:
+            lg("Warning: " + n)
+        return RunResult(path, lines, notes, len(cmp.breaches), summary=tpr_summary(cmp), look=look,
+                         check=bool(cmp.breaches))
     if mode == "prints":
         from .prints import build_workbook
         path = _out(out_dir, clip(name or default_name("prints", first, second)), fmt)
@@ -238,7 +244,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
                  nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
                           (len(cmp.changes), lambda n: "individual change" + "s" * (n != 1))])]
         return RunResult(path, [line for line in lines if line], list(cmp.warnings),
-                         len(cmp.changes) + len(cmp.added) + len(cmp.removed))
+                         len(cmp.changes) + len(cmp.added) + len(cmp.removed), look=_matched(cmp.pairs, lg))
     if mode == "lists":
         from .trainlist import build_workbook as lists_workbook
         path = _out(out_dir, clip(name or default_name("lists", first, second)), fmt)
@@ -250,7 +256,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
                  nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
                           (len(cmp.changes), lambda n: "changed cell" + "s" * (n != 1))])]
         return RunResult(path, [line for line in lines if line], list(cmp.warnings),
-                         len(cmp.changes) + len(cmp.added) + len(cmp.removed))
+                         len(cmp.changes) + len(cmp.added) + len(cmp.removed), look=_matched(cmp.pairs, lg))
     if mode in ("s4docs", "tprs"):
         from .doccompare import build_workbook as docs_workbook, summary_lines as doc_lines
         path = _out(out_dir, clip(name or default_name(mode, first, second)), fmt)
@@ -261,14 +267,29 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
             from .pdfmark import highlight_pdfs as make_highlights
             p(0.9, "Highlighting the PDFs...")
             extra = make_highlights(cmp, os.path.dirname(path), lg)
-        return RunResult(path, doc_lines(cmp), list(cmp.warnings) + list(cmp.read_warnings), diffs, extra)
+        same = any(i.status in ("same", "changed") for i in cmp.items)
+        look = [] if same else [
+            "Nothing is in both sides, so nothing was compared: check the files are the right ones."]
+        for n in look:
+            lg("Warning: " + n)
+        return RunResult(path, doc_lines(cmp), list(cmp.warnings) + list(cmp.read_warnings), diffs, extra, look=look)
     from .output import build_workbook as timetable_workbook, document_sections, output_name, summary_lines
     path = _out(out_dir, clip(name or output_name(cmp)), fmt)
     wb = timetable_workbook(cmp)
     _save(wb, path, None if path.endswith(".xlsx") else document_sections(wb))
     diffs = sum(len(r.missing) + len(r.gaps) + len(r.headcode_mismatches) + sum(len(m.issues) for m in r.matched)
                 for r in cmp.sections)
-    return RunResult(path, summary_lines(cmp), list(cmp.warnings), diffs)
+    return RunResult(path, summary_lines(cmp), list(cmp.warnings), diffs,
+                     look=_matched([m for r in cmp.sections for m in r.matched], lg))
+
+
+def _matched(pairs: Sequence, lg: Callable[[str], None]) -> List[str]:
+    """What a comparison that matched nothing says first (and warns of in the log)."""
+    if pairs:
+        return []
+    text = "No train is in both sides, so nothing was compared: check the files are the right ones."
+    lg("Warning: " + text)
+    return [text]
 
 
 def _save(wb, path: str, sections=None):

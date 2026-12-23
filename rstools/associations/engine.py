@@ -28,6 +28,12 @@ class Result:
     dwells: List[Tuple[check.Entry, int]] = field(default_factory=list)
     cross_check: List[str] = field(default_factory=list)
     tracker_issues: List[str] = field(default_factory=list)
+    look: str = ""                          # that there was nothing to check ('' : there was)
+
+    @property
+    def issues(self) -> int:
+        """How many things it found to look at."""
+        return len(self.rsid) + len(self.dwells) + len(self.cross_check) + len(self.tracker_issues)
 
 
 def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None, progress: Progress = lambda _f, _m: None):
@@ -99,7 +105,10 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
     save_output(lambda: tracker.write(base, rows, [(tracker.SUMMARY, [tracker.SUMMARY_HEAD], [[a] for a in about])]
                                       + tabs, out), out, AssociationsError)
     log(f"Saved: {out}")
-    return Result(out, summary, changes, ents, rsid, dwells, got.cross_check, trk.issues)
+    look = "" if ents else "Nothing was checked: the timetable has no associations."
+    if look:
+        log("Warning: " + look)
+    return Result(out, summary, changes, ents, rsid, dwells, got.cross_check, trk.issues, look)
 
 
 def _rows(trk: tracker.Tracker, ents: List[check.Entry], changes: List[check.Change], matched,

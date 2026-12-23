@@ -7,9 +7,11 @@ from __future__ import annotations
 import os
 from typing import List, Sequence, Tuple
 
+from rstools.fsutil import same_file
+
 from .compare import CATEGORIES
 from .options import Options
-from .stock_specs import BERTH_MODES, LAYOUT_ROW
+from .stock_specs import BERTH_MODES, LAYOUT_ROW, OTHER_ROW
 
 
 class Problem(str):
@@ -40,6 +42,42 @@ def compare(o: Options) -> str:
     for box, p in (("original", o.original), ("updated", o.updated)):
         if not os.path.exists(p):
             return _at(box, f"This file could not be found:\n{p}")
+    if same_file(o.original, o.updated):
+        return _at("updated", twice(o.updated, "the original" if o.mode != "cumulative" else "the earlier comparison",
+                                    "the updated CWN"))
+    return ""
+
+
+def twice(path: str, one: str, other: str) -> str:
+    """What is said of one file chosen as two things that cannot be the same file."""
+    return f"{os.path.basename(path)} is chosen as both {one} and {other}.\nChoose a different file for one of them."
+
+
+def _in_two_boxes(o: Options, files: Sequence[str], labels: Sequence[str]) -> str:
+    """The same file in two of a berthing task's boxes. Not the shared list of other operators' files (it may hold one
+    of the task's own), nor the two timetables of the trains-at list (one plan compared on another date); a round of
+    changes may share its LTP XML when only the STP changed, but not every XML."""
+    from rstools.naming import first_lower
+    if o.mode == "places":
+        return ""
+    boxes = [(i, label, [p.strip() for p in path.split(";") if p.strip()])
+             for i, (path, label) in enumerate(zip(files, labels)) if OTHER_ROW.get(o.mode) != i]
+    if o.mode == "berth_round":
+        was, now = boxes[1][2], boxes[2][2]
+        if len(was) == len(now) and all(any(same_file(a, b) for b in now) for a in was):
+            return _at("berth:2", "The original and the updated Attune XMLs are the same, so there is nothing to add.\n"
+                                  "Choose the updated timetable's.")
+        return ""
+    seen: List[Tuple[str, str]] = []
+    for i, label, paths in boxes:
+        name = first_lower(label.removesuffix(" (optional)"))
+        for p in paths:
+            other = next((n for n, q in seen if same_file(p, q)), "")
+            if other == name:
+                return _at(f"berth:{i}", f"{os.path.basename(p)} is chosen twice in one box.\nTake one of them out.")
+            if other:
+                return _at(f"berth:{i}", twice(p, f"the {other}", f"the {name}"))
+            seen.append((name, p))
     return ""
 
 
@@ -118,7 +156,7 @@ def berthing(o: Options, files: Sequence[str]) -> str:
         if later and o.cwn_tools.get("all") and len(vpts) != 1 + len(later):
             return _at("berth:3", "To mark changes the CWN does not show, choose a VPT for each period, the first "
                                   "period's first.")
-    return ""
+    return _in_two_boxes(o, files, labels)
 
 
 def station_book(o: Options) -> Tuple[str, List[Tuple[str, str]]]:

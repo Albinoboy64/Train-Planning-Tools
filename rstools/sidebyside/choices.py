@@ -301,6 +301,14 @@ def finish_summary(mode: str, items: int, diffs: int) -> str:
                    none=f"No {items_word(mode)} to list") + "."
 
 
+def to_look_at(mode: str, result) -> List[str]:
+    """What needs looking at after a first run: that nothing was listed first, then the notes over the list (days a
+    file does not cover, files that hold no trains)."""
+    notes = [w for w in result.warnings if w and w.strip()]
+    return ([] if result.items else ["Nothing was found to list. Check these are the right files."]) + (
+        [f"{plural(len(notes), 'note')} above the list to read."] if notes else [])
+
+
 def refresh_failed_text(stamp: str, message: str) -> str:
     first = (message.splitlines() or ["Failed"])[0].strip() or "Failed"
     if first[-1] not in ".?!":

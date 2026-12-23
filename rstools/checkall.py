@@ -1,13 +1,13 @@
 """Check everything for a timetable set (stage 11 of the plan to 5.0): one run of every check its files allow, each
-saving its own report as it would on its own, and one checklist workbook with a line for each check: done, failed
-or not run (with what it needs), what it found and the file it saved. A check that fails is noted and the others
-go on."""
+saving its own report as it would on its own, and one checklist workbook with a line for each check: done, nothing
+checked, failed or not run (with what it needs), what it found and the file it saved. A check that fails is noted and
+the others go on; a run that is stopped still writes the checklist of what was done."""
 from __future__ import annotations
 
 import datetime as _dt
 import os
 from dataclasses import dataclass
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, List, NamedTuple, Optional, Sequence, Tuple
 
 from rstools.naming import plural
 from rstools.ttset import TimetableSet
@@ -16,18 +16,23 @@ Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
 
 DONE, FAILED, NOT_RUN = "Done", "Failed", "Not run"
+NOTHING = "Nothing checked"                 # it ran, and there was nothing for it to check
 
 
 @dataclass
 class Outcome:
     check: str
-    state: str                              # DONE, FAILED or NOT_RUN
+    state: str                              # DONE, NOTHING, FAILED or NOT_RUN
     found: str                              # what it found, why it failed, or what it needs
     path: str = ""                          # the report it saved
+    look: str = ""                          # what in it needs looking at ('' : nothing)
+    stopped: bool = False                   # not run, or not finished, because the run was stopped
 
     def line(self) -> str:
-        """The log's line for it (the window and the command line alike); a check that failed is a Warning:."""
-        return ("Warning: " if self.state == FAILED else "") + f"{self.check}: {self.state.lower()}. {self.found}"
+        """The log's line for it (the window and the command line alike); a check that failed, or that checked
+        nothing, is a Warning:."""
+        warn = "Warning: " if self.state in (FAILED, NOTHING) else ""
+        return f"{warn}{self.check}: {self.state.lower()}. {self.found}"
 
 
 @dataclass
@@ -38,17 +43,47 @@ class Checked:
 
     def summary(self) -> str:
         done = sum(o.state == DONE for o in self.outcomes)
+        nothing = sum(o.state == NOTHING for o in self.outcomes)
         failed = sum(o.state == FAILED for o in self.outcomes)
-        skipped = sum(o.state == NOT_RUN for o in self.outcomes)
-        said = [(n, what) for n, what in ((done, "done"), (failed, "failed"), (skipped, "not run for want of files"))
-                if n]
+        stopped = sum(o.stopped for o in self.outcomes)
+        skipped = sum(o.state == NOT_RUN and not o.stopped for o in self.outcomes)
+        said = [(n, what) for n, what in ((done, "done"), (nothing, "with nothing to check"), (failed, "failed"),
+                                          (stopped, "stopped"), (skipped, "not run for want of files")) if n]
         if not said:
             return "No checks."
         words = [f"{plural(n, 'check') if not k else f'{n:,}'} {what}" for k, (n, what) in enumerate(said)]
         return ", ".join(words) + "."
 
 
-Runner = Callable[[TimetableSet, Optional[TimetableSet], str, Log], Tuple[str, str]]
+    @property
+    def failed(self) -> bool:
+        return any(o.state == FAILED for o in self.outcomes)
+
+    @property
+    def stopped(self) -> bool:
+        return any(o.stopped for o in self.outcomes)
+
+    def look(self) -> List[str]:
+        """What needs looking at, a line for each check: those that failed first, then those that checked nothing,
+        those with something to check and those not run."""
+        order = (FAILED, NOTHING, DONE, NOT_RUN)
+        said = [(order.index(o.state), f"{o.check}: " + (o.look if o.state == DONE else
+                                                         (f"{o.state.lower()}. " if o.state != NOTHING else "")
+                                                         + o.found.partition("\n")[0]))
+                for o in self.outcomes if o.state != DONE or o.look]
+        return [text for _n, text in sorted(said, key=lambda x: x[0])]
+
+
+class Found(NamedTuple):
+    """What one check gives: the report(s) it saved, what it found, what in that needs looking at, and whether there
+    was nothing for it to check."""
+    path: str
+    text: str
+    look: str = ""
+    nothing: bool = False
+
+
+Runner = Callable[[TimetableSet, Optional[TimetableSet], str, Log], Tuple]
 
 
 @dataclass(frozen=True)
@@ -104,59 +139,72 @@ def needed(keys) -> Tuple[List[str], List[str], bool]:
             any(c.earlier for c in picked))
 
 
-def _date_splits(s: TimetableSet, _e, folder: str, log: Log) -> Tuple[str, str]:
+def _warned(warnings: Sequence[str]) -> str:
+    return f"{plural(len(warnings), 'warning')}: see the log." if warnings else ""
+
+
+def _date_splits(s: TimetableSet, _e, folder: str, log: Log) -> Found:
+    from rstools.berthing.engine import needs_eye
     from rstools.berthing.splitcheck import check
     from rstools.datesplit import load_names
     r = check(s.xmls + s.stp_xmls, folder, names=load_names(), log=log)
-    return r.chart, r.summary
+    return Found(r.chart, r.summary, "warnings to look at: see its report." if needs_eye(r) else "")
 
 
-def _merges(s: TimetableSet, _e, folder: str, log: Log) -> Tuple[str, str]:
+def _merges(s: TimetableSet, _e, folder: str, log: Log) -> Found:
     from rstools.statspack import merges
     paths, words = [], []
     for xml in s.xmls:
         path, summary = merges.run(xml, folder, log=log, vpt=s.vpts[0] if len(s.vpts) == 1 else "")
         paths.append(path)
         words.append(summary if len(s.xmls) == 1 else f"{os.path.basename(xml)}: {summary}")
-    return "; ".join(paths), " ".join(words)
+    return Found("; ".join(paths), " ".join(words))
 
 
-def _section4(s: TimetableSet, _e, folder: str, log: Log) -> Tuple[str, str]:
+def _section4(s: TimetableSet, _e, folder: str, log: Log) -> Found:
     from rstools.timetable import section4
     from rstools.timetable.s4remarks import CHECK
-    paths, words = [], []
+    paths, words, clashes, warned, nothing = [], [], 0, 0, 0
     for xml in s.xmls:
-        path, result, _statement, _start = section4.run_check(
+        path, result, statement, _start = section4.run_check(
             xml, s.section4, folder, log=log, vpt=s.vpts[0] if len(s.vpts) == 1 else "")
         paths.append(path)
         hand = sum(1 for c in result.clashes if c.outcome == CHECK)
         text = (f"{plural(len(result.clashes), 'clash')}" + (f", {hand:,} to check by hand" if hand else "")
                 if result.clashes else "No clashes") + "."
+        text = result.nothing() or text
+        nothing += bool(result.nothing())
+        clashes += len(result.clashes)
+        warned += len(statement.warnings) + len(result.warnings)
         words.append(text if len(s.xmls) == 1 else f"{os.path.basename(xml)}: {text}")
-    return "; ".join(paths), " ".join(words)
+    look = (f"{plural(clashes, 'clash')} to look at." if clashes else
+            words[0] if nothing else
+            "parts were not checked: see 'Not Checked' in its report." if warned else "")
+    return Found("; ".join(paths), " ".join(words), look, nothing == len(s.xmls))
 
 
-def _associations(s: TimetableSet, _e, folder: str, log: Log) -> Tuple[str, str]:
+def _associations(s: TimetableSet, _e, folder: str, log: Log) -> Found:
     from rstools.associations.engine import run
     r = run(s.trackers[0], s.xmls[0], s.vpts[0], folder, log=log)
-    return r.path, r.summary
+    return Found(r.path, r.summary, r.look or (f"{plural(r.issues, 'issue')} to look at." if r.issues else ""),
+                 bool(r.look))
 
 
-def _change_summary(s: TimetableSet, e: Optional[TimetableSet], folder: str, log: Log) -> Tuple[str, str]:
+def _change_summary(s: TimetableSet, e: Optional[TimetableSet], folder: str, log: Log) -> Found:
     from rstools import changesummary
     assert e is not None
     # (the loadings are evidence for the changes: how busy the trains were before them)
     r = changesummary.run(e.xmls + e.stp_xmls, s.xmls + s.stp_xmls, folder, section4=(e.section4, s.section4),
                           loadings=e.loadings, log=log)
-    return r.path, r.summary
+    return Found(r.path, r.summary, _warned(r.warnings))
 
 
-def _crew_changes(s: TimetableSet, e: Optional[TimetableSet], folder: str, log: Log) -> Tuple[str, str]:
+def _crew_changes(s: TimetableSet, e: Optional[TimetableSet], folder: str, log: Log) -> Found:
     from rstools import crewchanges
     assert e is not None
     # (the earlier timetable's turns: a new timetable's prints exist only once its crew work is planned)
     r = crewchanges.run(e.xmls + e.stp_xmls, s.xmls + s.stp_xmls, folder, log=log, prints=e.crew_prints)
-    return r.path, r.summary
+    return Found(r.path, r.summary, _warned(r.warnings))
 
 
 def _crew_read() -> bool:
@@ -215,40 +263,69 @@ def steps(s: TimetableSet, earlier: Optional[TimetableSet], keys=None) -> List[T
     return [step for c, step in zip(CHECKS, every) if c.key in want]
 
 
+def cannot_run(s: TimetableSet, earlier: Optional[TimetableSet], keys=None) -> str:
+    """Why nothing can be checked: none of the chosen checks has its files ('' when at least one has)."""
+    todo = steps(s, earlier, keys)
+    if any(runner is not None for _n, _w, runner in todo):
+        return ""
+    if not todo:
+        return "Tick at least one check."
+    if not any(s.files(k) for c in CHECKS for k in c.needs):
+        return f"{s.name} has no files yet, so there is nothing to check. Add its Attune XML first."
+    return (f"None of the checks chosen for {s.name} has the files it needs.\n"
+            + "\n".join(f"{n}: needs {w}." for n, w, _r in todo))
+
+
 def run(s: TimetableSet, earlier: Optional[TimetableSet], out_dir: str = "", log: Log = lambda m: None,
         progress: Progress = lambda f, m: None, stop: Callable[[], bool] = lambda: False,
         today: Optional[_dt.date] = None, keys=None) -> Checked:
     """Run every chosen check (`keys`, None: those chosen for the set) the set allows into a new folder in `out_dir`
     ('May 27 Proof 1 – checks 16-12-2026'), then write the checklist there. A check that fails is noted in the
-    checklist; Stop ends the run before the next check, and the checklist lists what was done."""
-    from rstools import errorlog
+    checklist; Stop ends the run, and the checklist lists what was done and what was not (nothing, and no folder,
+    when nothing had been done). SetError, and no folder, when no chosen check has its files."""
+    from rstools import cancel, errorlog
     from rstools.errors import own_words
     from rstools.fsutil import output_folder, safe_stem, unique_stem
+    from rstools.ttset import SetError
+    problem = cannot_run(s, earlier, keys)
+    if problem:
+        raise SetError(problem)
     base = output_folder(out_dir)
     day = (today or _dt.date.today()).strftime("%d-%m-%Y")
     folder = os.path.join(base, unique_stem(base, safe_stem(f"{s.name} – checks {day}"), ("",)))
     os.makedirs(folder, exist_ok=True)
     todo = steps(s, earlier, keys)
     out: List[Outcome] = []
+    ended = False
     for i, (name, needs, runner) in enumerate(todo):
         if runner is None:
             out.append(Outcome(name, NOT_RUN, f"Needs {needs}."))
             continue
-        if stop():
-            out.append(Outcome(name, NOT_RUN, "Stopped before it ran."))
+        if ended or stop():
+            ended = True
+            out.append(Outcome(name, NOT_RUN, "Stopped before it ran.", stopped=True))
             continue
-        progress(i / len(todo), f"{name}...")
-        log(f"{name}...")
         try:
-            path, found = runner(s, earlier, folder, log)
-            out.append(Outcome(name, DONE, found, path))
+            with cancel.held():                # (a Stop ends the check: the checklist is still written)
+                progress(i / len(todo), f"{name}...")
+                log(f"{name}...")
+                got = Found(*runner(s, earlier, folder, log))
+            out.append(Outcome(name, NOTHING if got.nothing else DONE, got.text, got.path, got.look))
+        except cancel.Cancelled:
+            ended = True
+            out.append(Outcome(name, NOT_RUN, "Stopped before it finished.", stopped=True))
         except Exception as exc:              # one check's fault is noted and the others still run
             text = str(exc) if isinstance(exc, own_words()) else errorlog.describe(exc)
             log(f"Warning: {name} failed: {text}")
             out.append(Outcome(name, FAILED, text))
-    progress(0.97, "Writing the checklist...")
-    checklist = write_checklist(folder, s, earlier, out)
-    progress(1.0, "Done")
+    if ended and not os.listdir(folder):       # (stopped before anything was saved: nothing is left behind)
+        os.rmdir(folder)
+        cancel.check()
+        raise cancel.Cancelled()
+    with cancel.finishing():                   # (the checklist of what was done is written whatever happens now)
+        progress(0.97, "Writing the checklist...")
+        checklist = write_checklist(folder, s, earlier, out)
+        progress(1.0, "Done")
     return Checked(folder, checklist, out)
 
 
@@ -257,7 +334,8 @@ def write_checklist(folder: str, s: TimetableSet, earlier: Optional[TimetableSet
     from rstools.fsutil import clean_cell
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     wb = new_workbook()
-    fills = {i: {DONE: "ok", FAILED: "bad", NOT_RUN: "review"}[o.state] for i, o in enumerate(out)}
+    fills = {i: {DONE: "ok", NOTHING: "review", FAILED: "bad", NOT_RUN: "review"}[o.state]
+             for i, o in enumerate(out)}
     add_sheet(wb, "Checklist", ["Check", "Result", "What it found", "Report"],
               [[o.check, o.state, clean_cell(o.found), os.path.basename(o.path) if o.path else ""] for o in out],
               [20, 10, 80, 50], fills=fills, heading=f"Checks of {s.name}",

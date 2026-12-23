@@ -31,6 +31,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools.naming import nonzero, plural
 
+from .model import TWO_KINDS
+
 Log = Callable[[str], None]
 LAYOUTS = ("merged", "separate")
 SHORT = {"time": "retimed", "inwards": "inward retimed", "dep": "inward retimed", "plat": "platform",
@@ -600,6 +602,12 @@ def _check_choices(layout: str, base_path: str, other_paths: Sequence[str], xml_
                        *vpts]:
         if not os.path.isfile(given_path):
             raise PeriodsError(f"This file could not be found:\n{given_path}")
+    from rstools.fsutil import given_twice
+    for paths, what in (([base_path, *other_paths], "CWN"), (vpts, "VPT")):
+        twice = given_twice(paths)
+        if twice:
+            raise PeriodsError(f"The same {what} is given for two periods ({os.path.basename(twice)}). Choose each "
+                               "period's own.")
 
 
 def _read_periods(base_path: str, other_paths: Sequence[str], reorder: bool, log: Log,
@@ -621,6 +629,8 @@ def _read_periods(base_path: str, other_paths: Sequence[str], reorder: bool, log
                     raise PeriodsError(str(exc)) from exc
             periods.append(read_period(use, formats=n == 0))
             periods[-1].path = path
+        if len({p.model.workings() for p in periods}) > 1:
+            raise PeriodsError(TWO_KINDS)
     finally:
         if temp:
             shutil.rmtree(temp, ignore_errors=True)
@@ -827,7 +837,10 @@ def combine(base_path: str, other_paths: Sequence[str], names: Optional[Sequence
     for (n, kind), hcs in trains.items():
         counts[others[n].name][kind] = len(hcs)
     return {"path": out, "warnings": warnings, "counts": counts,
-            "summary": _summary(base, others, counts, layout)}
+            "summary": _summary(base, others, counts, layout),
+            "look": [] if xml_path else
+            [f"{p.name} has no tab in common with {base.name}, so nothing was compared with it."
+             for p in others if not set(p.model.sheets) & set(base.model.sheets)]}
 
 
 def _elsewhere(sm, found: List[Diff], changes: Dict[str, List[Tuple[Set[int], str, str]]], period: int,

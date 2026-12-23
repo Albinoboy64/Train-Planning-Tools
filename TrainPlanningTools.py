@@ -238,7 +238,12 @@ def main(argv):
     formats.take()                    # (only this command's files: none left from earlier in the process)
     try:
         runners[first](argv[1:]) if first in runners else cli(argv)
+    except SystemExit as exc:
+        if exc.code:                  # (a file that failed was not 'read as usual')
+            formats.take()
+        raise
     except Exception as exc:          # an error no command expected: saved to error.log, Error: line, exit code 1
+        formats.take()
         _fail(exc)
     finally:                          # what the files had that the app does not read (rstools.formats)
         for note in formats.take():

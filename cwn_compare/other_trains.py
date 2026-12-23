@@ -243,7 +243,7 @@ def default_stem(path: str) -> str:
 def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", name: str = "",
                      log: Log = lambda _m: None) -> Result:
     """Save a copy of a CWN or platform workings with other operators' trains added (see the module notes)."""
-    from rstools.fsutil import output_folder, save_output, unique_stem
+    from rstools.fsutil import given_twice, output_folder, save_output, unique_stem
 
     from .days import coverage
     from .loader import LoadError, load_any
@@ -252,6 +252,8 @@ def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", n
         raise OtherTrainsError(f"This file could not be found:\n{path}")
     if not other_paths:
         raise OtherTrainsError("Choose the other operators' files (Attune XML, VPT or CIF).")
+    if given_twice([path, *other_paths]):
+        raise OtherTrainsError("The same file is given twice. Choose each file once.")
     try:
         plans = O.load(other_paths, log)
     except O.OthersError as exc:
@@ -277,7 +279,8 @@ def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", n
     save_output(lambda: save_workbook(wb, out), out, OtherTrainsError)
     ops = ", ".join(sorted({O.operator(p) for p in plans}))
     return Result(out, summary=f"{plural(added, 'row')} of other operators' trains ({ops}) added, in grey italics.",
-                  warnings=warnings)
+                  warnings=warnings, look=[] if added else ["No train was added: none in the other operators' files "
+                                                            "runs at these tabs' stations on their days."])
 
 
 def add_to_workbook(wb, model, plans, cover: Set[int], log: Log = lambda _m: None) -> Tuple[int, List[str]]:

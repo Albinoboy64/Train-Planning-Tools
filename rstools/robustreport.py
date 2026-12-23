@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 from collections import defaultdict
-from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.naming import agree, plural
 from rstools.days import weekdays_text
@@ -598,12 +598,32 @@ def summary(rep: Report) -> str:
             + "." + (" The new timetable replayed too." if rep.new else ""))
 
 
+def look(rep: Report) -> List[str]:
+    """What needs looking at first in the check's result: that nothing was measured, and why."""
+    check = rep.query.check
+    had: Any = {"turnarounds": rep.links, "crew": rep.links, "connections": rep.connections,
+                "platforms": rep.stays}.get(check)
+    if not rep.runs.by:
+        return ["Nothing was measured: no real running was found for these trains and dates."]
+    if check != "replay" and not had:
+        what = {"turnarounds": "turnarounds", "crew": "crew changeovers", "connections": "booked connections",
+                "platforms": "platform stays"}[check]
+        return [f"Nothing was measured: no {what} were found."]
+    if check in ("turnarounds", "crew") and not ranked_links(rep.links) or (
+            check == "connections" and not ranked_connections(rep.connections)):
+        return ["Nothing was measured: too few runs were recorded on ordinary days."]
+    if check == "replay" and not rep.runs.ordinary:
+        return ["Nothing was replayed: there was no ordinary day of real running."]
+    return []
+
+
 @dataclass
 class Done:
     path: str
     workbook: str
     report: Report
     summary: str
+    look: List[str] = field(default_factory=list)       # what needs looking at first (nothing measured)
 
 
 def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: None, progress=lambda f, m: None,
@@ -612,10 +632,15 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: Non
     from rstools.docexport import write_docx
     from rstools.fsutil import output_folder, unique_stem
     rep = run_check(q, key, log, progress, stop, opener, where)
+    first = look(rep)
+    for text in first:
+        log("Warning: " + text)
+        if rep.runs.by:                                 # (with no running at all, the report's notes say so already)
+            rep.notes.append(text)
     progress(0.95, "Writing the report...")
     folder = output_folder(out_dir)
     stem = unique_stem(folder, name or default_name(q), (".docx", ".xlsx"))
     path = os.path.join(folder, stem + ".docx")
     write_docx(path, CHECK_TITLES[q.check], doc_sections(rep))
     book = write_workbook(os.path.join(folder, stem + ".xlsx"), rep)
-    return Done(path, book, rep, summary(rep))
+    return Done(path, book, rep, summary(rep), first)

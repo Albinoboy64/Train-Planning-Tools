@@ -2,7 +2,8 @@
 day picks under a row of days, how long a run took, and the Settings page a message names."""
 from __future__ import annotations
 
-from typing import Sequence, Tuple
+import re
+from typing import List, Sequence, Tuple
 
 
 DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend", lambda d: d >= 5),
@@ -10,6 +11,7 @@ DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend",
 
 
 READY = "Ready. Press F5 to run."
+NOT_RUN = "Not run: see the message"
 STOPPED = "Stopped: nothing was saved"
 
 
@@ -48,16 +50,46 @@ def settings_page_in(text: str, pages: Sequence[str] = SETTINGS_PAGES) -> str:
     return ""
 
 
+_SENTENCE = re.compile(r"(?<!\be\.g)(?<!\bi\.e)(?<!\betc)(?<!\bNo)\. (?=[^a-z])")     # (a full stop that ends one)
+
+
 def problem_parts(text: str) -> Tuple[str, str]:
     """A message's headline and the rest, for the result bar: its first line, or its first sentence when that line
-    is long ('Add your key in Settings > Accounts and keys.', then how to get one)."""
-    first, _sep, rest = text.partition("\n")
-    if len(first) > 90 and ". " in first:
-        first, more = first.split(". ", 1)
-        first, rest = first + ".", more + ("\n" + rest if rest else "")
-    return first, rest.strip()
+    is long ('Add your key in Settings > Accounts and keys.', then how to get one). 'e.g.' does not end one."""
+    first, _sep, rest = text.strip().partition("\n")
+    end = _SENTENCE.search(first) if len(first) > 90 else None
+    if end is not None:
+        first, more = first[:end.start() + 1], first[end.end():]
+        rest = more + ("\n" + rest if rest else "")
+    return first.strip(), rest.strip()
 
 
-def took(seconds: float) -> str:
-    """'Finished in 3.2 s': the status line when a run ends."""
-    return "Finished in " + duration(seconds)
+# ------------------------------------------------------------------------------------------- how a run ended
+# One rule for every page (phase 2 of the plan after 5.0.29): a failure is red and is never notified as a success; a
+# run that measured or matched nothing, or left something to look at, is amber and says so first; green means it ran
+# and there is nothing to look at.
+def result_state(look: Sequence[str] = (), failed: bool = False) -> str:
+    """'error', 'warn' or 'ok' for a run that ended: `look` is what needs looking at, in words."""
+    return "error" if failed else "warn" if any(look) else "ok"
+
+
+MOST_SHOWN = 3          # what to look at shown in the result bar (every line of it is under Details)
+
+
+def look_lines(look: Sequence[str]) -> List[str]:
+    """What needs looking at, for the result bar: the first few, then how many more there are."""
+    look = [t for t in look if t]
+    if len(look) <= MOST_SHOWN + 1:
+        return look
+    return [*look[:MOST_SHOWN], f"({len(look) - MOST_SHOWN} more under Details.)"]
+
+
+def result_words(parts: Sequence[str]) -> str:
+    """The words under a result's title, a line each: what needs looking at first, then what the run found."""
+    return "\n".join(t.strip() for t in parts if t and t.strip())
+
+
+def took(seconds: float, state: str = "ok") -> str:
+    """'Finished in 3.2 s': the status line when a run ends, saying so when there is something to look at."""
+    more = {"warn": ": something needs checking", "error": ": something failed"}.get(state, "")
+    return "Finished in " + duration(seconds) + more

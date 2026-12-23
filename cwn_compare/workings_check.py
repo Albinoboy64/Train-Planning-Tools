@@ -79,6 +79,7 @@ class Checked:
     summary: str
     findings: List[Finding] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
+    unchecked: List[str] = field(default_factory=list)      # what could not be checked, in words
 
 
 def _time(text: str) -> Optional[int]:
@@ -265,12 +266,14 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     lay = station_layout(str(wb[first.title]["A1"].value or ""))
     log(f"Station: {lay.name}")
     notes: List[str] = []
+    unchecked: List[str] = []
     st = TL.station_of(TPR_NAMES.get(lay.name, lay.name))
     plat_metres = dict(st.platforms) if st else {}
     reoccupy = list(st.reoccupy) if st else []
     if not plat_metres:
         notes.append(f"Note: no platform lengths are kept for {lay.name}, so lengths were not checked. Add the "
                      "route's Timetable Planning Rules on the track map (Maps > Add PDFs...).")
+        unchecked.append(f"Train lengths were not checked: no platform lengths are kept for {lay.name}.")
     default = DEFAULT_MARGIN if margin is None else margin
     if not reoccupy:
         notes.append(f"Note: the TPRs kept give no platform re-occupation margin for {lay.name}, so "
@@ -279,6 +282,8 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     metres = {r.cls: float(r.length) for r in fleet if r.length}
     fleet_cars = {r.cls: int(r.cars) for r in fleet if r.cars}
     findings: List[Finding] = []
+    if not any(stays(sm, metres, fleet_cars) for sm in tabs.values()):
+        unchecked.insert(0, "Nothing was checked: no train on the day tabs has a platform and times.")
     for day, sm in sorted(tabs.items()):
         findings += check_tab(day, sm, plat_metres, reoccupy, metres, fleet_cars, default)
     for n in notes:
@@ -308,4 +313,4 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     summary = (f"Checked {plural(len(tabs), 'day tab')} of the {lay.name} workings: "
                + (", ".join(parts) if parts else "nothing found") + ".")
     log(f"Saved: {out}")
-    return Checked(out, summary, findings, notes)
+    return Checked(out, summary, findings, notes, unchecked)
