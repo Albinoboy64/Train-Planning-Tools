@@ -186,7 +186,10 @@ jobs:
       - name: Install pip-audit (its own hash-checked pins, apart from the app's)
         run: python -m pip install --require-hashes -r packaging/audit-requirements.txt
       - name: Audit the pinned packages (the app's and the Qt window's) for known vulnerabilities
-        run: pip-audit --strict --disable-pip --require-hashes -r packaging/build-requirements.txt -r packaging/qt-requirements.txt
+        # One advisory is let through (the owner's choice, 23 Dec 2026, as in the main app): CVE-2026-137940, Pillow's ImageMath can
+        # crash on a crafted TIFF; no fixed release yet, and the app ships neither ImageMath nor Pillow's image format
+        # readers. tests/test_release.py fails once the Pillow pin changes, so it is looked at again then.
+        run: pip-audit --strict --disable-pip --require-hashes --ignore-vuln CVE-2026-137940 -r packaging/build-requirements.txt -r packaging/qt-requirements.txt
 
   lowest:
     # The tests with the oldest versions requirements.txt allows (.github/workflows/lowest.yml, which also runs them

@@ -284,3 +284,12 @@ def test_bundled_assets_resolve_when_frozen(tmp_path, monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(gui_shell)
+
+
+def test_the_audit_exception_lapses_with_the_pin_it_was_judged_for():
+    """pip-audit lets one advisory through (Pillow's ImageMath, which the app does not ship), only while Pillow is
+    pinned at the version it was judged for."""
+    flow = _read(".github", "workflows", "build-windows.yml")
+    assert re.findall(r"--ignore-vuln (\S+)", flow) == ["CVE-2026-137940"]
+    assert "pillow==13.0.0 " in _read("packaging", "build-requirements.txt"), "check whether it still needs ignoring"
+    assert '"PIL._imagingmath"' in _read("packaging", "TrainPlanningTools.spec")
