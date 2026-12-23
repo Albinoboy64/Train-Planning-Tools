@@ -303,10 +303,11 @@ class Difference(NamedTuple):
     note: str
 
 
-def compare(a: str, b: str, threshold: float = THRESHOLD) -> Tuple[List[Difference], bool]:
+def compare(a: str, b: str, threshold: float = THRESHOLD,
+            pictures_in: Callable[[str], Dict[str, str]] = _pictures_in) -> Tuple[List[Difference], bool]:
     """(each picture that is missing from a set or differs, whether any is missing or differs by more than the
-    threshold)."""
-    in_a, in_b = _pictures_in(a), _pictures_in(b)
+    threshold). pictures_in: a set's pictures by name (qt_snapshots.py names its own another way)."""
+    in_a, in_b = pictures_in(a), pictures_in(b)
     out = []
     bad = False
     for name in sorted(set(in_a) | set(in_b)):
@@ -325,12 +326,13 @@ def compare(a: str, b: str, threshold: float = THRESHOLD) -> Tuple[List[Differen
     return out, bad
 
 
-def show_compare(a: str, b: str, threshold: float = THRESHOLD, said: Callable[[str], None] = print) -> int:
+def show_compare(a: str, b: str, threshold: float = THRESHOLD, said: Callable[[str], None] = print,
+                 pictures_in: Callable[[str], Dict[str, str]] = _pictures_in) -> int:
     for f in (a, b):
         if not os.path.isdir(f):
             raise SystemExit(f"No such folder: {f}")
-    found, bad = compare(a, b, threshold)
-    count = len(_pictures_in(a).keys() | _pictures_in(b).keys())
+    found, bad = compare(a, b, threshold, pictures_in)
+    count = len(pictures_in(a).keys() | pictures_in(b).keys())
     for d in found:
         said(f"{d.name}: {d.note}" + ("" if d.share is None else f", {d.share:.4%} of its pixels changed"))
     said(f"{count - len(found)} of {count} pictures the same" + ("" if not found else

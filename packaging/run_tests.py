@@ -117,7 +117,8 @@ def run_hidden(argv: Sequence[str], cwd: Optional[str] = None, env: Optional[Dic
     """argv run on a new private desktop (Windows), its exit code returned; the desktop is closed afterwards and the
     process (with any it started) is ended if this one stops first (a job object that kills on close). env: more
     variables for that process only. home: a temporary folder made with this prefix for its LOCALAPPDATA and
-    APPDATA (never the owner's data), removed afterwards."""
+    APPDATA (never the owner's data), removed afterwards; a TPT_DATA_DIR set in this one's own environment is not
+    passed on, as the app would keep its settings there instead (5.0.30: window pictures shared one error log)."""
     if not env and not home:
         return _on_desktop(argv, cwd)
     import shutil
@@ -127,6 +128,7 @@ def run_hidden(argv: Sequence[str], cwd: Optional[str] = None, env: Optional[Dic
     os.environ.update(env or {})
     if folder:
         os.environ.update(LOCALAPPDATA=folder, APPDATA=folder)
+        os.environ.pop("TPT_DATA_DIR", None)
     try:
         return _on_desktop(argv, cwd)
     finally:

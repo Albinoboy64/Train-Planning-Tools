@@ -52,9 +52,11 @@ def load(path: str) -> Dict[str, Any]:
 
 @contextlib.contextmanager
 def private_data(folder: str) -> Iterator[str]:
-    """LOCALAPPDATA and APPDATA pointed at folder while the block runs, then put back as they were."""
-    old = {k: os.environ.get(k) for k in DATA_VARS}
+    """LOCALAPPDATA and APPDATA pointed at folder while the block runs (and TPT_DATA_DIR, which would win over
+    both, taken out), then put back as they were."""
+    old = {k: os.environ.get(k) for k in (*DATA_VARS, "TPT_DATA_DIR")}
     os.environ.update({k: folder for k in DATA_VARS})
+    os.environ.pop("TPT_DATA_DIR", None)
     try:
         yield folder
     finally:

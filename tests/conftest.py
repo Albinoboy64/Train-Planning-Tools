@@ -116,6 +116,35 @@ def slowest(stats, count: int = 10) -> list:
     return sorted(calls, reverse=True)[:count]
 
 
+FAILURES_LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "build", "test-failures.log")
+
+
+def failures_text(stats, seed: str, when: str) -> str:
+    """Each failed test's whole report, with the run's date and order, '' when none failed."""
+    failed = [rep for kind in ("failed", "error") for rep in stats.get(kind, ()) if hasattr(rep, "longreprtext")]
+    if not failed:
+        return ""
+    head = f"==== {when}, --randomly-seed={seed or 'none'}, {len(failed)} failed\n"
+    return head + "".join(f"---- {rep.nodeid} ({getattr(rep, 'when', '')})\n{rep.longreprtext}\n"
+                          + "".join(f"[{name}]\n{text}\n" for name, text in rep.sections) for rep in failed)
+
+
+def _keep_failures(terminalreporter, seed: str) -> None:
+    """Failures are kept in build/test-failures.log, whatever the run's output was cut down to: a test that failed
+    once in a busy run on 23 Dec 2026 could not be explained later, as only its name had been kept."""
+    if hasattr(terminalreporter.config, "workerinput"):
+        return
+    text = failures_text(terminalreporter.stats, seed, time.strftime("%Y-%m-%d %H:%M"))
+    if text:
+        try:
+            os.makedirs(os.path.dirname(FAILURES_LOG), exist_ok=True)
+            with open(FAILURES_LOG, "a", encoding="utf-8", errors="replace") as fh:
+                fh.write(text)
+            terminalreporter.write_line("The failures' full text is kept in build/test-failures.log.")
+        except OSError:
+            pass
+
+
 def pytest_terminal_summary(terminalreporter):
     """The run's test count and time and the random test order's seed (so a failure that depends on the order can
     be run again in the same order, `--randomly-seed=N`) in GitHub's run summary, and the speed figures tests
@@ -123,6 +152,7 @@ def pytest_terminal_summary(terminalreporter):
     never checked against a limit, as a busy PC makes any test slower (4.37.26). The figures come back from
     pytest -n's workers with each test's report."""
     seed = _order_seed(terminalreporter.config)
+    _keep_failures(terminalreporter, seed)
     summary = None if hasattr(terminalreporter.config, "workerinput") else os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:                                       # (pytest -n's workers write none: the main run has it all)
         took = time.monotonic() - _STARTED[0] if _STARTED else 0.0
@@ -183,6 +213,7 @@ def _private_folders(tmp_path_factory, monkeypatch):
     folder = str(base / "appdata")
     for k in ("LOCALAPPDATA", "APPDATA"):
         monkeypatch.setenv(k, folder)
+    monkeypatch.delenv("TPT_DATA_DIR", raising=False)       # (it wins over both: every test shared one data folder)
     for k in ("HOME", "USERPROFILE"):
         monkeypatch.setenv(k, str(base / "home"))
     monkeypatch.setattr(fsutil, "downloads_dir", lambda: str(base / "Downloads"))
