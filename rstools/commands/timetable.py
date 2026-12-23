@@ -5,6 +5,7 @@ import argparse
 import os
 import sys
 
+from rstools.run_texts import warned
 from rstools.commands.base import _fail, _local_out, _operators, _parser
 from rstools.naming import plural
 
@@ -165,7 +166,7 @@ def _section4_cli(a):
     path, res, st, _start = run_check(a.s4_check, a.s4, output_folder(a.out), a.name, a.format, log=print,
                                       vpt=a.vpt or "", others=a.other_vpt)
     for w in st.warnings + res.warnings:
-        print("Warning:", w)
+        print(warned(w))
     print(f"{plural(res.trains, 'train')} in a possession window; {plural(len(res.clashes), 'clash')}, "
           f"{len(res.exempt):,} lifted by the remarks, {plural(len(res.skipped), 'train')} not checked"
           + (f"; {res.by_line:,} settled by the VPT's running lines" if res.by_line else ""))

@@ -2,6 +2,7 @@
 
 import os
 
+from rstools.run_texts import warned
 from rstools.commands.base import _fail, _local_out, _operators, _parser
 from rstools.naming import plural
 
@@ -44,7 +45,7 @@ def statspack_cli(argv):
                                             missing=_print_warnings)
         print(summary)
         for w in warnings:
-            print("Warning:", w)
+            print(warned(w))
         for p in paths:
             print("Saved:", p)
     except StatsPackError as exc:
@@ -64,7 +65,8 @@ def _statspack_parser():
     ap.add_argument("--old-trent", help="original plan TRENT print (compare two plans)")
     ap.add_argument("--old-pack", help="original stats pack (compare two packs)")
     ap.add_argument("--new-pack", help="updated stats pack (compare two packs)")
-    ap.add_argument("--days", default=",".join(DAYS), help="e.g. MO,TO,WO (default: every day)")
+    ap.add_argument("--days", default=",".join(DAYS), help="the days to count, separated by commas: "
+                    + ",".join(DAYS) + " (default: every day)")
     ap.add_argument("--operators", default="SNGX,TLGN", help="operators whose diagrams count (default: SNGX,TLGN)")
     ap.add_argument("--fleets", default="", help="comma-separated fleets (default: all)")
     ap.add_argument("--output", choices=STATSPACK_OUTPUTS, default="totals_days",

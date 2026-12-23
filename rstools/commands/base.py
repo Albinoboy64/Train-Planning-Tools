@@ -1,14 +1,105 @@
 """Shared by every command: its parser, how a failed run ends, and the options several commands read."""
 
 import argparse
+import difflib
 import os
+import re
 import sys
+from typing import Iterable, NoReturn
+
+# one whole command for each, at the end of its --help ('' is the CWN comparison, which has no command name)
+EXAMPLES = {
+    "": '--original "SX Dec 26.xlsx" --updated "SX May 27.xlsx" --name "SX May 27 comparison"',
+    "reorder": '"SX May 27.xlsx" --by-time',
+    "cwn-split": '"SX May 27.xlsx" --xml "May 27.xml" --colour Yellow',
+    "cwn-build": '"May 27.xml" --vpt "May 27.vpt" --days SX --week 2027-05-17',
+    "cwn-periods": '"SX Dec 26.xlsx" "SX Feb 27.xlsx" --layout merged',
+    "date-splits": '"May 27.xml" --operators SNGX,TLGN',
+    "merge-check": '"May 27.xml" --vpt "May 27.vpt"',
+    "change-summary": '--old "Dec 26.xml" --new "May 27.xml" --operators SNGX,TLGN',
+    "change-check": '--summary "Change summary.docx" --old "Dec 26.xml" --new "May 27.xml" '
+                    '--before 2027-04-12:2027-05-14 --after 2027-05-17:2027-06-18 --days SX',
+    "crowding": '--xml "May 27.xml" --loadings "Loadings.xlsx" --days SX --source none',
+    "robustness": '--check turnarounds --xml "May 27.xml" --days SX',
+    "statspack": '--xml "May 27.xml" --trent "Vehicle layout.docx" --days MO,TO,WO,THO,FO',
+    "timetable": '--prints "Dec 26.pdf" --vs "May 27.pdf" --passenger-only',
+    "section4": '--xml "May 27.xml" --pdf "Section 4.pdf"',
+    "stationbook": '--xml "May 27.xml" --station "London Kings Cross" --platforms 9-11',
+    "berthing": '--xml "May 27.xml" --layout "Berthing chart.xlsx" --issue "Proof 1"',
+    "workings-berthing": '--workings "Workings.xlsx" --xml "May 27.xml"',
+    "workings-check": '"Workings.xlsx" --margin 3',
+    "other-trains": '--file "Workings.xlsx" --others "Other operator.cif"',
+    "associations": '--base "Tracker.xlsx" --xml "May 27.xml" --vpt "May 27.vpt"',
+    "changes-sheet": '--report "Changes.pdf" --vpt "May 27.vpt"',
+    "running": '--from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 --days weekday',
+    "delays": '"Dec 26.xml" --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 --days SX',
+    "trains-at": '"May 27.xml" --places "Brighton; HHE" --dates 2027-05-17',
+    "live-learn": '--hours 2',
+    "crew-rules": '--prints "Crew print.docx" --xml "May 27.xml"',
+    "crew-changes": '--old "Dec 26.xml" --new "May 27.xml" --prints "Crew print.docx"',
+    "crew-reliefs": '--xml "May 27.xml" --days SX --least 5',
+    "crew-cancellations": '--dates 2026-11-02:2026-11-27 --days SX',
+    "timetable-work": '"Dec 26.xml" "May 27.xml" --prints "Crew print.docx"',
+    "rsid-check": '"May 27.vpt" --earlier "Dec 26.vpt"',
+    "check-pc": '--samples-only',
+    "stp-macro": '--name "STP macro"',
+    "timetable-set": 'save "May 27" --xml "May 27.xml" --vpt "May 27.vpt"',
+    "exchange": 'send "SX May 27.xlsx"',
+}
+
+
+def example(command: str) -> str:
+    """The end of a command's --help: one whole command."""
+    args = EXAMPLES.get(command, "")
+    return "example: " + " ".join(x for x in ("TrainPlanningTools-cli", command, args) if x) if args else ""
+
+
+class _Help(argparse.HelpFormatter):
+    """--help with a plain word for what an option takes (FILE, STATION), never the code's own name for it."""
+    _WORDS = {"out": "FOLDER", "original_folder": "FOLDER", "records": "FOLDER", "operators": "OPERATOR,...",
+              "days": "DAYS", "service_groups": "GROUP,...", "seats_group": "GROUP", "seats_corridor": "CORRIDOR",
+              "seats_from": "STATION", "seats_to": "STATION", "flag_miles": "MILES", "unit_reports": "REPORT,...",
+              "compare_date": "DATE"}
+
+    def _get_default_metavar_for_optional(self, action):
+        if action.dest in self._WORDS:
+            return self._WORDS[action.dest]
+        if action.nargs in ("+", "*") or action.dest.endswith(("_xml", "_trent", "_pack", "_list")):
+            return "FILE"
+        return action.dest.rsplit("_", 1)[-1].upper()
+
+    def _fill_text(self, text, width, indent):
+        # (the example stays on one line, to be copied whole)
+        return indent + text if text.startswith("example: ") else super()._fill_text(text, width, indent)
+
+
+def nearest(word: str, known: Iterable[str]) -> str:
+    """The one of `known` most like a mistyped word ('' when none is near)."""
+    near = difflib.get_close_matches(word.lower(), list(known), n=1, cutoff=0.6)
+    return near[0] if near else ""
+
+
+class _Parser(argparse.ArgumentParser):
+    """A command's parser: a mistake is answered with the one line that says what it is (and the option most like a
+    mistyped one), then where the options are listed, not with the whole usage block above it."""
+
+    def __init__(self, **kwargs) -> None:
+        kwargs.setdefault("allow_abbrev", False)
+        kwargs.setdefault("formatter_class", _Help)
+        super().__init__(**kwargs)
+
+    def error(self, message: str) -> NoReturn:
+        wrong = re.match(r"unrecognized arguments: (--[\w-]+)", message)
+        near = nearest(wrong.group(1), self._option_string_actions) if wrong else ""
+        self.exit(2, f"{self.prog}: error: {message}" + (f". Did you mean {near}?" if near else "")
+                  + f"\nRun {self.prog} --help to see its options.\n")
 
 
 def _parser(**kwargs) -> argparse.ArgumentParser:
     """A command's parser. Options must be spelt in full: an abbreviation could come to mean another option when
     one is added."""
-    return argparse.ArgumentParser(allow_abbrev=False, **kwargs)
+    kwargs.setdefault("epilog", example(kwargs.get("prog", "").partition(" ")[2]))
+    return _Parser(**kwargs)
 
 
 def _fail(exc: BaseException):

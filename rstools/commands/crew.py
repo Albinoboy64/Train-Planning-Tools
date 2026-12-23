@@ -45,7 +45,8 @@ def crew_reliefs_cli(argv):
                              "with the walk between the platforms and to the signing-on point (the compendium's "
                              "walking times, else estimated from the map), or how the crew travels there")
     ap.add_argument("--xml", nargs="+", required=True, help="the timetable's Attune XML (and its STP XMLs)")
-    ap.add_argument("--days", default="SX", help="days-run code (default SX: Mondays to Fridays)")
+    ap.add_argument("--days", default="SX", help="the days of the week as a days-run code, e.g. SX, SO, SuO "
+                    "(default SX)")
     ap.add_argument("--least", type=int, default=crewstands.LEAST // 60,
                     help=f"the least stand counted, in minutes (default {crewstands.LEAST // 60})")
     ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN")
@@ -78,7 +79,8 @@ def crew_cancellations_cli(argv):
                              "turns and depots of the crew prints read under Settings > Crew rules, by turn, depot, "
                              "day and hour")
     ap.add_argument("--dates", required=True, help="first and last date, YYYY-MM-DD:YYYY-MM-DD")
-    ap.add_argument("--days", default="", help="days-run code, e.g. SX (default: every day)")
+    ap.add_argument("--days", default="", help="the days of the week as a days-run code, e.g. SX, SO, SuO "
+                    "(default: every day)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
@@ -131,8 +133,11 @@ def crew_rules_cli(argv):
         except (OSError, ValueError, PrintError) as exc:
             print(f"Error: {exc}")
             sys.exit(1)
-        print(f"{said}. The relief points list has {len(reliefs.keep('relief_points', rows))} rows; "
-              f"{len(reliefs.only_worked(work)):,} trains worked are kept for the date splits report.")
+        from rstools.naming import agree, plural
+        worked = len(reliefs.only_worked(work))
+        print(f"{said}. The relief points list has "
+              f"{plural(len(reliefs.keep('relief_points', rows)), 'row')}; {plural(worked, 'train')} worked "
+              f"{agree(worked, 'is', 'are')} kept for the date splits report.")
         reliefs.keep("crew_work", work)
         reliefs.keep("crew_turns", turns)
     if a.compendiums:

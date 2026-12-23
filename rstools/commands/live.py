@@ -66,7 +66,7 @@ def running_cli(argv):
     ap.add_argument("--dates", required=True, metavar="FIRST:LAST",
                     help="the days to look at, e.g. 2026-11-02:2026-11-27 (or 02/11/2026:27/11/2026)")
     ap.add_argument("--days", choices=["weekday", "saturday", "sunday"], default="weekday",
-                    help="weekdays (Monday to Friday), Saturdays or Sundays (default weekday)")
+                    help="weekdays (Monday to Friday), Saturdays or Sundays, the three HSP keeps (default weekday)")
     ap.add_argument("--operators", default="", help="only these operators' trains, e.g. GX,SN (Darwin's codes)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")

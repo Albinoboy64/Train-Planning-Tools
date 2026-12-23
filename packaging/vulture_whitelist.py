@@ -70,6 +70,7 @@ _.set_operator  # method: tpt_qt/settings_window.py
 _.updatePaintNode  # method: tpt_qt/trackmap/sample.py, tpt_qt/trackmap/scene.py
 _.wheelEvent  # method: tpt_qt/trackmap/scene.py
 _._tracks_on  # property: tpt_qt/trackmap/network.py
+_._get_default_metavar_for_optional  # method (argparse calls it): rstools/commands/base.py
 _.financial_year  # property: rstools/raildate.py
 _.tids  # property: rstools/timetable/tovr.py
 bridges  # variable: rstools/network/model.py

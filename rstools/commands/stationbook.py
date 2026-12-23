@@ -68,7 +68,7 @@ def stationbook_cli(argv):
         except StationBookError as exc:
             _fail(exc)
         for station, path, warnings, summary, error in results:
-            print(f"{station}: " + (f"Error: {error}" if error else f"{summary} -> {path}"))
+            print(f"{station}: " + (f"Error: {error}" if error else f"{summary} Saved: {path}"))
             for w in warnings:
                 print("  Warning:", w)
         sys.exit(1 if any(r[4] for r in results) else 0)

@@ -113,7 +113,7 @@ from rstools import lazyload
 
 lazyload.switch_on()                   # (the app's own imports load when first used: rstools.lazyload)
 from rstools.commands import COMMANDS  # noqa: E402
-from rstools.commands.base import _fail  # noqa: E402
+from rstools.commands.base import _fail, nearest  # noqa: E402
 from rstools.commands.berthing import (berthing_cli, date_splits_cli, trains_at_cli,  # noqa: E402
                                        workings_berthing_cli, workings_check_cli)
 from rstools.commands.changes import (change_check_cli, change_summary_cli, crowding_cli,  # noqa: E402
@@ -148,7 +148,7 @@ if _FROM_CLI:
             pass
 
 # Exit codes: 0 done; 1 the run failed (an Error: line; an error no reader explained also goes in error.log);
-# 2 the command was given wrongly (a usage line and 'error: ...' on stderr), refused before any input is read.
+# 2 the command was given wrongly ('error: ...' on stderr), refused before any input is read.
 # The engines are imported only once the arguments are checked, so --help and a mistake answer at once.
 
 
@@ -231,8 +231,10 @@ def main(argv):
     first = argv[0].lower()
     runners = _runners()
     if first not in runners and not argv[0].startswith("-"):
-        sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
-                         "or compare CWNs with --original and --updated; run with --help for the options)\n")
+        near = nearest(first, COMMANDS)
+        sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}'."
+                         + (f" Did you mean {near}?" if near else "")
+                         + "\nRun TrainPlanningTools --help to see the commands.\n")
         sys.exit(2)
     from rstools import formats
     formats.take()                    # (only this command's files: none left from earlier in the process)

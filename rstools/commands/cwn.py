@@ -36,7 +36,8 @@ def cli(argv):
     ap.add_argument("--exact-text", action="store_true",
                     help="report differences in spacing / punctuation in destinations and notes")
     ap.add_argument("--exclude", default="", help="comma-separated categories to strip, e.g. PLATFORM,STOCK")
-    ap.add_argument("--days", default="", help="check and output only trains running on these days, e.g. MO,FO")
+    ap.add_argument("--days", default="", help="check and output only trains running on these days, separated "
+                    "by commas, e.g. MO,FO")
     a = _local_out(ap, ap.parse_args(argv))
     a.colour = _colour(ap, a.colour)
     if a.acwn and a.highlight_only:
@@ -99,7 +100,7 @@ def cli(argv):
 
         def done(n, total, orig, upd, res, err):
             print(f"[{n}/{total}] {os.path.basename(upd)}: "
-                  + (f"{plural(res['changes'], 'change')} -> {res['cwn']}" if res else f"Error: {err}"))
+                  + (f"{plural(res['changes'], 'change')}. Saved: {res['cwn']}" if res else f"Error: {err}"))
             if not res:
                 bad.append(upd)
         try:
