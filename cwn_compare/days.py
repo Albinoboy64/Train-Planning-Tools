@@ -71,6 +71,16 @@ def sheet_day(sm: SheetModel) -> Optional[int]:
     return tab_day(sm.key) if "cars" in sm.cols else None
 
 
+# a key to the day codes on the cover ('SO – Saturdays only', 'SX = Saturdays excepted') says nothing about the days
+# the CWN is for
+_LEGEND = re.compile(r"\b([A-Za-z]{2,7})\s*[-–:=]\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?[\s,&]*(?:and\s+)?)+"
+                     r"(?:only|excepted|except|excluded)\b", re.I)
+
+
+def _not_a_legend(m: re.Match) -> str:
+    return " " if split_code(m.group(1)) else m.group(0)
+
+
 def coverage(model: CWNModel, path: str = "") -> Tuple[Set[int], bool]:
     """(days the CWN covers, whether that had to be assumed). Assumed means neither the wording nor
     the DAYS codes say which days it is for; every day is then offered."""
@@ -79,7 +89,7 @@ def coverage(model: CWNModel, path: str = "") -> Tuple[Set[int], bool]:
         return tab_days, False
     found: Set[int] = set()
     name = os.path.splitext(os.path.basename(path or ""))[0]
-    text = " ".join([model.day_hint, name.replace("_", " ")])
+    text = " ".join([_LEGEND.sub(_not_a_legend, model.day_hint), name.replace("_", " ")])
     for pattern, days in _HINTS:
         if pattern.search(text):
             found |= days
