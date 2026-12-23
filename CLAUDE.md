@@ -28,6 +28,12 @@
   `tests/conftest.py`), never checked against a limit, as a busy PC slows every test. A guard against a runaway
   search (a ReDoS, a quadratic join) may keep a wall-clock limit when it is at least 50 times what the code takes
   and the fault it catches takes minutes.
+- **A test run sets only `LOCALAPPDATA` and `APPDATA`** away from the owner's data, never `TPT_DATA_DIR`: it wins over
+  both, so every test shared one data folder and tests failed that were right. Since 5.0.30 `tests/conftest.py`,
+  `run_tests.run_hidden(home=...)` and `checkstore.private_data` take it out of the environment, but don't rely on
+  that. A script run from source outside the tests sets all three.
+- **A failed test's full text is kept in `build/test-failures.log`** with the run's date and order (5.0.30), however
+  the run's output was cut down on screen: read it before running an occasional failure again.
 - **Run the full suite only when it is useful** (about 3 minutes with `run_tests.py` as of 5.0.26: about 3,230 tests,
   the window tests included, on the owner's 8-core Ryzen 7 7800X3D; 2¼ minutes for 2,323 tests at 4.37.20, and 3.5
   to 6 minutes before 4.37.18). If the window tests show as skipped (about 600 fewer tests), the `.venv` has no Qt:
@@ -90,7 +96,10 @@
   before] [--quick | --theme contrast]` (OUT outside the repo) takes every tool page, Settings page and small window
   in light, dark and high contrast at 100% and 150% (`--quick`: light at 100% only; `--theme`: one theme), each
   set in a process of its own on a private desktop with its own settings folder. The track map's drawing (Qt Quick)
-  is saved apart (`-map.png`). Compare two sets with `--label before` / `--label after`.
+  is saved apart (`-map.png`). Take two sets with `--label before` / `--label after`, then `qt_snapshots.py compare A
+  B` lists the pictures that differ and the share of pixels changed (5.0.30): two sets of the same code give the
+  same pixels, as each picture waits for a page's delayed checks and Qt's animations and leaves the keyboard's ring
+  out.
 - **Fixed pictures of the network map** (stage 1 of the plan to 5.0), the baseline for a change to how the map draws:
   `python packaging/map_pictures.py OUT [--label baseline] [--xml PLAN.xml]` (OUT outside the repo; the owner's set
   is `%LOCALAPPDATA%\TrainPlanningTools-checks\map-pictures\baseline`) takes 20 pictures of the network view (six
