@@ -24,7 +24,7 @@ MOST = 6                            # items named in one part of a difference be
 
 
 def _t(time: Optional[Time]) -> Optional[List[Any]]:
-    return None if time is None else [time.secs, 1 if time.ecs else 0]
+    return None if time is None else [time.secs, 1 if time.ecs else 0] + ([1] if time.info else [])
 
 
 def work_of(v: Version) -> str:
@@ -42,9 +42,10 @@ def work_of(v: Version) -> str:
 def _time(x) -> Optional[Time]:
     if not x:
         return None
-    if not (isinstance(x, list) and len(x) == 2 and _int(x[0], blank=False)):     # audit 5: [1e999, 0], ['9', 0]
+    if not (isinstance(x, list) and len(x) in (2, 3) and _int(x[0], blank=False)):   # audit 5: [1e999, 0], ['9', 0]
         raise ValueError("not a time")
-    return Time(x[0], bool(x[1]))
+    return Time(x[0], bool(x[1]), len(x) == 3 and bool(x[2]))       # (no third value: not bracketed, or read before
+                                                                    # 5.0.32)
 
 
 def version_of(row: dict) -> Optional[Version]:
@@ -149,6 +150,58 @@ def _worked(v: Version) -> List[Tuple[str, str, int, str, Optional[int]]]:
     return worked(v)
 
 
+def _pairs(mine: Sequence[tuple], theirs: Sequence[tuple]) -> Dict[int, int]:
+    """Which of `theirs` (trains worked) each of `mine` is, by position. A headcode can be worked twice in a turn
+    (out and back, a shuttle): one worked just the same is that one, the rest go to the nearest in time (CRW-6: each
+    was compared with the last of its headcode, so one that had not changed was said to have moved)."""
+    found = sorted((a != b, abs(a[2] - b[2]), i, j) for i, a in enumerate(mine) for j, b in enumerate(theirs)
+                   if a[0] == b[0])
+    out: Dict[int, int] = {}
+    for _moved, _apart, i, j in found:
+        if i not in out and j not in out.values():
+            out[i] = j
+    return out
+
+
+SAID = "said"                       # in place of a value `differences` has already said
+
+
+def _unsaid(v: Version, said: Dict[int, Tuple[bool, bool]]) -> Counter:
+    """A version's lines of work less what `differences` says of its trains, to compare with another version's.
+    `said`: the trains worked that are said, by position: whether where and when each is joined is said, and left;
+    (False, False) for a train the other version does not work, which is said whole. What is said of a train covers
+    its calls between too, never an activity, refs or other columns."""
+    from .reliefs import stretches
+    lines: List[Optional[List[Any]]] = [[s.place, s.act, s.arr, s.dep, s.train, s.route, s.refs, s.extra]
+                                        for s in v.steps]
+    found = stretches(v)
+    left_on = {j for _i, j in found}
+    for k, (i, j) in enumerate(found):
+        if k not in said:
+            continue
+        joins, leaves = said[k]
+        whole = not (joins or leaves)
+        end = j if j is not None else next((n for n in range(i + 1, len(v.steps))
+                                            if v.steps[n].train != v.steps[i].train), len(v.steps))
+        for n in range(i + 1, end):                         # its calls between
+            s = v.steps[n]
+            lines[n] = None if whole or not (s.act or s.refs or s.extra) else [
+                SAID, s.act, SAID, SAID, s.train, s.route, s.refs, s.extra]
+        first, last = lines[i], lines[j] if j is not None else None
+        if first is not None and whole:                     # (its line may be the arrival of the train before)
+            lines[i] = [first[0], "", first[2], None, "", "", "", ()] if i in left_on and first[2] else None
+        elif first is not None and joins:
+            first[0] = first[3] = SAID
+            if i not in left_on:                            # (else the arrival is this train's own)
+                first[2] = SAID
+        if last is not None and j is not None and whole:    # (and its last line the departure of the train after)
+            last[2] = None
+            lines[j] = last if last[3] is not None else None
+        elif last is not None and leaves:
+            last[0] = last[2] = SAID
+    return Counter(repr(x) for x in lines if x is not None)
+
+
 def differences(v: Version, ref: Version) -> List[str]:
     """What in `v`'s crew work differs from `ref`'s, in words, part by part (empty: the same crew work)."""
     out = []
@@ -159,18 +212,21 @@ def differences(v: Version, ref: Version) -> List[str]:
     trains = _gained_lost("Trains", [w[0] for w in mine_w], [w[0] for w in ref_w])
     if trains:
         out.append(trains)
-    theirs_by = {w[0]: w for w in ref_w}
+    pairs = _pairs(mine_w, ref_w)
     moved = []
-    for train, joins, at, leaves, off in mine_w:
-        was = theirs_by.get(train)
-        if was is None:
+    said_v = {i: (False, False) for i in range(len(mine_w)) if i not in pairs}
+    said_ref = {j: (False, False) for j in range(len(ref_w)) if j not in pairs.values()}
+    for i, (train, joins, at, leaves, off) in enumerate(mine_w):
+        if i not in pairs:
             continue
+        was = ref_w[pairs[i]]
         bits = []
         if (joins, at) != (was[1], was[2]):
             bits.append(f"joined at {joins} {hhmm(at)}, not {was[1]} {hhmm(was[2])}")
         if (leaves, off) != (was[3], was[4]):
             bits.append(f"left at {leaves} {hhmm(off)}, not {was[3]} {hhmm(was[4])}".replace("  ", " "))
         if bits:
+            said_v[i] = said_ref[pairs[i]] = ((joins, at) != (was[1], was[2]), (leaves, off) != (was[3], was[4]))
             moved.append(f"{train} {' and '.join(bits)}")
     if moved:
         out.append("Times and places: " + "; ".join(moved[:MOST])
@@ -189,14 +245,15 @@ def differences(v: Version, ref: Version) -> List[str]:
     for what, mine_s, theirs_s in (("Link", v.link, ref.link), ("Grade", v.grade, ref.grade)):
         if mine_s != theirs_s:
             out.append(f"{what} {mine_s or 'none'}, not {theirs_s or 'none'}")
-    if not out and crew_work(v) != crew_work(ref):
-        def line(s: Step) -> str:
-            return repr((s.place, s.act, s.arr, s.dep, s.train, s.route, s.refs, s.extra))
-        n = sum((Counter(line(s) for s in v.steps) - Counter(line(s) for s in ref.steps)).values())
-        n = n or sum((Counter(line(s) for s in ref.steps) - Counter(line(s) for s in v.steps)).values())
+    # CRW-8: the lines of work nothing above has said (a passenger trip, a taxi, an activity) were counted only when
+    # nothing else differed, so a new sign-on time hid them
+    a, b = _unsaid(v, said_v), _unsaid(ref, said_ref)
+    n = sum((a - b).values()) or sum((b - a).values())
+    if n:
         from rstools.naming import plural
-        out.append(f"Other lines of work: {plural(n, 'line')} differ" if n else
-                   "Other lines of work: the same lines in another order")
+        out.append(f"Other lines of work: {plural(n, 'line')} differ")
+    elif not out and crew_work(v) != crew_work(ref):
+        out.append("Other lines of work: the same lines in another order")
     return out
 
 

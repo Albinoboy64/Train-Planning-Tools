@@ -527,6 +527,191 @@ def test_crw4_reading_one_print_keeps_the_other_prints_rows(tmp_path):
         ("Townville", "Crew prints (SNGX DVR): d.docx"), ("Townville", "Crew prints (SNGX OBS): o.docx")]
 
 
+def test_crw7_a_relief_after_a_label_is_a_relief(tmp_path):
+    """CRW-7: a TLGN relief can share its line with one of the turn's labels (On, Days, To...), as work can. It was
+    read as a line of work whose place was 'by PED 704 at 07.45'."""
+    from rstools.crew import turnsplits
+    path = docx(tmp_path / "tlgn.docx", TLGN_HEAD + [
+        row(8, "LTP  ABD    1"), row(9, "DVR"),
+        row(10, "On", "03.09", "REL", "BFD1 103 at 03.24"),
+        row(13, "Off", "11.31", "", "Dale", "", "03.30", "9Y78"),
+        row(10, "Days", "SX", "RELD", "by PED 704 at 07.45"),
+        row(13, "From", "14/12/2026", "", "Bigcity", "07.45"),
+        row(10, "Miles", "64.7", "RELD", "by someone"),                 # (not as a relief is written)
+        row(12, "RELD", "by ORD 369 at 08.02")])
+    p = prints.read_print(path)
+    v, = p.versions
+    assert [(r.kind, r.depot, r.turn, _hm(r.at)) for r in v.reliefs] == [
+        ("relieves", "BFD1", "103", "03:24"), ("relieved", "PED", "704", "07:45"), ("relieved", "ORD", "369", "08:02")]
+    assert [(s.place, s.act, s.train) for s in v.steps] == [("Dale", "", "9Y78"), ("Bigcity", "", "")]
+    assert (_hm(v.on), v.days, v.miles, len(p.odd)) == ("03:09", "SX", 64.7, 1)
+    assert turnsplits.version_of({"Plan": "LTP", "Depot": "ABD", "Turn": "1", "Days": "SX", "From": "14/12/26",
+                                  "Work": turnsplits.work_of(v)}) == v
+
+
+CHOICE = SNGX_HEAD + [
+    row(9, "LTP  TVD1  730"), row(10, "DVR"),
+    row(13, "On", "08.15", "377", "PASS", "Townville", "", "08.32", "2B21"),
+    row(13, "Off", "17.28", "", "", "Bigcity", "08.50"),
+    row(13, "Days", "SX"),
+    row(16, "Either"),
+    row(15, "377", "PC", "Bigcity", "", "12+38", "5Y94"), row(17, "Otherton", "13+17"),
+    row(16, "PNB", "(15.45 - 16.15)"),
+    row(16, "Or"),
+    row(15, "377", "PP", "Bigcity", "", "09+26", "5Y81"), row(17, "Otherton", "10+06"),
+    row(16, "PNB", "(13.16 - 13.46)"),
+    row(16, "Or"),
+    row(16, "TAXI", "Bigcity", "", "09.15"), row(17, "Otherton", "09.35"),
+    row(16, "Then"),
+    row(15, "377", "PASS", "Otherton", "", "17.08", "2B02"), row(17, "Townville", "17.27")]
+
+
+def test_each_choice_of_work_is_timed_from_where_the_choice_starts(tmp_path):
+    """Left by CRW-1: 'Either ... Or ... Then' gives a turn a choice of work. Each choice carried on from the end of
+    the one above it, so a second choice's times, and its break, came out a day after the turn signs off."""
+    v, = prints.read_print(docx(tmp_path / "sngx.docx", CHOICE)).versions
+    assert [_hm(t.secs) for s in v.steps for t in (s.arr, s.dep) if t] == [
+        "08:32", "08:50", "12:38", "13:17", "09:26", "10:06", "09:15", "09:35", "17:08", "17:27"]
+    assert [(_hm(b.start), _hm(b.end)) for b in v.breaks] == [("15:45", "16:15"), ("13:16", "13:46")]
+    late = [line.replace("17.28", "02.10").replace("08.15", "18.15").replace("08.32", "18.32").replace("08.50", "18.50")
+            .replace("12+38", "23+38").replace("13+17", "00+17").replace("15.45 - 16.15", "00.45 - 01.15")
+            .replace("09+26", "19+26").replace("10+06", "20+06").replace("13.16 - 13.46", "23.45 - 00.15")
+            .replace("09.15", "19.15").replace("09.35", "19.35").replace("17.08", "01.40").replace("17.27", "02.00")
+            for line in CHOICE]
+    v, = prints.read_print(docx(tmp_path / "late.docx", late)).versions         # a choice that runs past midnight
+    assert [_hm(t.secs) for s in v.steps for t in (s.arr, s.dep) if t] == [
+        "18:32", "18:50", "23:38", "24:17", "19:26", "20:06", "19:15", "19:35", "25:40", "26:00"]
+    assert [(_hm(b.start), _hm(b.end)) for b in v.breaks] == [("24:45", "25:15"), ("23:45", "24:15")]
+
+
+def test_a_train_with_a_bracketed_departure_is_not_joined(tmp_path):
+    """Left by CRW-1: a crew prepares a train that someone else takes out later; its departure is in brackets, for
+    information, but the crew lists gave it as a train the crew joins then."""
+    from rstools.crew import reliefs, turnsplits
+    path = docx(tmp_path / "sngx.docx", SNGX_HEAD + [
+        row(9, "LTP  TVD1    1"), row(10, "DVR"),
+        row(13, "On", "03.15", "", "TAXI", "Townville", "", "03.29"),
+        row(13, "Off", "11.17", "", "", "Otherton", "03.44"),
+        row(13, "Days", "SX", "377", "PPTC", "Otherton Sdg", "", "(06+49)", "5H10"),     # prepared for another crew
+        row(15, "377", "PB", "Otherton Sdg", "", "(05+32)", "5P03"),                     # prepared, then worked
+        row(15, "377", "PC", "Otherton Sdg", "", "05+32", "5P03"),
+        row(15, "377", "", "Otherton", "05+39", "05.45", "5P03"),
+        row(17, "Bigcity", "06.40"),
+        row(15, "377", "PPTC", "Bigcity", "", "(12+10)", "5B14")])
+    v, = prints.read_print(path).versions
+    rows, work, turns, _said = reliefs.read_prints([path])
+    assert [(w["Train"], w["Joins"], w["Joins at"], w["Leaves"], w["Leaves at"]) for w in work] == [
+        ("5P03", "Otherton Sdg", "05:32", "Bigcity", "06:40")]
+    assert turns[0]["Trains"] == "5P03"
+    assert [(r["Place"], r["Joins"], r["Leaves"]) for r in rows] == [("Bigcity", "0", "1"), ("Otherton Sdg", "1", "0")]
+    # the work kept knows it is in brackets; one kept before 5.0.32 does not, and still reads
+    kept = {"Plan": "LTP", "Depot": "TVD", "Turn": "1", "Days": "SX", "Work": turnsplits.work_of(v)}
+    assert turnsplits.version_of(kept) == v and [s.train for s in v.steps if s.dep and s.dep.info] == [
+        "5H10", "5P03", "5B14"]
+    old = turnsplits.version_of(dict(kept, Work=kept["Work"].replace(",0,1]", ",0]").replace(",1,1]", ",1]")))
+    assert old is not None and not any(s.dep and s.dep.info for s in old.steps) and len(old.steps) == len(v.steps)
+
+
+SECOND = [("h", "Bigcity Express"), ("h", "Walking Times"),
+          ("t", [["Locations", "Time (Minutes)"], ["Bigcity Shed", "PNB Point", "8"], ["", "", ""],
+                 ["Bigcity Platforms 3 to 7", "Bigcity Sidings", "13"]]),
+          ("h", "Sign On/Off Allowances."),
+          ("t", [["Depots", "Start/End Location", "Drivers", "Conductors"],
+                 ["", "", "Sign on and walk", "Sign off walk", "Sign on and walk", "Sign off walk"],
+                 ["Farville", "FV", "All Platforms", "20", "0", "28", "23"],
+                 ["Townville", "TV", "All Platforms", "12", "0", "", ""]])]          # (as the main table gives it)
+
+
+def test_crw5_every_table_under_every_heading_of_a_list_is_read(tmp_path):
+    """CRW-5: a compendium repeats a heading for an operator or a depot of its own; only the first table under the
+    first such heading was read, and a row with a note merged across its last columns was left out."""
+    from rstools.crew import compendium as C
+    book = compendium_docx(tmp_path / "book.docx", [
+        ("h", "Full Berth Locations"), ("p", "Townville Down Siding"),
+        ("h", "Traincrew Sign On/Off Allowances"),
+        ("t", [["Depots", "Start/End Location", "Drivers", "Conductors", "OBS"],
+               ["", "", "Sign on and walk", "Sign off walk", "Sign on and walk", "Sign off walk", "Sign on and walk",
+                "Sign off walk"],
+               ["Townville", "TV", "All Platforms", "12", "0", "", "", "", ""],
+               ["", "", "Up Siding", "21*", "5*", "*Up siding by day|4"],          # (a note merged over four columns)
+               ["Bigcity", "BC", "All Platforms", "9", "0", "", "", "9", "9"]]),
+        ("h", "Walking Times"),
+        ("t", [["Locations", "Walking Allowance"], ["Townville"], ["Platforms", "Room", "5"],
+               ["* A 2 min allowance can be used for PASS to PASS"], ["Platforms", "Taxi Point", "6*"], ["Bigcity"],
+               ["Bigcity Platforms", "Townville Platforms", "30"]]),
+        ("t", [["Locations", "Walking Allowance"], ["Otherton"], ["Platforms", "Room", "4"]])] + SECOND + [
+        ("h", "Full Berth Locations (Express)"), ("p", "Bigcity Shed")])
+    with zipfile.ZipFile(book) as z:
+        kinds, body = z.read("[Content_Types].xml"), z.read("word/document.xml").decode()
+    with zipfile.ZipFile(book, "w") as z:
+        z.writestr("[Content_Types].xml", kinds)
+        z.writestr("word/document.xml", body.replace(
+            "<w:tc><w:p><w:r><w:t>*Up siding by day|4",
+            '<w:tc><w:tcPr><w:gridSpan w:val="4"/></w:tcPr><w:p><w:r><w:t>*Up siding by day'))
+    got = C.read(book)
+    assert [(r["Depot"], r["Location"], r["Drivers on"], r["Conductors on"], r["OBS on"]) for r in got["sign_on"]] == [
+        ("Townville", "All Platforms", "12", "", ""), ("Townville", "Up Siding", "21", "", ""),
+        ("Bigcity", "All Platforms", "9", "", "9"), ("Farville", "All Platforms", "20", "28", "")]
+    assert [(r["From"], r["To"], r["Minutes"]) for r in got["walking"]] == [
+        ("Townville Platforms", "Townville Room", "5"),
+        ("Townville Platforms", "Townville Taxi Point", "6"),               # (the note is no place)
+        ("Bigcity Platforms", "Townville Platforms", "30"),                 # (nor is Townville in Bigcity)
+        ("Otherton Platforms", "Otherton Room", "4"), ("Bigcity Shed", "PNB Point", "8"),
+        ("Bigcity Platforms 3 to 7", "Bigcity Sidings", "13")]
+    assert [r["Place"] for r in got["full_berth"]] == ["Townville Down Siding", "Bigcity Shed"]
+
+
+def test_a_walking_times_file_and_the_compendiums_walks_are_kept_side_by_side(tmp_path, monkeypatch):
+    """Left by CRW-4: reading a walking times file took the compendium's walks away, and the other way round."""
+    from rstools.crew import compendium as C
+    from rstools.crew import pdfbook
+    where = str(tmp_path / "crew_rules")
+
+    def table(*walks):
+        return [("h", "Walking Times"), ("t", [["Locations", "Walking Allowance"]] + [list(w) for w in walks])]
+
+    def walks():
+        return [(r["From"], r["Minutes"], r["Source"]) for r in C.load(where)["walking"]]
+    book = compendium_docx(tmp_path / "book.docx", BOOK[:3] + table(("A", "B", "5"), ("C", "D", "6")))
+    alone = compendium_docx(tmp_path / "walks May.docx", table(("A", "B", "7"), ("E", "F", "8")))
+    kept, errors = C.add([book], where)
+    assert not errors and kept["walking"] == 2 and walks() == [("A", "5", "Compendium: book.docx"),
+                                                               ("C", "6", "Compendium: book.docx")]
+    C.add([alone], where)                                       # what is read last comes first: it is the one used
+    of_file = [("A", "7", "Walking times file: walks May.docx"), ("E", "8", "Walking times file: walks May.docx")]
+    of_book = [("A", "5", "Compendium: book.docx"), ("C", "6", "Compendium: book.docx")]
+    assert walks() == of_file + of_book
+    C.add([book], where)
+    assert walks() == of_book + of_file
+    monkeypatch.setattr(pdfbook, "walks", lambda path: [{"From": "G", "To": "H", "Minutes": "9"}])
+    (tmp_path / "book.pdf").write_bytes(b"")
+    C.add([str(tmp_path / "book.pdf")], where)
+    assert walks() == [("G", "9", "Compendium (PDF): book.pdf")] + of_book + of_file
+    C.add([str(tmp_path / "book.pdf"), book, alone], where)     # together: the file, the compendium, the PDF
+    assert walks() == of_file + of_book + [("G", "9", "Compendium (PDF): book.pdf")]
+    # the next issue, under another name, replaces its own only, and the planner's own rows stay first
+    C.save({"walking": C.load(where)["walking"] + [{"From": "Mine", "To": "A", "Minutes": "1"}]}, where)
+    C.add([compendium_docx(tmp_path / "walks Dec.docx", table(("E", "F", "10")))], where)
+    assert walks() == [("Mine", "1", ""), ("E", "10", "Walking times file: walks Dec.docx")] + of_book + [
+        ("G", "9", "Compendium (PDF): book.pdf")]
+
+
+def test_walks_kept_before_the_sources_were_are_replaced_by_their_own_kind(tmp_path):
+    """A walking list kept by an earlier version names the file only."""
+    from rstools.crew import compendium as C
+    where = str(tmp_path / "crew_rules")
+    old = [{"From": "A", "To": "B", "Minutes": "5", "Source": "issue 1.docx"},
+           {"From": "C", "To": "D", "Minutes": "6", "Source": "walks May.docx"},
+           {"From": "G", "To": "H", "Minutes": "9", "Source": "drivers.pdf"}]
+    C.save({"walking": old, "full_berth": [{"Place": "X", "Source": "issue 1.docx"}]}, where)
+    assert [r["From"] for r in C.load(where)["walking"]] == ["A", "C", "G"]
+    C.add([compendium_docx(tmp_path / "issue 2.docx", BOOK)], where)            # a compendium (other lists as well)
+    assert [r["From"] for r in C.load(where)["walking"]] == ["Townville Platforms", "Townville Room", "C", "G"]
+    C.add([compendium_docx(tmp_path / "walks Dec.docx", BOOK[-2:])], where)     # a file of walking times only
+    assert [r["Source"] for r in C.load(where)["walking"]] == [
+        "Walking times file: walks Dec.docx"] * 2 + ["Compendium: issue 2.docx"] * 2 + ["drivers.pdf"]
+
+
 def _damaged_word_files(tmp_path):
     """A Word file whose document.xml is cut short, and one whose zip asks for a newer zip version than Python reads."""
     cut = tmp_path / "cut.docx"

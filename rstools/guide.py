@@ -852,8 +852,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' 12700 / 12 700 are not differences.'),
             ('• Cells a unit has left: when a round or a comparison takes a unit out of a cell, the empty cell is'
              ' filled in the colour too, with a note saying what was there (Vacated: was 4 387 02+02, its units'
-             ' and the train it came in on), and the chart\'s Notes list each one. With Highlight what each date'
-             ' split changes, a part\'s tabs do the same in its colour.'),
+             ' and the train it came in on), and the chart\'s Notes list each one. Later rounds keep it, in its own'
+             ' colour, until its unit comes back or another unit takes its place. With Highlight what each date split'
+             ' changes, a part\'s tabs do the same in its colour.'),
             ('• Notes on each cell (options, for a new chart or a round): hover over a unit\'s cell in Excel to see'
              ' its unit numbers and the diagram it works next (Show unit numbers: BI8 + BI12, then Next day BI20;'
              ' where the berths give another diagram than Attune\'s notes, both are named; the cell of the train'
@@ -1001,6 +1002,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Times...). Read the next issue the same way: the lists it gives replace the ones kept, and a list'
              ' it does not give is left as it was. Open list in Excel to check or edit one; your edits are kept'
              ' until a compendium that gives that list is read again.'),
+            ('• Walking times can come from a compendium in Word, a compendium in PDF and a walking times file of'
+             ' their own. Each is kept beside the others, and reading one again replaces only its own walks. Where'
+             ' two give the same walk, the one read last is used (of files read together, the walking times file).'
+             ' Rows you add yourself, with nothing under Source, are kept and used first.'),
             ('• Read crew prints... reads TRENT\'s crew diagram prints saved as Word (SNGX drivers and'
              ' on-board staff, TLGN drivers) and lists every place a crew takes over or hands over a train it works,'
              ' busiest first, each linked to the TIPLOC of the Attune XML you choose by the trains\' headcodes and'

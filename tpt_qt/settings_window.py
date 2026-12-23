@@ -1715,7 +1715,8 @@ class CrewRulesPage(QWidget):
         bar = QHBoxLayout()
         self.read_button = QPushButton("Read compendiums...")
         self.read_button.setToolTip("Read one or more compendium parts saved as Word (the compendium, its taxi "
-                                    "times, walking times). The lists they give replace the ones kept.")
+                                    "times, walking times). The lists they give replace the ones kept; walking "
+                                    "times replace only those read from the same kind of file.")
         self.read_button.clicked.connect(self.read)
         self.open_button = QPushButton("Open list in Excel")
         self.open_button.setToolTip("Open the list selected, to check or edit it.")

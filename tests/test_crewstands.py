@@ -101,6 +101,35 @@ def test_crw3_the_signing_on_point_is_the_depot_not_its_start_and_end_locations(
     assert CS.Walks(walking, [{"Location": "Taxi Point"}], stations).to_sign_on("HALT", "1") == (None, "", CS.UNKNOWN)
 
 
+def test_walking_rows_match_the_station_and_only_its_platforms():
+    """Left by CRW-3: a row for 'Victoria' never matched London Victoria. The station's name is found as a sign-on
+    list's is, the longest that fits, and a walk between platforms is never taken from a row for the room."""
+    stations = {"BIGCTY": ("London Bigcity", 0.0, 0.0), "SKY": ("Skyport Airport", 40000.0, 0.0),
+                "TOWNVL": ("Townville", 90000.0, 0.0), "TWNDWN": ("Townville Downs", 95000.0, 0.0),
+                "KINGS": ("Kings Halt", 120000.0, 0.0), "FARJN": ("Farville Junction", 200000.0, 0.0),
+                "FARTN": ("Farville Town", 201000.0, 0.0)}
+
+    def walk(a, b, minutes):
+        return {"From": a, "To": b, "Minutes": minutes}
+    w = CS.Walks([walk("Bigcity Platforms", "Bigcity Room", "9"),
+                  walk("Bigcity Platforms 1 to 3", "Bigcity P8-10", "7"),
+                  walk("Bigcity Platforms", "Bigcity Platforms", "10"),
+                  walk("Skyport Platforms", "Skyport Platforms", "6"),
+                  walk("Townville Downs Platforms", "Townville Downs Platforms", "3"),
+                  walk("Townville", "Townville", "4"), walk("King's Halt P1", "King’s Halt P2", "2"),
+                  walk("Farville Platforms", "Farville Platforms", "5"),
+                  walk("Townville Platforms", "Bigcity Taxi Point", "25"),
+                  walk("Townville Room", "Bigcity Room", "20")],
+                 [{"Depot": "Bigcity", "Location": "All Platforms"}], stations)
+    assert w.between("BIGCTY", "2", "9") == w.between("BIGCTY", "9", "2") == (7.0, CS.FROM_LIST)
+    assert w.between("BIGCTY", "2", "3") == (10.0, CS.FROM_LIST)            # not the 9 minutes to the room
+    assert w.between("SKY", "1", "2") == (6.0, CS.FROM_LIST)
+    assert w.between("TOWNVL", "1", "2") == (4.0, CS.FROM_LIST)             # not Townville Downs' 3
+    assert w.between("KINGS", "1", "2") == (2.0, CS.FROM_LIST)
+    assert w.between("FARJN", "1", "2") == (None, CS.UNKNOWN)               # 'Farville': either station
+    assert w.to_sign_on("TOWNVL", "1") == (25.0, "Bigcity", CS.FROM_LIST)   # a walk from the room is no platform's
+
+
 def test_audit5_two_platforms_not_known_are_not_the_same_platform():
     """TIM-11: a stand with no platform in the plan was given a walk of nothing."""
     w = CS.Walks([], [], {}, [])

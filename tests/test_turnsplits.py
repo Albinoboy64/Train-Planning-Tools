@@ -68,6 +68,51 @@ def test_what_differs_is_said_in_words():
     assert not any(x.merge for x in t.versions)
 
 
+def shuttle(days, first=6 * 3600, on=5 * 3600, second="2C10", back=12 * 3600, extra=()):
+    """2C10 worked out in the morning and again at noon."""
+    v = version(days, on=on)
+    v.off, v.breaks, v.reliefs = 13 * 3600, [], []
+    v.steps = list(extra) + [Step("Townville", dep=Time(first), train="2C10"),
+                             Step("Otherton", arr=Time(6 * 3600 + 1800)),
+                             Step("Otherton", dep=Time(back), train=second),
+                             Step("Townville", arr=Time(back + 1800))]
+    return v
+
+
+def test_crw6_a_headcode_worked_twice_is_compared_with_its_own_train():
+    """CRW-6: each train was compared with the last of its headcode, so one that had not changed was said to move."""
+    assert TS.differences(shuttle("SO", on=5 * 3600 + 600), shuttle("SX")) == ["Signs on 05:10, not 05:00"]
+    assert TS.differences(shuttle("SO", back=12 * 3600 + 300), shuttle("SX")) == [
+        "Times and places: 2C10 joined at Otherton 12:05, not Otherton 12:00 and left at Townville 12:35, not "
+        "Townville 12:30"]
+    assert TS.differences(shuttle("SO", first=6 * 3600 + 120), shuttle("SX")) == [
+        "Times and places: 2C10 joined at Townville 06:02, not Townville 06:00"]
+    # worked once in the other version: the one like it is it, the other is the train gained or lost
+    assert TS.differences(shuttle("SO"), shuttle("SX", second="2C12")) == ["Trains: also 2C10; not 2C12"]
+    assert TS.differences(shuttle("SX", second="2C12"), shuttle("SO")) == ["Trains: also 2C12; not 2C10"]
+    (t,) = TS.find([row(shuttle("MTWThO")), row(shuttle("FO"))]).turns
+    assert t.versions[1].differs == ["The same crew work"]
+
+
+def test_crw8_lines_that_differ_are_said_beside_the_other_differences():
+    """CRW-8: a passenger trip, a taxi or an activity that differs was only said when nothing else did."""
+    def by(act, dep, train=""):
+        return [Step("Bigcity", act, dep=Time(dep), train=train), Step("Townville", arr=Time(5 * 3600 + 2400))]
+    ref = shuttle("SX", extra=by("PASS", 5 * 3600 + 1200, "2K12"))
+    assert TS.differences(shuttle("SO", on=5 * 3600 + 300, extra=by("TAXI", 5 * 3600 + 1500)), ref) == [
+        "Signs on 05:05, not 05:00", "Other lines of work: 1 line differ"]
+    # what is said of the trains is not said again: one retimed, one gained, one lost
+    assert TS.differences(shuttle("SO", back=12 * 3600 + 300, extra=by("PASS", 5 * 3600 + 1200, "2K12")), ref) == [
+        "Times and places: 2C10 joined at Otherton 12:05, not Otherton 12:00 and left at Townville 12:35, not "
+        "Townville 12:30"]
+    assert TS.differences(shuttle("SO", second="2C12", extra=by("PASS", 5 * 3600 + 1200, "2K12")), ref) == [
+        "Trains: also 2C12; not 2C10"]
+    # but an activity that differs on a retimed train is
+    other = shuttle("SO", back=12 * 3600 + 300, extra=by("PASS", 5 * 3600 + 1200, "2K12"))
+    other.steps[4].act = "PC"
+    assert TS.differences(other, ref)[-1] == "Other lines of work: 1 line differ"
+
+
 def test_weekend_versions_are_never_merged_into_weekdays():
     (t,) = TS.find([row(version("SX")), row(version("SO"))]).turns
     assert [x.letter for x in t.versions] == ["A", "A"]

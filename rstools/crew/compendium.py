@@ -3,8 +3,10 @@ folder (`crew_rules`, one CSV per rule), so each new issue is read again rather 
 compendiums are for internal use only: read on the planner's PC, never shipped; the tests use made-up ones.
 
 A compendium is read by its headings, as its writers lay it out: each rule is the paragraphs or table under the
-heading that names it. A heading the file does not have leaves that list empty, and a list the planner has edited
-is kept until a compendium is read again."""
+heading that names it, wherever in the file that heading comes again (a part for one operator or one depot repeats
+the headings with tables of its own). A heading the file does not have leaves that list empty, and a list the planner
+has edited is kept until a compendium is read again. The walking times are kept by what gave them (keep_walks), as
+they also come in a file of their own and from a compendium given as PDF."""
 from __future__ import annotations
 
 import os
@@ -12,7 +14,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from rstools import csvfile
 
@@ -68,10 +70,19 @@ class Section:
     heading: str
     paras: List[str] = field(default_factory=list)
     tables: List[List[List[str]]] = field(default_factory=list)      # rows of cells; a cell's paragraphs on lines
+    grids: List[List[List[str]]] = field(default_factory=list)       # the same, a cell merged across columns
+                                                                     # followed by a blank for each other column
 
 
 def _text(el) -> str:
     return "".join(t.text or "" for t in el.iter(W + "t"))
+
+
+def _span(tc) -> int:
+    """The columns a cell is merged across (1 when it is not)."""
+    el = tc.find(f"{W}tcPr/{W}gridSpan")
+    n = _num(el.get(W + "val", "") if el is not None else "")
+    return min(max(int(n), 1), 100) if n and len(n) < 4 else 1
 
 
 def sections(path: str) -> List[Section]:
@@ -100,30 +111,40 @@ def sections(path: str) -> List[Section]:
             elif text:
                 out[-1].paras.append(text)
         elif el.tag == W + "tbl":
-            rows = [["\n".join(" ".join(_text(p).split()) for p in tc.iter(W + "p") if _text(p).strip())
-                     for tc in tr.findall(W + "tc")] for tr in el.findall(W + "tr")]
+            rows, grid = [], []
+            for tr in el.findall(W + "tr"):
+                cells = [("\n".join(" ".join(_text(p).split()) for p in tc.iter(W + "p") if _text(p).strip()),
+                          _span(tc)) for tc in tr.findall(W + "tc")]
+                rows.append([text for text, _n in cells])
+                grid.append([x for text, n in cells for x in [text] + [""] * (n - 1)])
             out[-1].tables.append(rows)
+            out[-1].grids.append(grid)
     return out
 
 
-def _find(secs: Sequence[Section], *names: str) -> Optional[Section]:
-    for s in secs:
-        h = s.heading.lower()
-        if any(n in h for n in names):
-            return s
-    return None
+def _find(secs: Sequence[Section], *names: str) -> List[Section]:
+    """Every section whose heading has one of the names (CRW-5: only the first was read)."""
+    return [s for s in secs if any(n in s.heading.lower() for n in names)]
 
 
-def _items(s: Optional[Section]) -> List[str]:
-    """A section's list items: its paragraphs after the sentence that introduces them, less footnotes."""
-    if s is None:
-        return []
+def _items(secs: Sequence[Section]) -> List[str]:
+    """The sections' list items: their paragraphs after the sentence that introduces them, less footnotes."""
     out = []
-    for p in s.paras:
+    for p in (p for s in secs for p in s.paras):
         if p.endswith(":") or p.startswith("*") or len(p) > 80:
             continue
         out.append(p.strip(" .;"))
     return out
+
+
+def _first_cell(table: List[List[str]]) -> str:
+    return table[0][0].strip().lower() if table and table[0] else ""
+
+
+def _tables(secs: Sequence[Section]) -> List[List[List[str]]]:
+    """The sections' tables laid out as their first is (a table of something else can share a heading)."""
+    found = [t for s in secs for t in s.tables if t]
+    return [t for t in found if _first_cell(t) == _first_cell(found[0])]
 
 
 _CLASSES = re.compile(r"\bclass(?:es)?\s+((?:\d{3}(?:\s*(?:,|&|and)\s*)?)+)(?:\s+only)?", re.I)
@@ -138,18 +159,27 @@ def _classes(text: str) -> Tuple[str, str]:
     return found, " ".join((text[:m.start()] + text[m.end():]).replace("()", "").split()).strip(" ,(")
 
 
-def _table(secs: Sequence[Section], first: str) -> Optional[List[List[str]]]:
-    """The first table whose first cell is `first` (for the parts kept as one table with no heading)."""
-    for sec in secs:
-        for t in sec.tables:
-            if t and t[0] and t[0][0].strip().lower() == first:
-                return t
-    return None
+def _starting(secs: Sequence[Section], first: str) -> List[List[List[str]]]:
+    """The tables whose first cell is `first` (for the parts kept as a table with no heading)."""
+    return [t for sec in secs for t in sec.tables if _first_cell(t) == first]
 
 
 def _num(text: str) -> str:
     m = re.match(r"\s*(\d+)", text or "")
     return m.group(1) if m else ""
+
+
+def _place(row: List[str]) -> str:
+    """The place a one-cell row of a walking times table names for the walks below it; '' for any other row, and for
+    a footnote ('* A 2 min allowance can be used for...'), which the walks below it do not belong to."""
+    name = " ".join(row[0].split()) if len(row) == 1 else ""
+    return "" if name.startswith("*") else name
+
+
+def _within(end: str, areas: Iterable[str]) -> bool:
+    """Whether a walk's end names its own place: the table's place it is under, or another ('Selhurst Platforms'
+    under Norwood)."""
+    return any(re.match(re.escape(a) + r"(?!\w)", end, re.I) for a in areas)
 
 
 def read(path: str) -> Dict[str, List[Dict[str, str]]]:
@@ -170,7 +200,9 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
     out: Dict[str, List[Dict[str, str]]] = {}
 
     def put(name: str, row: Dict[str, str]) -> None:
-        out.setdefault(name, []).append({**row, "Source": src})
+        kept = {**row, "Source": src}
+        if kept not in out.setdefault(name, []):            # (a part's own table repeats rows of the main one)
+            out[name].append(kept)
     for place in _items(_find(secs, "full berth")):
         put("full_berth", {"Place": place})
     for line in _items(_find(secs, "prepped by depot")):
@@ -178,16 +210,14 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
         if m:
             put("depot_prep", {"Depot": m.group(2), "Classes": " ".join(sorted(set(re.findall(r"\d{3}",
                                                                                             m.group(1)))))})
-    s = _find(secs, "signed by association")
-    if s is not None:
+    for s in _find(secs, "signed by association"):
         cells = [c for t in s.tables for r in t for c in r] + s.paras
         for cell in cells:
             for line in cell.split("\n"):
                 line = line.strip(" .;")
                 if line and not line.endswith(":") and len(line) <= 80 and not line.lower().startswith("as part"):
                     put("by_association", {"Siding": line})
-    s = _find(secs, "berthing of trains")
-    if s is not None:
+    for s in _find(secs, "berthing of trains"):
         for k, table in enumerate(s.tables):
             for r in table:
                 if len(r) < 2 or not r[0].strip() or r[0].strip().lower() == "place":
@@ -195,21 +225,20 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
                 classes, lines = _classes(r[1])
                 put("running_lines" if k == 0 else "immobilised",
                     {"Place": r[0].strip(), "Lines": lines, "Classes": classes})
-    s = _find(secs, "restricted waiting")
-    marks = {m.group(1): m.group(2).strip() for p in (s.paras if s else ())
-             for m in [re.match(r"(\*+)\s*[–-]\s*(.+)$", p)] if m}
-    for line in _items(s):
-        m = re.match(r"(.+?)\s+[–-]\s+(\d+)\s*min\w*\s*(\**)\s*(.*)$", line)
-        if m:
-            note = "; ".join(x for x in (marks.get(m.group(3), ""), m.group(4).strip(" ()")) if x)
-            put("restricted_waiting", {"Place": m.group(1), "Minutes": m.group(2), "Note": note})
-    s = _find(secs, "relief on buffer stops")
-    if s is not None and s.paras:
-        put("buffer_relief", {"Rule": " ".join(s.paras)})
-    s = _find(secs, "prep, disposal")
-    if s is not None and s.tables:
+    for s in _find(secs, "restricted waiting"):
+        marks = {m.group(1): m.group(2).strip() for p in s.paras
+                 for m in [re.match(r"(\*+)\s*[–-]\s*(.+)$", p)] if m}
+        for line in _items([s]):
+            m = re.match(r"(.+?)\s+[–-]\s+(\d+)\s*min\w*\s*(\**)\s*(.*)$", line)
+            if m:
+                note = "; ".join(x for x in (marks.get(m.group(3), ""), m.group(4).strip(" ()")) if x)
+                put("restricted_waiting", {"Place": m.group(1), "Minutes": m.group(2), "Note": note})
+    for s in _find(secs, "relief on buffer stops"):
+        if s.paras:
+            put("buffer_relief", {"Rule": " ".join(s.paras)})
+    for table in _tables(_find(secs, "prep, disposal")):
         traction = ""
-        for r in s.tables[0][2:]:
+        for r in table[2:]:
             if len(r) < 7:
                 continue
             traction = re.sub(r"(?i)^class\s*", "", r[0]).strip() or traction
@@ -218,38 +247,35 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
                 put("prep", {"Traction": traction, "Cars": _num(r[1]), "PB": vals[0], "PP": _num(r[3]),
                              "B": _num(r[4]), "PC": _num(r[5]), "TC": _num(r[6]),
                              "Change ends": _num(r[7]) if len(r) > 7 else ""})
-    s = _find(secs, "attach and detach")
-    if s is not None and s.tables:
-        for r in s.tables[0][1:]:
+    for table in _tables(_find(secs, "attach and detach")):
+        for r in table[1:]:
             if len(r) >= 3 and _num(r[0]):
                 put("attach_detach", {"Traction": r[0].strip(), "Passenger": _num(r[1]), "Empty": _num(r[2])})
-    s = _find(secs, "sign on/off allowances")
-    if s is not None and s.tables:
-        depot = ""
-        for r in s.tables[0][2:]:
-            if len(r) < 9:
+    for table in (g for s in _find(secs, "sign on/off allowances") for g in s.grids):
+        depot = ""                  # (read by column: a note can be merged across the columns a row leaves empty)
+        for r in table[2:] if _first_cell(table).startswith("depot") else ():
+            if len(r) < 7 or not r[2].strip():
                 continue
             depot = r[0].strip() or depot
+            r = r + [""] * (9 - len(r))                 # (a table with no OBS columns)
             put("sign_on", {"Depot": depot, "Location": r[2].strip(), "Drivers on": _num(r[3]),
                             "Drivers off": _num(r[4]), "Conductors on": _num(r[5]), "Conductors off": _num(r[6]),
                             "OBS on": _num(r[7]), "OBS off": _num(r[8])})
-    s = _find(secs, "walking times")
-    walks = s.tables[0] if s is not None and s.tables else _table(secs, "locations")
-    area = ""
-    for r in (walks or [])[1:]:
-        if len(r) == 1:
-            area = r[0].strip()
-        elif len(r) >= 3 and _num(r[2]):
-            ends = [x.strip() if not area or x.strip().lower().startswith(area.lower()) else f"{area} {x.strip()}"
-                    for x in r[:2]]
-            put("walking", {"From": ends[0], "To": ends[1], "Minutes": _num(r[2])})
-    s = _find(secs, "code order")
-    for r in (s.tables[0] if s is not None and s.tables else [])[1:]:
+    walks = [t for s in _find(secs, "walking times") for t in s.tables] or _starting(secs, "locations")
+    areas = {_place(r) for t in walks for r in t[1:]} - {""}
+    for table in walks:
+        area = ""
+        for r in table:                 # (the headings have no minutes, so are no walk)
+            if len(r) == 1:
+                area = _place(r) or area
+            elif len(r) >= 3 and _num(r[2]):
+                ends = [x if not area or _within(x, areas) else f"{area} {x}" for x in (r[0].strip(), r[1].strip())]
+                put("walking", {"From": ends[0], "To": ends[1], "Minutes": _num(r[2])})
+    for r in (r for t in _tables(_find(secs, "code order")) for r in t[1:]):
         if len(r) >= 2 and _ROUTE_CODE.match(r[0].strip()) and r[1].strip():
             put("route_codes", {"Code": r[0].strip(), "Route": " ".join(r[1].split())})
-    s = _find(secs, "signed collectively")
     by = ("", "")              # (the code that keeps the rows below up, its route); the cell is merged down
-    for r in (s.tables[0] if s is not None and s.tables else [])[1:]:
+    for r in (r for t in _tables(_find(secs, "signed collectively")) for r in t[1:]):
         if len(r) < 3 or not _ROUTE_CODE.match(r[0].strip()):
             continue
         right = r[2].strip()
@@ -259,8 +285,9 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
             by = ("", " ".join(right.split()))        # (a note in place of a code: any one of these codes)
         put("route_upkeep", {"Code": r[0].strip(), "Route": " ".join(r[1].split()), "Kept up with": by[0],
                              "Kept up with route": by[1]})
-    taxis = _table(secs, "from")
-    if taxis and len(taxis[0]) >= 4 and taxis[0][1].strip().lower() == "to":
+    for taxis in _starting(secs, "from"):
+        if len(taxis[0]) < 4 or taxis[0][1].strip().lower() != "to":
+            continue
         for r in taxis[1:]:
             if len(r) >= 4 and _num(r[2]):
                 put("taxi", {"From": r[0].strip(), "To": r[1].strip(), "Day minutes": _num(r[2]),
@@ -270,8 +297,8 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
                               "Times...). Check it is a compendium saved as Word.")
     from rstools import formats       # a heading found with nothing under it read: its layout may have changed
     formats.unread(path, "sections whose tables or lists", [
-        s.heading for key, words in HEADINGS for s in [_find(secs, *words)]
-        if s is not None and (s.paras or s.tables) and key not in out])
+        s.heading for key, words in HEADINGS for s in _find(secs, *words)[:1]
+        if (s.paras or s.tables) and key not in out])
     return out
 
 
@@ -318,18 +345,62 @@ def load(where: Optional[str] = None, warn: Callable[[str], None] = lambda m: No
     return out
 
 
+COMPENDIUM, PDF, WALKS = "Compendium", "Compendium (PDF)", "Walking times file"     # what a walk was read from, first
+                                                            # in its Source: 'Walking times file: Walking times.docx'
+
+
+def _walks_from(lists: Dict[str, List[Dict[str, str]]], path: str) -> str:
+    """What a file read gives its walking times as: a compendium in Word, one in PDF, or a file of them alone."""
+    return PDF if path.lower().endswith(".pdf") else COMPENDIUM if set(lists) - {"walking"} else WALKS
+
+
+def _walk_source(row: Dict[str, str], others: Iterable[str]) -> str:
+    """What a kept walk was read from; '' for a row the planner added. A row kept before 5.0.32 has its file's name
+    only: a PDF, a compendium when another list came from that file (`others`: those lists' Sources), else a walking
+    times file."""
+    source = str(row.get("Source") or "").strip()
+    for kind in (COMPENDIUM, PDF, WALKS):
+        if source.startswith(kind + ": "):
+            return kind
+    if source.lower().endswith(".pdf"):
+        return PDF
+    return (COMPENDIUM if source in others else WALKS) if source.lower().endswith((".docx", ".docm")) else ""
+
+
+def keep_walks(read_now: Dict[str, List[Dict[str, str]]], where: Optional[str] = None) -> List[Dict[str, str]]:
+    """The walking list with the walks just read ({what they were read from: rows}): they replace those read before
+    from the same (its next issue has another file name), and the rest stay beside them. Each file read took every
+    other's walks away. The first of two rows for one walk is the one used (`Walks`), so the order is what wins: the
+    planner's own rows, then what was read last, and of files read together a walking times file, then a compendium,
+    then one in PDF."""
+    kept = load(where)
+    others = {str(r.get("Source") or "") for name, rows in kept.items() if name != "walking" for r in rows}
+    old = [(_walk_source(r, others), r) for r in kept["walking"]]
+    return ([r for kind, r in old if not kind]
+            + [{**r, "Source": f"{kind}: {r['Source']}"} for kind in (WALKS, COMPENDIUM, PDF)
+               for r in read_now.get(kind, ())]
+            + [r for kind, r in old if kind and kind not in read_now])
+
+
 def add(paths: Sequence[str], where: Optional[str] = None) -> Tuple[Dict[str, int], List[str]]:
     """Read each compendium and keep its lists ((list name -> rows kept), a message for each file that could not
     be read). Lists from several files given together are joined."""
     joined: Dict[str, List[Dict[str, str]]] = {}
+    walks: Dict[str, List[Dict[str, str]]] = {}         # what gave them -> its walks
     errors = []
+
+    def join(have: List[Dict[str, str]], rows: List[Dict[str, str]]) -> None:
+        seen = {tuple(v for k, v in r.items() if k != "Source") for r in have}
+        have.extend(r for r in rows if tuple(v for k, v in r.items() if k != "Source") not in seen)
     for p in paths:
         try:
-            for name, rows in read(p).items():
-                have = joined.setdefault(name, [])
-                seen = {tuple(v for k, v in r.items() if k != "Source") for r in have}
-                have.extend(r for r in rows if tuple(v for k, v in r.items() if k != "Source") not in seen)
+            lists = read(p)
         except (OSError, ValueError, CompendiumError) as exc:
             errors.append(f"{os.path.basename(p)}: {exc}")
-    save(joined, where)
+            continue
+        for name, rows in lists.items():
+            join(joined.setdefault(name, []), rows)
+        if "walking" in lists:
+            join(walks.setdefault(_walks_from(lists, p), []), lists["walking"])
+    save({**joined, "walking": keep_walks(walks, where)} if walks else joined, where)
     return {name: len(rows) for name, rows in joined.items()}, errors

@@ -108,13 +108,23 @@ def stands(parts: Sequence[Any], reliefs: Set[str], least: int = LEAST) -> List[
 
 
 # ------------------------------------------------------------------------------------------------------ walks
+def _end(text: str) -> str:
+    """A walking list end as _norm leaves a name, a range of platforms kept as one ('P1-3' -> 'p1 to 3')."""
+    return _norm(re.sub(r"(?<=\d)\s*[-–]\s*(?=\d)", " to ", str(text)))
+
+
 def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9& ]", " ", str(text).lower())).strip()
+    text = re.sub(r"['’]", "", str(text).lower())           # (King's Lynn, as the station list writes it: Kings Lynn)
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9& ]", " ", text)).strip()
 
 
 def _plats(text: str) -> Set[str]:
-    """The platform numbers a walking list end names ('Brighton P1 & 2' -> {'1', '2'}; none: the station)."""
-    return set(re.findall(r"\d+[a-z]?", text))
+    """The platform numbers a walking list end names ('Brighton P1 & 2' -> {'1', '2'}, 'Platforms 3 to 5' ->
+    {'3', '4', '5'}; none: the station)."""
+    out = set(re.findall(r"\d+[a-z]?", text))
+    for a, b in re.findall(r"(?<!\d)(\d{1,2}) to (\d{1,2})\b", text):
+        out |= {str(n) for n in range(int(a), int(b) + 1)}
+    return out
 
 
 def _platform_key(plat: str) -> str:
@@ -127,6 +137,11 @@ def _platform_key(plat: str) -> str:
 _PLATFORMS_OF = re.compile(r"(?!all\b)(.+?) (?:all )?platforms?\b")
 
 
+# what a walking list end has after its station's name: its platforms, or a part of the station
+_AT_PLATFORMS = re.compile(r"\bplat(?:form)?s?\b|\bp ?\d|^\d")
+_PART = re.compile(r"(?:all|up|down|platforms?|plats?|p ?\d+|\d+|rooms?|taxi|sidings?|depot)\b")
+
+
 class Walks:
     """The walks at relief points, from the compendium's lists and the map."""
 
@@ -135,7 +150,7 @@ class Walks:
         self.rows: List[Tuple[str, str, float]] = []
         for r in walking:
             try:
-                self.rows.append((_norm(r.get("From", "")), _norm(r.get("To", "")), float(r.get("Minutes") or "")))
+                self.rows.append((_end(r.get("From", "")), _end(r.get("To", "")), float(r.get("Minutes") or "")))
             except ValueError:
                 continue
         self.stations = stations
@@ -158,6 +173,7 @@ class Walks:
             if station:
                 named.add(station)
         self.sign_on = sorted(self._depots)
+        self._ends: Dict[str, Tuple[Optional[str], str]] = {}       # (each end's station found once)
         self._sign_ons: Dict[Tuple[str, str], Tuple[Optional[float], str, str]] = {}     # (each walk worked out once)
 
     def name(self, loc: str) -> str:
@@ -186,12 +202,33 @@ class Walks:
                     return depot
         return None
 
-    def _at(self, end: str, loc: str, plat: str) -> bool:
-        """Whether a walking list end is this station (and this platform, when the end names platforms)."""
+    def _where(self, end: str) -> Tuple[Optional[str], str]:
+        """The station a walking list end is at (as _norm leaves its name) and the rest of the end: the longest
+        station's name it starts with ('Epsom Downs Platforms' is not Epsom's), else a station written another way
+        (_station: 'Victoria Platforms', 'Gatwick Platforms 3 to 7') with a part of it after the name; None when it
+        names no station."""
+        if end not in self._ends:
+            words = end.split()
+            cuts = [(" ".join(words[:n]), " ".join(words[n:])) for n in range(len(words), 0, -1)]
+            got = next(((name, rest) for name, rest in cuts if name in self._by_name), None)
+            if got is None:
+                got = next(((known, rest) for name, rest in cuts if not rest or _PART.match(rest)
+                            for known in [self._station(name)] if known), None)
+            self._ends[end] = got or (None, "")
+        return self._ends[end]
+
+    def _at(self, end: str, loc: str) -> bool:
+        """Whether a walking list end is at this station."""
         station = _norm(self.name(loc))
-        if not station or not end.startswith(station):
+        return bool(station) and self._where(end)[0] == station
+
+    def _on(self, end: str, loc: str, plat: str) -> bool:
+        """Whether a walking list end is this station's platforms (this platform, when it names any), or the station
+        itself: not its room, taxi point or sidings."""
+        rest = self._where(end)[1]
+        if not self._at(end, loc) or rest and not _AT_PLATFORMS.search(rest):
             return False
-        named = _plats(end[len(station):])
+        named = _plats(rest)
         return not named or not plat or _platform_key(plat) in named
 
     def _plat_middle(self, loc: str, plat: str) -> Optional[Tuple[float, float]]:
@@ -219,7 +256,7 @@ class Walks:
         if (_platform_key(a) or a.strip().lower()) == (_platform_key(b) or b.strip().lower()) != "":
             return 0.0, SAME_PLACE
         for x, y, mins in self.rows:
-            if (self._at(x, loc, a) and self._at(y, loc, b)) or (self._at(x, loc, b) and self._at(y, loc, a)):
+            if (self._on(x, loc, a) and self._on(y, loc, b)) or (self._on(x, loc, b) and self._on(y, loc, a)):
                 return mins, FROM_LIST
         pa, pb = self._plat_middle(loc, a), self._plat_middle(loc, b)
         if pa and pb:
@@ -241,7 +278,7 @@ class Walks:
         best: Optional[Tuple[float, str]] = None
         for x, y, mins in self.rows:
             for here, there in ((x, y), (y, x)):
-                if self._at(here, loc, plat) and not self._at(there, loc, ""):      # (not a walk within the station)
+                if self._on(here, loc, plat) and not self._at(there, loc):          # (not a walk within the station)
                     hit = self._depot_at(there)
                     if hit and (best is None or mins < best[0]):
                         best = (mins, hit)

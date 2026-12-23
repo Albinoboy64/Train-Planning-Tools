@@ -983,8 +983,8 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
     walks: Dict[Tuple[str, str], float] = {}
     for r in lists.get("walking", []):
         try:
-            walks[((r.get("From") or "").strip().upper(), (r.get("To") or "").strip().upper())] = float(
-                r.get("Minutes") or "")
+            walks.setdefault(((r.get("From") or "").strip().upper(), (r.get("To") or "").strip().upper()),
+                             float(r.get("Minutes") or ""))      # (of two rows for one walk, the first)
         except ValueError:
             continue
     trains: Dict[str, List[Any]] = defaultdict(list)

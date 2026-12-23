@@ -23,7 +23,9 @@ class ReliefPoint:
 
 
 def _worked(step: Step) -> bool:
-    return bool(step.train) and step.act not in NOT_WORKED
+    """Whether a line is of a train the crew works. One whose departure is in brackets is not: the crew prepares or
+    couples it for whoever takes it out."""
+    return bool(step.train) and step.act not in NOT_WORKED and not (step.dep is not None and step.dep.info)
 
 
 def relief_points(versions: Iterable[Version]) -> List[ReliefPoint]:
@@ -44,7 +46,7 @@ def relief_points(versions: Iterable[Version]) -> List[ReliefPoint]:
             if s.dep is not None and _worked(s) and s.place and (on is None or on.train != s.train):
                 at(s.place, v.depot).joins += 1
                 on = s
-            elif not _worked(s) and s.dep is not None:
+            elif not _worked(s) and s.dep is not None and not (s.dep.info and on is not None and on.train == s.train):
                 on = None
     return sorted(points.values(), key=lambda p: (-(p.joins + p.leaves), p.place))
 
@@ -143,24 +145,39 @@ def _break_between(v: Version, after: Optional[int], until: int) -> str:
     return ""
 
 
-def worked(v: Version) -> List[Tuple[str, str, int, str, Optional[int]]]:
-    """A version's trains worked, in order: (headcode, where it is joined, when, where it is left, when; '' and
-    None when the print does not say), as relief_points reads joins and leaves."""
-    out: List[Tuple[str, str, int, str, Optional[int]]] = []
-    on: Optional[Tuple[str, str, int]] = None
-    for s in v.steps:
-        if on is not None and s.arr is not None and s.train != on[0] and s.place:
-            out.append(on + (s.place, s.arr.secs))
+Worked = Tuple[str, str, int, str, Optional[int]]
+
+
+def stretches(v: Version) -> List[Tuple[int, Optional[int]]]:
+    """A version's trains worked, in order, as the positions in its steps of the line each is joined on and the line
+    it is left on (None when the print does not say), as relief_points reads joins and leaves."""
+    out: List[Tuple[int, Optional[int]]] = []
+    on: Optional[int] = None
+    train = ""
+    for i, s in enumerate(v.steps):
+        if on is not None and s.arr is not None and s.train != train and s.place:
+            out.append((on, i))
             on = None
-        if s.dep is not None and _worked(s) and s.place and (on is None or on[0] != s.train):
+        if s.dep is not None and _worked(s) and s.place and (on is None or train != s.train):
             if on is not None:
-                out.append(on + ("", None))
-            on = (s.train, s.place, s.dep.secs)
-        elif not _worked(s) and s.dep is not None and on is not None:
-            out.append(on + ("", None))
+                out.append((on, None))
+            on, train = i, s.train
+        elif not _worked(s) and s.dep is not None and on is not None and not (s.dep.info and train == s.train):
+            out.append((on, None))
             on = None
     if on is not None:
-        out.append(on + ("", None))
+        out.append((on, None))
+    return out
+
+
+def worked(v: Version) -> List[Worked]:
+    """A version's trains worked, in order: (headcode, where it is joined, when, where it is left, when; '' and
+    None when the print does not say)."""
+    out: List[Worked] = []
+    for i, j in stretches(v):
+        joined, left = v.steps[i], v.steps[j] if j is not None else None
+        out.append((joined.train, joined.place, joined.dep.secs if joined.dep else 0,
+                    left.place if left else "", left.arr.secs if left and left.arr else None))
     return out
 
 

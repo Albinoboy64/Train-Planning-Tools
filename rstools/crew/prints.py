@@ -26,6 +26,7 @@ COLUMNS = {SNGX: {"unit": -2, "act": -1, "arr": 1, "dep": 2, "train": 3},
 LABELS = ("On", "Off", "Hrs", "Days", "From", "To", "Miles")
 BREAKS = ("PNB", "TEB", "CEB", "NB")                       # breaks: (start - end) in the place column, or none
 RELIEFS = {"RELD": "relieved", "REL": "relieves"}          # TLGN: 'RELD by PED 704 at 07.45' / 'REL PED 704 at 08.57½'
+CHOICES = ("Either", "Or", "Then")                        # SNGX: one of these stretches is worked, then the rest
 GRADES = ("DVR", "OBS", "CNDR", "ASST", "GRD", "TM")       # the line under a turn's heading
 
 _HEAD = re.compile(r"^(LTP|STP|VAR|SHORT\s*TERM)\s+(\S+)\s+(\S+)$")
@@ -43,6 +44,8 @@ class PrintError(Exception):
 class Time:
     secs: int                   # seconds after midnight, continued past 24:00 within a version
     ecs: bool = False           # written with '+' (an empty move's time)
+    info: bool = False          # written in brackets: for information (when the unit's next train leaves), no time
+                                # of the crew's own
 
 
 @dataclass
@@ -129,7 +132,8 @@ def time_of(text: str) -> Optional[Time]:
     m = _TIME.match(text.strip())
     if not m or bool(m.group(1)) != bool(m.group(6)) or int(m.group(2)) > 29 or int(m.group(4)) > 59:
         return None
-    return Time(clock.secs_of(int(m.group(2)), int(m.group(4)), bool(m.group(5))), m.group(3) == "+")
+    return Time(clock.secs_of(int(m.group(2)), int(m.group(4)), bool(m.group(5))), m.group(3) == "+",
+                bool(m.group(1)))
 
 
 def _secs(text: str) -> Optional[int]:
@@ -208,12 +212,14 @@ def read_print(path: str) -> CrewPrint:
 
 def usual_place(lines: Sequence[str], kind: str) -> Optional[int]:
     """The place column of a print's unlabelled lines: where most labelled lines with work on them put it (a
-    labelled line with nothing after its value starts further left, so only lines with work count)."""
+    labelled line with nothing after its value, or a relief after it, starts further left, so only lines with work
+    count)."""
     from collections import Counter
     seen: Counter = Counter()
     for line in lines:
         cells = _cells(line)
-        if len(cells) > 2 and cells[0][1] in LABELS and cells[1][0] == cells[0][0] + 1:
+        if (len(cells) > 2 and cells[0][1] in LABELS and cells[1][0] == cells[0][0] + 1
+                and cells[2][1] not in RELIEFS):
             seen[cells[0][0] + PLACE_AFTER_LABEL[kind]] += 1
     return seen.most_common(1)[0][0] if seen else None
 
@@ -224,18 +230,29 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
     cur: Optional[Version] = None
     place_col = usual_place(lines, kind)
     last: Optional[int] = None
+    chosen: Optional[int] = None        # the crew's last time before a choice of work (Either / Or / Then)
 
     def timed(text: str) -> Optional[Time]:
         nonlocal last
         t = time_of(text)
         if t is not None:
             t.secs = clock.roll_on(t.secs, last)
-            if not text.lstrip().startswith("("):   # a bracketed time is for information (the unit's next train, a
-                last = t.secs                       # train before the crew joins it): the crew's own times do not
-        return t                                    # carry on from it (CRW-1: one put every later time a day on)
+            if not t.info:          # a bracketed time is for information (the unit's next train, a train before the
+                last = t.secs       # crew joins it): the crew's own times do not carry on from it (CRW-1: one put
+        return t                    # every later time a day on)
+
+    def relief(cells: Sequence[Tuple[int, str]], line: str) -> None:
+        """'RELD by PED 704 at 07.45': the relief's own columns, on a line of their own or after a label."""
+        assert cur is not None
+        m = _RELIEF.match(" ".join(c for _i, c in cells[1:]))
+        if m:
+            cur.reliefs.append(Relief(RELIEFS[cells[0][1]], m.group(1), m.group(2), _secs(m.group(3))))
+        else:
+            out.odd.append(line)
 
     def step_from(cells: Dict[int, str], at: int, line: str) -> None:
         """The work on a line whose place column is `at`."""
+        nonlocal last, chosen
         assert cur is not None
         get = lambda name: cells.get(at + cols[name], "") if name in cols else ""
         place, act = cells.get(at, ""), get("act")
@@ -265,6 +282,10 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
             if time_of(place) is None and not any(o > 0 for o, _t in rest):
                 cur.notes.append(place)           # 'ALLOCATED DUTY', a place with nothing else
                 return
+        if act == CHOICES[0]:
+            chosen = last
+        elif act in CHOICES and chosen is not None:     # each stretch to choose from starts where the choice does:
+            last = chosen                               # carried on from the one above it, its times were days later
         cur.steps.append(Step(place, act, get("unit"), timed(arr) if arr else None, timed(dep) if dep else None,
                               train, get("route"), get("diagram"), get("refs"), day, rest))
 
@@ -277,7 +298,7 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
         if head and len(cells) == 1:
             cur = Version(re.sub(r"\s+", " ", head.group(1)), head.group(2)[:3], head.group(3), head.group(2)[3:])
             out.versions.append(cur)
-            last = None
+            last = chosen = None
             continue
         if first.startswith("---") or "Turn No" in {c for _i, c in cells} or (
                 cur is None or first in ("Unit", "vity", "Activity")):
@@ -294,11 +315,7 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
                 continue
             (first_i, first), by = cells[0], dict(cells)
         if first in RELIEFS and (place_col is None or first_i < place_col - 2):
-            m = _RELIEF.match(" ".join(c for _i, c in cells[1:]))
-            if m:
-                cur.reliefs.append(Relief(RELIEFS[first], m.group(1), m.group(2), _secs(m.group(3))))
-            else:
-                out.odd.append(line)
+            relief(cells, line)
             continue
         if first in LABELS and len(cells) >= 2 and cells[1][0] == first_i + 1:
             value = cells[1][1]
@@ -320,9 +337,11 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
                     cur.miles = float(value)
                 except ValueError:
                     out.odd.append(line)
-            rest = {i: c for i, c in cells[2:]}
-            if rest:
-                step_from(rest, first_i + after, line)
+            rest = cells[2:]                # CRW-7: a relief can share a label's line, as work can
+            if rest and rest[0][1] in RELIEFS and rest[0][0] < first_i + after:
+                relief(rest, line)
+            elif rest:
+                step_from(dict(rest), first_i + after, line)
             continue
         if place_col is not None and first_i >= place_col - 2:
             step_from(by, place_col, line)
