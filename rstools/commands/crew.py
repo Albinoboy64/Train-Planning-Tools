@@ -12,9 +12,9 @@ def crew_changes_cli(argv):
                              "turns each changed train touches, connections and breaks a retime cuts, sign-on and "
                              "sign-off moved, trains sent where a depot's turns do not go or given a unit type they "
                              "do not use. The turns are the crew prints read under Settings > Crew rules, or --prints")
-    ap.add_argument("--old", nargs="+", required=True, help="the old timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--old", nargs="+", required=True, help="the earlier timetable's Attune XML (and its STP XMLs)")
     ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs)")
-    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew diagram prints (Word) of the old timetable, "
+    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew prints (Word) of the earlier timetable, "
                                                             "read for this run only")
     ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
                     "Other; default: all)")
@@ -75,9 +75,9 @@ def crew_reliefs_cli(argv):
 def crew_cancellations_cli(argv):
     ap = _parser(prog="TrainPlanningTools crew-cancellations",
                  description="Save a workbook of GTR's trains TRUST cancelled for a crew reason (driver, conductor, "
-                             "rostering, diagram), from the running record kept while Live was on, traced to the "
-                             "turns and depots of the crew prints read under Settings > Crew rules, by turn, depot, "
-                             "day and hour")
+                             "rostering, diagram), from the running record kept while Live trains was on, traced to "
+                             "the turns and depots of the crew prints read under Settings > Crew rules, by turn, "
+                             "depot, day and hour")
     ap.add_argument("--dates", required=True, help="first and last date, YYYY-MM-DD:YYYY-MM-DD")
     ap.add_argument("--days", default="", help="the days of the week as a days-run code, e.g. SX, SO, SuO "
                     "(default: every day)")
@@ -114,7 +114,7 @@ def crew_rules_cli(argv):
                              "prints, or list what is kept")
     ap.add_argument("compendiums", nargs="*", help="the compendium's Word files (the compendium, its taxi times, the "
                                                    "walking times); a compendium only in PDF gives its walking times")
-    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew diagram prints saved as Word: work out the "
+    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew prints saved as Word: work out the "
                                                             "relief points from them")
     ap.add_argument("--xml", nargs="+", default=[], help="with --prints: the Attune XMLs whose places the relief "
                                                          "points are linked to")
@@ -123,7 +123,7 @@ def crew_rules_cli(argv):
         ap.error("--xml goes with --prints")
     for p in a.compendiums + a.prints + a.xml:
         if not os.path.isfile(p):
-            ap.error(f"the file '{p}' does not exist")
+            ap.error(f"this file could not be found: {p}")
     from rstools.crew import compendium
     if a.prints:
         from rstools.crew import reliefs

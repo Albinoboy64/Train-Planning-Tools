@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.run_texts import warned
 from rstools import naming
-from rstools.fsutil import given_twice, output_folder, same_file, unique_stem
+from rstools.fsutil import given_twice, no_file, output_folder, same_file, unique_stem
 
 from . import auto, writer
 from .chart import STP_FILL, Units, place
@@ -107,7 +107,7 @@ def _check_paths(paths: Sequence[str], what: str):
         raise BerthingError(f"Choose the {what}.")
     for p in paths:
         if not os.path.isfile(p):
-            raise BerthingError(f"This file could not be found:\n{p}")
+            raise BerthingError(no_file(p))
     twice = given_twice(paths)
     if twice:
         raise BerthingError(f"The same file is given twice ({os.path.basename(twice)}). Choose a different file for "
@@ -1624,7 +1624,7 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
             try:
                 datetime.date.fromisoformat(iso)
             except ValueError:
-                raise BerthingError(f"'{iso}' is not a date: use YYYY-MM-DD.")
+                raise BerthingError(f"'{iso}' is not a date: type it as yyyy-mm-dd, e.g. 2027-05-17.")
     if layout_path:
         _check_paths([layout_path], "chart to take the layout from")
         log(f"Reading the layout of {os.path.basename(layout_path)}")

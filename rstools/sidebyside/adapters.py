@@ -39,7 +39,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("s4docs", "Compare two sets of Section 4 documents"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
                       ("running", "Check running against the plan (past trains, from HSP)"),
-                      ("delays", "Check delays for chosen services (past trains, from HSP and Live)"),
+                      ("delays", "Check delays for chosen services (past trains, from HSP and Live records)"),
                       ("crowding", "Check crowding and performance"),
                       ("robustness", "Check how robust the plan is"),
                       ("changes", "Create a changes sheet from an Attune changes report"),
@@ -1027,8 +1027,8 @@ def _pack_options(pack: Optional[dict], common: Iterable[int]):
     chosen = pack.get("days")
     days = sorted(set(common) & set(chosen)) if chosen else sorted(common)
     if not days:
-        raise SideError("The days ticked in Stats Pack are not diagram days of both TRENT prints."
-                        if chosen else "The two TRENT prints have no diagram days in common.")
+        raise SideError("The days ticked in Stats Pack are not diagram days of both TRENT unit prints."
+                        if chosen else "The two TRENT unit prints have no diagram days in common.")
     ops = set(pack["operators"]) if pack.get("operators") else set(OPERATORS)
     fleets = set(pack["fleets"]) if pack.get("fleets") is not None else None
     return PackOptions(days=days, operators=ops, fleets=fleets, possible=pack.get("possible", "every"))

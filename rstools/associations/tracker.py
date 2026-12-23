@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from rstools.plainerror import sentence
 from rstools.clock import cell_hhmm, typed_secs
-from rstools.fsutil import clean_cell
+from rstools.fsutil import clean_cell, no_file
 
 TABS = ("SX", "SO", "Sun")
 KINDS = ("MAIN", "ATT", "DET")
@@ -190,7 +190,7 @@ def read(path: str) -> Tracker:
     """The tracker's rows and associations, with what does not fit listed in `issues`."""
     from cwn_compare.loader import LoadError, load_any
     if not os.path.isfile(path):
-        raise TrackerError(f"This file could not be found:\n{path}")
+        raise TrackerError(no_file(path))
     try:
         wb = load_any(path)
     except (LoadError, OSError) as exc:

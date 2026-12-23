@@ -289,7 +289,7 @@ def place_menu_for(self: MapPage, name: str) -> QMenu:
 def _stretch_start(self: MapPage, tip: str) -> None:
     self._stretch_from = tip
     name = self.network.net.names.get(tip, tip) if self.network is not None else tip
-    self.status.setText(f"Seats from {name}: right-click another place for the seats between the two.")
+    self.status.setText(f"Seats from {name}: right-click another location for the seats between the two.")
 
 
 def stretch_seats(self: MapPage, a: str, b: str):

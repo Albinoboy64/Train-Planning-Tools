@@ -146,8 +146,8 @@ PAGE_SHORTCUTS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
                    ("F11", "Full screen (pop-out window)"),
                    ("Ctrl+Shift+P", "Pop out the results, or bring them back"))),
     ("Track map", (("Space", "Play or pause"), ("Left or Right", "The previous or next time something happens"),
-                   ("+ or -", "Zoom in or out"), ("Home", "Fit the place in view"),
-                   ("Up, Down, Ctrl+Left, Ctrl+Right", "Move the map"), ("Ctrl+F", "Find a train or place"),
+                   ("+ or -", "Zoom in or out"), ("Home", "Fit the location in view"),
+                   ("Up, Down, Ctrl+Left, Ctrl+Right", "Move the map"), ("Ctrl+F", "Find a train or location"),
                    ("N", "Show or hide the network"), ("F9", "Show or hide the side panel"), ("F11", "Full screen"),
                    ("Esc", "Leave full screen, or stop picking a track"))),
 )

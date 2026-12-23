@@ -273,7 +273,7 @@ def layout(mode: str) -> Layout:
         cards.add("book")
     run = (BERTH_MODES[mode][2] if berth else "Put variants in order" if reorder
            else "Create station working book" if station
-           else {"batch": "Compare folders", "cumulative": "Add round"}.get(mode, COMPARE_WORDS))
+           else {"batch": "Compare folders", "cumulative": "Add new round"}.get(mode, COMPARE_WORDS))
     return Layout(frozenset(cards),
                   "Earlier comparison CWN:" if mode == "cumulative" else "Original CWN folder:" if batch
                   else "Original CWN:",
@@ -339,14 +339,14 @@ def section_of(mode: str) -> str:
 # each task's short name, for its result and notification ('<name> finished': tpt_qt.widgets.finish_title)
 TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumulative": "New round",
               "reorder": "Day variants in order", "station": "Station working book",
-              "berth_make": "Berthing chart", "berth_dated": "Dated berthing chart",
+              "berth_make": "Berthing chart", "berth_dated": "Berthing chart for dates",
               "berth_next": "Next-day diagram numbers",
               "berth_blank": "Blank berthing chart",
-              "berth_round": "Berthing chart changes", "berth_compare": "Berthing chart comparison",
+              "berth_round": "Round of changes", "berth_compare": "Berthing chart comparison",
               "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
-              "work_check": "Platform checks",
+              "work_check": "Platform workings check",
               "add_others": "Other operators' trains", "date_check": "Date splits check",
-              "cwn_build": "CWN from the XML", "cwn_periods": "CWNs by period", "stp_macro": "STP macro workbook",
+              "cwn_build": "CWN from the XML", "cwn_periods": "Combined CWNs", "stp_macro": "STP macro workbook",
               "merges": "Merge check", "places": "Trains at locations"}
 
 
@@ -915,7 +915,8 @@ def period_dates(text: str):
     got = [_typed_date(part, "04/06/2027") for part in parts]
     first, last = got[0], got[-1]
     if last < first:
-        raise ValueError("The last night is before the first.")
+        from rstools.fsutil import DATES_WRONG_WAY
+        raise ValueError(DATES_WRONG_WAY)
     from rstools.berthing.dated import MOST_NIGHTS
     if (last - first).days + 1 > MOST_NIGHTS:
         raise ValueError(f"Choose {MOST_NIGHTS} nights or fewer.")
@@ -934,5 +935,6 @@ def cover_dates(text: str) -> Tuple[str, str]:
         raise ValueError("Type the dates on the cover as the first and last, e.g. 17/05/2027 to 11/12/2027.")
     got = [_typed_date(part, "17/05/2027") for part in parts]
     if got[1] < got[0]:
-        raise ValueError("The last date on the cover is before the first.")
+        from rstools.fsutil import DATES_WRONG_WAY
+        raise ValueError(DATES_WRONG_WAY)
     return got[0].isoformat(), got[1].isoformat()

@@ -469,7 +469,7 @@ def test_the_tpr_check_logs_its_warnings_and_says_what_it_found(tab, qtbot, monk
     assert "Warning: 'k.pdf' read badly." in log
     assert "Warning: 1 headway is at places not in the XML, so it was not checked" in log
     shown = tab.action_bar.result.text.text()
-    assert "1 headway closer than the rules." in shown and "2 warnings: see the log." in shown
+    assert "1 headway closer than the rules." in shown and "2 warnings, listed under Details." in shown
     assert "differences" not in shown
 
 

@@ -193,10 +193,11 @@ def _place_of(xml_path: str, place: str, day: int, night: bool, extra: Optional[
     if not xml_path and extra:
         locs = place_locations(dict(extra), place)
         if not locs:
-            raise TrackMapError(f"'{place}' is not a place the train calls at or passes.")
+            raise TrackMapError(f"'{place}' is not a location the train calls at or passes.")
         return None, locs, []
     if not os.path.isfile(xml_path):
-        raise TrackMapError(f"This file could not be found: {xml_path}")
+        from rstools.fsutil import no_file
+        raise TrackMapError(no_file(xml_path))
     xml = _read_xml(xml_path)
     locs = place_locations(xml.locations, place)
     if not locs and extra:                      # (a place on the train followed that the XML gives no name)
@@ -305,7 +306,8 @@ def places_in(xml_path: str, day: int) -> List[Tuple[str, int]]:
     """The places units stand at on `day`, as (name, unit stands between trains), busiest first; places only
     called at on the way come last."""
     if not os.path.isfile(xml_path):
-        raise TrackMapError(f"This file could not be found: {xml_path}")
+        from rstools.fsutil import no_file
+        raise TrackMapError(no_file(xml_path))
     xml = _read_xml(xml_path)
     found = stands(xml, list(xml.locations), day)
     places = _places(xml.locations, sorted({s.loc for s in found}))
@@ -634,7 +636,8 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
     that shows most of its platforms and roads, and which of them it does not show (busiest places first)."""
     from .pdfmap import stored_maps
     if not os.path.isfile(xml_path):
-        raise TrackMapError(f"This file could not be found: {xml_path}")
+        from rstools.fsutil import no_file
+        raise TrackMapError(no_file(xml_path))
     xml = _read_xml(xml_path)
     maps = {n: load_map(n) for n in (stored_maps() if map_name == ALL_MAPS else [map_name])}
     if not maps:

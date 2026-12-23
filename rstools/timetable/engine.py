@@ -172,7 +172,8 @@ def _check(first: Sequence[str], second: Sequence[str]):
         raise TimetableRunError("Choose the files on both sides of the comparison.")
     for f in list(first) + list(second):
         if not os.path.isfile(f):
-            raise TimetableRunError(f"This file could not be found:\n{f}")
+            from rstools.fsutil import no_file
+            raise TimetableRunError(no_file(f))
     return first, second
 
 
@@ -215,7 +216,8 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
     lg = log or (lambda _m: None)
     first, second = _check(first, second)
     if not out_dir or not os.path.isdir(out_dir):
-        raise TimetableRunError(f"The output folder does not exist:\n{out_dir or '(none chosen)'}")
+        from rstools.fsutil import no_folder
+        raise TimetableRunError(no_folder(out_dir) if out_dir else "Choose the output folder.")
     cmp = compare_files(mode, first, second, p, lg, passenger_only)
     p(0.8, "Writing the comparison...")
     if mode == "tprcheck":

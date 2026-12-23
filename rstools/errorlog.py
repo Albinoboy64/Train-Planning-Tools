@@ -105,7 +105,8 @@ def workbook_problem(path: str, exc: BaseException) -> str:
     import os
     name = os.path.basename(path)
     if isinstance(exc, PermissionError):
-        return f"'{name}' could not be opened – it may be open in Excel. Close it there and try again."
+        from rstools.fsutil import open_elsewhere
+        return open_elsewhere(path)
     if path.lower().endswith(".xls"):
         return (f"'{name}' is an older Excel 97-2003 (.xls) file, which this task cannot read. Open it in Excel, "
                 "save it as an Excel Workbook (.xlsx) and choose that file.")
@@ -114,8 +115,8 @@ def workbook_problem(path: str, exc: BaseException) -> str:
     if isinstance(exc, (UnsafeFileError, TooLargeError)):
         return str(exc)
     where = write(f"Reading {path} failed:\n{''.join(_format(exc))}")    # (the reader's own words name its classes)
-    return (f"'{name}' could not be read as an Excel workbook. It may be damaged, password-protected or not an "
-            "Excel file: open it in Excel, save it again and retry."
+    return (f"{name} could not be read: it may be damaged, password-protected or not an Excel workbook. Open it in "
+            "Excel, save it and try again."
             + (" The details are in the error log." if where else f" (Details: {exc})"))
 
 
@@ -286,7 +287,7 @@ class Kind:
 
 # the part of the app a fault came from, for the list of errors: the folder or file its place in the code is in
 _PARTS = (("berthing", "berthing charts"), ("statspack", "the Stats Pack"), ("trackmap", "the track map"),
-          ("livefeed", "Live"), ("network", "the track map's network"), ("mapdata", "the track map's data"),
+          ("livefeed", "Live trains"), ("network", "the track map's network"), ("mapdata", "the track map's data"),
           ("sidebyside", "Side by side"), ("crew", "crew tasks"), ("timing", "Timing Tools"),
           ("timetable", "Timing Tools"), ("associations", "the associations check"), ("stock", "Stock Tools"),
           ("cwn_compare", "Stock Tools"), ("stationbook", "station working books"), ("settings", "Settings"),
@@ -322,8 +323,8 @@ def _advice(what: str, last_version: str, version: str) -> Tuple[str, bool]:
                 "usually passes on its own; the app carried on without it.", False)
     if low.startswith("exchangeerror") or (low.startswith("runtimeerror: github") and any(
             w in low for w in ("refused", "could not find", "did not accept"))):
-        return ("GitHub turned the file exchange or Share what Live learns down, or could not be reached: check the "
-                "repository and key in Settings > Accounts and keys. The app carried on without it.", False)
+        return ("GitHub turned the file exchange or Share what Live trains learns down, or could not be reached: check "
+                "the repository and key in Settings > Accounts and keys. The app carried on without it.", False)
     if low.startswith("warning: today's backup was not made"):
         return ("A daily backup was not made: check the folder in Settings > General > Backups. The app tries again "
                 "later.", False)

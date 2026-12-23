@@ -197,7 +197,7 @@ def compare_rows(cmp, t: int, only: bool, ghost_missing: bool) -> List[Tuple[str
     if only:
         rows.append(("From Side by side's own trains (no Attune XML): other trains are not shown.\n", "note"))
     elif ghost_missing:
-        rows.append((f"{cmp.names[0]} is not at this place on this page now.\n", "note"))
+        rows.append((f"{cmp.names[0]} is not at this location on this page now.\n", "note"))
     rows.append(("What changed\n", "head"))
     rows += [(f"• {c}\n", "") for c in cmp.changes[:15]]
     if len(cmp.changes) > 15:
@@ -231,7 +231,7 @@ def coverage_summary(rows: Sequence, path: str) -> Tuple[str, List[Tuple[str, st
     full = sum(1 for r in rows if r.roads and r.placed == r.roads)
     some = sum(1 for r in rows if 0 < r.placed < r.roads)
     other = sum(getattr(r, "elsewhere", 0) for r in rows)
-    text = (f"{full} of {plural(len(rows), 'place')} fully on the maps, {some} partly"
+    text = (f"{full} of {plural(len(rows), 'location')} fully on the maps, {some} partly"
             + (f" ({plural(other, 'more platform or road', 'more platforms or roads')} on another page)" if other
                else "") + f". Saved: {path}")
     return text, ([("Coverage (busiest first)\n", "head")]

@@ -75,7 +75,7 @@ def export(self: MapPage) -> Optional[str]:
     """The map as shown, saved as a PNG picture or a PDF page in the output folder (never over a file there)."""
     from rstools.fsutil import output_folder, unique_stem
     if self.view is None and not self.network_shown():
-        self.tell("Show a place or the network first, then export it.")
+        self.tell("Show a location or the network first, then export it.")
         return None
     folder = output_folder(self.save_folder())
     start = os.path.join(folder, unique_stem(folder, self.default_stem(), (".png",)) + ".png")
@@ -127,7 +127,7 @@ def save_picture(self: MapPage, path: str) -> Optional[str]:
 
 def print_map(self: MapPage) -> None:
     if self.view is None and not self.network_shown():
-        self.tell("Show a place or the network first, then print it.")
+        self.tell("Show a location or the network first, then print it.")
         return
     from PySide6.QtPrintSupport import QPrintDialog, QPrinter
     printer = QPrinter(QPrinter.PrinterMode.HighResolution)

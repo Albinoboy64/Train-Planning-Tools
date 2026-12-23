@@ -38,8 +38,8 @@ from rstools.naming import agree, plural
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
-FORMAT_HELP = ("Use the TRENT VehicleLayout29 unit diagram print (TIPLOCs, full headcodes such as 1F93BT, LTP/STP "
-               "and miles), saved as Word (.docx). Other TRENT layouts (VehicleLayout23, 11, 05) are not used.")
+FORMAT_HELP = ("Use the TRENT unit print in the VehicleLayout29 layout (TIPLOCs, full headcodes such as 1F93BT, "
+               "LTP/STP and miles), saved as Word (.docx). Other TRENT layouts (VehicleLayout23, 11, 05) are not used.")
 
 _HEADER = re.compile(
     r"^\s*(?P<depot>[A-Z]{1,4})\s*(?P<num>\d+[A-Z]?)\s+(?P<days>\S+)\s+(?:(?P<plan>(?!FROM)\S+)\s+)?"
@@ -126,13 +126,14 @@ def _paragraph_lines(path: str) -> List[str]:
             data = z.read("word/document.xml")
     except (zipfile.BadZipFile, KeyError) as exc:      # (not a Word file at all: Python's words would not help)
         raise TrentFormatError(f"'{os.path.basename(path)}' is not a readable Word (.docx) file. Check it is the "
-                               "TRENT print saved as a Word document.") from exc
+                               "TRENT unit print saved as a Word document.") from exc
     except OSError as exc:
         raise TrentFormatError(f"'{os.path.basename(path)}' could not be opened: {because(exc)}") from exc
     try:
         root = safexml.fromstring(data, str(path))
     except ET.ParseError as exc:
-        raise TrentFormatError(f"'{path}' could not be read – the Word file looks damaged ({because(exc)}).")
+        raise TrentFormatError(f"{os.path.basename(path)} could not be read: it may be damaged ({because(exc)}). "
+                               "Open it in Word, save it and try again.")
     lines = []
     for p in root.iter(W + "p"):
         parts = []
@@ -251,7 +252,7 @@ def parse_vehicle_layout(path: str) -> TrentData:
     if not diagrams:
         start_text = "\n".join(lines[:60])
         if any(p.search(start_text) for p in _OTHER_LAYOUTS):
-            raise TrentFormatError("This TRENT print is not one of the layouts the app reads. " + FORMAT_HELP)
+            raise TrentFormatError("This TRENT unit print is not one of the layouts the app reads. " + FORMAT_HELP)
         raise TrentFormatError("No unit diagrams were found in this file. " + FORMAT_HELP)
 
     mismatched = []
@@ -268,7 +269,7 @@ def parse_vehicle_layout(path: str) -> TrentData:
                         f"{agree(len(mismatched), 'has', 'have')} service miles that do not add up to "
                         f"the printed mileage total (e.g. {', '.join(mismatched[:8])}) – part of the print may not "
                         "have been read, or TRENT's own total counts miles no printed move carries. Check the file "
-                        "is a complete TRENT unit diagram print.")
+                        "is a complete TRENT print.")
     return TrentData(path, [d for d in diagrams if d.days], warnings, "VL29")
 
 

@@ -368,7 +368,8 @@ def read(paths: Sequence[str], progress: Callable[[float, str], None] = lambda f
     for i, path in enumerate(paths):
         progress(i / max(len(paths), 1), f"Reading {os.path.basename(path)}...")
         if not os.path.isfile(path):
-            raise LoadingsError(f"{os.path.basename(path)} was not found. Choose the loading file again.")
+            from rstools.fsutil import no_file
+            raise LoadingsError(no_file(path))
         one = filecache.remember(read_or_kept, path)
         _add(book, one)
     return book

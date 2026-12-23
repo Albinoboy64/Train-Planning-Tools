@@ -65,10 +65,10 @@ def test_two_plans_compared_say_what_changed():
     new = summary.summarise(newer, 2, DESC, CARS)
     reports, changes = summary.compare_reports(old, new)
     groups = {r[0]: r for r in reports[0].rows}
-    assert groups["1D"][2] == "New service group" and "-1 trains" in groups["1A"][2]
+    assert groups["1D"][2] == "New service group" and "-1 train;" in groups["1A"][2]
     assert "morning peak extras 3 to 2" in groups["1A"][2]
     routes = {(r[0], r[1]): r for r in reports[1].rows}
-    assert "-1 trains" in routes[("1A", "Brighton to London Victoria")][2]
+    assert "-1 train" in routes[("1A", "Brighton to London Victoria")][2]
     assert changes == len(reports[0].rows) + len(reports[1].rows)
     same, none = summary.compare_reports(old, old)
     assert none == 0 and not same[0].rows and not same[1].rows

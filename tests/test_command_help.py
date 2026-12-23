@@ -11,8 +11,8 @@ from rstools.commands.base import EXAMPLES, _Parser
 ALL = ["", *(c for c in COMMANDS if c != "selftest")]
 
 
-class _Parsed(Exception):
-    pass
+class _Parsed(BaseException):
+    """The options were read: not an Exception, so nothing on the way out answers it as an error of a run."""
 
 
 def _run(argv):
@@ -34,10 +34,7 @@ def test_every_command_has_help_with_a_whole_example_that_parses(command, monkey
         argparse.ArgumentParser.parse_args(self, args, namespace)
         raise _Parsed
     monkeypatch.setattr(_Parser, "parse_args", parsed)
-    import rstools.commands.base as base
-    monkeypatch.setattr(base, "_fail", lambda exc: (_ for _ in ()).throw(exc))
     import TrainPlanningTools as cli
-    monkeypatch.setattr(cli, "_fail", lambda exc: (_ for _ in ()).throw(exc))
     with pytest.raises(_Parsed):
         cli.main(shlex.split(line)[2:])
 

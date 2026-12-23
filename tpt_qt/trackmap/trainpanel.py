@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderVi
                                QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 PANEL_LEAST, PANEL_MOST = 430, 560       # its width
-COLUMNS = ("Place", "Plat", "Planned", "Actual", "Late")
+COLUMNS = ("Location", "Plat", "Planned", "Actual", "Late")
 PLANNED_COLUMNS = COLUMNS[:3]            # a planned train has no actual times
 
 

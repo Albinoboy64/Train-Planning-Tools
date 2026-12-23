@@ -57,7 +57,7 @@ def path() -> str:
 def _read(where: Optional[str] = None) -> dict:
     from rstools.fsutil import read_json
     try:
-        data = read_json(where or path(), "SETTINGS_CSV_MAX_BYTES", "Live settings file")
+        data = read_json(where or path(), "SETTINGS_CSV_MAX_BYTES", "Live trains settings file")
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}

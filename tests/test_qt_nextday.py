@@ -184,8 +184,8 @@ def test_merging_shows_the_timings_side_then_the_diagramming_side(tab):
     assert tab.merge_timings.y() < tab.merge_diagramming.y() < tab.merge_diag.y() < tab.merge_first.y()
     assert "Check the timings side first" in tab.merge_first.text()
     assert stock_jobs.apart_text(["a", "b"], ["c"]) == ("\n\nKept apart: 2 variants on the timings side (check these "
-                                                        "first) and 1 variant on the diagramming side. The run log "
-                                                        "lists each one.")
+                                                        "first) and 1 variant on the diagramming side. Each one is "
+                                                        "listed under Details.")
     assert stock_jobs.apart_text([], []) == ""
 
 

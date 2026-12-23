@@ -75,7 +75,7 @@ def targets() -> List[Tuple[str, Callable[[float], Tuple[bool, str]]]]:
     from rstools import updater
     from rstools.livefeed import hsp, shared, stomp
     return [
-        ("Live's feeds (Network Rail's data feeds)", lambda t: _tcp(stomp.HOST, stomp.PORT, t)),
+        ("Live trains' feeds (Network Rail's data feeds)", lambda t: _tcp(stomp.HOST, stomp.PORT, t)),
         ("Updates (GitHub)", lambda t: _https(updater.API, t)),
         ("Weekly shared data and update downloads (GitHub)", lambda t: _https(shared.WEEKLY_URL, t)),
         ("Historical running for the delay check (Rail Data Marketplace)", lambda t: _https(hsp.BASE, t)),

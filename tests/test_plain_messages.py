@@ -31,7 +31,7 @@ def test_a_reason_is_in_plain_words(exc, says):
     got = because(exc)
     assert says in got and not got.endswith(".") and not any(w in got.lower() for w in PYTHONS_WORDS), got
     whole = sentence(exc)
-    assert whole.endswith(".") and not any(w in whole.lower() for w in PYTHONS_WORDS), whole
+    assert whole.split("\n")[0].endswith(".") and not any(w in whole.lower() for w in PYTHONS_WORDS), whole
 
 
 def test_an_xml_cut_short_says_so_and_not_the_parsers_words():
@@ -40,9 +40,10 @@ def test_an_xml_cut_short_says_so_and_not_the_parsers_words():
     assert "not an XML" in because(_parse_error("hello"))
 
 
-def test_a_missing_file_is_named_once():
+def test_a_missing_file_is_named_and_its_path_put_below():
     assert sentence(FileNotFoundError(2, "No such file or directory", "C:\\plans\\May 27.xml")) == \
-        "'May 27.xml' could not be found."
+        ("May 27.xml could not be found. Check it has not been moved or renamed, then choose it again.\n"
+         "C:\\plans\\May 27.xml")
 
 
 def test_a_file_over_its_limit_names_the_setting_to_change():

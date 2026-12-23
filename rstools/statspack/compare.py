@@ -441,8 +441,8 @@ def _read_pack(z: zipfile.ZipFile, path: str) -> List[Tuple[str, Table]]:
             for si in safexml.fromstring(z.read("xl/sharedStrings.xml"), "sharedStrings.xml").iter(NS + "si"):
                 sst.append("".join(t.text or "" for t in si.iter(NS + "t")))
         except (zipfile.BadZipFile, OSError, ET.ParseError) as exc:
-            raise PackReadError(f"'{os.path.basename(path)}' looks damaged (its text table could not be read: "
-                                f"{because(exc)}). Open it in Excel, save it and try again.")
+            from rstools.fsutil import damaged
+            raise PackReadError(damaged(path)) from exc
     times = _time_formats(z)
     out: List[Tuple[str, Table]] = []
     for sh in wb.iter(NS + "sheet"):

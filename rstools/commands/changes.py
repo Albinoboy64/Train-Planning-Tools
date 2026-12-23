@@ -11,19 +11,19 @@ def change_summary_cli(argv):
                              "they share (a retime across a service group, stops added or dropped, a section's "
                              "running time, platforms, trains added or removed, formations), each followed through "
                              "to the unit diagrams, with its evidence and a Reason line")
-    ap.add_argument("--old", nargs="+", required=True, help="the old timetable's Attune XML (and its STP XMLs), "
+    ap.add_argument("--old", nargs="+", required=True, help="the earlier timetable's Attune XML (and its STP XMLs), "
                     "and its VPT to split running time changes into allowances and the sectional running time")
     ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs), "
                     "and its VPT")
-    ap.add_argument("--old-tprs", nargs="+", default=[], help="the TPR PDFs in force with the old timetable")
+    ap.add_argument("--old-tprs", nargs="+", default=[], help="the TPR PDFs in force with the earlier timetable")
     ap.add_argument("--new-tprs", nargs="+", default=[], help="the TPR PDFs for the new timetable")
-    ap.add_argument("--old-s4", nargs="+", default=[], help="the Section 4 PDFs in force with the old timetable")
+    ap.add_argument("--old-s4", nargs="+", default=[], help="the Section 4 PDFs in force with the earlier timetable")
     ap.add_argument("--new-s4", nargs="+", default=[], help="the Section 4 PDFs for the new timetable")
     ap.add_argument("--loadings", nargs="+", default=[], help="GTR's passenger loading workbooks from the old "
                     "timetable (evidence of crowding)")
     ap.add_argument("--reasons-from", nargs="+", default=[], help="change summaries made earlier, with their Reason "
                     "lines filled in: the reasons are suggested when the same change turns up again")
-    ap.add_argument("--no-real-running", action="store_true", help="leave out real running from Live's records")
+    ap.add_argument("--no-real-running", action="store_true", help="leave out real running from Live records")
     ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
                     "Other; default: all)")
     ap.add_argument("--passenger-only", action="store_true", help="passenger trains only (no empty stock)")
@@ -71,10 +71,10 @@ def change_check_cli(argv):
                              "the change, from HSP (with the key saved in Settings > Accounts and keys) and Live "
                              "records on this PC. Saved as a Word document")
     ap.add_argument("--summary", required=True, help="the change summary (.docx) with its Reason lines filled in")
-    ap.add_argument("--old", nargs="+", required=True, help="the old timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--old", nargs="+", required=True, help="the earlier timetable's Attune XML (and its STP XMLs)")
     ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs)")
     ap.add_argument("--before", required=True, metavar="FIRST:LAST",
-                    help="days of the old timetable, e.g. 2026-09-07:2026-11-27 (8 to 12 weeks is best)")
+                    help="days of the earlier timetable, e.g. 2026-09-07:2026-11-27 (8 to 12 weeks is best)")
     ap.add_argument("--after", required=True, metavar="FIRST:LAST",
                     help="days of the new timetable, e.g. 2027-01-04:2027-03-26 (at least 4 weeks of each kind of day)")
     ap.add_argument("--days", default="", metavar="CODE",
@@ -82,7 +82,7 @@ def change_check_cli(argv):
     ap.add_argument("--source", choices=["both", "hsp", "live"], default="both",
                     help="HSP, Live records on this PC, or both (default both)")
     ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
-    ap.add_argument("--old-loadings", nargs="+", default=[], help="GTR's loading workbooks from the old timetable")
+    ap.add_argument("--old-loadings", nargs="+", default=[], help="GTR's loading workbooks from the earlier timetable")
     ap.add_argument("--new-loadings", nargs="+", default=[], help="GTR's loading workbooks from the new timetable")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .docx")
@@ -140,7 +140,7 @@ def crowding_cli(argv):
     ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
     ap.add_argument("--operators", default="", help="only these operators' trains, e.g. SNGX,TLGN (or Other)")
     ap.add_argument("--tpr", nargs="+", default=[], metavar="TPR.pdf",
-                    help="the routes' Timetable Planning Rules: headways, minimum turn-rounds and platform lengths "
+                    help="the routes' Timetable Planning Rules: headways, minimum turnarounds and platform lengths "
                          "for the fixes (default: 3 and 4 minutes, and the lengths of the TPRs added on the track "
                          "map with Maps > Add PDFs...)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")

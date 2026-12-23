@@ -276,7 +276,7 @@ def test_a_print_of_another_layout_is_shown_by_the_fleets_once(tab, qtbot, tmp_p
     for mode in ("units", "create"):                   # a task change reads it again: logged once
         tab.set_mode(mode)
         qtbot.waitUntil(lambda: not tab._reading, timeout=30000)
-    assert tab.log.toPlainText().count("TRENT print: ") == 1
+    assert tab.log.toPlainText().count("TRENT unit print: ") == 1
 
 
 def test_two_xmls_dropped_on_a_summary_compare_summaries(tab, tmp_path):
@@ -290,7 +290,7 @@ def test_screen_reader_names_and_wash_options(tab):
     tab.set_mode("packs")
     assert tab.boxes["pack_a"].browse.accessibleName() == "Browse for original stats pack"
     tab.set_mode("plans")
-    assert tab.boxes["trent_a"].browse.accessibleName() == "Browse for original TRENT VL29 prints"
+    assert tab.boxes["trent_a"].browse.accessibleName() == "Browse for original TRENT unit prints"
     names = [b.accessibleName() for b in tab.sel_card.findChildren(type(tab.run_bar.run))]
     assert "None" not in names and "Untick every fleet" in names and "Days: None" in names
     tab.set_mode("units")

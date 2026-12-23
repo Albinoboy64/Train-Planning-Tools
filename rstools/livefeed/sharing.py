@@ -31,11 +31,11 @@ def file_name(setup: exchange.Setup) -> str:
 def problem(setup: exchange.Setup) -> str:
     """What stops sharing ('' when it can go)."""
     if not setup.share_learning:
-        return "Share what Live learns is off."
+        return "Share what Live trains learns is off."
     if not setup.learn_repo:
-        return "Give the public repository to share what Live learns through."
+        return "Give the public repository to share what Live trains learns through."
     if not (setup.learn_token or setup.token):
-        return "Give a GitHub key for sharing what Live learns (or set up the file exchange's)."
+        return "Give a GitHub key for sharing what Live trains learns (or set up the file exchange's)."
     return ""
 
 
@@ -55,7 +55,7 @@ def share(setup: exchange.Setup, folder: str = "", client: Optional[exchange.Cli
     got = shared.from_folder(folder or store_dir())
     setup.shared_on = time.strftime("%Y-%m-%d")
     if not got:
-        say("Live has learned nothing to share yet.")
+        say("Live trains has learned nothing to share yet.")
         return 0
     client = client or exchange.Client(exchange.check_repo(setup.learn_repo), setup.learn_token or setup.token,
                                        called="the learned signalling repository")
@@ -75,6 +75,6 @@ def share(setup: exchange.Setup, folder: str = "", client: Optional[exchange.Cli
             os.rmdir(os.path.dirname(tmp))
         except OSError:
             pass
-    say(f"Shared what Live learned: {plural(len(got.meanings), 'signalling bit')} and "
+    say(f"Shared what Live trains learned: {plural(len(got.meanings), 'signalling bit')} and "
         f"{plural(len(got.sections), 'track section')}.")
     return len(got.meanings) + len(got.sections)

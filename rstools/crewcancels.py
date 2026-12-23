@@ -182,7 +182,8 @@ def run(dates: Tuple[_dt.date, _dt.date], out_dir: str, name: str = "", weekdays
     from rstools.fsutil import clean_cell, output_folder, unique_stem
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     if dates[0] > dates[1]:
-        raise CrewCancelsError("The dates are the wrong way round: put the earlier date first.")
+        from rstools.fsutil import DATES_WRONG_WAY
+        raise CrewCancelsError(DATES_WRONG_WAY)
     if not weekdays:
         raise CrewCancelsError("Choose at least one day.")
     work = compendium.load(where)["crew_work"]

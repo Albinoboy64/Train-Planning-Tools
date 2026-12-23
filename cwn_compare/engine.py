@@ -161,7 +161,8 @@ def _check_choices(opts: Options) -> None:
         raise RunError("Choose both files.")
     for path in (opts.original, opts.updated):
         if not os.path.isfile(path):
-            raise RunError(f"This file could not be found:\n{path}")
+            from rstools.fsutil import no_file
+            raise RunError(no_file(path))
     from rstools.fsutil import same_file
     if same_file(opts.original, opts.updated):
         raise RunError("The two files selected are the same file.")
@@ -384,7 +385,7 @@ def _save_report(opts: Options, cumulative: bool, cwn_path: str, rep_path: str, 
     """Writes the change report beside the saved CWN."""
     rep_changes = [c for c in all_changes if opts.cat(c.category, "report")]
     info = {
-        "mode_label": ("Add a new round to an earlier CWN comparison CWN"
+        "mode_label": ("Add a new round to an earlier CWN comparison"
                        if cumulative else "Compare two CWNs"),
         "original": opts.original, "updated": opts.updated, "output": cwn_path,
         "output_type_label": OUTPUT_LABELS.get(opts.output_type, "Full CWN"),

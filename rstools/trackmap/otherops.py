@@ -128,7 +128,8 @@ def with_vpt_lines(trains: List[Route], vpt: str, day: int) -> Tuple[Optional[Tu
     if not vpt:
         return None, ""
     if not os.path.isfile(vpt):
-        return None, f"The running-line VPT could not be found: {vpt}"
+        from rstools.fsutil import no_file
+        return None, no_file(vpt)
     from rstools.others import OthersError
     from .route import with_running_lines
     try:

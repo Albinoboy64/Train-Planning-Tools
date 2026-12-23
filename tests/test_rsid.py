@@ -208,7 +208,7 @@ def test_the_timing_task_checks_its_boxes_and_takes_dropped_files(tmp_path):
     state = choices.defaults()
     assert choices.check_rsids(state) == "Choose the VPT or RSID list."
     state["rs_file"] = str(tmp_path / "gone.vpt")
-    assert choices.check_rsids(state).startswith("This file could not be found")
+    assert choices.check_rsids(state).startswith("gone.vpt could not be found. ")
     state["rs_file"] = vpt
     assert choices.check_rsids(state) == ""
     assert choices.layout(choices.RSID, "timetables").run_text == "Check RSIDs"

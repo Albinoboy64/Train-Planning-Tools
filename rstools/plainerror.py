@@ -57,7 +57,8 @@ def sentence(exc: BaseException, path: str = "") -> str:
         return str(exc)
     reason, name = because(exc), os.path.basename(path or str(getattr(exc, "filename", None) or ""))
     if name and isinstance(exc, FileNotFoundError):
-        return f"'{name}' {reason.removeprefix('it ')}."
+        from rstools.fsutil import no_file
+        return no_file(path or str(exc.filename))
     return f"'{name}' could not be read: {reason}." if name else f"{reason[:1].upper()}{reason[1:]}."
 
 

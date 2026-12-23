@@ -35,33 +35,7 @@ PAGES = SETTINGS_PAGES             # the pages down the left, in order
 CHART_TYPES = ("SNGX", "TLGN")
 NOTE_MOST = 640                     # px: a note wraps at this width
 SAVED_PLACEHOLDER = "Saved (type to change it)"
-# the user guide's place for each page, F1 in Settings: (chapter, start of the section's name; None: the chapter)
-GUIDE = {"General": ("Saved settings, notifications and help", "Appearance"),
-         "Updates": ("Saved settings, notifications and help", None),
-         ACCOUNTS: ("Track map", "Live trains"),
-         "File limits": ("Saved settings, notifications and help", None),
-         "Fleet data": ("Stats Pack", "Fleet data"), "Depots": ("Stats Pack", "Unit reports"),
-         "Stabling locations": ("Stats Pack", "Unit reports"), "Corridors": ("Stats Pack", "Capacity report"),
-         "Berthing locations": ("Stock Tools", "Berthing charts"), "Berthing notes": ("Stock Tools", "Berthing charts"),
-         "Track map names": ("Track map", "Track map names"),
-         "Section 4 rules": ("Timing Tools", "Check an Attune XML against Section 4"),
-         "Crew rules": ("Stock Tools", "Crew rules from a compendium")}
-
-
 FOLDER_NEXT = "Check the app's folder is not read-only (or move the app to a folder of your own), then save again."
-
-
-def guide_place(page: str) -> Tuple[Optional[str], Optional[str]]:
-    """(chapter, section) of the user guide for a Settings page: the first section whose name starts as GUIDE says
-    (the guide's own words, looked up when asked), else its chapter."""
-    chapter, start = GUIDE.get(page, ("Saved settings, notifications and help", None))
-    if start:
-        from rstools import guide
-        for name, sections in guide.GUIDE:
-            if name == chapter:
-                found = next((s for s, _p in sections if s.startswith(start)), None)
-                return chapter, found
-    return chapter, None
 
 
 def _owner(name: str) -> str:
@@ -315,8 +289,8 @@ class GeneralPage(QWidget):
             return True
         if folder and not os.path.isdir(folder):
             set_warn(self.backup_note, True)
-            self.backup_note.setText("That folder is not there. Choose a folder that exists, or leave the box empty "
-                                     "for no backups.")
+            from rstools.fsutil import no_folder
+            self.backup_note.setText(no_folder(folder, "no backups"))
             return False
         set_warn(self.backup_note, False)
         if not self.window_.set_option("backup_folder", folder):
@@ -388,8 +362,8 @@ class GeneralPage(QWidget):
         if verdict != "ok":
             self._root_refused = folder
             set_warn(self.root_note, True)
-            self.root_note.setText("That folder is not there, or is not on this PC. Choose a folder that exists on "
-                                   "this PC, or leave the box empty for Downloads.")
+            self.root_note.setText("That folder could not be found on this PC. Choose another, or leave the box "
+                                   "empty for Downloads.")
             return False
         set_warn(self.root_note, False)
         self.root_note.setText("")
@@ -694,26 +668,26 @@ class AccountsPage(QWidget):
 
         from rstools import exchange
         setup = exchange.load()
-        box = card("Share what Live learns")
+        box = card("Share what Live trains learns")
         form = Form(box, labels)
-        self.learn_on = QCheckBox("Share what Live learns, once a day")
+        self.learn_on = QCheckBox("Share what Live trains learns, once a day")
         self.learn_on.setChecked(setup.share_learning)
         form.add_full(self.learn_on, under_label=True)
         self.learn_repo = QLineEdit(setup.learn_repo)
-        self.learn_repo.setAccessibleName("Public repository for what Live learns")
+        self.learn_repo.setAccessibleName("Public repository for what Live trains learns")
         self.learn_repo.setPlaceholderText("owner/name of your public data repository")
         form.add_row("Repository", self.learn_repo, optional=True)
         self.learn_key = QLineEdit()
         self.learn_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.learn_key.setAccessibleName("GitHub key for sharing what Live learns")
+        self.learn_key.setAccessibleName("GitHub key for sharing what Live trains learns")
         self.learn_key.setPlaceholderText(SAVED_PLACEHOLDER if setup.learn_token else "Leave blank to use the file "
                                           "exchange's key")
         form.add_row("GitHub key", self.learn_key, optional=True)
         form.add_note(
-            "Once a day while the app is open, what Live has learned on this PC of the train describer's signalling "
-            "(what each signalling bit means, where track sections are, and the signalling tables you added) goes "
-            "to a public repository of yours, and the weekly signalling update adds it for every copy of the app. "
-            "No train, message or file of yours is sent."
+            "Once a day while the app is open, what Live trains has learned on this PC of the train describer's "
+            "signalling (what each signalling bit means, where track sections are, and the signalling tables you "
+            "added) goes to a public repository of yours, and the weekly signalling update adds it for every copy of "
+            "the app. No train, message or file of yours is sent."
         ).setMaximumWidth(NOTE_MOST)
         return box
 
@@ -1327,7 +1301,7 @@ class BerthingPage(QWidget):
         reset = QPushButton("Back to built-in")
         reset.setToolTip(sets.RESET_TIP)
         reset.clicked.connect(self.reset)
-        berth_list = QPushButton("Open berth list in Excel")
+        berth_list = QPushButton("Open in Excel")
         berth_list.setToolTip("Open the list of berths and their codes in Excel.")
         berth_list.clicked.connect(self._berth_list)
         bar.addWidget(self.make_button)
@@ -1952,7 +1926,7 @@ def _cannot_open(path: str) -> str:
         with open(path, "rb"):
             return ""
     except FileNotFoundError:
-        why = "it is no longer there. Choose it again."
+        why = "it could not be found. Choose it again."
     except OSError:
         why = "it could not be opened. Close it in Word, then try again."
     return f"{os.path.basename(path)} was not read: {why}"
@@ -1990,14 +1964,14 @@ class CrewRulesPage(QWidget):
                                     "times, walking times). The lists they give replace the ones kept from the "
                                     "same operator; walking times replace only those read from the same kind of file.")
         self.read_button.clicked.connect(self.read)
-        self.open_button = QPushButton("Open list in Excel")
+        self.open_button = QPushButton("Open in Excel")
         self.open_button.setToolTip("Open the list selected, to check or edit it.")
         self.open_button.clicked.connect(self.open_list)
         folder_button = QPushButton("Open folder")
         folder_button.setToolTip("Open the folder the lists are kept in.")
         folder_button.clicked.connect(lambda: self._open(compendium.folder()))
         self.points_button = QPushButton("Read crew prints...")
-        self.points_button.setToolTip("Read TRENT crew diagram prints saved as Word, then the Attune XML whose places "
+        self.points_button.setToolTip("Read TRENT crew prints saved as Word, then the Attune XML whose places "
                                       "they are linked to: the relief points, and each turn's trains for the date "
                                       "splits report. Rows you add to the relief points yourself are kept.")
         self.points_button.clicked.connect(self.points)
@@ -2020,7 +1994,7 @@ class CrewRulesPage(QWidget):
         self.fill()
 
     def points(self) -> None:
-        prints, _f = QFileDialog.getOpenFileNames(self, "TRENT crew diagram prints (Word)", "",
+        prints, _f = QFileDialog.getOpenFileNames(self, "TRENT crew prints (Word)", "",
                                                   dialog_filter("crew_print"))
         if not prints:
             return
@@ -2196,7 +2170,8 @@ class SettingsWindow(QDialog):
     def open_guide(self) -> None:
         """F1: the user guide at the section for the page shown."""
         from tpt_qt import dialogs
-        chapter, section = guide_place(self.current_page())
+        from rstools import guide
+        chapter, section = guide.SETTINGS_SECTIONS[self.current_page()]
         dialogs.guide_window(self.window_, chapter, section)
 
     def current_page(self) -> str:

@@ -19,7 +19,7 @@ def check_pc_cli(argv):
     ap.add_argument("--no-office", action="store_true", help="leave out opening the outputs in Excel and Word")
     ap.add_argument("--xml", default="", help="your own Attune XML of a whole week (optional)")
     ap.add_argument("--vpt", default="", help="the same plan's VPT (optional)")
-    ap.add_argument("--trent", default="", help="the same plan's TRENT VehicleLayout29 print (optional)")
+    ap.add_argument("--trent", default="", help="the same plan's TRENT unit print (optional)")
     ap.add_argument("--cwn", nargs=2, default=[], metavar=("A", "B"), help="two of your CWNs to compare (optional)")
     ap.add_argument("--compare", nargs=2, default=[], metavar=("FIRST", "SECOND"),
                     help="two reports: the outputs whose fingerprints differ (the same files run at work and at "

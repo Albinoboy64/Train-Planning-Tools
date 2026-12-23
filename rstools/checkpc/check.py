@@ -33,7 +33,7 @@ BIG_CHART = "berthing every option"            # the sample run whose chart Exce
 ROLES: Dict[str, str] = {
     "xml": "Attune XML (a whole week)",
     "vpt": "VPT of the same plan",
-    "trent": "TRENT VehicleLayout29 print of the same plan",
+    "trent": "TRENT unit print of the same plan",
     "cwn_a": "CWN",
     "cwn_b": "CWN of another round or day",
 }

@@ -174,7 +174,7 @@ def test_cli_checks_the_consists_flag_first():
         assert out.returncode != 0 and "capacity report" in (out.stdout + out.stderr)
         out = subprocess.run(base + ["--capacity-group", "1A", "--consists", os.path.join(d, "day.log.gz")],
                              capture_output=True, text=True, check=False)
-        assert out.returncode != 0 and "not found" in (out.stdout + out.stderr)
+        assert out.returncode != 0 and "could not be found" in (out.stdout + out.stderr)
 
 
 def test_window_rules_keep_the_archive_files_in_saved_settings_only():
@@ -192,7 +192,7 @@ def test_window_rules_keep_the_archive_files_in_saved_settings_only():
         assert choices.run_args(state, None)[2]["seats"]["consists"] == [day]
         assert choices.check(state, None, "after") == ""
         state["seats"]["consists"] = [os.path.join(d, "gone.log.gz")]
-        assert "PTAC archive file could not be found" in choices.check(state, None, "after")
+        assert "gone.log.gz could not be found. " in choices.check(state, None, "after")
 
 
 def test_a_train_leaving_after_midnight_is_matched_on_the_day_it_starts():

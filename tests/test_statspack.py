@@ -1265,7 +1265,7 @@ def test_mileage_over_a_period_counts_each_date_and_stp_only_on_its_dates():
         assert "300.00 unit miles" in summary                     # 80 + 50, 40 + 50, 80 (Monday 28th)
         for kind, kw, msg in (("month", {"month": "July 2027"}, "outside the timetable"),
                               ("month", {"month": "Smarch"}, "not a month"),
-                              ("custom", {"start": "20/12/2026", "end": "14/12/2026"}, "before the first"),
+                              ("custom", {"start": "20/12/2026", "end": "14/12/2026"}, "the wrong way round"),
                               ("custom", {"start": "x", "end": "14/12/2026"}, "not a date"),
                               ("other", {}, "not a period")):
             with pytest.raises(StatsPackError, match=msg):
@@ -1715,7 +1715,7 @@ def test_one_run_for_the_window_and_the_command_line(tmp_path, capsys):
     write_docx(plan_d, plan_lines())                         # Monday and Tuesday only
     with pytest.raises(SystemExit):
         cli.statspack_cli(["--xml", plan_x, "--trent", plan_d, "--days", "SU", "--out", d])
-    assert "Error: None of the ticked days are in the TRENT print" in capsys.readouterr().out
+    assert "Error: None of the ticked days are in the TRENT unit print" in capsys.readouterr().out
     told = []
     with pytest.raises(StatsPackError, match="No diagrams match"):
         run_task("create", {"xml_a": plan_x, "trent_a": plan_d},
@@ -1796,7 +1796,7 @@ def test_a_chosen_xml_that_has_gone_is_named_not_asked_for():
     with tempfile.TemporaryDirectory() as d:
         plan = setup_plan(d)
         gone = os.path.join(d, "gone.xml")
-        with pytest.raises(StatsPackError, match="The Attune XML could not be found:\n.*gone.xml"):
+        with pytest.raises(StatsPackError, match="gone.xml could not be found. .*\n.*gone.xml"):
             load_plan(PlanInputs(gone, plan.trent.path))
         with pytest.raises(StatsPackError, match="Choose the Attune XML file"):
             load_plan(PlanInputs("", plan.trent.path))

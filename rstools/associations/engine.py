@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
 from rstools.clock import clock
+from rstools.days import dmy
 from rstools.naming import plural
 
 from . import check, tracker
@@ -42,7 +43,8 @@ def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None, progress:
     from rstools.timetable.prints import PrintError
     for p in (base, xml, vpt):
         if not p or not os.path.isfile(p):
-            raise AssociationsError(f"This file could not be found:\n{p}")
+            from rstools.fsutil import no_file
+            raise AssociationsError(no_file(p))
     progress(0.05, "Reading the base tracker...")
     try:
         trk = tracker.read(base)
@@ -58,8 +60,8 @@ def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None, progress:
     except PrintError as exc:
         raise AssociationsError(str(exc))
     if got.dates[0] and vdates[0] and not (got.dates[0] <= vdates[1] and vdates[0] <= got.dates[1]):
-        raise AssociationsError(f"The XML ({got.dates[0]} to {got.dates[1]}) and the VPT ({vdates[0]} to "
-                                f"{vdates[1]}) are from different timetables. Export both from the same plan.")
+        raise AssociationsError(f"The XML ({_span(got.dates)}) and the VPT ({_span(vdates)}) are from "
+                                "different timetables. Export both from the same plan.")
     log(f"Read {plural(len(hdrs), 'train')} from {os.path.basename(vpt)}")
     progress(0.65, "Checking the associations...")
     ents = check.entries(got.assocs, hdrs)
@@ -69,6 +71,11 @@ def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None, progress:
     return trk, ents, changes, matched, rsid, dwells, got
 
 
+def _span(dates: Tuple[str, str]) -> str:
+    """'13/12/2026 to 15/05/2027' for a plan's first and last dates."""
+    return f"{dmy(dates[0])} to {dmy(dates[1])}"
+
+
 def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None,
         progress: Progress = lambda _f, _m: None) -> Result:
     """Check a timetable's associations, RSIDs and split dwells against the base tracker and save the next
@@ -76,7 +83,7 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
     from rstools import naming
     from rstools.fsutil import output_folder, save_output, unique_stem
     trk, ents, changes, matched, rsid, dwells, got = analyse(base, xml, vpt, log, progress)
-    timetable = f"{got.dates[0]} to {got.dates[1]}" if got.dates[0] else os.path.basename(xml)
+    timetable = _span(got.dates) if got.dates[0] else os.path.basename(xml)
     rows = _rows(trk, ents, changes, matched, rsid, dwells, timetable)
     tabs = _lists(changes, rsid, dwells, got.cross_check, trk.issues, trk)
     folder = output_folder(out_dir)

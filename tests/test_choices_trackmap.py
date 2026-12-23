@@ -137,7 +137,7 @@ def test_seats_on_a_stretch_says_how_to_pick_the_two_places(page, qtbot, world):
     _shown(page, qtbot, world)
     page.seats_on_a_stretch()
     assert page.network_shown()
-    assert page.status.text().startswith("Seats on a stretch: right-click the first place on the network")
+    assert page.status.text().startswith("Seats on a stretch: right-click the first location on the network")
     page.network_button.setChecked(False)
 
 

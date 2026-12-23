@@ -723,7 +723,7 @@ class LogView(QPlainTextEdit):
         super().__init__(parent)
         self.colours = colours
         self.setReadOnly(True)
-        self.setAccessibleName("Run log")
+        self.setAccessibleName("Details")
         self.setPlaceholderText("What each run does is listed here.")
         self.setMaximumBlockCount(5000)
 

@@ -15,7 +15,7 @@ def test_batch_folders_are_checked_in_one_place(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     check_folders(str(tmp_path / "a"), str(tmp_path / "b"))
-    for a, b, says in ((tmp_path / "nope", tmp_path / "b", "does not exist"),
+    for a, b, says in ((tmp_path / "nope", tmp_path / "b", "could not be found"),
                        (tmp_path / "a", tmp_path / "nope", "updated"),
                        (tmp_path / "a", tmp_path / "a" / ".." / "a", "the same folder"),
                        ("", tmp_path / "b", "Choose the folder")):

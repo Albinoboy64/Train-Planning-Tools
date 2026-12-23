@@ -69,11 +69,11 @@ def test_statspack_unit_reports_may_compare_with_a_trent_print_alone(monkeypatch
     (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--days", "MO,XX"], "unknown day"),
     (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--between", "07:00-10:00", "--at", "X"],
      "are for a capacity report"),
-    (["statspack", "--xml", "a.xml"], "--trent (the TRENT unit diagram print) is needed"),
+    (["statspack", "--xml", "a.xml"], "--trent (the TRENT unit print) is needed"),
     (["berthing", "--compare", "a.xlsx", "b.xlsx", "--colour", "Plaid"], "is not a colour"),
     (["berthing", "--chart", "c.xlsx", "--original", "a.xml"], "--chart needs --original XML and --updated XML"),
     (["timetable", "--s4-check", "missing.xml"], "could not be found"),
-    (["--original-folder", "nowhere", "--updated", "nowhere either"], "does not exist"),
+    (["--original-folder", "nowhere", "--updated", "nowhere either"], "The folder nowhere could not be found"),
     (["--original", "a.xlsx", "--updated", "b.xlsx", "--acw"], "unrecognized arguments: --acw"),    # in full
     (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--capacity-gr", "1A"], "unrecognized arguments"),
     (["workings-berthing", "--workings", "w.xlsx", "--xml"], "expected at least one argument"),
@@ -618,7 +618,7 @@ def test_the_delays_command(monkeypatch, tmp_path):
                             "--days", "Q"])
     assert code == 2 and "--days" in err
     code, _out, err = _run(["delays", str(tmp_path / "a.xml"), "--trains", "1F", "--dates", "2026-11-06:2026-11-02"])
-    assert code == 2 and "before the first date" in err
+    assert code == 2 and "the wrong way round" in err
 
 
 def test_date_splits_refuses_an_unknown_operator(tmp_path):

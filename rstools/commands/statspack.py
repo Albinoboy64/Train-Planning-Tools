@@ -58,11 +58,11 @@ def _statspack_parser():
 
     ap = _parser(prog="TrainPlanningTools statspack", description="Rolling stock stats pack")
     ap.add_argument("--xml", help="Attune diagram XML")
-    ap.add_argument("--trent", help="TRENT VehicleLayout29 unit diagram print (.docx; other layouts are refused); "
+    ap.add_argument("--trent", help="TRENT unit print in the VehicleLayout29 layout (.docx); "
                                     "several separated by ';' (e.g. the SNGX and TLGN prints, or the LTP print and "
                                     "a week's STP print)")
     ap.add_argument("--old-xml", help="original plan XML (compare two plans)")
-    ap.add_argument("--old-trent", help="original plan TRENT print (compare two plans)")
+    ap.add_argument("--old-trent", help="original plan TRENT unit print (compare two plans)")
     ap.add_argument("--old-pack", help="original stats pack (compare two packs)")
     ap.add_argument("--new-pack", help="updated stats pack (compare two packs)")
     ap.add_argument("--days", default=",".join(DAYS), help="the days to count, separated by commas: "
@@ -306,7 +306,7 @@ def _statspack_combinations(ap, a, capacity: bool):
         ap.error("--loadings is used with a capacity report")
     for f in a.loadings:
         if not os.path.isfile(f):
-            ap.error(f"--loadings: {f} was not found")
+            ap.error(f"--loadings: this file could not be found: {f}")
     ran = "ran" in [w.strip().lower() for w in a.unit_reports.split(",")]
     if a.consists and not (capacity or ran):
         ap.error("--consists is used with a capacity report or --unit-reports ran")
@@ -314,7 +314,7 @@ def _statspack_combinations(ap, a, capacity: bool):
         ap.error("--unit-reports ran needs --consists (days of the PTAC archive)")
     for f in a.consists:
         if not os.path.isfile(f):
-            ap.error(f"--consists: {f} was not found")
+            ap.error(f"--consists: this file could not be found: {f}")
     if a.corridor_direction != "both" and not a.seats_corridor:
         ap.error("--corridor-direction is used with --capacity-corridor")
     if a.old_pack or a.new_pack:
@@ -352,12 +352,12 @@ def _statspack_combinations(ap, a, capacity: bool):
     if a.timetable_summary:                              # (checked above; it reads no TRENT print)
         return
     if a.old_xml and not a.old_trent:                    # MED-22: before the new plan is read
-        ap.error("--old-xml goes with --old-trent (the original plan's TRENT print)")
+        ap.error("--old-xml goes with --old-trent (the original plan's TRENT unit print)")
     if a.old_trent and not a.old_xml and not a.unit_reports:
         ap.error("--old-trent goes with --old-xml (the original plan's Attune XML); only --unit-reports can compare "
-                 "with a TRENT print alone")
+                 "with a TRENT unit print alone")
     if not (a.old_pack or a.new_pack) and not a.trent:
-        ap.error("--trent (the TRENT unit diagram print) is needed, or compare two packs with --old-pack and "
+        ap.error("--trent (the TRENT unit print) is needed, or compare two packs with --old-pack and "
                  "--new-pack")
 
 

@@ -155,7 +155,7 @@ def rows(view, sc, t: int, show: Dict[str, bool], picked: Optional[int], followi
         out.append(("\n", ""))
         out += [(w + "\n", "warn") for w in sc.warnings]
     if not out and not route_only:
-        out = [("No unit is berthed here." if view.night else "No unit is at this place now.", "")]
+        out = [("No unit is berthed here." if view.night else "No unit is at this location now.", "")]
     out = list(compare_rows) + out
     if picked is not None:
         out.append(("\nPicked\n", "head"))

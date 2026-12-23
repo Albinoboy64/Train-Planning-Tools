@@ -168,7 +168,7 @@ class DataWindow(QDialog):
         if chosen == dataupdates.own_file(key):
             return True
         if chosen and not os.path.isfile(chosen):
-            self.sub.setText(f"{dataupdates.NAMES[key]}: that file is not there. Choose the file again, or clear the "
+            self.sub.setText(f"{dataupdates.NAMES[key]}: the file could not be found. Choose it again, or clear the "
                              "box to use the kept list.")
             return False
         try:

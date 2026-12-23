@@ -73,7 +73,7 @@ def find(query: str, scene, routes: Sequence, names: Sequence[Tuple[Tuple[float,
     j = _best(query, places)
     if j is not None:
         return Found("place", place=places[j], text=f"Showing {places[j]}.")
-    return Found(text=f"No train or place called {query} was found.")
+    return Found(text=f"No train or location called {query} was found.")
 
 
 # ------------------------------------------------------------------------------------------------ on the network
@@ -125,7 +125,7 @@ def not_drawn(net, index: int, hidden: Collection[int] = ()) -> str:
     operator is unticked (`hidden`: those trains' indexes)."""
     code = net.routes[index].headcode
     if not net.timelines[index][0]:
-        return f"{code} cannot be drawn: none of its places are on the map."
+        return f"{code} cannot be drawn: none of its locations are on the map."
     if index in hidden:
         return f"{code} is hidden: tick its operator under the map to see it."
     return ""
@@ -159,7 +159,7 @@ def _other_places(net, query: str, tip: str) -> str:
     if not more:
         return ""
     from rstools.naming import agree, plural
-    return (f" {plural(len(more), 'other place')} {agree(len(more), 'matches', 'match')}"
+    return (f" {plural(len(more), 'other location')} {agree(len(more), 'matches', 'match')}"
             f"{', among them ' if len(more) > MOST_NAMED else ': '}{_listed(more[:MOST_NAMED])}.")
 
 
@@ -192,4 +192,4 @@ def find_on_network(net, query: str, t: float, hidden: Collection[int] = (), liv
         return NetFound("place", place=what, text=said + _other_places(net, q, what))
     if HEADCODE.match(q):
         return NetFound(text=str(what))
-    return NetFound(text=f"No train, place or diagram called {q} is on the network.")
+    return NetFound(text=f"No train, location or diagram called {q} is on the network.")

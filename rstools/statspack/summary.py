@@ -301,6 +301,11 @@ def _signed(n: float) -> str:
     return f"{n:+g}" if n else "0"
 
 
+def _by(n: int, what: str) -> str:
+    """How far a count moved, in words: '+1 train', '-2 diagrams'."""
+    return f"{_signed(n)} {what}{'' if abs(n) == 1 else 's'}"
+
+
 def compare_reports(old: DaySummary, new: DaySummary) -> Tuple[List[Report], int]:
     """What changed between two plans' summaries of the same day: each service group and route new, gone or with
     changed figures (only changed ones are listed); and how many changes there were."""
@@ -317,14 +322,14 @@ def compare_reports(old: DaySummary, new: DaySummary) -> Tuple[List[Report], int
             what.append("No longer runs")
         else:
             if ga.trains != gb.trains:
-                what.append(f"{_signed(gb.trains - ga.trains)} trains")
+                what.append(_by(gb.trains - ga.trains, "train"))
             if ga.standard_tph != gb.standard_tph:
                 what.append(f"standard hour {_tph(ga.standard_tph)} to {_tph(gb.standard_tph)} tph")
             for name, _s, _e in PEAKS:
                 if ga.peak_extra(name) != gb.peak_extra(name):
                     what.append(f"{name.lower()} extras {ga.peak_extra(name)} to {gb.peak_extra(name)}")
             if len(ga.diagrams) != len(gb.diagrams):
-                what.append(f"{_signed(len(gb.diagrams) - len(ga.diagrams))} diagrams")
+                what.append(_by(len(gb.diagrams) - len(ga.diagrams), "diagram"))
             if set(ga.stock) != set(gb.stock):
                 what.append("stock changed")
         g = gb or ga
@@ -348,7 +353,7 @@ def compare_reports(old: DaySummary, new: DaySummary) -> Tuple[List[Report], int
                 what.append("No longer runs")
             else:
                 if x.trains != y.trains:
-                    what.append(f"{_signed(y.trains - x.trains)} trains")
+                    what.append(_by(y.trains - x.trains, "train"))
                 if x.standard_tph != y.standard_tph:
                     what.append(f"standard hour {_tph(x.standard_tph)} to {_tph(y.standard_tph)} tph")
                 if x.journey is not None and y.journey is not None and round(x.journey) != round(y.journey):

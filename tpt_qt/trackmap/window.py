@@ -300,7 +300,7 @@ class MapPage(QWidget):
         from tpt_qt import theme
         top = QGroupBox()
         top.setObjectName("mapControls")
-        top.setAccessibleName("Plan and place")
+        top.setAccessibleName("Plan and location")
         self.controls = top
         rows = self._control_rows = QVBoxLayout(top)
         rows.setSpacing(theme.GAP)
@@ -368,7 +368,7 @@ class MapPage(QWidget):
         """The place, page, day and mode boxes."""
         self.place = QComboBox()
         self.place.setEditable(True)
-        self.place.setAccessibleName("Place")
+        self.place.setAccessibleName("Location")
         self.place.setMinimumWidth(130)
         _narrow(self.place, 16)
         self.place.activated.connect(lambda _i: self._manual_show())
@@ -380,7 +380,7 @@ class MapPage(QWidget):
         line = self.place.lineEdit()
         if line is not None:
             line.returnPressed.connect(self._manual_show)
-            line.setPlaceholderText("Type a place")
+            line.setPlaceholderText("Type a location")
         self.page_box = QComboBox()
         self.page_box.setAccessibleName("Page")
         self.page_box.setMinimumWidth(100)
@@ -419,12 +419,12 @@ class MapPage(QWidget):
         self.reports_button.setMenu(self.reports_menu)
         if self.in_window:
             self.new_window = QPushButton("Move to the main window")
-            self.new_window.setToolTip("Show this map in the main window, at the same place, page, time and zoom, "
+            self.new_window.setToolTip("Show this map in the main window, at the same location, page, time and zoom, "
                                        "and close this window.")
             self.new_window.clicked.connect(self.move_to_main)
         else:
             self.new_window = QPushButton("New window")
-            self.new_window.setToolTip("Open another map in a window of its own, at this place.")
+            self.new_window.setToolTip("Open another map in a window of its own, at this location.")
             self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(),
                                                                 self.place.currentText()))
 
@@ -432,8 +432,8 @@ class MapPage(QWidget):
         """The Find box with its suggestions, and the Files button."""
         from tpt_qt.widgets import search_box
         # Find: a train or a place, and the map glides there (the search box every page has)
-        self.find_box = search_box("Find a train or place", "Find a train or place")
-        self.find_box.setToolTip("A headcode (e.g. 2C08), a place or, on the network, a unit diagram: the map moves "
+        self.find_box = search_box("Find a train or location", "Find a train or location")
+        self.find_box.setToolTip("A headcode (e.g. 2C08), a location or, on the network, a unit diagram: the map moves "
                                  "there (Ctrl+F).")
         self.find_box.setMinimumWidth(160)               # (the bar is full: narrower than a list's search box)
         self._find_words = QStringListModel(self)
@@ -458,7 +458,7 @@ class MapPage(QWidget):
         from tpt_qt.widgets import form_label_text
         bar_row = QHBoxLayout()
         bar_row.setSpacing(theme.GAP)
-        place_label = QLabel(form_label_text("&Place"))
+        place_label = QLabel(form_label_text("&Location"))
         place_label.setBuddy(self.place)
         bar_row.addWidget(place_label)
         bar_row.addWidget(self.place, 3)
@@ -731,7 +731,7 @@ class MapPage(QWidget):
         side.setAccessibleName("Side panel")
         side.setMinimumHeight(LEAST_MAP[1] + 2)          # (its lists scroll: no taller than the least map beside it)
         self.side_head = QLabel("")
-        self.side_head.setAccessibleName("Place shown")
+        self.side_head.setAccessibleName("Location shown")
         self.side_head.hide()                         # (shown with the place's heading)
         trains = QWidget()
         tl = QVBoxLayout(trains)
@@ -753,7 +753,7 @@ class MapPage(QWidget):
         self.filter.textChanged.connect(self._filter_list)
         ll.addWidget(self.filter)
         self.table = QTableWidget(0, 4)
-        self.table.setAccessibleName("Trains at the place")
+        self.table.setAccessibleName("Trains at the location")
         self.table.setHorizontalHeaderLabels(["Road", "Train", "Units", "Length"])
         self.table.setToolTip("Train: the working the units came in as > the one they leave as, then the times they "
                               "stand there. 'start' and 'end': their day starts or ends here; '..': no time.")
@@ -798,7 +798,7 @@ class MapPage(QWidget):
         self.export_button.setToolTip("Save the map as shown as a PNG picture or a PDF page.")
         self.export_button.clicked.connect(self.export)
         self.print_button = QPushButton("Print...")
-        self.print_button.setToolTip("Print the map as shown, with its place, day and time.")
+        self.print_button.setToolTip("Print the map as shown, with its location, day and time.")
         self.print_button.clicked.connect(self.print_map)
         more.addWidget(self.export_button)
         more.addWidget(self.print_button)
@@ -817,7 +817,7 @@ class MapPage(QWidget):
             more.addWidget(b)
         self._find_icon = next((a for a in self.find_box.actions() if a.objectName() != "_q_qlineeditclearaction"),
                                None) or self.find_box.addAction(QIcon(), QLineEdit.ActionPosition.LeadingPosition)
-        self._find_icon.setToolTip("Find the train or place typed.")   # (search_box's icon: a click finds, as
+        self._find_icon.setToolTip("Find the train or location typed.")   # (search_box's icon: a click finds, as
         self._find_icon.triggered.connect(lambda: self.find_on_map(self.find_box.text()))   # Enter does)
         self._button_icons()
         bl.addLayout(more)
@@ -993,9 +993,9 @@ class MapPage(QWidget):
             text = (f"{first}: it needs no PDFs. To see units at a station, drop its track diagram PDF here (or "
                     "Maps > Add PDFs...).")
         elif not chosen:
-            title, text = "Choose a timetable", "Choose the Attune XML (Browse..., or drop it here), then a place."
+            title, text = "Choose a timetable", "Choose the Attune XML (Browse..., or drop it here), then a location."
         else:
-            title, text = "Choose a place", "Type or pick a place, or open the network to see every train."
+            title, text = "Choose a location", "Type or pick a location, or open the network to see every train."
         if self.view is None:
             self.empty_hint.show_hint(title, text, self.colours(), *self._hint_look())
             self.status.setText("")                   # (said once, on the map)
@@ -1128,7 +1128,7 @@ class MapPage(QWidget):
             else:
                 if self.view is None:
                     self._hint()
-                self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one.")
+                self.status.setText(f"{plural(busy, 'location')} where units stand between trains: type or pick one.")
         self._sticky_status = ""
         if note:                                       # (the VPT could not be found or read: said, not in a box)
             if then_show and typed.strip():
@@ -1805,14 +1805,14 @@ class MapPage(QWidget):
         from tpt_qt.widgets import set_enabled
         on, net = self.view is not None or self.network_shown(), self.network_shown()
         night = self.mode.currentText() == style.NIGHT_MODE       # (overnight: one picture; the network's time
-        why = "" if on else "Show a place or the network first."  # moves in Night mode too)
+        why = "" if on else "Show a location or the network first."  # moves in Night mode too)
         if on and night:
             why = "Overnight berthing is one picture: choose Through the day to move the time."
         groups: List[Tuple[Tuple[QWidget, ...], bool, str]] = [
             ((self.back, self.fwd, self.slider, self.play_button, self.speed, self.time_label),
              on and (net or not night), why),
             ((self.follow_box, self.follow_button, self.export_button, self.print_button), on,
-             "Show a place or the network first.")]
+             "Show a location or the network first.")]
         for widgets, enabled, reason in groups:
             for w in widgets:
                 set_enabled(w, enabled, reason)
@@ -2374,7 +2374,7 @@ class MapPage(QWidget):
             net.stabled = stabling(net.net, self.day.currentIndex())
             units = sum(m.count for m in net.stabled)
             if say:
-                    self.status.setText(f"Overnight: {plural(units, 'unit')} at {plural(len(net.stabled), 'place')}, "
+                self.status.setText(f"Overnight: {plural(units, 'unit')} at {plural(len(net.stabled), 'location')}, "
                                     "where each unit's last train of the day ends. Hover a count for its units.")
         net._draw()
 
@@ -2433,8 +2433,8 @@ class MapPage(QWidget):
             self.status.setText("The Side by side marks are off.")
             return
         shown = sum(m.count for m in net.marks)
-        text = (f"Side by side: {plural(shown, 'difference')} at {plural(len(net.marks), 'place')} on the network."
-                if net.marks else "Side by side: none of the differences is at a place on this network.")
+        text = (f"Side by side: {plural(shown, 'difference')} at {plural(len(net.marks), 'location')} on the network."
+                if net.marks else "Side by side: none of the differences is at a location on this network.")
         if lost:
             text += f" {plural(lost, 'difference')} could not be placed."
         self.status.setText(text + " Hover a mark for what is there.")
@@ -2917,7 +2917,7 @@ class MapPage(QWidget):
         add.triggered.connect(self._add_pdfs)
         add.setEnabled(not busy)                  # (not while the kept maps are read again or trimmed)
         appendix = m.addAction("Add Sectional Appendix PDFs...")
-        appendix.setToolTip("Read line speeds and signalling for the network view's place details.")
+        appendix.setToolTip("Read line speeds and signalling for the network view's location details.")
         appendix.triggered.connect(self._add_appendix)
         appendix.setEnabled(not busy)
         from rstools.network.appendix import path as appendix_path
@@ -2952,15 +2952,15 @@ class MapPage(QWidget):
         m.clear()
         m.setToolTipsVisible(True)
         cover = m.addAction("Track map coverage report")
-        cover.setToolTip("An Excel list of every place the XML's units stand at, with the kept map page that shows "
+        cover.setToolTip("An Excel list of every location the XML's units stand at, with the kept map page that shows "
                          "it and the platforms or roads it leaves out.")
         cover.triggered.connect(lambda _c=False: self._coverage())
         late = m.addAction("Late running report")
-        late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains "
+        late.setToolTip("An Excel report of each location's late running, from the real times kept with Live trains "
                         "on.")
         late.triggered.connect(lambda _c=False: self.late_running())
         seats = m.addAction("Seats on a stretch...")
-        seats.setToolTip("The trains, seats and standing room each hour between two places picked on the network.")
+        seats.setToolTip("The trains, seats and standing room each hour between two locations picked on the network.")
         seats.triggered.connect(lambda _c=False: self.seats_on_a_stretch())
         m.addSeparator()
         tpr = m.addAction("Check the trains against the Timetable Planning Rules...")
@@ -2980,8 +2980,8 @@ class MapPage(QWidget):
             self.tell("Choose the Attune XML first: the seats of its trains are counted.")
             return
         self.show_network(True)
-        self.status.setText("Seats on a stretch: right-click the first place on the network and choose Seats from "
-                            "here to..., then right-click the second place.")
+        self.status.setText("Seats on a stretch: right-click the first location on the network and choose Seats from "
+                            "here to..., then right-click the second location.")
 
     # ------------------------------------------------------------------------------------------- other data
     # (in datalayers.py)
@@ -3192,7 +3192,7 @@ class MapPage(QWidget):
         if self._speed is not None:
             return
         if not self.network_shown() and self.view is None:
-            self.tell("Show a place or the network on the track map first, then check the map's speed again.")
+            self.tell("Show a location or the network on the track map first, then check the map's speed again.")
             return
         from tpt_qt.trackmap import speedcheck
         self.status.setText(f"Checking the map's speed: it plays, moves and zooms by itself for about "
@@ -3209,7 +3209,8 @@ class MapPage(QWidget):
         from rstools.branding import APP_NAME
         from rstools.fsutil import atomic_new_path, output_folder, unique_stem
         self._speed = None
-        where = "the network" if self.network_shown() else f"the track map of {self.place.currentText() or 'a place'}"
+        where = ("the network" if self.network_shown() else
+                 f"the track map of {self.place.currentText() or 'a location'}")
         text = speedcheck.report(APP_NAME, __version__, datetime.datetime.now().strftime("%d/%m/%Y %H:%M"), where,
                                  graphics, phases)
         folder = output_folder(self.save_folder())

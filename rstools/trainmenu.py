@@ -13,7 +13,7 @@ from typing import List, Optional, Sequence, Tuple
 MAP, LIVE, DIAGRAM, CREW, COMPARE, RUNNING, COPY = "map", "live", "diagram", "crew", "compare", "running", "copy"
 
 NO_XML = "There is no Attune XML for this train: choose one on the Timetables page, or on this page."
-LIVE_OFF = "Live is off. Start it on the track map first."
+LIVE_OFF = "Live trains is off. Start it on the track map first."
 NO_CREW = ("No crew prints: add them to the timetable set on the Timetables page, or read them under Settings > "
            "Crew rules.")
 NO_EARLIER = "The timetable set has no earlier timetable with an Attune XML: choose one on the Timetables page."
@@ -57,7 +57,7 @@ def entries(t: Train) -> List[Entry]:
     compare = f"Compare with {t.earlier}" if t.earlier else "Compare with the earlier timetable"
     compare_why = NO_XML if not xml else "" if t.earlier_xmls else NO_EARLIER
     return [Entry(MAP, "Show on the track map", xml, "" if xml else NO_XML),
-            Entry(LIVE, "Show where it is now (Live)", t.live_on, "" if t.live_on else LIVE_OFF),
+            Entry(LIVE, "Show where it is now (Live trains)", t.live_on, "" if t.live_on else LIVE_OFF),
             Entry(DIAGRAM, "Open its unit diagram...", xml, "" if xml else NO_XML),
             Entry(CREW, "Show its crew turns...", t.crew, "" if t.crew else NO_CREW),
             Entry(COMPARE, compare, not compare_why, compare_why),

@@ -155,7 +155,7 @@ def test_the_live_learn_command(tmp_path, monkeypatch):
                        (["live-learn", "--hours", "0"], "more than 0"),
                        (["live-learn", "--hours", "1", "--areas", "TB"], "go with --work-out"),
                        (["live-learn", "--work-out", "--no-record"], "goes with --hours"),
-                       (["live-learn", "--work-out", "--recordings", str(tmp_path / "none")], "does not exist")):
+                       (["live-learn", "--work-out", "--recordings", str(tmp_path / "none")], "could not be found")):
         code, _out, err = tc._run(argv)
         assert code == 2 and says in err, (argv, err)
     code, out, _err = tc._run(["live-learn", "--hours", "1"])

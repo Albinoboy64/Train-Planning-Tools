@@ -408,7 +408,7 @@ Read crew diagram compendiums into the crew rules lists on this PC; a compendium
 TrainPlanningTools-cli crew-rules --prints PRINT.docx [PRINT.docx ...] [--xml PLAN.xml]
 ```
 
-Work out the relief points list from TRENT crew prints, linked to the XML's places.
+Work out the relief points list from TRENT crew prints, linked to the XML's locations.
 
 ## crew-reliefs
 
@@ -432,7 +432,7 @@ Trains cancelled for a crew reason in the running record kept while Live was on,
 TrainPlanningTools-cli live-learn --hours HOURS [--no-record]
 ```
 
-Live's signalling: listen with the saved account, learning and recording.
+Live trains' signalling: listen with the saved account, learning and recording.
 
 ```
 TrainPlanningTools-cli live-learn --work-out [--recordings FOLDER] [--areas TB,XA] [--no-keep] [--out FOLDER] [--name NAME]

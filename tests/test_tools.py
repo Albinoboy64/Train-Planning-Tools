@@ -975,6 +975,6 @@ def test_a_file_that_is_not_a_workbook_is_said_plainly_and_not_logged(tmp_path):
     try:
         load_any(str(bad))
     except LoadError as exc:
-        assert "zip" not in str(exc) and "is not an Excel workbook. Open it in Excel" in str(exc), exc
+        assert "zip" not in str(exc) and "could not be read: it may be damaged. Open it in Excel" in str(exc), exc
     else:
         raise AssertionError("a file that is not a workbook was read")

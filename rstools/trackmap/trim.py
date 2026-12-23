@@ -79,7 +79,7 @@ def plan_trim(xml_path: str, vpt_paths: Sequence[str] = (),
     if not names:
         raise TrackMapError("No track map has been added yet.")
     maps = {n: load_map(n) for n in names}
-    say(0.05, "Finding the places the trains call at...")
+    say(0.05, "Finding the locations the trains call at...")
     calls = called_at(xml_path, vpt_paths)
     wanted = [(t, [t] + name_codes(nm), place_variants(nm)) for t, nm in calls.items()]
     use: Set[Tuple[str, int]] = set()
@@ -89,7 +89,7 @@ def plan_trim(xml_path: str, vpt_paths: Sequence[str] = (),
             texts, heads = _texts_of(p)
             if len(p.tracks) >= 4 and any(_names_page(p, codes, var, texts, heads) for _t, codes, var in wanted):
                 use.add((n, p.index))
-    say(0.5, "Finding the pages each place is shown on...")
+    say(0.5, "Finding the pages each location is shown on...")
     xml = _read_xml(xml_path)
     found = [s for day in range(7) for s in stands(xml, list(xml.locations), day) if not s.passing]
     used = sorted({s.loc for s in found})

@@ -522,7 +522,7 @@ def report_sections(res: TPRResult, clock: Callable[[int], str]) -> list:
         ["Legs faster than BPLAN's running time (to check)", len(runs)],
         ["Headways whose places were not found", len(res.unplaced)],
         ["Headway rows that could not be read", len(res.unread)],
-    ], note="Junction margins, dwells and turnrounds are not checked. Running times are BPLAN's as published, "
+    ], note="Junction margins, dwells and turnarounds are not checked. Running times are BPLAN's as published, "
             "which can be older than the timetable: a leg shown faster than BPLAN is one to check against the "
             f"current sectional running times. {plural(len(heads), 'headway')} closer than the rules.")
     hw = Section("Headways", ["Days", "Section", "Train", "Following", "At", "Needs (min)", "Given (min)", "Rule",

@@ -869,7 +869,7 @@ class Margins:
             return out
         if not self.tprs and not self.stations:
             return ["No Timetable Planning Rules were given, so the fixes kept a headway of "
-                    f"{HEADWAY // 60} minutes and a minimum turn-round of {TURN_ROUND // 60} minutes everywhere "
+                    f"{HEADWAY // 60} minutes and a minimum turnaround of {TURN_ROUND // 60} minutes everywhere "
                     "(assumed, not the TPRs' figures)."]
         if self.used_headway:
             out.append(f"Headways: the TPRs' at {plural(len(self.used_headway), 'place')} (the longest of the "
@@ -880,15 +880,15 @@ class Margins:
             out.append(f"Headways: {HEADWAY // 60} minutes (assumed) at {plural(len(self.assumed_headway), 'place')}"
                        f", as {why}: {places(self.assumed_headway)}.")
         if self.used_turn:
-            out.append("Minimum turn-rounds: the TPRs' at " + ", ".join(
+            out.append("Minimum turnarounds: the TPRs' at " + ", ".join(
                 f"{self.name(t)} ({v:g} minutes)" for t, v in sorted(self.used_turn.items(),
                                                                      key=lambda kv: self.name(kv[0]))) + ".")
-        for why, words in (("none given", "the TPRs give no turn-round for the station"),
-                           ("other trains only", "the TPRs' turn-rounds there are for other operators' trains, "
+        for why, words in (("none given", "the TPRs give no turnaround for the station"),
+                           ("other trains only", "the TPRs' turnarounds there are for other operators' trains, "
                                                  "classes or lengths")):
             tips = [t for t, w in self.assumed_turn.items() if w == why and t not in self.used_turn]
             if tips:
-                out.append(f"Minimum turn-rounds: {TURN_ROUND // 60} minutes (assumed) at {places(tips)}, as "
+                out.append(f"Minimum turnarounds: {TURN_ROUND // 60} minutes (assumed) at {places(tips)}, as "
                            f"{words}.")
         return out
 
@@ -910,7 +910,7 @@ def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], 
         try:
             rows = run(TL.read_tpr_lengths, path, name=os.path.basename(path))
         except Exception as exc:                  # PDFium's own errors: reported, the rest goes on
-            log(f"Warning: the turn-rounds and platform lengths in {os.path.basename(path)} could not be read "
+            log(f"Warning: the turnarounds and platform lengths in {os.path.basename(path)} could not be read "
                 f"({because(exc)}).")
             continue
         for r in rows:
@@ -934,7 +934,7 @@ def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], 
             continue
         for t in places.find(h.a) | places.find(h.b):
             found[t] = max(found.get(t, 0.0), max(figures))
-    log(f"TPRs: headways for {plural(len(found), 'place')}, turn-rounds for "
+    log(f"TPRs: headways for {plural(len(found), 'place')}, turnarounds for "
         f"{plural(sum(1 for s in stations.values() if s.turns), 'station')}.")
     return Margins(found, stations, name, tuple(tprs), bool(rules))
 
@@ -1254,7 +1254,7 @@ def retime(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> O
             problems.append(f"unit {u.key} arrives at {plan.name(t.origin)} too late to leave earlier")
     if not any("too late" in p for p in problems):
         checked.append(f"its units are at {plan.name(t.origin)} at least {_minutes_text([turn])} before (the "
-                       "minimum turn-round)")
+                       "minimum turnaround)")
     relieved = round(min(standing / 4, max(before.cap.seats - (before.fig.average_load or before.cap.seats), 0)), 1)
     if relieved <= 0:
         return None
@@ -1400,7 +1400,8 @@ def run_check(q: Query, key: str = "", log: Log = lambda m: None, progress: Prog
     for n, path in enumerate(q.loadings):
         progress(0.02 + 0.2 * n / len(q.loadings), f"Reading {os.path.basename(path)}...")
         if not os.path.isfile(path):
-            raise CrowdingError(f"{os.path.basename(path)} was not found. Choose the loading file again.")
+            from rstools.fsutil import no_file
+            raise CrowdingError(no_file(path))
         try:
             books.append(filecache.remember(LD.read_or_kept, path))
         except LD.LoadingsError as exc:

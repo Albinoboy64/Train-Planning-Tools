@@ -270,8 +270,8 @@ def add_folder(folder: str, out: str = BUILT_IN) -> Tuple[Shared, Shared]:
 def main(argv: Optional[List[str]] = None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="python -m rstools.livefeed.shared",
-                                 description="Add a Live data folder's learned signalling to the built-in file.")
-    ap.add_argument("folder", help="a Live data folder (TrainPlanningTools-data/livefeed)")
+                                 description="Add a Live trains data folder's learned signalling to the built-in file.")
+    ap.add_argument("folder", help="a Live trains data folder (TrainPlanningTools-data/livefeed)")
     args = ap.parse_args(argv)
     if not os.path.isdir(args.folder):
         print(f"{args.folder} is not a folder.")

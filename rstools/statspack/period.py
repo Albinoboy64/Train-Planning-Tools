@@ -67,7 +67,7 @@ def parse_date(text: str, what: str = "date") -> _dt.date:
             return _dt.datetime.strptime(t, fmt).date()
         except ValueError:
             continue
-    raise PeriodError(f"The {what} '{t}' is not a date: use DD/MM/YYYY (or YYYY-MM-DD).")
+    raise PeriodError(f"'{t}' is not a date: type it as dd/mm/yyyy, e.g. 01/02/2027.")
 
 
 def parse_month(text: str) -> Tuple[int, int]:
@@ -152,7 +152,8 @@ def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: 
     if kind == "custom":
         s, e = parse_date(start, "first date"), parse_date(end, "last date")
         if e < s:
-            raise PeriodError("The last date is before the first date.")
+            from rstools.fsutil import DATES_WRONG_WAY
+            raise PeriodError(DATES_WRONG_WAY)
         if (e - s).days + 1 > MAX_DAYS:
             raise PeriodError(f"Choose a period of at most {MAX_DAYS} days.")
         if a is not None and b is not None and (e < a or s > b):     # (the same words as for a month)

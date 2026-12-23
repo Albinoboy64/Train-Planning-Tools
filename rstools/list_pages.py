@@ -45,7 +45,7 @@ def page(name: str) -> ListPage:
         return ListPage("Where units stable overnight that is not a depot: sidings, yards and stations. These never "
                         "count as a depot, even when the name says 'Shed'. The TIPLOC column holds the location as the "
                         "XML gives it: a TIPLOC, or a name where the XML has none. A place found in a run's XML or "
-                        "TRENT print that is in neither list is added here automatically (with the file and date it "
+                        "TRENT unit print that is in neither list is added automatically (with the file and date it "
                         "was found in); change or remove rows as you like.", stabling.ensure_user_stabling,
                         stabling.DEFAULT_STABLING, widths={"Found": 200, "Location": 200},
                         keys=["TIPLOC"])

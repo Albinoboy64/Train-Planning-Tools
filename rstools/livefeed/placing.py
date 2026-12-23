@@ -352,7 +352,7 @@ class Apart:
         if error is None:
             return True
         from rstools import errorlog
-        errorlog.note_once("Live's helper process could not place the trains; they are placed in the app", error)
+        errorlog.note_once("Live trains' helper process could not place the trains; they are placed in the app", error)
         self._failed()
         return False
 
@@ -390,14 +390,14 @@ class Apart:
         HelperClosed when the helper was ended on purpose (Live off, the window closing) before or while it ran."""
         pool = self._pool
         if self._closed or pool is None:
-            raise HelperClosed("Live's helper process has ended")
+            raise HelperClosed("Live trains' helper process has ended")
         try:
             return pool.submit(step, job).result(timeout=TIMEOUT)
         except BaseException as exc:     # any failure: what the helper was told is not known now,
             if self._closed:             # so a new one is told everything (a closed one stays closed)
-                raise HelperClosed("Live's helper process has ended") from exc
+                raise HelperClosed("Live trains' helper process has ended") from exc
             self._failed()
-            raise OSError(f"Live's trains could not be placed in their helper process: {exc!r}") from exc
+            raise OSError(f"The live trains could not be placed in their helper process: {exc!r}") from exc
 
     def _failed(self) -> None:
         """The helper failed: it is ended (not closed for good, so a later warm_up starts a new one)."""

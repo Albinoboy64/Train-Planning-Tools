@@ -598,7 +598,9 @@ def _stabling_warnings(f: _Following) -> None:
         warnings.append(f"Units with no next-day number were not followed from {', '.join(unticked)}: the days between "
                         "were not chosen.")
     lacking = [DAY_NAMES[d] for d in days[:-1] if d not in covered]
-    if lacking and not (attune is not None and attune.path):
+    if lacking and not inferred and not (attune is not None and attune.path):
+        warnings.append("Units are followed by where they stabled, as no XML was given. No link had to be inferred.")
+    elif lacking and not (attune is not None and attune.path):
         warnings.append(f"{plural(inferred, 'link')} {agree(inferred, 'was', 'were')} inferred: without an XML, "
                         "units are followed by matching where "
                         "they stabled to where a diagram starts, where only one diagram can be formed (marked "

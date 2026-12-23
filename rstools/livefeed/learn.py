@@ -105,7 +105,7 @@ def work_out(folder: str = "", areas: Optional[List[str]] = None, out: str = "",
             learner.area_occupied.update(placed.area_occupied)
             learner.area_inside.update(placed.area_inside)
         if not sclass.save(learner):
-            said("Warning: what was worked out could not be kept in the Live data folder.")
+            said("Warning: what was worked out could not be kept in the Live trains data folder.")
     res.report = _report(found, table, out, name)
     total = sum(tried.values())
     res.summary = (f"Worked out {plural(len(found), 'bit')} of {total} that changed often enough, in "

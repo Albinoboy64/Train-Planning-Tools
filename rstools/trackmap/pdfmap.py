@@ -2366,7 +2366,8 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
     from rstools.fsutil import safe_stem
     from rstools.isolate import run
     if not os.path.isfile(pdf_path):
-        raise TrackMapError(f"This file could not be found: {pdf_path}")
+        from rstools.fsutil import no_file
+        raise TrackMapError(no_file(pdf_path))
     try:
         limits.check_pdf(pdf_path)
     except OSError as exc:

@@ -843,7 +843,8 @@ def _check_choices(layout: str, base_path: str, other_paths: Sequence[str], xml_
     for given_path in [base_path, *other_paths, *([xml_path] if xml_path else []), *([vpt_path] if vpt_path else []),
                        *vpts]:
         if not os.path.isfile(given_path):
-            raise PeriodsError(f"This file could not be found:\n{given_path}")
+            from rstools.fsutil import no_file
+            raise PeriodsError(no_file(given_path))
     from rstools.fsutil import given_twice
     for paths, what in (([base_path, *other_paths], "CWN"), (vpts, "VPT")):
         twice = given_twice(paths)

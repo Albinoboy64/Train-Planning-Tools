@@ -166,7 +166,7 @@ class TwoParts(Parts):
     one's as the only other, each read from its own XMLs, so the crew tabs' checks run between them."""
 
     def __init__(self, old_xmls, old_main, new_xmls, new_main, name: Name,
-                 labels: Tuple[str, str] = ("Old timetable", "New timetable")):
+                 labels: Tuple[str, str] = ("Earlier timetable", "New timetable")):
         old, new = _SideSpan(old_main, old_xmls, labels[0]), _SideSpan(new_main, new_xmls, labels[1])
         super().__init__(old_xmls, [old, new], old, name)
         self.new = new

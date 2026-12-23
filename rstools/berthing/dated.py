@@ -186,7 +186,8 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     from . import auto, engine as E, sets, writer
     from .xmlread import BerthingError
     if last < first:
-        raise DatedError("The last night is before the first.")
+        from rstools.fsutil import DATES_WRONG_WAY
+        raise DatedError(DATES_WRONG_WAY)
     if (last - first).days + 1 > MOST_NIGHTS:
         raise DatedError(f"Choose {MOST_NIGHTS} nights or fewer.")
     if sheets not in SHEETS:

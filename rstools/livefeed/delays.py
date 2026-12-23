@@ -744,7 +744,8 @@ def check_query(q: Query) -> str:
     if q.source not in SOURCES:
         return "Choose HSP, Live records or both."
     if q.d2 < q.d1:
-        return "The last date is before the first date."
+        from rstools.fsutil import DATES_WRONG_WAY
+        return DATES_WRONG_WAY
     if not q.weekdays:
         return "Choose at least one day of the week."
     if q.compare and q.compare[1] < q.compare[0]:

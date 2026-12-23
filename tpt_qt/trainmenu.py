@@ -83,7 +83,7 @@ def run(window, t: M.Train, action: str) -> None:
     elif action == M.LIVE:
         page = open_view(window)
         if not page.find_live_train(t.headcode):
-            page.tell(f"{t.headcode} is not running now, or Live has not heard of it yet.")
+            page.tell(f"{t.headcode} is not running now, or Live trains has not heard of it yet.")
     elif action == M.COMPARE:
         now = getattr(window.opts, "timetable_set", "") or "This one"       # (the set's own name, as Earlier's)
         open_view(window).compare_train(t.earlier_xmls[0], t.xml, t.headcode, t.day, None, (t.earlier, now))

@@ -411,7 +411,7 @@ def compare_train(self: MapPage, xml_a: str, xml_b: str, train: str, day: Option
                   notes: Sequence[str] = ()) -> None:
     missing = [p for p in (xml_a, xml_b) if not os.path.isfile(p)]
     if missing:
-        self.tell(f"Both Attune XMLs are needed to compare a train on the map. This file could not be found: "
+        self.tell(f"Both Attune XMLs are needed to compare a train on the map. The file could not be found: "
                   f"{missing[0]}")
         return
     self.status.setText(f"Reading {train[:4]} from both plans...")

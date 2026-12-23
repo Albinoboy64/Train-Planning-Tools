@@ -284,10 +284,10 @@ def test_the_fixes_keep_the_tprs_figures_and_say_where_they_could_not(data, monk
     rep = CR.run_check(q, where=where)
     sw = next(f for f in rep.fixes if f.kind == CR.SWAP)
     assert "(at least 4 to 10 minutes each way)" in sw.checked[0]           # Brighton 10 (TPR), Victoria 4 (assumed)
-    notes = [n for n in rep.notes if n.startswith(("Headways", "Minimum turn-rounds"))]
-    assert notes == ["Minimum turn-rounds: the TPRs' at Brighton (10 minutes).",          # (no retime: no headways)
-                     "Minimum turn-rounds: 4 minutes (assumed) at London Victoria (C), as the TPRs give no "
-                     "turn-round for the station."]
+    notes = [n for n in rep.notes if n.startswith(("Headways", "Minimum turnarounds"))]
+    assert notes == ["Minimum turnarounds: the TPRs' at Brighton (10 minutes).",          # (no retime: no headways)
+                     "Minimum turnarounds: 4 minutes (assumed) at London Victoria (C), as the TPRs give no "
+                     "turnaround for the station."]
     names = {"BTN": "Brighton", "HHE": "Haywards Heath", "VIC": "London Victoria (C)"}
     placed = CR.tpr_margins((str(pdf),), names, names.get)
     assert placed.headways == {"BTN": 3.5, "HHE": 3.5} and placed.headway_from_tpr

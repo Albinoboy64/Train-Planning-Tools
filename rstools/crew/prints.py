@@ -202,7 +202,7 @@ def read_print(path: str) -> CrewPrint:
     lines = list(lines_of(path))
     kind = kind_of(lines)
     if kind is None:
-        raise PrintError(f"{os.path.basename(path)} is not a TRENT crew diagram print (no Turn No heading).")
+        raise PrintError(f"{os.path.basename(path)} is not a TRENT crew print (no Turn No heading).")
     out = CrewPrint(path, kind, [])
     parse(lines, kind, out)
     from rstools import formats                 # lines in no layout the reader knows: TRENT may have changed it

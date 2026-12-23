@@ -169,7 +169,7 @@ def test_no_live_records_says_so_and_hsp_needs_a_key(tmp_path):
     with pytest.raises(D.DelayError, match="no trains for 9Z"):
         D.read_days(D.Query("x.xml", "9Z", DAY, DAY, source="live"), DAY, DAY, plan=base(), records=str(tmp_path))
     assert D.check_query(D.Query("x.xml", "1F", DAY, DAY - dt.timedelta(1))) == \
-        "The last date is before the first date."
+        "The dates are the wrong way round: put the earlier date first."
     assert D.check_query(D.Query("x.xml", "1F", DAY, DAY, weekdays=())) == "Choose at least one day of the week."
 
 

@@ -287,7 +287,7 @@ def timetable_work_cli(argv):
                              "versions counted as changes), each change's share of the timetable and its work against "
                              "the change before")
     ap.add_argument("xml", nargs="+", help="the timetables' Attune XMLs (LTP exports, any order), with any STP XMLs")
-    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew diagram prints (Word), each put with the "
+    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew prints (Word), each put with the "
                                                             "timetable its turns' dates fall in")
     ap.add_argument("--periods", nargs="+", default=[], help="schemes or periods whose STP work to count, each "
                     "\"NAME: DD/MM/YYYY-DD/MM/YYYY\"")

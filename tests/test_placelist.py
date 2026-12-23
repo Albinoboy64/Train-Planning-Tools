@@ -69,7 +69,7 @@ def test_the_choices_are_checked_before_anything_is_read():
     assert PL.check_query(q) == ""
     assert PL.check_query(PL.Query(("x.xml",), (" ",), DAY, DAY)) == "Type at least one location."
     assert PL.check_query(PL.Query(("x.xml",), ("A",), DAY, DAY - dt.timedelta(1))) == \
-        "The last date is before the first."
+        "The dates are the wrong way round: put the earlier date first."
     assert "one date" in PL.check_query(PL.Query(("x.xml",), ("A",), DAY, DAY + dt.timedelta(1),
                                                  compare_date=DAY))
     assert "Tick passenger" in PL.check_query(PL.Query(("x.xml",), ("A",), DAY, DAY, kinds=(PL.ECS,)))

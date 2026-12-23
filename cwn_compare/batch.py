@@ -22,7 +22,8 @@ def check_folders(original: str, updated: str) -> None:
     """LOW-09: the one check of the two folders, before they are read (the window and the CLI both use it)."""
     for label, folder in (("original", original), ("updated", updated)):
         if not folder or not os.path.isdir(folder):
-            raise BatchError(f"The folder of {label} CWNs does not exist: '{folder}'." if folder else
+            raise BatchError(f"The folder {folder} could not be found. Choose the folder of {label} CWNs "
+                             "again." if folder else
                              "Choose the folder of original CWNs and the folder of updated CWNs.")
     if os.path.normcase(os.path.abspath(original)) == os.path.normcase(os.path.abspath(updated)):
         raise BatchError("These are the same folder: choose two different folders for the original and the updated "

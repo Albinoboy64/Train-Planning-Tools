@@ -307,10 +307,10 @@ def test_the_smaller_windows_open_once_each(window, qtbot):
             texts = [w.text() for w in first.findChildren(QLabel)]
             assert "Map data" in texts and datadates.rows()[0][2] in texts
         first.close()
-    win = dialogs.guide_window(window, "Stock Tools")
-    assert len(win.items()) > 10 and "Stock Tools" in win.page.toHtml()
+    win = dialogs.guide_window(window, "CWNs")
+    assert len(win.items()) > 10 and "CWNs" in win.page.toHtml()
     assert {win.list.topLevelItem(i).text(0) for i in range(win.list.topLevelItemCount())} >= {
-        "Stock Tools", "Stats Pack", "Timing Tools", shell.guide_chapter("live"), "Track map"}
+        "CWNs", "Stats Pack", "Timing Tools", shell.guide_chapter("live"), "Track map"}
     win.search.setText("berthing chart")
     assert 0 < len(win.items()) < len(win.entries) + win.list.topLevelItemCount()
     win.close()
@@ -729,7 +729,7 @@ def test_the_shortcuts_window_lists_every_key_the_live_view_and_track_map_pages_
         assert not missing, (tool, missing)
     win = dialogs.shortcuts(window)
     texts = [w.text() for w in win.findChildren(QLabel)]
-    assert "Track map" in texts and "Find a train or place" in texts and "Side by side" in texts
+    assert "Track map" in texts and "Find a train or location" in texts and "Side by side" in texts
     win.close()
 
 
@@ -1100,7 +1100,7 @@ def test_compendiums_are_read_off_the_windows_thread_and_a_missing_one_is_said_p
     go.set()
     qtbot.waitUntil(lambda: bool(ran) and not page.job.running, timeout=10000)
     assert on == [(False, ["here.docx"])]
-    assert page.status.text().startswith("No lists were read. gone.docx was not read: it is no longer there. Choose it "
+    assert page.status.text().startswith("No lists were read. gone.docx was not read: it could not be found. Choose it "
                                          "again. Read.")
     assert page.read_button.isEnabled() and page.points_button.isEnabled()
 
@@ -1259,7 +1259,7 @@ def test_an_ampersand_in_a_menu_label_is_shown_and_keypad_enter_runs(window):
 
 def test_f1_finds_its_section_with_a_search_left_in_the_guide(window, qtbot):
     """H17: F1 with an earlier search still in the guide's box selected nothing."""
-    win = dialogs.guide_window(window, "Stock Tools")
+    win = dialogs.guide_window(window, "CWNs")
     win.search.setText("berthing chart")
     dialogs.guide_window(window, "Timing Tools")
     current = win.list.currentItem()
@@ -1362,7 +1362,7 @@ def test_a_newer_service_codes_list_is_chosen_in_data_updates(window, qtbot, tmp
     assert win.table.item(2, 1).text() == "Your own file, from 11/12/2026"
     assert servicecodes.service_text("24747000") == "Service 24747000: LONDON - BRIGHTON (NEW)"
     box.set_text(str(tmp_path / "gone.xml.gz"))
-    assert "not there" in win.sub.text() and account.service_codes_file() == newer       # (kept as it was)
+    assert "could not be found" in win.sub.text() and account.service_codes_file() == newer       # (kept as it was)
     box.set_text("")                                                      # (the clear icon: the kept list again)
     assert account.service_codes_file() == "" and "kept or built-in list" in win.sub.text()
     assert servicecodes.service_text("24747000") == "Service 24747000: LONDON - BRIGHTON (SOUTHERN)"
@@ -1448,7 +1448,7 @@ def test_audit4_load_alone_never_says_the_settings_were_not_run(window, monkeypa
     window.opts.saved = {"0:Gone": {"tab": 0, "name": "Gone",
                                     "state": {"mode": "compare", "original": str(tmp_path / "gone.xlsx")}}}
     window.do("saved_load", "0:Gone")
-    assert said and "no longer there" in said[0] and "not run" not in said[0]
+    assert said and "could not be found" in said[0] and "not run" not in said[0]
     window.do("saved_run", "0:Gone")
     assert "loaded but not run" in said[1] and page.runs == 0
 

@@ -978,7 +978,7 @@ def doc_sections(rep: Report):
     from rstools.days import weekdays_text
     out = [Section("What was checked", [], [], paras=[
         f"Change summary: {os.path.basename(rep.summary)}.",
-        f"Old timetable: {', '.join(os.path.basename(x) for x in rep.old)}; before the change: {_dates(p.before)}.",
+        f"Earlier timetable: {', '.join(os.path.basename(x) for x in rep.old)}; before the change: {_dates(p.before)}.",
         f"New timetable: {', '.join(os.path.basename(x) for x in rep.new)}; after the change: {_dates(p.after)}.",
         f"Days: {weekdays_text(p.weekdays)}. Runs from: {SOURCE_WORDS.get(rep.source, rep.source)}.",
         f"{_count(len(rep.judged) + len(rep.unread) + len(rep.missing), 'reason')} read; "

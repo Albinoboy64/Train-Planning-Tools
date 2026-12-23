@@ -177,7 +177,7 @@ def test_finish_titles_are_the_settled_ones(tab):
     tab._finished([os.path.join("C:\\", "x", "changes \u2013 Changes sheet.xlsx")], "42 rows.",
                   [choices.warnings_note(2)])
     said = _said(tab)
-    assert said.startswith("Changes sheet created 2 warnings: see the log.\n42 rows.")
+    assert said.startswith("Changes sheet created 2 warnings, listed under Details.\n42 rows.")
     assert "Saved: changes \u2013 Changes sheet.xlsx" in said
     assert tab.action_bar.result.state == "warn"
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open", "Open folder"]

@@ -100,7 +100,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
         if m.startswith("Warning:"):
             warnings.append(m)
         log(m)
-    progress(0.02, "Reading the old timetable...")
+    progress(0.02, "Reading the earlier timetable...")
     try:
         old = CS.side(old_paths, operators, note)
         progress(0.2, "Reading the new timetable...")
@@ -144,10 +144,10 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
     sheet("Route Knowledge", ["Train", "Days", "New places", "Depots that may not sign them"], routes,
           [9, 14, 60, 30], "Route knowledge",
           "Trains the new timetable sends somewhere new, with the depots whose turns work them and that work no "
-          "other train through those places in the old timetable, so may not sign the route.")
+          "other train through those places in the earlier timetable, so may not sign the route.")
     sheet("Unit Types", ["Train", "Days", "New unit type", "Was", "Depots that may not know it"], classes,
           [9, 14, 14, 14, 30], "Unit types",
-          "Trains given a unit type the depots whose turns work them use on no train in the old timetable.")
+          "Trains given a unit type the depots whose turns work them use on no train in the earlier timetable.")
     sheet("What Splits", ["Trains retimed at relief points", "Formation changes", "Unit type changes",
                           "Next-day workings changed (diagrams)", "Activities changed (diagrams)",
                           "Trains retimed at relief points (headcodes)"], splits, [16, 12, 12, 18, 16, 70],
@@ -166,7 +166,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
     text += ("; " + ", ".join(f for f in found if f) if any(found) else "") + "."
     from rstools import summarysheet
     summarysheet.add(wb, "What was compared", [
-        f"Old timetable: {', '.join(os.path.basename(p) for p in old_paths)} (its main part, {old.main.dates()}).",
+        f"Earlier timetable: {', '.join(os.path.basename(p) for p in old_paths)} (its main part, {old.main.dates()}).",
         f"New timetable: {', '.join(os.path.basename(p) for p in new_paths)} (its main part, {new.main.dates()}).",
         "Operators: " + (", ".join(operators) + "." if operators else "all."),
         ("Crew turns: from the crew prints given for this run: "

@@ -124,7 +124,7 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
     key_rows, key_fills = [], []
     for rd in rounds:
         key_rows.append([f"Round {rd['round']}", "",
-                         f"{os.path.basename(rd.get('original', ''))} -> {os.path.basename(rd.get('updated', ''))}",
+                         f"{os.path.basename(rd.get('original', ''))} to {os.path.basename(rd.get('updated', ''))}",
                          rd.get("created", "")])
         key_fills.append((2, _fill(rd["colour"])))
     r = _table(ws, r, ["Round", "Colour", "Comparison", "Run on"], key_rows, fills=key_fills) + 1

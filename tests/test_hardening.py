@@ -341,7 +341,7 @@ def test_a_missing_out_folder_is_refused_not_sent_to_downloads(cmd, capsys, tmp_
     argv = ([cmd] if cmd == "statspack" else []) + first + ["--out", str(tmp_path / "typo")]
     with pytest.raises(SystemExit) as exc:
         T.main(argv)
-    assert exc.value.code == 2 and "does not exist" in capsys.readouterr().err
+    assert exc.value.code == 2 and "could not be found" in capsys.readouterr().err
 
 
 def test_reorder_on_a_damaged_file_gives_an_error_line_not_a_traceback(capsys, tmp_path):
@@ -356,7 +356,8 @@ def test_reorder_on_a_damaged_file_gives_an_error_line_not_a_traceback(capsys, t
 
 def test_batch_with_a_missing_or_repeated_folder_says_so(capsys, tmp_path):
     import TrainPlanningTools as T
-    for argv, says in ((["--original-folder", str(tmp_path / "nope"), "--updated", str(tmp_path)], "does not exist"),
+    for argv, says in ((["--original-folder", str(tmp_path / "nope"), "--updated", str(tmp_path)],
+                        "could not be found"),
                        (["--original-folder", str(tmp_path), "--updated", str(tmp_path)], "the same folder")):
         with pytest.raises(SystemExit) as exc:
             T.main(argv)

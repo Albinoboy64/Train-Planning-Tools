@@ -23,7 +23,7 @@ def test_the_comparison_checks_say_what_is_missing(tmp_path):
     assert stock_checks.compare(o) == "Choose the original and the updated CWN."
     assert stock_checks.compare(Options(mode="cumulative")) == "Choose the earlier comparison CWN and the updated CWN."
     o.original, o.updated = _file(tmp_path, "a.xlsx"), str(tmp_path / "gone.xlsx")
-    assert stock_checks.compare(o).startswith("This file could not be found:\n")
+    assert stock_checks.compare(o).startswith("gone.xlsx could not be found. Check it has not been moved")
     o.updated = _file(tmp_path, "b.xlsx")
     assert stock_checks.compare(o) == ""
     assert stock_checks.compare_options(o, [0, 1], []) == "Tick at least one day to check."
@@ -35,7 +35,7 @@ def test_the_comparison_checks_say_what_is_missing(tmp_path):
 
 def test_the_other_tasks_checks(tmp_path):
     assert stock_checks.reorder(Options(mode="reorder")) == "Choose the CWN first."
-    assert stock_checks.reorder(Options(mode="reorder", original=str(tmp_path / "x.xlsx"))).startswith("This file")
+    assert stock_checks.reorder(Options(mode="reorder", original=str(tmp_path / "x.xlsx"))).startswith("x.xlsx could")
     assert stock_checks.batch(Options(mode="batch", original="", updated=""))
     o = Options(mode="berth_round", berth_operator="SNGX")
     files = stock_checks.berthing_files(o, ["", "", "", ""])
@@ -43,7 +43,7 @@ def test_the_other_tasks_checks(tmp_path):
     xml = _file(tmp_path, "plan.xml")
     tlgn = Options(mode="berth_make", berth_operator="TLGN")
     assert stock_checks.berthing_files(tlgn, [xml, "", "layout.xlsx", ""])[2] == ""     # TLGN: no layout box
-    assert stock_checks.berthing(tlgn, [xml + " ; " + str(tmp_path / "gone.xml"), "", "", ""]).startswith("This file")
+    assert stock_checks.berthing(tlgn, [xml + " ; " + str(tmp_path / "gone.xml"), "", "", ""]).startswith("gone.xml ")
     book = Options(mode="station", original=xml, book_station="Alpha", book_days=[])
     assert stock_checks.station_book(book) == ("Tick at least one sheet (SX, SO or Su).", [])
     book.book_days = ["SX"]
@@ -342,13 +342,13 @@ def test_the_networks_status_says_when_trains_run():
     from rstools.trackmap.session import network_text, not_found_text, sample_time
     h = 3600
     routes = [NS(start=1 * h, end=2 * h), NS(start=5 * h, end=6 * h), NS(start=5 * h + 1200, end=7 * h)]
-    assert network_text(1, h, routes) == ("Network: 1 train running at 01:00. Right-click a place to open its track "
-                                          "diagram.")
+    assert network_text(1, h, routes) == ("Network: 1 train running at 01:00. Right-click a location to open its "
+                                          "track diagram.")
     assert network_text(0, 4 * h, routes).endswith("The last train finished at 02:00 and the next starts at 05:00.")
     assert network_text(0, 0, routes).endswith("The first train starts at 01:00.")
     assert network_text(0, 9 * h, routes).endswith("The last train finished at 07:00.")
     assert "Tick an operator" in network_text(0, h, [], hidden=3)
-    assert "None of the plan's places" in network_text(0, h, [], lost=3)
+    assert "None of the plan's locations" in network_text(0, h, [], lost=3)
     assert network_text(0, h, [], day="Sunday") == "Network: the plan has no trains on Sunday. Choose another day."
     assert sample_time(routes, 8 * h) == 5 * h + 2400               # the middle of the two that run together
     assert sample_time(routes, h) == h and sample_time([], 8 * h) == 8 * h
@@ -413,14 +413,14 @@ def test_stats_pack_drops_go_to_the_task_and_boxes_they_suit(tmp_path):
 
 def test_stats_pack_notes_names_and_checks():
     from rstools.statspack import choices
-    assert choices.day_note("create", [0, 5], {0, 1, 2, 3, 4}, None) == ("Not in the TRENT print: Sat", False)
+    assert choices.day_note("create", [0, 5], {0, 1, 2, 3, 4}, None) == ("Not in the TRENT unit print: Sat", False)
     assert choices.day_note("mileage", [0], None, None)[1] is True
     assert choices.name_hint("seats", [], {}, [], {}, {}) == "Capacity [service group or journey] [timetable]"
     assert choices.flag_threshold(True, "x") == 10.0 and choices.flag_threshold(False, "5") is None
     state = choices.defaults()
     assert choices.check(state, None) == "Choose the Attune XML."
     units = dict(state, mode="units", files=dict(state["files"], trent_a="missing.docx"))
-    assert choices.check(units, None).startswith("This file could not be found")
+    assert choices.check(units, None).startswith("missing.docx could not be found. ")
     assert choices.missing_days_text(["Sat: not in the XML"]).startswith("Some ticked days are not in the files")
     assert choices.fmt_hint("pdf") == choices.DOC_HINT and choices.fmt_hint("xlsx") == ""
 
@@ -454,7 +454,7 @@ def test_the_stats_pack_fleet_list_greys_fleets_not_in_the_print():
     where = {r.fleet: op for op, _l, rows in listing.groups for r in rows}
     assert where["377"] == "SNGX"                    # under the operator most of its diagrams are with
     greyed = [r.fleet for _o, _l, rows in listing.groups for r in rows if not r.present]
-    assert greyed and listing.note.startswith("Greyed out, not in this TRENT print: ")
+    assert greyed and listing.note.startswith("Greyed out, not in this TRENT unit print: ")
     assert choices.chosen_fleets(listing.info, {"377": True}) == {"377"}
     assert choices.chosen_fleets({}, {"377": True}) is None
 
@@ -599,7 +599,7 @@ def test_live_view_boxes_drops_and_files_for_a_run(tmp_path):
     f = tmp_path / "a.xlsx"
     f.write_text("x")
     files, problem = choices.files_for_run("s4check", {"xa": str(tmp_path / "p.xml")})
-    assert problem.startswith("This file could not be found")
+    assert problem.startswith("p.xml could not be found. ")
     same = choices.files_for_run("cwn", {"a": str(f), "b": str(f).upper()})       # (user run L17, as Stock Tools)
     assert same == ({}, "The same file is chosen in two boxes. Choose two different files.")
     assert choices.borrowed("cwn", {"a": "", "b": ""}, {"a": str(f), "b": "x.pdf"}) == {"a": str(f)}
@@ -733,7 +733,7 @@ def test_stats_pack_checks_options_after_the_folder_and_keeps_options_when_clear
     st = choices.defaults()
     st["mode"] = "units"
     st["unit_reports"] = {k: False for k in st["unit_reports"]}
-    assert choices.check(st, None, "before") == "Choose the TRENT VL29 print."
+    assert choices.check(st, None, "before") == "Choose the TRENT unit print."
     assert choices.check(st, None, "after") == "Tick at least one unit report."
     st.update(unit_period="days", unit_possible="off", wash_carry=True, two_plans=True, flag_on=False)
     gone = choices.cleared(st)

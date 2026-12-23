@@ -219,8 +219,8 @@ def test_queries_are_checked_in_plain_words():
     ok = ("BTN", "VIC", "0700", "1000", D1, D2, "WEEKDAY")
     assert hsp.check_query(*ok) == ""
     for change, msg in (((0, "Brighton"), "three-letter code"), ((1, "BTN"), "two different"),
-                        ((3, "0600"), "before the first time"), ((2, "7am"), "HHMM"),
-                        ((5, D1 - dt.timedelta(days=1)), "last date is before"),
+                        ((3, "0600"), "the wrong way round"), ((2, "7am"), "HH:MM"),
+                        ((5, D1 - dt.timedelta(days=1)), "the wrong way round"),
                         ((5, dt.date.today()), "before today"), ((4, D2 - dt.timedelta(days=400)), "at most"),
                         ((6, "MONDAY"), "weekdays, Saturdays")):
         q = list(ok)
@@ -272,7 +272,7 @@ def test_timing_tools_rules_for_the_running_check():
     assert choices.layout(choices.RUNNING, "timetables").section == "running"
     assert choices.from_settings(choices.settings_of(state))["rn_from"] == "btn"
     assert choices.files_in_state(state) == []
-    assert "HHMM" in choices.check_running({**state, "rn_t1": "seven"}, True)
+    assert "HH:MM" in choices.check_running({**state, "rn_t1": "seven"}, True)
     assert "two-letter" in choices.check_running({**state, "rn_tocs": "Southern"}, True)
 
 
@@ -281,7 +281,7 @@ def test_cli_checks_its_flags_first():
     base = [sys.executable, script, "running", "--from", "BTN", "--to", "VIC"]
     for extra, msg in ((["--times", "7-10", "--dates", "2026-11-02:2026-11-27"], "HHMM-HHMM"),
                        (["--times", "0700-1000", "--dates", "2026-11-02"], "FIRST:LAST"),
-                       (["--times", "0700-1000", "--dates", "2026-11-27:2026-11-02"], "before the first date"),
+                       (["--times", "0700-1000", "--dates", "2026-11-27:2026-11-02"], "the wrong way round"),
                        (["--times", "0700-1000", "--dates", "2026-11-02:2026-11-27", "--operators", "Southern"],
                         "two-letter")):
         out = subprocess.run(base + extra, capture_output=True, text=True, check=False)

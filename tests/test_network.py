@@ -1358,11 +1358,11 @@ def test_find_on_the_network():
     got = find_on_network(net, "1A01", 10 * h, live=True)
     assert got.when is None and got.text == "1A01 runs from 12:00 to 13:00, so it is not on the map now."
     assert "tick its operator" in find_on_network(net, "1A01", 8 * h + 60, hidden={0}).text
-    assert find_on_network(net, "9Z99", 8 * h).text == "9Z99 cannot be drawn: none of its places are on the map."
+    assert find_on_network(net, "9Z99", 8 * h).text == "9Z99 cannot be drawn: none of its locations are on the map."
     assert find_on_network(net, "1Z99", 8 * h).text == "No train 1Z99 runs on this day."
 
     got = find_on_network(net, "victoria", 8 * h)
-    assert got.place == "VIC" and got.text == "London Victoria. 1 other place matches: Manchester Victoria."
+    assert got.place == "VIC" and got.text == "London Victoria. 1 other location matches: Manchester Victoria."
     assert find_on_network(net, "manchester victoria", 8 * h).text == "Manchester Victoria."
     assert find_on_network(net, "Lovers Walk", 8 * h).text.startswith("Lovers Walk T&RSMD is not on the map")
 
@@ -1370,7 +1370,7 @@ def test_find_on_the_network():
     assert find_on_network(net, "1", 8 * h).unit == "BI1"
     assert find_on_network(net, "104", 8 * h).text == ("2 diagrams are numbered 104: BI104 and SU104. Type one in "
                                                        "full.")
-    assert find_on_network(net, "nowhere", 8 * h).text == ("No train, place or diagram called nowhere is on the "
+    assert find_on_network(net, "nowhere", 8 * h).text == ("No train, location or diagram called nowhere is on the "
                                                            "network.")
     assert index_in(net.routes, late) == 3 and index_in(net.routes, _routes()[1]) == 1
     assert index_in(net.routes, _route("5X00XX", [("AAA", "Alpha", None, 1)])) == -1

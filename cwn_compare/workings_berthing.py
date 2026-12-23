@@ -28,7 +28,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from rstools.run_texts import warned
 from rstools.plainerror import sentence
 from rstools import naming
-from rstools.fsutil import clean_cell, output_folder, unique_stem
+from rstools.fsutil import clean_cell, no_file, output_folder, unique_stem
 
 from .days import sheet_day
 from .model import Block, CWNModel, SheetModel, parse_workbook
@@ -685,10 +685,10 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     from .loader import LoadError, load_any
     from rstools.xlsave import save_workbook
     if not path or not os.path.isfile(path):
-        raise WorkingsError(f"This file could not be found:\n{path}")
+        raise WorkingsError(no_file(path))
     for x in xml_paths:
         if not os.path.isfile(x):
-            raise WorkingsError(f"This file could not be found:\n{x}")
+            raise WorkingsError(no_file(x))
     log(f"Reading {os.path.basename(path)}")
     try:
         wb = load_any(path)
@@ -736,7 +736,7 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     save_output(lambda: save_workbook(wb, out, trim="data", fit=False), out, WorkingsError)   # (printed as before)
     summary = (f"Berthing arrangements added to {plural(len(sections), 'day tab')} of the {lay.name} workings"
                + (f"; {plural(diffs, 'line')} {agree(diffs, 'differs', 'differ')} from the section that was there "
-                  "(see the log)." if diffs else "."))
+                  "(each is listed under Details)." if diffs else "."))
     log(f"Saved: {out}")
     look = []
     if guessed:
@@ -745,6 +745,6 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
                     "roads: they are amber on the day tabs, with a note.")
     others_to_check = len(checks) - sum(map(len, guessed.values()))
     if others_to_check:
-        look.append(f"{plural(others_to_check, 'other line')} to check, marked CHECK in the log." if guessed else
-                    f"{plural(others_to_check, 'line')} to check, marked CHECK in the log.")
+        look.append(f"{plural(others_to_check, 'other line')} to check, marked CHECK under Details." if guessed
+                    else f"{plural(others_to_check, 'line')} to check, marked CHECK under Details.")
     return Result(out, "", summary, [], look=look)

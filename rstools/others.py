@@ -35,7 +35,8 @@ def load(paths: Sequence[str], log=lambda _m: None, read=None) -> list:
     plans = []
     for p in paths:
         if not os.path.isfile(p):
-            raise OthersError(f"This file could not be found:\n{p}")
+            from rstools.fsutil import no_file
+            raise OthersError(no_file(p))
         log(f"Reading other operator's trains: {os.path.basename(p)}")
         try:
             plans.append(read(p))

@@ -160,7 +160,8 @@ def _start_day_offset(at_station: int, own_time: int) -> int:
 def find(path: str, log=lambda _m: None) -> Found:
     """The en-route passenger attaches and detaches in an Attune XML's LTP unit diagrams (see the module text)."""
     if not os.path.isfile(path):
-        raise AssociationsError(f"This file could not be found:\n{path}")
+        from rstools.fsutil import no_file
+        raise AssociationsError(no_file(path))
     import xml.etree.ElementTree as ET
     by_key: Dict[str, TrainTimes] = {}
     trains: Dict[str, List[TrainTimes]] = {}

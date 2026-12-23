@@ -153,7 +153,7 @@ def test_times_past_midnight_and_the_day_codes():
 
 
 def test_a_file_that_is_not_a_print_is_refused_in_plain_words(tmp_path):
-    with pytest.raises(prints.PrintError, match="not a TRENT crew diagram print"):
+    with pytest.raises(prints.PrintError, match="not a TRENT crew print"):
         prints.read_print(docx(tmp_path / "letter.docx", ["Dear planner", "Nothing here"]))
     (tmp_path / "bad.docx").write_bytes(b"not a zip")
     with pytest.raises(prints.PrintError, match="not a Word file"):

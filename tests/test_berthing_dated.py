@@ -129,7 +129,7 @@ def test_weekly_sheets_cut_the_period_into_weeks(tmp_path):
 def test_wrong_choices_are_refused_in_words(tmp_path):
     trains, diagrams = base_plan()
     plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
-    with pytest.raises(dated.DatedError, match="before the first"):
+    with pytest.raises(dated.DatedError, match="the wrong way round"):
         dated.generate([plan], D(2027, 1, 8), D(2027, 1, 1), out_dir=str(tmp_path))
     with pytest.raises(dated.DatedError, match="400 nights"):
         dated.generate([plan], D(2027, 1, 1), D(2028, 6, 1), out_dir=str(tmp_path))
@@ -139,7 +139,8 @@ def test_the_window_reads_the_nights_typed():
     from cwn_compare.stock_state import period_dates
     assert period_dates("04/06/2027 to 17/06/2027") == (D(2027, 6, 4), D(2027, 6, 17))
     assert period_dates("04/06/2027") == (D(2027, 6, 4), D(2027, 6, 4))
-    for bad, words in (("", "Type the nights"), ("4 June", "not a date"), ("17/06/2027 to 04/06/2027", "before")):
+    for bad, words in (("", "Type the nights"), ("4 June", "not a date"),
+                       ("17/06/2027 to 04/06/2027", "the wrong way round")):
         with pytest.raises(ValueError, match=words):
             period_dates(bad)
 

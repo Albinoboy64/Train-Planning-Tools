@@ -102,12 +102,12 @@ class StretchSeats(QDialog):
         from rstools.naming import plural
         total = sum(p.seats for p in self.rows)
         self.note.setText((f"{plural(len(self.rows), 'train')}, {total:,} seats. " if self.rows else
-                           "No train runs between these two places in this time. ")
+                           "No train runs between these two locations in this time. ")
                           + "Seats are those of the units working each train from its start (a train that splits or "
                             "joins on the way is counted with its whole formation).")
         set_warn(self.note, False)
         for b in self.save_buttons:
-            set_enabled(b, bool(self.rows), "No train runs between these two places in this time: choose other "
+            set_enabled(b, bool(self.rows), "No train runs between these two locations in this time: choose other "
                                             "times.")
 
     def save(self, ext: str) -> Optional[str]:

@@ -250,7 +250,8 @@ def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", n
     from .loader import LoadError, load_any
     from rstools.xlsave import save_workbook
     if not path or not os.path.isfile(path):
-        raise OtherTrainsError(f"This file could not be found:\n{path}")
+        from rstools.fsutil import no_file
+        raise OtherTrainsError(no_file(path))
     if not other_paths:
         raise OtherTrainsError("Choose the other operators' files (Attune XML, VPT or CIF).")
     if given_twice([path, *other_paths]):

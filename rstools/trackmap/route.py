@@ -428,7 +428,8 @@ def plan_of(path: str) -> Plan:
     """The XML read once while it is unchanged (rstools.filecache)."""
     from rstools import filecache
     if not os.path.isfile(path):
-        raise RouteError(f"This file could not be found: {path}")
+        from rstools.fsutil import no_file
+        raise RouteError(no_file(path))
     return filecache.remember(read_plan, path)
 
 

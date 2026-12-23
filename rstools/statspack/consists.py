@@ -228,7 +228,8 @@ def read(paths: Sequence[str], progress: Callable[[float, str], None] = lambda f
     for i, path in enumerate(paths):
         progress(i / max(len(paths), 1), f"Reading {os.path.basename(path)}...")
         if not os.path.isfile(path):
-            raise ConsistsError(f"{os.path.basename(path)} was not found. Choose the PTAC archive file again.")
+            from rstools.fsutil import no_file
+            raise ConsistsError(no_file(path))
         cancel()
         one = filecache.remember(_read_stoppable, path)
         book.files += one.files

@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools.run_texts import to_heed
 from rstools.days import DAYS, DAY_NAMES
-from rstools.fsutil import no_file, same_file, split_paths
+from rstools.fsutil import DATES_WRONG_WAY, no_file, same_file, split_paths
 from rstools.naming import file_label
 
 from .labels import OUTPUTS, UNIT_REPORTS
@@ -48,23 +48,23 @@ TASK_TIPS = {"mileage": "The whole timetable, a month, a rail period or any date
              "seats": "By service group, corridor or station to station.",
              "summary": "Service groups, trains per hour, diagrams and stock.",
              "summaries": "What changed in the passenger timetable.",
-             "plans": "Makes both stats packs (an Attune XML and TRENT prints each) and compares them.",
+             "plans": "Makes both stats packs (an Attune XML and TRENT unit prints each) and compares them.",
              "packs": "Two stats packs already made, by this app or by TRACS-RS."}
 
 TASK_GROUPS = [("Stats packs", [(m, MODES[m][0]) for m in ("create", "mileage", "plans", "packs")]),
                ("Reports", [(m, MODES[m][0]) for m in ("units", "seats", "units_compare", "seats_compare")]),
                ("Timetable summaries", [(m, MODES[m][0]) for m in ("summary", "summaries")])]
-FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")],
-         "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 prints:"),
-                   ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
+FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT unit prints:")],
+         "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT unit prints:"),
+                   ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT unit prints:")],
          "packs": [("pack_a", "Original stats pack:"), ("pack_b", "Updated stats pack:")],
-         "mileage": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")],
-         "units": [("xml_a", "Attune XML (optional):"), ("trent_a", "TRENT VL29 prints:")],
-         "seats": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")],
-         "units_compare": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 prints:"),
-                           ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
-         "seats_compare": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 prints:"),
-                           ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
+         "mileage": [("xml_a", "Attune XML:"), ("trent_a", "TRENT unit prints:")],
+         "units": [("xml_a", "Attune XML (optional):"), ("trent_a", "TRENT unit prints:")],
+         "seats": [("xml_a", "Attune XML:"), ("trent_a", "TRENT unit prints:")],
+         "units_compare": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT unit prints:"),
+                           ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT unit prints:")],
+         "seats_compare": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT unit prints:"),
+                           ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT unit prints:")],
          "summary": [("xml_a", "Attune XML:")],
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")]}
 # (the merge check, with its VPT box, moved to Stock Tools in 5.0.8)
@@ -95,25 +95,25 @@ OP_LABEL = {op: f"{op} ({', '.join(deps)})" for op, deps in OPERATOR_DEPOTS.item
 OP_LABEL[OTHER] = "Other depots"
 DEFAULT_STATION, DEFAULT_FROM, DEFAULT_TO = "London Victoria", "07:00", "10:00"
 
-FLEET_TIP = "The fleets in the TRENT print chosen; those not in it are greyed out."
+FLEET_TIP = "The fleets in the TRENT unit print chosen; those not in it are greyed out."
 ONE_DAY_TIP = "With one day ticked, a single-day stats pack is made."
 STOP_TIP = "Stop the run (Esc). Files already finished are kept; the one being made is not saved."
 WASH_CARRY_TIP = ("Take the week as repeating, so the days without a wash at its end run on into the next week. "
                   "Whole-week reports only.")
 POSSIBLE_TIP = ("Adds a note to each unit, and a tab, of stops long enough for a wash, CET or fuel where the TRENT "
-                "print does them. Whole-week reports only.")
-MONTH_TIP = ("A month of the timetable (from the TRENT print), or type one, e.g. January 2027. A month the "
+                "unit print does them. Whole-week reports only.")
+MONTH_TIP = ("A month of the timetable (from the TRENT unit print), or type one, e.g. January 2027. A month the "
              "timetable starts or ends in is cut to the timetable's dates.")
 RAIL_TIP = ("A rail period of the timetable (13 a year, from 1 April), or type one, e.g. 2026-27 P09. A period "
             "the timetable starts or ends in is cut to the timetable's dates.")
 DATES_TIP = "Dates as DD/MM/YYYY, e.g. 01/02/2027 to 28/02/2027."
-MILEAGE_NOTE = ("Each date counts the diagrams that run on it (from the TRENT print's dates), with STP and draft "
+MILEAGE_NOTE = ("Each date counts the diagrams that run on it (from the TRENT unit print's dates), with STP and draft "
                 "diagrams only on the dates they are valid for; the ticked days are not used. The workbook has "
                 "Mileage by Date and each mileage tab added up.")
 GROUP_NOTE = "Built-in GTR groups. Choose the Attune XML for this timetable's own list, or type any group."
 DOC_HINT = ("A whole stats pack runs to hundreds of pages as a document. For a shorter one, choose the totals only, "
             "fewer days, or Changed rows only for a comparison.")
-DROP_WARNING = "Drop an Attune XML (.xml), a TRENT VL29 print (.docx) or stats packs (.xlsx)."
+DROP_WARNING = "Drop an Attune XML (.xml), a TRENT unit print (.docx) or stats packs (.xlsx)."
 DROP_EXTRAS = {"loadings": "GTR loading files are used by the capacity report: choose Create a capacity report first.",
                "consists": ("PTAC archive days are used by the capacity report and the unit reports' Diagrams run: "
                             "choose one of those tasks first.")}
@@ -124,7 +124,7 @@ FINISHED = {"create": "Stats pack", "plans": "Plan comparison", "packs": "Stats 
 WASH_CARRY = "Carry wash gaps over into the next week"
 DEPOT_ACTS = "Assume units at the major depots get a wash, CET and fuel"
 DEPOT_ACTS_TIP = ("A unit ending its day at Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges or "
-                  "Bedford Cauldwell depot is taken as washed, CET'd and fuelled there, though the TRENT print "
+                  "Bedford Cauldwell depot is taken as washed, CET'd and fuelled there, though the TRENT unit print "
                   "does not show it.")
 DAYS_OFF = {"packs": "Two stats packs are compared as they were made: days are not chosen.",
             "mileage": "Mileage counts every date in the period: days are not chosen."}
@@ -241,7 +241,7 @@ def day_note(mode: str, ticked: Sequence[int], print_days, xml_days, train_days=
         print_days, xml_days = None, train_days
     info = mode == "mileage"
     parts = ["Days are not chosen for mileage: every date in the period is counted."] if info else []
-    for label, have in (("TRENT print", print_days), ("XML", xml_days)):
+    for label, have in (("TRENT unit print", print_days), ("XML", xml_days)):
         if have is not None:
             missing = [DAY_NAMES[d][:3] for d in days if d not in have]
             if missing:
@@ -255,9 +255,9 @@ def fmt_hint(fmt: str) -> str:
 
 def missing_days_text(flagged: Sequence[str]) -> str:
     """What the result bar says after a run when ticked days are not in its files (the run goes on without them)."""
-    return ("Some ticked days are not in the files:\n" + "\n".join(flagged) + "\nDays missing from the TRENT print "
-            "are left out. For days missing from the XML, calling points and times come from the TRENT print only (no "
-            "passes, seconds or public times).")
+    return ("Some ticked days are not in the files:\n" + "\n".join(flagged) + "\nDays missing from the TRENT unit "
+            "print are left out. For days missing from the XML, calling points and times come from the TRENT unit "
+            "print only (no passes, seconds or public times).")
 
 
 def flag_threshold(on: bool, text: str) -> Optional[float]:
@@ -493,7 +493,7 @@ def fleet_list(found: Optional[Counter], previous: Dict[str, bool], saved: Dict[
             info[f] = (op, present)
         out.append((op, OP_LABEL[op], rows))
     absent = sorted(f for f, (_o, p) in info.items() if not p)
-    note = ("Greyed out, not in this TRENT print: " + ", ".join(absent)) if found is not None and absent else ""
+    note = ("Greyed out, not in this TRENT unit print: " + ", ".join(absent)) if found is not None and absent else ""
     return FleetList(out, info, note, key)
 
 
@@ -793,7 +793,7 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all", place
             except PeriodError as exc:
                 return str(exc)
             if b < a:
-                return "The last date is before the first date."
+                return DATES_WRONG_WAY
     if mode != "packs":
         if not state["days"] and mode != "mileage":
             return "Tick at least one diagram day."

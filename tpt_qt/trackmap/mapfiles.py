@@ -158,7 +158,7 @@ def _maps_done(self: MapPage, value, error: str) -> None:
                     f"page each way) and drop {drop} from the kept track maps"
                     + (f" (including {plural(plan.copies, 'copy', 'copies')} of pages another book also draws)"
                        if plan.copies else "")
-                    + "?\n\nA place another timetable uses may then not be found: Trim maps > Include all pages "
+                    + "?\n\nA location another timetable uses may then not be found: Trim maps > Include all pages "
                       "again... brings every page back from the PDFs.")
         if sure(self, question, TITLE):
             from rstools.trackmap.trim import apply_trim
@@ -178,7 +178,7 @@ def _maps_done(self: MapPage, value, error: str) -> None:
         done, problems = result
         self._appendix_cache = None
         self._fill_maps_menu()
-        self.status.setText(_stopped_text(stopped) + (("Read: " + "; ".join(done) + ". Right-click a place on "
+        self.status.setText(_stopped_text(stopped) + (("Read: " + "; ".join(done) + ". Right-click a location on "
                                                        "the network for its Details...") if done
                                                       else "No Sectional Appendix was read."))
         if problems:

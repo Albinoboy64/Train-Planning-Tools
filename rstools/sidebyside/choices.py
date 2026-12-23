@@ -104,7 +104,8 @@ def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]
             return {}, f"Choose one file for the {what}."
         for p in paths:
             if not os.path.isfile(p):
-                return {}, f"This file could not be found:\n{p}"
+                from rstools.fsutil import no_file
+                return {}, no_file(p)
             if not p.lower().endswith(exts):
                 return {}, f"The {what} should be a {' / '.join(exts)} file:\n{p}"
         out[key] = paths

@@ -544,7 +544,7 @@ def test_find_glides_to_a_train_drawn_now_and_picks_it_and_shows_another_place(p
     assert abs(x - page.map.width() / 2) < page.map.width() / 4
     assert abs(y - page.map.height() / 2) < page.map.height() / 4
     page.find_on_map("no such place at all")
-    assert page.status.text().startswith("No train or place called")
+    assert page.status.text().startswith("No train or location called")
 
 
 def test_the_side_panel_hides_and_is_remembered_and_full_screen_hides_the_controls(page, qtbot, world, monkeypatch):
@@ -2890,7 +2890,7 @@ def test_find_on_the_network_moves_to_the_train_and_offers_stations(page, qtbot,
     page.find_on_map(unit)
     assert net.unit_shown == unit and unit in page.status.text()
     page.find_on_map("no such thing at all")
-    assert page.status.text() == "No train, place or diagram called no such thing at all is on the network."
+    assert page.status.text() == "No train, location or diagram called no such thing at all is on the network."
 
 
 def test_a_train_is_followed_on_the_network(page, qtbot, world):

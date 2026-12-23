@@ -179,7 +179,7 @@ class Client:
                               f"Connection lost ({e.strerror or e}); trying again" + weekly_break())
             except Exception as e:                      # audit 5: any other fault ended the feed's
                 from rstools import errorlog            # thread, with Live still saying Connected
-                errorlog.note_once("Live's connection to the feed failed", e)
+                errorlog.note_once("Live trains' connection to the feed failed", e)
                 if self._stop.is_set():
                     return
                 self.on_state("Could not connect" if self.once else "Connection lost; trying again" + weekly_break())
@@ -249,7 +249,7 @@ class Client:
                     self.on_message(topic, frame.body)
                 except Exception as exc:                # one bad message never ends the feed
                     from rstools import errorlog        # (a reader's fault is in the log once, not hidden)
-                    errorlog.note_once(f"A Live message on {topic} could not be read", exc)
+                    errorlog.note_once(f"A Live trains message on {topic} could not be read", exc)
             elif frame.command == "ERROR":
                 raise StompError(frame.headers.get("message") or "the feed ended the connection")
 

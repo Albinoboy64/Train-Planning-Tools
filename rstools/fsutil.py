@@ -165,9 +165,8 @@ def check_output_folder(folder: str) -> "tuple[str, str]":
         return "refuse", (f"The output folder is a file, not a folder:\n{folder}\n\nChoose a folder, or leave the box "
                           "empty for Downloads.")
     if is_network_path(folder) or not os.path.isabs(folder):
-        return "refuse", (f"The output folder does not exist:\n{folder}\n\nChoose a folder that exists, or leave the "
-                          "box empty for Downloads.")
-    return "ask", f"The output folder does not exist:\n{folder}\n\nCreate it?"
+        return "refuse", no_folder(folder)
+    return "ask", f"The folder {folder} could not be found.\n\nCreate it?"
 
 
 def make_output_folder(folder: str) -> str:
@@ -198,7 +197,27 @@ def no_file(path: str) -> str:
     """What is said of a path chosen in a file box that is not a file there: a folder is said to be one."""
     if os.path.isdir(path):
         return f"This is a folder, not a file:\n{path}\nChoose the file inside it."
-    return f"This file could not be found:\n{path}"
+    return (f"{os.path.basename(path) or 'The file'} could not be found. Check it has not been moved or renamed, then "
+            f"choose it again.\n{path}")
+
+
+DATES_WRONG_WAY = "The dates are the wrong way round: put the earlier date first."
+
+
+def no_folder(folder: str, blank: str = "Downloads") -> str:
+    """What is said of a folder typed or kept that is not there; `blank`: what the box left empty means."""
+    return f"The folder {folder} could not be found. Choose another, or leave the box empty for {blank}."
+
+
+def open_elsewhere(path: str) -> str:
+    """What is said of a workbook Windows will not open."""
+    return f"{os.path.basename(path)} could not be opened: it may be open in Excel. Close it and try again."
+
+
+def damaged(path: str) -> str:
+    """What is said of a workbook that cannot be read."""
+    return (f"{os.path.basename(path)} could not be read: it may be damaged. Open it in Excel, save it and try "
+            "again.")
 
 
 def temp_path(path: str) -> str:

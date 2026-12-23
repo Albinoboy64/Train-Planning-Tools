@@ -47,12 +47,12 @@ def network_text(running: int, t: int, routes: Sequence, hidden: int = 0, lost: 
     from .engine import clock_day
     text = f"Network: {plural(running, 'train')} running at {clock_day(t)}."
     if running:
-        return f"{text} Right-click a place to open its track diagram."
+        return f"{text} Right-click a location to open its track diagram."
     if not routes:
         if hidden:
             return "Network: every train is hidden. Tick an operator under the map to see its trains."
         if lost:
-            return "Network: no trains can be drawn. None of the plan's places are on the map."
+            return "Network: no trains can be drawn. None of the plan's locations are on the map."
         return f"Network: the plan has no trains on {day}. Choose another day."
     before = [int(r.end) for r in routes if r.end < t]
     after = [int(r.start) for r in routes if r.start > t]
@@ -80,7 +80,8 @@ def not_found_text(path: str) -> str:
     """A file typed in a box of the map that is not there."""
     import os
     path = path.strip().strip('"')
-    return f"{os.path.basename(path) or path} could not be found. Check its path, or choose the file with Browse..."
+    return (f"{os.path.basename(path) or path} could not be found. Check it has not been moved or renamed, then choose "
+            "it again.")
 
 
 def build_view(xml: str, place: str, day: str, night: bool, page: Optional[Tuple[str, int]] = None,

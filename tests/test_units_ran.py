@@ -139,7 +139,7 @@ def test_window_rules_for_diagrams_run():
         assert ("consists", day) in choices.recent_files(state)
         assert choices.pack_state(state, None)["which"] == []
         state["seats"]["consists"] = [os.path.join(d, "gone.log.gz")]
-        assert "PTAC archive file could not be found" in choices.check(state, None, "after")
+        assert "gone.log.gz could not be found. " in choices.check(state, None, "after")
 
 
 def test_work_after_midnight_belongs_to_the_night_before_s_diagram():

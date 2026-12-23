@@ -37,7 +37,7 @@ def test_the_plan_files_are_file_boxes_with_labels_and_recent_files_by_type(page
     assert isinstance(page.xml_box, FileBox) and page.xml is page.xml_box.edit and page.vpt is page.vpt_box.edit
     labels = {lab.text(): lab for lab in page.findChildren(QLabel) if lab.buddy() is not None}
     assert labels["Attune &XML:"].buddy() is page.xml and labels["&VPT (optional):"].buddy() is page.vpt
-    assert labels["&Place:"].buddy() is page.place and labels["Pa&ge:"].buddy() is page.page_box
+    assert labels["&Location:"].buddy() is page.place and labels["Pa&ge:"].buddy() is page.page_box
     assert labels["&Follow a train:"].buddy() is page.follow_box
     assert page.vpt_box.browse.accessibleName() == "Browse for VPT of the same plan"
     _shown(page, qtbot, world)
@@ -94,8 +94,8 @@ def test_messages_of_several_lines_read_as_one_paragraph():
 
 
 def test_greyed_controls_say_why(page):
-    assert not page.play_button.isEnabled() and page.play_button.toolTip() == "Show a place or the network first."
-    assert page.export_button.accessibleDescription() == "Show a place or the network first."
+    assert not page.play_button.isEnabled() and page.play_button.toolTip() == "Show a location or the network first."
+    assert page.export_button.accessibleDescription() == "Show a location or the network first."
 
 
 def test_the_hover_card_ends_with_right_click_for_more(page, qtbot, world):
@@ -109,9 +109,9 @@ def test_the_hover_card_ends_with_right_click_for_more(page, qtbot, world):
 
 def test_the_search_box_has_its_icon_and_the_empty_map_hint_uses_the_windows_type(page):
     from tpt_qt import theme
-    assert not page._find_icon.icon().isNull() and page.find_box.accessibleName() == "Find a train or place"
+    assert not page._find_icon.icon().isNull() and page.find_box.accessibleName() == "Find a train or location"
     hint = page.empty_hint
-    assert hint.isVisible() and hint.title in ("No track maps yet", "Choose a timetable", "Choose a place")
+    assert hint.isVisible() and hint.title in ("No track maps yet", "Choose a timetable", "Choose a location")
     assert hint.fonts[0].pointSizeF() == theme.title_font(page.font()).pointSizeF()
     shown = theme.current(page.window_.opts.theme)
     if shown != "contrast":

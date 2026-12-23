@@ -625,7 +625,8 @@ def read_list(path: str) -> List[Train]:
 def read(path: str) -> List[Train]:
     """The trains of a VPT export or an RSID list, by the file's type."""
     if not os.path.isfile(path):
-        raise RsidError(f"This file could not be found:\n{path}")
+        from rstools.fsutil import no_file
+        raise RsidError(no_file(path))
     if path.lower().endswith(".vpt"):
         return read_vpt(path)
     if path.lower().endswith((".csv", ".xlsx", ".xlsm")):

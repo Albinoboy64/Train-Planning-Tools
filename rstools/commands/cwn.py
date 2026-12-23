@@ -146,8 +146,10 @@ def reorder_cli(argv):
     if res["trains"]:                                 # (none: the run's log already said so)
         from cwn_compare.stock_jobs import reorder_text
         from cwn_compare.stock_jobs import apart_text
+        from rstools.run_texts import on_command_line
         print(reorder_text(res["trains"], res["tabs"], res.get("merged", 0), bool(a.merge))
-              + (apart_text(res.get("apart_timings", []), res.get("apart_diagrams", [])) if a.merge else ""))
+              + (on_command_line(apart_text(res.get("apart_timings", []), res.get("apart_diagrams", [])))
+                 if a.merge else ""))
 
 
 def _reorder_flags(a):
@@ -224,7 +226,7 @@ def cwn_build_cli(argv):
         try:
             monday = datetime.date.fromisoformat(a.week)
         except ValueError:
-            ap.error(f"--week '{a.week}' is not a date (YYYY-MM-DD)")
+            ap.error(f"--week '{a.week}' is not a date: type it as yyyy-mm-dd, e.g. 2027-05-17")
         if monday.weekday() != 0:
             ap.error(f"--week must be a Monday: {monday:%d/%m/%Y} is a {monday:%A}")
     for path in (a.xml, a.vpt, a.learn_from):

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import zlib
 
 META_SHEET = "_CWNCompareData"
@@ -46,7 +45,8 @@ def is_comparison_output(path: str, quiet: bool = False) -> bool:
         if quiet:
             return False
         from .loader import LoadError
-        raise LoadError(f"Cannot open '{os.path.basename(path)}' – it may be open in Excel. Close it and try again.")
+        from rstools.fsutil import open_elsewhere
+        raise LoadError(open_elsewhere(path))
     except OSError as exc:
         if quiet:
             return False

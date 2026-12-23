@@ -68,7 +68,7 @@ DL_TRAINS_TIP = ("Headcodes (1F23), service groups (1F, or any start of a headco
                  "Corridors, separated by commas.")
 DL_DATES_TIP = "The first and last days to look at. HSP holds trains that have run, so it is asked only before today."
 DL_SOURCE_TIP = ("HSP (Historical Service Performance) needs your Rail Data Marketplace key; Live records are "
-                 "the train movements kept on this PC while Live was on. Where both have a run, HSP's is used.")
+                 "the train movements kept on this PC while Live trains was on. Where both have a run, HSP's is used.")
 DL_DAILY_TEXT = "Late day after day (trains late at the same place on most days)"
 DL_SECTIONS_TEXT = "Section running against the plan (real running times against the planned ones)"
 DL_COMPARE_TEXT = "Compare with a second range of dates"
@@ -101,11 +101,11 @@ TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), dialog_filter("pdf
 _XML_TYPES = dialog_filter("xml")
 _PDF_TYPES = dialog_filter("pdf")
 _XML_VPT_TYPES = dialog_filter("xml", "vpt", name="Attune XML or VPT")
-CS_BOXES = (("old", "Old timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
+CS_BOXES = (("old", "Earlier timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
             ("new", "New timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
-            ("old_tprs", "Old TPRs (optional):", (".pdf",), _PDF_TYPES),
+            ("old_tprs", "Earlier TPRs (optional):", (".pdf",), _PDF_TYPES),
             ("new_tprs", "New TPRs (optional):", (".pdf",), _PDF_TYPES),
-            ("old_s4", "Old Section 4 (optional):", (".pdf",), _PDF_TYPES),
+            ("old_s4", "Earlier Section 4 (optional):", (".pdf",), _PDF_TYPES),
             ("new_s4", "New Section 4 (optional):", (".pdf",), _PDF_TYPES),
             ("loadings", "GTR loadings (optional):", (".xlsx",), dialog_filter("loadings")),
             ("reasons", "Earlier change summaries (optional):", (".docx",), dialog_filter("word")))
@@ -116,12 +116,12 @@ CS_NOTE = ("Each timetable is its Attune XML, with its STP XMLs if it has them; 
            "unit diagrams, with its evidence and a Reason line to fill in.")
 CS_REASONS_NOTE = ("Change summaries you made before, with their Reason lines filled in: a reason is suggested "
                    "when the same change turns up again (and kept on this PC for later summaries).")
-CS_REAL_TEXT = "Real running in the old timetable, from the Live records on this PC"
+CS_REAL_TEXT = "Real running in the earlier timetable, from the Live records on this PC"
 CS_CREW_TEXT = "Also save the changes for crew, by depot (Excel)"
 CS_CREW_TIP = ("A workbook of the turns each changed train touches, connections and breaks cut, and trains sent where "
                "a depot's turns do not go, from the crew prints read under Settings > Crew rules.")
-CS_REAL_TIP = ("How the changed trains ran over the old timetable's last eight weeks, from the train movements Live "
-               "kept. Nothing is asked of HSP.")
+CS_REAL_TIP = ("How the changed trains ran over the earlier timetable's last eight weeks, from the train "
+               "movements Live trains kept. Nothing is asked of HSP.")
 # what the summary shows (5.0.8): rstools.changesummary.View
 CS_PAX_TEXT = "Passenger trains only"
 CS_PAX_TIP = "Leave out empty stock, light engines and other trains that are not in the public timetable."
@@ -147,11 +147,11 @@ def cs_view(state: Dict[str, Any]):
                 str(state.get("cs_order")) if state.get("cs_order") in dict(CS_ORDERS) else "size")
 
 
-CS_DROP = ("Drop the two timetables' Attune XMLs (.xml) and VPTs (.vpt): the first goes in Old timetable and the "
+CS_DROP = ("Drop the two timetables' Attune XMLs (.xml) and VPTs (.vpt): the first goes in Earlier timetable and the "
            "next in New timetable. Drop TPR and Section 4 PDFs on their own boxes.")
 _XLSX_TYPES = dialog_filter("loadings")
 CC_BOXES = (("summary", "Change summary (Word, reasons filled in):", (".docx",), dialog_filter("word")),
-            ("old", "Old timetable (Attune XMLs):", (".xml",), _XML_TYPES),
+            ("old", "Earlier timetable (Attune XMLs):", (".xml",), _XML_TYPES),
             ("new", "New timetable (Attune XMLs):", (".xml",), _XML_TYPES),
             ("old_load", "GTR loadings before (optional):", (".xlsx",), _XLSX_TYPES),
             ("new_load", "GTR loadings after (optional):", (".xlsx",), _XLSX_TYPES))
@@ -160,11 +160,11 @@ CC_NOTE = ("For each change whose Reason line is filled in, the changed trains a
            "trains, before and after the change, so the season and disruption on the route cancel out. Saved as a "
            "Word document: a verdict for each reason (improved, worse, no clear change or not enough data yet), "
            "with its likely range and what it rests on.")
-CC_DATES_TIP = ("Before: a stretch of the old timetable (8 to 12 weeks is best). After: from the change on; at "
+CC_DATES_TIP = ("Before: a stretch of the earlier timetable (8 to 12 weeks is best). After: from the change on; at "
                 "least 4 weeks of each kind of day are needed for a verdict.")
 CC_LOAD_TIP = "Loading counts for each period: a crowding reason shows the loads before and after (no verdict)."
 CC_DROP = ("Drop the change summary (.docx) with its reasons filled in and the two timetables' Attune XMLs (.xml): "
-           "the first XML goes in Old timetable and the next in New timetable.")
+           "the first XML goes in Earlier timetable and the next in New timetable.")
 CR_BOXES = (("xml", "Attune XML (and its STP XMLs):", (".xml",), _XML_TYPES),
             ("loads", "GTR's passenger loading files (one or more periods):", (".xlsx",), _XLSX_TYPES),
             ("tprs", "Timetable Planning Rules (optional):", (".pdf",), _PDF_TYPES))
@@ -175,11 +175,11 @@ CR_NOTE = ("Finds the trains most often full, late or with no arrival recorded, 
            "the running, and checks fixes against the plan. Saved as a Word report with a workbook of every train.")
 CR_DATES_TIP = "The dates to take real running from. Leave both blank to use the dates the loading files cover."
 CR_SOURCE_TIP = ("Where the real running comes from: HSP (Historical Service Performance) needs your Rail Data "
-                 "Marketplace key; Live records are the train movements kept on this PC while Live was on. None "
+                 "Marketplace key; Live records are the train movements kept on this PC while Live trains was on. None "
                  "checks crowding only.")
 CR_DROP = ("Drop the Attune XML (.xml), GTR's passenger loading files (.xlsx) and, if you like, the routes' "
            "Timetable Planning Rules (.pdf): each goes in its own box.")
-CR_TPR_TIP = ("The routes' TPRs give each place's headway and minimum turn-round, and the platform lengths, for the "
+CR_TPR_TIP = ("The routes' TPRs give each place's headway and minimum turnaround, and the platform lengths, for the "
               "fixes. Without them the fixes keep 3 and 4 minutes, and the report says where.")
 RB_BOXES = (("xml", "Attune XML of the timetable that ran (and its STP XMLs):", (".xml",), _XML_TYPES),
             ("new", "New timetable's Attune XML to compare (optional):", (".xml",), _XML_TYPES),
@@ -198,8 +198,8 @@ RB_CHECK_TIP = ("Tight turnarounds, Connections and Crew changeovers take HSP to
 RB_DATES_TIP = ("The dates to take real running from. Leave both blank for the last 28 days, or for Replay delays "
                 "the last complete rail period.")
 RB_SOURCE_TIP = ("Where the real running comes from: Live records are the train movements kept on this PC while Live "
-                 "was on; HSP needs your Rail Data Marketplace key and is asked about the 100 tightest turnarounds "
-                 "or connections only.")
+                 "trains was on; HSP needs your Rail Data Marketplace key and is asked about the 100 tightest "
+                 "turnarounds or connections only.")
 RB_DROP = ("Drop the Attune XML of the timetable that ran (.xml), then, if you like, the new timetable's XML and the "
            "routes' Timetable Planning Rules (.pdf).")
 RB_TPR_TIP = ("The routes' TPRs give each place's minimum turnaround. Without them every turnaround needs 4 minutes, "
@@ -219,14 +219,14 @@ PL_SHOW_TIP = "Empty stock covers every train that is not a passenger train; unt
 PL_COMPARE_TIP = ("Another date of the same timetable, or another timetable's files above, on one date: each train "
                   "is paired with its version there and the changes are named.")
 PL_REAL_TIP = ("The real dwells recorded on the dates listed before today: Live records are the train movements kept "
-               "on this PC while Live was on; HSP needs your Rail Data Marketplace key.")
+               "on this PC while Live trains was on; HSP needs your Rail Data Marketplace key.")
 WK_BOXES = (("xml", "Timetables (Attune XMLs, LTP and STP, any order):", (".xml",), _XML_TYPES),
             ("prints", "Crew prints (optional):", (".docx", ".docm"), dialog_filter("word")))
 WK_OPTIONAL = ("prints",)
 WK_TEXTS = ("wk_periods", "wk_weights")          # the typed boxes
 WK_XML_TIP = ("Each timetable's LTP Attune XML, two or more, with any STP XMLs: they are put in date order and each "
               "STP XML with the timetable it falls in.")
-WK_PRINTS_TIP = ("TRENT crew diagram prints (Word) of two or more of the timetables: each goes with the timetable its "
+WK_PRINTS_TIP = ("TRENT crew prints (Word) of two or more of the timetables: each goes with the timetable its "
                  "turns' dates fall in, and crew turns are counted where both timetables of a change have prints.")
 WK_PERIODS_TIP = ("Schemes or periods whose STP work to count from the STP XMLs, each a name, a colon and its dates, "
                   "separated by semicolons, e.g. Brighton blockade: 01/02/2027-14/02/2027.")
@@ -296,7 +296,7 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes 
                                                        ("s4docs", MODE_TEXT["s4docs"][0]),
                                                        ("tprs", MODE_TEXT["tprs"][0])]),
     ("How the plan ran", [(RUNNING, "Check running against the plan (past trains, from HSP)"),
-                          (DELAYS, "Check delays for chosen services (past trains, from HSP and Live)"),
+                          (DELAYS, "Check delays for chosen services (past trains, from HSP and Live records)"),
                           (CROWDING, "Check crowding and performance"),
                           (ROBUST, "Check how robust the plan is")]),
     ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report"),
@@ -318,7 +318,7 @@ S4_DROP = "Drop the Attune XML (.xml), Network Rail's Section 4 PDFs and any VPT
 # track map...), so the Section 4 check takes whatever the shared reader takes (rstools.stationbook.read_plan)
 OTHERS_EXTS = (".vpt", ".xml", ".pdf", ".docx", ".docm", ".cif", ".mca")
 OTHERS_TIP = ("Other operators' VPTs, Attune XMLs, F3 prints or CIF files, checked too. The same list as on the "
-              "berthing chart, the station book and the track map: a change here shows there.")
+              "berthing chart, the station working book and the track map: a change here shows there.")
 ASSOC_DROP = "Drop the associations tracker (.xlsx), the Attune XML (.xml) and the VPT (.vpt)."
 FILES_DROP = "Drop Excel timetables or train lists (.xlsx), train prints (.pdf / .docx) or Attune VPT exports (.vpt)."
 ONE_FILE = "That box takes one file, so the first was used."
@@ -417,7 +417,7 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         from rstools.changesummary import default_name as cs_name
         st = running or {}
         old, new = (split_paths(str(st.get(k, "") or ""))[:1] for k in ("cs_old", "cs_new"))
-        return cs_name(old[0] if old else "[old XML]", new[0] if new else "[new XML]")
+        return cs_name(old[0] if old else "[earlier XML]", new[0] if new else "[new XML]")
     if mode == CHECK:
         from rstools.changecheck import default_name as cc_name
         summary = split_paths(str((running or {}).get("cc_summary", "") or ""))[:1]
@@ -490,7 +490,7 @@ def failed_title(mode: str) -> str:
 
 def warnings_note(count: int) -> str:
     """The line a result adds for the warnings its run logged ('' for none)."""
-    return f"{plural(count, 'warning')}: see the log." if count else ""
+    return f"{plural(count, 'warning')}, listed under Details." if count else ""
 
 
 def plain_warnings(warnings: Sequence[str]) -> List[str]:
@@ -501,7 +501,7 @@ def plain_warnings(warnings: Sequence[str]) -> List[str]:
 def section4_unchecked(count: int) -> str:
     """The line a Section 4 check adds for its warnings that need a look: what they name is in the report's own
     list."""
-    return f"{plural(count, 'warning')}: see 'Not Checked' in the report, or the log." if count else ""
+    return f"{plural(count, 'warning')}: see 'Not Checked' in the report, or Details." if count else ""
 
 
 def hsp_key_text(has_key: bool) -> Tuple[str, str]:
@@ -1114,7 +1114,8 @@ def running_inputs(state: Dict[str, Any]) -> Dict[str, Any]:
     for key, what in (("rn_t1", "first"), ("rn_t2", "last")):
         t = get[key].replace(":", "").replace(".", "")
         if not re.fullmatch(r"\d{4}", t):
-            raise ValueError(f"Type the {what} departure time as HHMM or HH:MM, e.g. 07:00.")
+            raise ValueError(f"'{get[key]}' is not a time: type it as HH:MM, e.g. 07:00." if t else
+                             f"Type the {what} departure time, e.g. 07:00.")
         times.append(t)
     try:
         d1, d2 = parse_date(get["rn_d1"], "first date"), parse_date(get["rn_d2"], "last date")
@@ -1277,7 +1278,7 @@ def check_changes(files: Dict[str, List[str]]) -> str:
 def _same_sides(files: Dict[str, List[str]]) -> str:
     """The same file given for the old and the new timetable ('' when each has its own)."""
     if given_twice([*files["old"], *files["new"]]):
-        return "The same XML is in both timetables. Choose the old timetable's XML and the new one's."
+        return "The same XML is in both timetables. Choose the earlier timetable's XML and the new one's."
     return ""
 
 

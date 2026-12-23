@@ -625,7 +625,8 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
         raise BuildError("Choose the days the CWN is for: SX, SO or SU.")
     for p in (xml_path, vpt_path, learn_from):
         if p and not os.path.isfile(p):
-            raise BuildError(f"This file could not be found:\n{p}")
+            from rstools.fsutil import no_file
+            raise BuildError(no_file(p))
     progress(0.05, "Reading the timetable...")
     log(f"Reading {os.path.basename(xml_path)}")
     try:
@@ -635,7 +636,7 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
     try:
         monday = datetime.date.fromisoformat(week) if week else first_monday(xml.start)
     except ValueError:
-        raise BuildError(f"'{week}' is not a date (yyyy-mm-dd).") from None
+        raise BuildError(f"'{week}' is not a date: type it as yyyy-mm-dd, e.g. 2027-05-17.") from None
     if monday.weekday() != 0:
         raise BuildError(f"The week must start on a Monday: {monday:%d/%m/%Y} is a {monday:%A}.")
     acts = None

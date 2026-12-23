@@ -24,7 +24,7 @@ from rstools.plainerror import sentence
 from rstools import naming
 from rstools.clock import CWN_DAY_FROM, cwn_day_minutes, cwn_minutes
 from rstools.days import DAY_NAMES
-from rstools.fsutil import output_folder, unique_stem
+from rstools.fsutil import no_file, output_folder, unique_stem
 from rstools.naming import DASH, plural
 
 from .model import Block, SheetModel, parse_workbook
@@ -247,7 +247,7 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
 
     from .loader import LoadError, load_any
     if not path or not os.path.isfile(path):
-        raise WorkingsError(f"This file could not be found:\n{path}")
+        raise WorkingsError(no_file(path))
     log(f"Reading {os.path.basename(path)}")
     try:
         wb = load_any(path)

@@ -476,7 +476,7 @@ def write(wb, parts: Sequence[Tuple[str, Checked]], names: Dict[str, str],
               formation_rows(parts, names) or [["None identified"] + [""] * 5], FORMATION_WIDTHS,
               heading="Trains whose unit order does not hold together",
               note="A train whose diagrams list its units in different orders, or units kept coupled through a "
-                   "turnround whose order does not swap exactly when the train reverses.")
+                   "turnaround whose order does not swap exactly when the train reverses.")
     add_sheet(wb, "Roads to confirm", ROAD_HEADERS,
               road_rows(parts, names) or [["None identified"] + [""] * (len(ROAD_HEADERS) - 1)], ROAD_WIDTHS,
               heading="Roads whose ends decide a unit order but are not confirmed",

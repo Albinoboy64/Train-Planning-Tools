@@ -90,7 +90,7 @@ def _problem(r: Dict[str, str]) -> str:
     if not r.get("Book", "").strip() or not r.get("Page", "").strip():
         return "the Book and Page columns are both needed"
     if kind == "exit" and not r.get("Name", "").strip():
-        return "an exit needs the place its lines lead to in the Name column"
+        return "an exit needs the location its lines lead to in the Name column"
     try:
         _points(r.get("Points", ""), 1 if kind == "exit" else 2)
     except ValueError:

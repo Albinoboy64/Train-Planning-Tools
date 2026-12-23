@@ -95,11 +95,12 @@ def check_query(frm: str, to: str, t1: str, t2: str, d1: _dt.date, d2: _dt.date,
     if frm == to:
         return "Choose two different stations."
     if not (_hhmm(t1) and _hhmm(t2)):
-        return "Type the times as HHMM, e.g. 0700 to 1000."
+        return "Type both times as HH:MM, e.g. 07:00 and 10:00."
     if t2 <= t1:
-        return "The last time is before the first time."
+        return "The times are the wrong way round: put the earlier time first."
     if d2 < d1:
-        return "The last date is before the first date."
+        from rstools.fsutil import DATES_WRONG_WAY
+        return DATES_WRONG_WAY
     if d2 >= _dt.date.today():
         return "Choose dates before today: HSP holds trains that have run."
     if (d2 - d1).days + 1 > limits.get("HSP_MAX_DAYS"):

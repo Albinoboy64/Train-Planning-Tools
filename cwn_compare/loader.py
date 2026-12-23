@@ -11,7 +11,7 @@ import io
 import os
 from typing import TYPE_CHECKING, BinaryIO, Union
 
-from rstools.fsutil import clean_cell, sheet_title
+from rstools.fsutil import clean_cell, damaged, no_file, open_elsewhere, sheet_title
 
 if TYPE_CHECKING:                      # openpyxl itself is imported only when a file is read
     import openpyxl
@@ -78,7 +78,7 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
     path = long_path(path)              # files in very deep folders
     ext = os.path.splitext(path)[1].lower()
     if not os.path.exists(path):
-        raise LoadError(f"This file could not be found: {path}")
+        raise LoadError(no_file(path))
     try:
         if ext in NATIVE_EXT:
             from rstools.fsutil import check_office_file
@@ -100,12 +100,9 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
         raise LoadError(str(exc)) from exc
     except PermissionError:
         raise LoadError(
-            f"Cannot open '{os.path.basename(path)}' – it may be open in Excel. "
-            "Close it and try again.")
+            open_elsewhere(path))
     except Exception as exc:
-        from rstools.errorlog import detail
-        raise LoadError(f"Could not read '{os.path.basename(path)}' – it looks damaged or is not an Excel workbook"
-                        f"{detail(exc)}. Open it in Excel, save it and try again.") from exc
+        raise LoadError(damaged(path)) from exc
     # Unknown extension: try openpyxl then xlrd.
     from rstools.fsutil import check_office_file
     try:
@@ -120,15 +117,14 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
     except (UnsafeFileError, TooLargeError) as exc:   # the guard's own message, not "not a recognised Excel file"
         raise LoadError(str(exc)) from exc
     except PermissionError:
-        raise LoadError(f"Cannot open '{os.path.basename(path)}' – it may be open in Excel. Close it and try again.")
+        raise LoadError(open_elsewhere(path))
     except Exception:
         try:
             return _load_xls(path)
         except LoadError:
             raise                   # too large for an .xls: said so
         except PermissionError:
-            raise LoadError(f"Cannot open '{os.path.basename(path)}' – it may be open in Excel. Close it and try "
-                            "again.")
+            raise LoadError(open_elsewhere(path))
         except Exception as exc:
             raise LoadError(
                 f"'{os.path.basename(path)}' is not a recognised Excel file.") from exc

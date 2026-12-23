@@ -828,7 +828,7 @@ def real_running(old_paths: Sequence[str], span, headcodes: Set[str], log: Log,
         versions = delays.choose(plan, delays.parse_picks(picks))
         got, _unmatched = delays.live_days(versions, delays.dates_in(first, last, range(7)), records)
     except Exception as exc:                # evidence only helps
-        log(f"Note: real running could not be read from Live's records ({because(exc)}).")
+        log(f"Note: real running could not be read from Live records ({because(exc)}).")
         return None
     return Running(got, (first, last)) if got else None
 
@@ -853,7 +853,7 @@ def running_evidence(run: Optional[Running], items: Sequence[Item], wanted: Sequ
         avg = sum(r[2] for r in got) / len(got) / 60
         how = f"lost {avg:.1f} minutes on average" if avg >= 0.05 else (
             f"gained {-avg:.1f} minutes on average" if avg <= -0.05 else "ran to time on average")
-        out.append(f"Real running in the old timetable (Live records, {plural(len(got), 'run')} between "
+        out.append(f"Real running in the earlier timetable (Live records, {plural(len(got), 'run')} between "
                    f"{run.dates[0]:%d/%m/%Y} and {run.dates[1]:%d/%m/%Y}): these trains {how} between {name(x)} "
                    f"and {name(y)}.")
     return out
@@ -879,7 +879,7 @@ def crowding_evidence(book, items: Sequence[Item], tip_crs: Dict[str, str]) -> L
     if best is None:
         return []
     hc, load = best
-    return [f"Loadings in the old timetable: the busiest of these, {hc[:4]}, carried {load.average:.0f} people on "
+    return [f"Loadings in the earlier timetable: the busiest of these, {hc[:4]}, carried {load.average:.0f} people on "
             f"average at its busiest point ({load.station}, {plural(load.days, 'day')} counted; at most "
             f"{load.busiest})."]
 
@@ -988,10 +988,10 @@ def summarise(old_paths: Sequence[str], new_paths: Sequence[str], operators: Seq
         raise SummaryError("Give each timetable's Attune XML: a VPT alone has no unit diagrams.")
     from rstools.fsutil import same_file
     if any(same_file(a, b) for a in old_paths for b in new_paths):
-        raise SummaryError("The same XML is in both timetables. Choose the old timetable's XML and the new one's.")
+        raise SummaryError("The same XML is in both timetables. Choose the earlier timetable's XML and the new one's.")
     if bool(old_vpts) != bool(new_vpts):         # (the page says the same before reading; the command line and
         raise SummaryError("Give the VPT of both timetables, or of neither.")      # Side by side meet it here)
-    progress(0.02, "Reading the old timetable...")
+    progress(0.02, "Reading the earlier timetable...")
     old = side(old_paths, operators, log, old_vpts)
     progress(0.15, "Reading the new timetable...")
     new = side(new_paths, operators, log, new_vpts)
@@ -1185,7 +1185,7 @@ def _crew(where):
 def _about(old: _Side, new: _Side, old_paths, new_paths, days, items, groups, smaller, running, crew,
            tprs: bool, s4: bool, loadings: bool, view: Optional[View] = None) -> List[str]:
     from rstools.days import weekdays_text
-    out = [f"Old timetable: {', '.join(os.path.basename(p) for p in old_paths)} (its main part, "
+    out = [f"Earlier timetable: {', '.join(os.path.basename(p) for p in old_paths)} (its main part, "
            f"{old.main.dates()}).",
            f"New timetable: {', '.join(os.path.basename(p) for p in new_paths)} (its main part, "
            f"{new.main.dates()}).",
@@ -1343,8 +1343,8 @@ def doc_sections(s: Summary):
     out.append(Section("Smaller changes", heads, train_rows(s.smaller, s.names, s.crew, s.fleet) or
                        [["None identified"] + [""] * (len(heads) - 1)], paras=_undone(s, s.smaller),
                        note="A retime or platform change on one train, or a section's running time changed on one or "
-                            "two, that does not squeeze its unit's turnround. One row a train."))
-    out.append(Section("Figures before and after", ["Day", "What", "Old timetable", "New timetable"],
+                            "two, that does not squeeze its unit's turnaround. One row a train."))
+    out.append(Section("Figures before and after", ["Day", "What", "Earlier timetable", "New timetable"],
                        s.figures or [["None identified", "", "", ""]],
                        note="From the unit diagrams of each timetable's main part."))
     return out
@@ -1364,7 +1364,7 @@ def simple_sections(s: Summary):
                     or [["None identified", "", ""]],
                     note="Each group of changes in one row. Choose the full layout for what each leads to, its "
                          "evidence and its reason."),
-            Section("Figures before and after", ["Day", "What", "Old timetable", "New timetable"],
+            Section("Figures before and after", ["Day", "What", "Earlier timetable", "New timetable"],
                     s.figures or [["None identified", "", "", ""]],
                     note="From the unit diagrams of each timetable's main part.")]
 

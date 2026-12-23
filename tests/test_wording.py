@@ -122,15 +122,15 @@ def test_old_menu_names_are_not_shown():
 
 def test_side_by_sides_run_button_says_what_the_task_does_as_on_its_own_tab():
     """Audit 3 (DOC-1), and the owner's choice in 4.37: the run button says what the task does, in the same words on
-    its own tab and in Side by side (rstools.sidebyside.choices.run_text): Add round / Add changes to chart for the two
-    tasks that add a round, and the tool page's own button for a task a tool page also runs."""
+    its own tab and in Side by side (rstools.sidebyside.choices.run_text): Add new round / Add round of changes for the
+    two tasks that add a round, and the tool page's own button for a task a tool page also runs."""
     from rstools.sidebyside.adapters import MODE_GROUPS
     from rstools.sidebyside.choices import run_text
     from rstools.statspack.choices import MODES as STATS_MODES
     tasks = dict(t for _g, group in MODE_GROUPS for t in group)
     words = {m: run_text(m, t) for m, t in tasks.items()}
-    assert words["cwn_round"] == "Add round"
-    assert words["berth_round"] == "Add changes to chart"
+    assert words["cwn_round"] == "Add new round"
+    assert words["berth_round"] == "Add round of changes"
     assert words["cwn"] == "Compare two CWNs or platform workings"
     assert words["sp_plans"] == STATS_MODES["plans"][1] == "Compare plans"
     assert words["units"] == STATS_MODES["units_compare"][1] and words["capacity"] == STATS_MODES["seats_compare"][1]

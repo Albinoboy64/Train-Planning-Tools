@@ -7,6 +7,7 @@ too) with 'O' (only those days) or 'X' (except those days). 'X' has two meanings
   * writing a CWN's DAYS cell, 'X' excepts days from the CWN's own days (code_within, code_in_cover)."""
 from __future__ import annotations
 
+import datetime as _dt
 import re
 from typing import Iterable, List, Optional, Set, Tuple
 
@@ -145,3 +146,11 @@ def weekdays_text(days: Iterable[int]) -> str:
 def day_type(weekday: int) -> str:
     """The day type (DAY_TYPES) a weekday (0 = Monday) is in."""
     return next(k for k, wds in DAY_TYPES.items() if weekday in wds)
+
+
+def dmy(iso: str) -> str:
+    """A date a file writes as yyyy-mm-dd (a time after it left off) as dd/mm/yyyy; other text as it is."""
+    try:
+        return _dt.date.fromisoformat(iso[:10]).strftime("%d/%m/%Y")
+    except ValueError:
+        return iso

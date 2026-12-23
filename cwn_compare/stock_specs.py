@@ -37,7 +37,7 @@ BERTH_MODES = {
     "berth_dated": ("Create a berthing chart for chosen dates",
                     [("Attune XMLs (LTP and STP, of each timetable):", "xml"),
                      ("Layout from chart (optional):", "xlsx"), ("Other operators (optional):", "other")],
-                    "Create dated chart", "Creates a berthing chart of the nights you choose, up to a whole "
+                    "Create chart for dates", "Creates a berthing chart of the nights you choose, up to a whole "
                     "timetable, with each date over its columns. Each date shows the diagrams that run then: STP "
                     "in place of LTP on its own dates. Across a timetable change, choose both timetables' XMLs and "
                     "the old working ties to the new."),
@@ -56,7 +56,7 @@ BERTH_MODES = {
     "berth_round": ("Add a round of changes to a berthing chart",
                     [("Berthing chart:", "xlsx"), ("Original Attune XMLs:", "xml"),
                      ("Updated Attune XMLs:", "xml"), ("Other operators (optional):", "other")],
-                    "Add changes to chart", "Remakes a berthing chart from an updated Attune XML and highlights "
+                    "Add round of changes", "Remakes a berthing chart from an updated Attune XML and highlights "
                     "what changed since the original XML."),
     "work_berth": ("Add berthing arrangements to platform workings",
                    [("Platform workings:", "xlsx"), ("Attune XML for siding roads (optional):", "xml"),
@@ -89,7 +89,7 @@ BERTH_MODES = {
                     [("First period's CWN or workings:", "xlsx"), ("Later periods' CWNs (optional):", "xlsx"),
                      ("Attune XML for its date splits (optional):", "xml"),
                      ("VPTs, first period's first (optional):", "vpt")],
-                    "Combine periods", "Lays the first period's CWN (or platform workings) out with each later "
+                    "Combine CWNs", "Lays the first period's CWN (or platform workings) out with each later "
                     "period's: the trains a period changes, adds or no longer runs, compared day by day. Choose the "
                     "later periods' CWNs, or the Attune XML to lay its date splits onto the first week's CWN."),
     "date_check": ("Check the date splits",
@@ -154,7 +154,7 @@ STOCK_GROUPS = [            # (18 Dec 2026: the first group of ten split in thre
     ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_dated", "berth_next",
                                                                      "berth_blank", "berth_round",
                                                                      "berth_compare")]),
-    ("Station books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)"),
+    ("Station working books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)"),
                        ("places", BERTH_MODES["places"][0])]),
 ]
 CATEGORY_GROUPS = [["CANCELLED", "NEW"],                                  # whole trains

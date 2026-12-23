@@ -10,7 +10,7 @@ from typing import Callable, List, Optional, Sequence, Set, Tuple
 
 from rstools.run_texts import by_day
 from rstools import naming
-from rstools.fsutil import output_folder
+from rstools.fsutil import no_file, output_folder
 
 from rstools.docexport import ext_for
 
@@ -78,7 +78,7 @@ def _read_trents(paths: List[str], log) -> TrentData:
     week's STP print). A diagram in more than one print is read once."""
     parts, other = [], []
     for p in paths:
-        log(f"Reading TRENT print {os.path.basename(p)}")
+        log(f"Reading TRENT unit print {os.path.basename(p)}")
         t = cached(parse_vehicle_layout, p)
         if t.layout != "VL29":
             other.append((os.path.basename(p), f"VehicleLayout{t.layout[2:]}"))
@@ -86,7 +86,7 @@ def _read_trents(paths: List[str], log) -> TrentData:
     if len(other) == 1:                  # every print of another layout named, not only the first
         raise TrentFormatError(f"'{other[0][0]}' is a TRENT {other[0][1]} print. " + FORMAT_HELP)
     if other:
-        raise TrentFormatError(f"These {len(other)} TRENT prints are not VehicleLayout29 prints: "
+        raise TrentFormatError(f"These {len(other)} TRENT unit prints are not VehicleLayout29 prints: "
                                + ", ".join(f"'{name}' ({layout})" for name, layout in other) + ". " + FORMAT_HELP)
     if len(parts) == 1:
         return parts[0]
@@ -115,14 +115,13 @@ def load_plan(inputs: PlanInputs, log: Callable[[str], None] = lambda m: None,
               xml_optional: bool = False) -> LoadedPlan:
     trents = split_paths(inputs.trent)
     if not trents:
-        raise StatsPackError("Choose the TRENT unit diagram print.")
+        raise StatsPackError("Choose the TRENT unit print.")
     for p in trents:
         if not os.path.isfile(p):
-            raise StatsPackError(f"The TRENT print could not be found:\n{p}")
+            raise StatsPackError(no_file(p))
     if not (xml_optional and not inputs.xml) and (not inputs.xml or not os.path.isfile(inputs.xml)):
         if inputs.xml:                              # (chosen, but no longer there: say which)
-            raise StatsPackError(f"The Attune XML could not be found:\n{inputs.xml}\nCheck the path and choose it "
-                                 "again.")
+            raise StatsPackError(no_file(inputs.xml))
         raise StatsPackError("Choose the Attune XML file.")
     try:
         trent = _read_trents(trents, log)
@@ -517,11 +516,11 @@ def _plan_label(plan: LoadedPlan) -> str:
 
 def _about(plan: LoadedPlan, opts: PackOptions) -> List[str]:
     """The Summary tab's lines for the plan read and the choices made."""
-    from rstools.days import weekdays_text
+    from rstools.days import dmy, weekdays_text
     lines = [f"TRENT print: {os.path.basename(plan.trent.path)}" + (f" ({timetable(plan.trent)})."
                                                                     if timetable(plan.trent) else "."),
              (f"Attune XML: {os.path.basename(plan.attune.path)}" + (
-                 f" ({plan.attune.start[:10]} to {plan.attune.end[:10]})." if plan.attune.start else ".")
+                 f" ({dmy(plan.attune.start)} to {dmy(plan.attune.end)})." if plan.attune.start else ".")
               if plan.attune.path else "Attune XML: none."),
              f"Days: {weekdays_text(sorted(opts.days))}.",
              "Operators: " + (", ".join(sorted(opts.operators)) + "." if opts.operators else "all."),
@@ -891,7 +890,7 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
         warnings += [pre + w for w in p.warnings]
     usable = sorted(set(opts.days).intersection(*[p.trent.days() for p in plans]))
     if not usable:
-        raise StatsPackError("None of the ticked days are in the TRENT print.")
+        raise StatsPackError("None of the ticked days are in the TRENT unit print.")
     if flagged:                          # (not before a run that cannot go ahead: its own message says why)
         missing(flagged)
     if two:                              # a day only one plan has is not compared: said, not dropped quietly

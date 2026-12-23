@@ -12,8 +12,16 @@ DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend",
 
 # Words of the lines a tool returns with its warnings that only inform: nothing in them needs looking at (UXR-12)
 INFORMS = ("MAINT diagrams (runs to and from maintenance)", "by the siding road or platform where",
-           "as the only unit of", "0 links were inferred", "so compared there: ",
+           "as the only unit of", "No link had to be inferred", "so compared there: ",
            "A VPT export has no public times", "hold the possession rows only")
+
+
+
+def on_command_line(text: str) -> str:
+    """A result's words where there is no Details to open: what the window lists there is in the log."""
+    return text.replace("under Details", "in the log")
+
+
 MARKED = ("Warning: ", "Note: ", "Error: ")
 
 

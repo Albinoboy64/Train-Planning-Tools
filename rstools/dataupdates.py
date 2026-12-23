@@ -37,9 +37,9 @@ EXAMPLES = 8                     # items named in a summary for each kind of cha
 CORPUS, SMART, SERVICE_CODES = "corpus", "smart", "service_codes"
 NAMES = {CORPUS: "Location codes (CORPUS)", SMART: "Train describer berths (SMART)",
          SERVICE_CODES: "Train service codes"}
-USES = {CORPUS: "Live's place names and the capacity report's station codes",
-        SMART: "where Live places trains",
-        SERVICE_CODES: "the service each train runs, in Live and the train details"}
+USES = {CORPUS: "Live trains' place names and the capacity report's station codes",
+        SMART: "where Live trains places trains",
+        SERVICE_CODES: "the service each train runs, in Live trains and the train details"}
 MARKETPLACE_PAGE = ("https://raildata.org.uk/dashboard/dataProduct/P-2f008356-597c-4c12-8857-e9b5ece317eb/"
                     "dataFiles")
 TSC_NAME = re.compile(r"^TSC(\d{8})(?: ?\(\d+\))?\.xml(?:\.gz)?$", re.IGNORECASE)

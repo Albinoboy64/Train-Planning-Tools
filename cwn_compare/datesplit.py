@@ -335,12 +335,14 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     from .loader import LoadError, load_any
     from .model import parse_workbook
     if not path or not os.path.isfile(path):
-        raise SplitError(f"This file could not be found:\n{path}")
+        from rstools.fsutil import no_file
+        raise SplitError(no_file(path))
     if not xml_paths:
         raise SplitError("Choose the Attune XML the CWN was made from: its diagrams give the date splits.")
     for xp in xml_paths:
         if not os.path.isfile(xp):
-            raise SplitError(f"This file could not be found:\n{xp}")
+            from rstools.fsutil import no_file
+            raise SplitError(no_file(xp))
     progress(0.05, "Reading the timetable...")
     try:
         xmls = []

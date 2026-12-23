@@ -85,7 +85,8 @@ def _compare(workings: str, xml: str, folder: str, got: List) -> List[str]:
         return diffs
     app_log = [x for x in said if x.startswith(KEPT)]
     first = str(got[0] or "").split("\n")[0]
-    wanted = app.summary.replace("(see the log)", "(listed below)")   # (the macro lists them below its summary)
+    # (the macro lists them below its summary)
+    wanted = app.summary.replace("(each is listed under Details)", "(listed below)")
     if first != wanted:
         diffs.append(f"summary: app '{wanted}', macro '{first}'")
     mine = [tuple(x.split("\t")) for x in str(got[1] or "").splitlines() if x]

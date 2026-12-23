@@ -29,7 +29,7 @@ from rstools.plainerror import because, sentence
 from rstools import coupling
 from rstools.attune_xml import Record as AttuneRecord
 from rstools.clock import roll_on
-from rstools.fsutil import output_folder
+from rstools.fsutil import no_file, output_folder
 from rstools.days import DAY_NAMES, days_of_mask
 from rstools.naming import agree, plural
 from rstools.statspack.model import plan_rank      # one rule: STP over draft over LTP
@@ -751,7 +751,7 @@ def _check_xml(xml: str) -> None:
     if not xml:
         raise StationBookError("Choose the Attune XML.")
     if not os.path.isfile(xml):
-        raise StationBookError(f"The Attune XML could not be found:\n{xml}\nCheck the path and choose it again.")
+        raise StationBookError(no_file(xml))
 
 
 def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", operator: str = "",
@@ -777,8 +777,8 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         raise StationBookError("Choose the station.")
     missing = [p for p in merge_xml if not os.path.isfile(p)]
     if missing:
-        raise StationBookError(("This other operator's file could not be found:\n" if len(missing) == 1 else
-                                "These other operators' files could not be found:\n") + "\n".join(missing))
+        raise StationBookError(no_file(missing[0]) if len(missing) == 1 else
+                               "These other operators' files could not be found:\n" + "\n".join(missing))
     group = book_operator_of(book_operator) if book_operator.strip() else ""
     if book_operator.strip() and not group:
         raise StationBookError(f"'{book_operator}' is not an operator choice: use TLGN, SNGX or GTR.")

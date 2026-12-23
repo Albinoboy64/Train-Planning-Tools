@@ -422,9 +422,10 @@ def workings_berthing_cli(argv):
         res = add_berthing(a.workings, a.xml, a.out, a.name, log=print, others=a.others, cell_notes=a.cell_notes)
     except WorkingsError as exc:
         _fail(exc)
+    from rstools.run_texts import on_command_line
     for line in res.look:
-        print("Warning:", line)
-    print(res.summary)                          # add_berthing has logged where it saved
+        print("Warning:", on_command_line(line))
+    print(on_command_line(res.summary))         # add_berthing has logged where it saved
 
 
 def workings_check_cli(argv):

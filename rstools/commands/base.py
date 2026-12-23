@@ -120,7 +120,7 @@ def _local_out(ap, a):
     if out and is_network_path(out):
         ap.error(NETWORK_REFUSED)
     if out and not os.path.isdir(out):     # never quietly saved somewhere else (as the window refuses it too)
-        ap.error(f"--out: the folder '{out}' does not exist. Create it first, or leave --out out to save to "
+        ap.error(f"--out: the folder '{out}' could not be found. Create it first, or leave --out out to save to "
                  "Downloads.")
     return a
 

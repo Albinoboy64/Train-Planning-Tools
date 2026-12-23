@@ -253,7 +253,8 @@ def import_tpr(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> in
     from rstools.isolate import run
     name = os.path.basename(pdf_path)
     if not os.path.isfile(pdf_path):
-        raise TrackMapError(f"This file could not be found: {pdf_path}")
+        from rstools.fsutil import no_file
+        raise TrackMapError(no_file(pdf_path))
     try:
         limits.check_pdf(pdf_path)
     except OSError as exc:

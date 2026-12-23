@@ -366,7 +366,7 @@ def test_a_removed_association_goes_straight_to_the_removed_tab(tmp_path):
     assert _column(first.path, "Changes", 11) == ["Moved to the Removed tab"]
     assert "1D01" not in _column(first.path, "SX", 7)
     assert _column(first.path, "Removed", 7) == ["1C01", "1D01"]
-    assert _column(first.path, "Removed", 16) == [None, "Removed: not in the 2026-05-17 to 2026-12-12 timetable"]
+    assert _column(first.path, "Removed", 16) == [None, "Removed: not in the 17/05/2026 to 12/12/2026 timetable"]
     second = engine.run(first.path, x, v, str(tmp_path / "out"))
     assert second.changes == [] and _column(second.path, "Removed", 7) == ["1C01", "1D01"]
     assert _column(second.path, "Removed", 16) == _column(first.path, "Removed", 16)

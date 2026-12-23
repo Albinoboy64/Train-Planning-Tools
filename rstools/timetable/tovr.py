@@ -1498,7 +1498,7 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
             summary += f" {plural(len(a.already), 'row')} {'was' if len(a.already) == 1 else 'were'} on it already."
         if a.removable:
             summary += (f" {plural(len(a.removable), 'train')} {'is' if len(a.removable) == 1 else 'are'} back as "
-                        "NR already have them: their rows can come off (see the details).")
+                        "NR already have them: their rows can come off (each is listed under Details).")
     else:
         summary = (f"{plural(len(rows), 'row')} on the changes sheet ("
                    + ", ".join(f"{n} {t}" for t, n in tabs.items() if n) + ")" + (f": {kinds}" if kinds else "") + ".")

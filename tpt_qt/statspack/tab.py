@@ -32,7 +32,7 @@ from rstools.filetypes import dialog_filter
 TITLE = f"{APP_TITLE} - Stats Pack"
 FILTERS = {kind: dialog_filter(kind) for kind in choices.EXT}          # (rstools.filetypes)
 ABOUT = ("Create stats packs, mileage, unit and capacity reports and timetable summaries from Attune XMLs and TRENT "
-         "VL29 prints.")
+         "unit prints.")
 ONE_COLUMN = 760                                      # px: the cards' width when the right column is empty
 INDENT = 26                                           # px: choices that belong to the tick above them
 
@@ -865,7 +865,7 @@ class StatsTab(RunPage, QWidget):
                 self._inputs_in(kind, token, None, None)
                 continue
             if kind == "trent":
-                self.fleet_note.setText("Reading the TRENT print...")
+                self.fleet_note.setText("Reading the TRENT unit print...")
                 set_warn(self.fleet_note, False)
             self._reading.add(kind)
 
@@ -875,7 +875,7 @@ class StatsTab(RunPage, QWidget):
                     self.q.put(("inputs", kind, token, result, None))
                 except Exception as exc:              # shown in the log and the note (unexpected
                     #                                    ones in the error log, never in Python's words)
-                    failed = "The TRENT print could not be read" if kind == "trent" else "The XML could not be read"
+                    failed = f"The {'TRENT unit print' if kind == 'trent' else 'XML'} could not be read"
                     self.q.put(("inputs", kind, token, None, workers.problem(exc, failed)))
             workers.start(work)
 
@@ -904,7 +904,7 @@ class StatsTab(RunPage, QWidget):
                 set_warn(self.fleet_note, True)          # the print is changed
                 self.fleet_holder.setEnabled(False)
                 if self._said_error.get(kind) != error:
-                    self.log_line(f"TRENT print: {error}", "error")
+                    self.log_line(f"TRENT unit print: {error}", "error")
             elif result is None:
                 self.print_days = None
                 self._found = None
@@ -1146,7 +1146,7 @@ class StatsTab(RunPage, QWidget):
             return
         if self._mode not in ("packs", "summary", "summaries") and self._trent_pending():
             self._run_when_read = True               # the fleets ticked are known once the print is read (Load
-            self.status.setText("Reading the TRENT print...")   # and run straight after start-up, or F5)
+            self.status.setText("Reading the TRENT unit print...")   # and run straight after start-up, or F5)
             return
         self._run_when_read = False
         state = self._state()

@@ -548,7 +548,8 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     from .writer import _fix_hyperlinks
     from rstools.xlsave import save_workbook
     if not path or not os.path.isfile(path):
-        raise ReorderError(f"This file could not be found:\n{path}")
+        from rstools.fsutil import no_file
+        raise ReorderError(no_file(path))
     comparison = is_comparison_output(path)
     log(f"Reading {os.path.basename(path)}" + (" (a comparison CWN)" if comparison else ""))
     progress(0.02, "Reading the CWN...")

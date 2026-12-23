@@ -37,7 +37,7 @@ def _data_menu(self: MapPage, m: QMenu) -> QMenu:
     if self._delays is not None:
         self._delays_menu(m.addMenu("Delays shown"))
     punct = m.addAction("Show punctuality from Live trains' kept times")
-    punct.setToolTip("Colour each place by its average lateness, from the real times kept with Live trains on.")
+    punct.setToolTip("Colour each location by its average lateness, from the real times kept with Live trains on.")
     punct.triggered.connect(lambda _c=False: self.show_lateness())
     m.addSeparator()
     works = m.addAction("Show engineering works and disruption")
@@ -625,7 +625,7 @@ def _tpr_in(self: MapPage, value, error: str) -> None:
     heads = sum(1 for b in value.breaches if b.kind == "Headway")
     self.status.setText(f"Timetable Planning Rules: {plural(heads, 'headway')} closer than the rules and "
                         f"{plural(len(value.breaches) - heads, 'leg')} faster than BPLAN, at "
-                        f"{plural(len(self.network.breaches), 'place')} (red). Timing Tools' task saves them "
+                        f"{plural(len(self.network.breaches), 'location')} (red). Timing Tools' task saves them "
                         "all as a report.")
 
 
@@ -701,9 +701,9 @@ def _added_in(self: MapPage, value, error: str) -> None:
 def _coverage(self: MapPage) -> None:
     xml = self.xml.text().strip()
     if not os.path.isfile(xml):
-        self.tell("Choose the Attune XML first: the places its units stand at are checked.")
+        self.tell("Choose the Attune XML first: the locations its units stand at are checked.")
         return
-    self.status.setText("Checking every place units stand at against the track maps...")
+    self.status.setText("Checking every location units stand at against the track maps...")
     day_name, folder = self._day_name(), self.save_folder()
 
     def work() -> None:

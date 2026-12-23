@@ -782,7 +782,7 @@ class MainWindow(QMainWindow):
         missing = [p for p in page.files_in_state(state) if not os.path.exists(p)]       # type: ignore[attr-defined]
         if missing:
             said = ", so the settings were loaded but not run" if run else ""     # (Load alone never runs them)
-            QMessageBox.warning(self, APP_TITLE, f"Some files of '{name}' are no longer there{said}:\n\n"
+            QMessageBox.warning(self, APP_TITLE, f"Some files of '{name}' could not be found{said}:\n\n"
                                 + "\n".join(missing[:8]))
             return
         if run:

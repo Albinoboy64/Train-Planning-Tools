@@ -435,7 +435,7 @@ def parse_time(text: str) -> int:
         raise SeatsError("Type both times of the window, e.g. 07:00 and 10:00.")
     sec = typed_secs(text)
     if sec is None:
-        raise SeatsError(f"'{text}' is not a time – use 24-hour HH:MM from 00:00 to 24:00, e.g. 07:00.")
+        raise SeatsError(f"'{text}' is not a time: type it as HH:MM, e.g. 07:00.")
     return sec
 
 

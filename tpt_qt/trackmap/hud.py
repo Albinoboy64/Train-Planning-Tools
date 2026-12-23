@@ -63,7 +63,7 @@ class MapCorner(QQuickPaintedItem):
     centreOn = Signal(float, float)
     hint = Signal(str)                       # the button under the pointer's tip ('' when it leaves them)
 
-    BUTTONS = (("zoom_in", "Zoom in (+)"), ("zoom_out", "Zoom out (-)"), ("fit", "Fit the place in view (Home)"))
+    BUTTONS = (("zoom_in", "Zoom in (+)"), ("zoom_out", "Zoom out (-)"), ("fit", "Fit the location in view (Home)"))
 
     def __init__(self, parent: QQuickItem, view_box: Callable[[], Tuple[float, float, float, float]],
                  page_size: Callable[[], Tuple[float, float]]) -> None:

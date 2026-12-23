@@ -137,7 +137,7 @@ def test_accounts_and_keys_has_its_cards_and_links_open_it(window):
     page = win.pages["Accounts and keys"]
     titles = [g.title() for g in page.findChildren(QGroupBox)]
     assert titles == ["Network Rail open data account", "HSP key", "Knowledgebase keys",
-                      "File exchange with your other PC", "Share what Live learns"]
+                      "File exchange with your other PC", "Share what Live trains learns"]
     assert not [b for b in page.findChildren(QPushButton) if b.text() == "Browse..."]     # (no reference files)
     link = widgets.settings_link("Add key...", "Accounts and keys")
     assert link.toolTip() == "Open Settings > Accounts and keys."

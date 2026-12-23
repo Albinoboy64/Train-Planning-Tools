@@ -32,7 +32,7 @@ def live_learn_cli(argv):
     if a.work_out and a.no_record:
         ap.error("--no-record goes with --hours, not --work-out")
     if a.recordings and not os.path.isdir(a.recordings):
-        ap.error(f"--recordings: the folder '{a.recordings}' does not exist")
+        ap.error(f"--recordings: this folder could not be found: {a.recordings}")
     from rstools.livefeed import learn
     from rstools.livefeed.solve import SignallingError
     try:
@@ -160,7 +160,7 @@ def delays_cli(argv):
     if problem:
         ap.error(problem)
     if not os.path.isfile(a.xml):
-        ap.error(f"the XML could not be found: {a.xml}")
+        ap.error(f"this file could not be found: {a.xml}")
     key = ""
     if a.source != "live":
         from rstools.livefeed import account

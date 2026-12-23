@@ -441,7 +441,8 @@ def check_query(q: Query) -> str:
     if not [p for p in q.places if p.strip()]:
         return "Type at least one location."
     if q.d2 < q.d1:
-        return "The last date is before the first."
+        from rstools.fsutil import DATES_WRONG_WAY
+        return DATES_WRONG_WAY
     if (q.d2 - q.d1).days >= MOST_DAYS:
         return f"Choose {MOST_DAYS} days or fewer."
     if not set(q.kinds) & {CALLS, STOPS, PASSES}:

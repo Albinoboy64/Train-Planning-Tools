@@ -401,7 +401,8 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
         check_office_file(long_path(path))
         wb = openpyxl.load_workbook(long_path(path), rich_text=True)     # (a highlight's marked words)
     except PermissionError:
-        raise BerthingError(f"'{name}' could not be opened – it may be open in Excel. Close it and try again.")
+        from rstools.fsutil import open_elsewhere
+        raise BerthingError(open_elsewhere(path))
     except Exception as exc:
         from rstools.errorlog import detail
         raise BerthingError(f"'{name}' could not be read as an Excel workbook{detail(exc)}.")

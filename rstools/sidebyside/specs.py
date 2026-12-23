@@ -22,9 +22,9 @@ def run_label(task: str) -> str:
     if task.startswith("Check"):
         return "Check"
     if task.startswith("Add a new round"):
-        return "Add round"
+        return "Add new round"
     if task.startswith("Add a round of changes"):
-        return "Add changes to chart"
+        return "Add round of changes"
     if task.startswith("Compare two CWNs or platform workings"):
         from cwn_compare.stock_state import COMPARE_WORDS
         return COMPARE_WORDS
@@ -56,13 +56,13 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                     ("xb", "Updated Attune XMLs:", (".xml",), True),
                     ("tb", "Other operators (optional):", _BERTH_OTHERS, True)],
     "capacity": [("xa", "Original Attune XML:", (".xml",), False),
-                 ("ta", "Original TRENT VL29 prints:", (".docx",), True),
+                 ("ta", "Original TRENT unit prints:", (".docx",), True),
                  ("xb", "Updated Attune XML:", (".xml",), False),
-                 ("tb", "Updated TRENT VL29 prints:", (".docx",), True)],
+                 ("tb", "Updated TRENT unit prints:", (".docx",), True)],
     "sp_plans": [("xa", "Original Attune XML:", (".xml",), False),
-                 ("ta", "Original TRENT VL29 prints:", (".docx",), True),
+                 ("ta", "Original TRENT unit prints:", (".docx",), True),
                  ("xb", "Updated Attune XML:", (".xml",), False),
-                 ("tb", "Updated TRENT VL29 prints:", (".docx",), True)],
+                 ("tb", "Updated TRENT unit prints:", (".docx",), True)],
     "sp_packs": [("a", "Original stats pack:", _XL, False), ("b", "Updated stats pack:", _XL, False)],
     "sp_summaries": [("xa", "Original Attune XML:", (".xml",), False), ("xb", "Updated Attune XML:", (".xml",), False)],
     "sp_merges": [("xa", "Attune XML (the whole week):", (".xml",), False),
@@ -85,16 +85,16 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "associations": [("a", "Associations tracker (base):", _XL, False), ("xa", "Attune XML:", (".xml",), False),
                      ("xb", "VPT:", (".vpt",), False)],
     "units": [("xa", "Original Attune XML (optional):", (".xml",), False),
-              ("ta", "Original TRENT VL29 prints:", (".docx",), True),
+              ("ta", "Original TRENT unit prints:", (".docx",), True),
               ("xb", "Updated Attune XML (optional):", (".xml",), False),
-              ("tb", "Updated TRENT VL29 prints:", (".docx",), True)],
+              ("tb", "Updated TRENT unit prints:", (".docx",), True)],
     "changes": [("a", "Attune changes report:", (".pdf",), False),
                 ("xa", "Attune XML of the same plan (optional):", (".xml",), False),
                 ("xb", "VPT (optional):", (".vpt",), False),
                 ("tb", "Previous plan (optional):", _S4_OTHERS, True)],
     "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "date_check": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
-    "changesum": [("xa", "Old timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), True),
+    "changesum": [("xa", "Earlier timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), True),
                   ("xb", "New timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), True)],
     "running": [],                  # (no files: Timing Tools' stations, times, dates and operators, and the HSP key)
     "delays": [],                   # (no files: Timing Tools' XML, trains, dates, days, source and options)
