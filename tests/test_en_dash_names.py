@@ -25,7 +25,7 @@ ALLOWED = {
     "tpt_qt/sidebyside/tab.py": ("   - removed or missing",),                  # the legend's minus sign (a row's mark)
     "rstools/guide.py": (
         "Checks K - OUT SX",                                             # a sheet name in GTR's workbook
-        "S4 - EC.pdf", "S4 - KS.pdf", "S4 - KS, - EC, - EMR",            # Network Rail's Section 4 file names
+        "S4 - EC.pdf", "S4 - KS, - EC, - EMR",                          # Network Rail's Section 4 file names
         "+ added, - removed",                                            # Side by side's row marks
         "label - (a hyphen)",                                            # the hyphen itself
         "+ and - zoom",                                                  # the minus key

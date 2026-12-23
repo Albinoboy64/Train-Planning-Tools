@@ -74,11 +74,11 @@ def place_details(parent: QWidget, name: str, rows, page: Optional[Callable[[], 
     from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem
     win = _one(parent, "place_win")
     if win is None:
-        win, lay = _simple(parent, "place_win", f"{APP_TITLE} - Place details")
+        win, lay = _simple(parent, "place_win", f"{APP_TITLE} - Location details")
         win.title_label = heading(name)                                                 # type: ignore[attr-defined]
         lay.addWidget(win.title_label)                                                  # type: ignore[attr-defined]
         table = QTableWidget(0, 2)
-        table.setAccessibleName("Place details")
+        table.setAccessibleName("Location details")
         table.horizontalHeader().setVisible(False)
         table.verticalHeader().setVisible(False)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -515,9 +515,12 @@ def error_log(parent: QWidget, output_dir: str = "") -> Optional[QDialog]:
 SEARCH_WAIT_MS = 150                # the guide is searched once typing pauses this long (each search rebuilds the list)
 
 
+FOUND = Qt.ItemDataRole.UserRole + 1            # (on a search result: the paragraphs found)
+
+
 class GuideWindow(QDialog):
     """The user guide (rstools.guide): chapters with their sections on the left, the section on the right, and a
-    search over every paragraph."""
+    search (rstools.guidesearch) that lists the sections found, the best first, and opens each at the words found."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
@@ -527,7 +530,7 @@ class GuideWindow(QDialog):
         lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
         lay.setSpacing(theme.GAP)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search the guide")
+        self.search.setPlaceholderText("Search the guide (Enter goes to the next match)")
         self.search.setAccessibleName("Search the guide")
         self.search.setClearButtonEnabled(True)
         self._search_wait = QTimer(self)
@@ -537,6 +540,8 @@ class GuideWindow(QDialog):
         self.search.textChanged.connect(lambda _t: self._search_wait.start())
         lay.addWidget(self.search)
         split = QSplitter()
+        self._found: Tuple[int, ...] = ()           # the paragraphs of the section shown that the search found
+        self._at = 0                                # the one of them last gone to
         self.list = QTreeWidget()
         self.list.setHeaderHidden(True)
         self.list.setAccessibleName("Guide sections")
@@ -560,6 +565,7 @@ class GuideWindow(QDialog):
         wide = min(max(self.list.sizeHintForColumn(0) + bar + 40, 300), 560)
         split.setSizes([wide, 1100 - wide])
         self.list.currentItemChanged.connect(self._shown)
+        self.search.returnPressed.connect(self._next_match)
         find = QShortcut(QKeySequence("Ctrl+F"), self)
         find.activated.connect(self.search.setFocus)
 
@@ -594,18 +600,55 @@ class GuideWindow(QDialog):
         self._filter(self.search.text())
 
     def _filter(self, text: str) -> None:
-        t = text.strip().casefold()
-        if not t:
+        self._found = ()
+        if not text.strip():
             self._fill(self.entries)
             return
-        self._fill([e for e in self.entries if e[1] and (t in e[1].casefold() or any(t in p.casefold()
-                                                                                   for p in e[2]))])
+        from rstools import guidesearch
+        paras = {(chapter, section): ps for chapter, section, ps in self.entries}
+        self.list.clear()
+        for hit in guidesearch.search(text):
+            item = QTreeWidgetItem([f"{hit.section}  ({hit.chapter})"])
+            item.setToolTip(0, f"{hit.section}, in {hit.chapter}")
+            item.setData(0, Qt.ItemDataRole.UserRole, (hit.chapter, hit.section, paras[hit.chapter, hit.section]))
+            item.setData(0, FOUND, hit.paragraphs)
+            self.list.addTopLevelItem(item)
+        first = self.list.topLevelItem(0)
+        if first is not None:
+            self.list.setCurrentItem(first)
+        else:
+            self.page.setHtml(nothing_html(text.strip(), guidesearch.suggestions(text)))
+
+    def _next_match(self) -> None:
+        """Enter in the search box: the next match in the section shown, else the next section found (after the last,
+        the first again)."""
+        if self._search_wait.isActive():
+            self._search_now()
+            return
+        if self._at + 1 < len(self._found):
+            self._go_to(self._at + 1)
+            return
+        rows = self.list.topLevelItemCount()
+        item = self.list.currentItem()
+        if self._found and item is not None:
+            following = self.list.topLevelItem((self.list.indexOfTopLevelItem(item) + 1) % rows)
+            if following is item:
+                self._go_to(0)
+            elif following is not None:
+                self.list.setCurrentItem(following)
+
+    def _go_to(self, at: int) -> None:
+        self._at = at
+        self.page.scrollToAnchor(f"p{self._found[at]}")
 
     def _shown(self, item: Optional[QTreeWidgetItem], _old=None) -> None:
         if item is None:
             return
         chapter, section, paras = item.data(0, Qt.ItemDataRole.UserRole)
-        self.page.setHtml(page_html(chapter, section, paras))
+        self._found = tuple(item.data(0, FOUND) or ())
+        self.page.setHtml(page_html(chapter, section, paras, self.search.text() if self._found else ""))
+        if self._found:
+            self._go_to(0)
 
     def items(self) -> List[QTreeWidgetItem]:
         if self._search_wait.isActive():             # (the list as the search box's words give it)
@@ -638,18 +681,44 @@ def guide_chapters():
     return list(guide.GUIDE)
 
 
-def page_html(chapter: str, section: Optional[str], paras: List[str]) -> str:
-    """A guide section as simple HTML: its heading, then each paragraph (a bullet's lead-in in bold)."""
+def nothing_html(looked_for: str, near: List[str]) -> str:
+    """What the guide's page says when a search finds nothing."""
     from html import escape
+    meant = (f"<p>Did you mean {' or '.join(f'<b>{escape(w)}</b>' for w in near)}?</p>" if near else "")
+    return (f"<h2>Nothing found for \u201c{escape(looked_for)}\u201d</h2>{meant}"
+            "<p>Try fewer words, or another word for the same thing. The Glossary explains the railway terms used. "
+            "Clear the search box to see every chapter.</p>")
+
+
+def page_html(chapter: str, section: Optional[str], paras: List[str], looked_for: str = "") -> str:
+    """A guide section as simple HTML: its heading, then each paragraph (a bullet's lead-in in bold), with the words
+    looked for highlighted."""
+    from html import escape as plain
 
     from rstools import guide
-    out = [f"<h2>{escape(section or chapter)}</h2>"]
-    for p in paras:
+    show: Callable[[str], str] = plain
+    if looked_for:
+        from PySide6.QtWidgets import QApplication
+
+        from rstools import guidesearch
+        colours = QApplication.palette()
+        style = (f"background-color:{colours.highlight().color().name()};"
+                 f"color:{colours.highlightedText().color().name()}")
+
+        def marked(text: str) -> str:
+            out, done = "", 0
+            for a, b in guidesearch.marks(text, looked_for):
+                out += f'{plain(text[done:a])}<span style="{style}">{plain(text[a:b])}</span>'
+                done = b
+            return out + plain(text[done:])
+        show = marked
+    out = [f"<h2>{show(section or chapter)}</h2>"]
+    for n, p in enumerate(paras):
         lead, rest = guide.lead_in(p)
         if not lead:
             lead, rest = guide.dash_lead(p)
-        text = (f"<b>{escape(lead)}</b>{escape(rest)}" if lead else escape(p))
-        out.append(f"<p>{text}</p>")
+        text = f"<b>{show(lead)}</b>{show(rest)}" if lead else show(p)
+        out.append(f'<p><a name="p{n}"></a>{text}</p>')
     return "".join(out)
 
 

@@ -859,7 +859,7 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 * **Coverage report**: every place units stand at between trains, with the page that shows it and what the maps do not show.
 
 **3.40.0** - Track map view
-* **Track map view** (Live View tab): the units at a station or siding drawn on a route track diagram, in their formations with their headcodes, at any time of the day - drag the time, step train by train or play the day. Add the track diagram PDF once; only its track layout is kept on this PC. See [Track map](README.md#track-map).
+* **Track map view** (Live View tab): the units at a station or siding drawn on a route track diagram, in their formations with their headcodes, at any time of the day - drag the time, step train by train or play the day. Add the track diagram PDF once; only its track layout is kept on this PC. See [Track map](README.md#using-the-app).
 
 **3.39.1** - Three new Live View checks, and the rest of the full check
 * **Live View** can now also show **a new round on a comparison CWN** (only what changed since that comparison), **a berthing chart filled from two timetables** (berth by berth, as *Add changes to a chart* highlights them) and **the capacity report of two plans** (for the group, corridor or stations and time window chosen on the Stats Pack tab). Each uses exactly the same comparison as its report.
@@ -1029,7 +1029,7 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 * **Order**: *Changes to Include* is grouped (whole trains; timing and route; stock and workings; notes), A-Z within each group; Live View's *Show* list is grouped by result, then by checking progress; the unit report ticks go Washes, CETs, Fuel, then Depot returns / swaps and Captive units.
 
 **3.31.0** - Attune VPT exports
-* **Train print comparison and Live View** accept Attune **VPT** exports: VPT against VPT, VPT against Attune train prints, and prints against a VPT. Drop `.vpt` files on the Timing Tools tab to start a comparison; command line `timetable --prints OLD.vpt --vs NEW.vpt`. See [Two sets of train prints](README.md#compare-two-sets-of-train-prints-or-vpt-exports).
+* **Train print comparison and Live View** accept Attune **VPT** exports: VPT against VPT, VPT against Attune train prints, and prints against a VPT. Drop `.vpt` files on the Timing Tools tab to start a comparison; command line `timetable --prints OLD.vpt --vs NEW.vpt`. See [Two sets of train prints](README.md#using-the-app).
 
 **3.30.0** - Section 4 / TPR clean-up, wash and CET reports, Live View checks
 * **Fix**: "Invalid character found in sheet title". Tab names are now cleaned (no `\ / ? * [ ] :`), kept to 31 characters and never repeated, in every workbook the app writes.
@@ -1306,13 +1306,13 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 **3.10.0**
 * **TLGN data**: the Stats Pack now reads the **TLGN unit diagram print** as well as SNGX VehicleLayout29: station names, 4-character headcodes, running mileage (turned into miles per move), stabling TIPLOCs named, and the *Forms (Next Day)* / *Off (Previous Day)* links used to follow units from day to day. Several TRENT prints go in one box (TLGN has one per day type) on the Stats Pack and Live View tabs and on the command line (`--trent "SX.docx;SO.docx;SU.docx"`). **Unit reports can be made without an XML.** The depot list knows Hornsey, Three Bridges and Bedford Cauldwell by TIPLOC and by name, and the capacity report has the TLGN routes (Thameslink Core, Midland Main Line, East Coast Main Line, Kings Cross - Finsbury Park, Cambridge Line, Fen Line, Hertford Loop, Northern City Line, Thameslink via London Bridge, Wimbledon Loop, Catford Loop to Sevenoaks, and London Bridge - Rainham), each in either direction. A corridor station can list other spellings (`London Blackfriars|Blackfriars`). TLGN CWNs (with no heading over the day code column) are compared, reordered and reported like SNGX ones.
 * **Sunday trains in the Attune XML**: the second character of Attune's day mask is Sunday. It was read as no day, so Sunday trains and unit diagrams were missed (e.g. Sunday station working book sheets came out empty). Trains leaving after midnight in a diagram are now also found under the next day in the XML, so their calling points and seconds come from the XML (28 of a TLGN Saturday's trains before, 2 now).
-* **Train print comparison much faster**: see *Speed* under [Two sets of train prints](README.md#compare-two-sets-of-train-prints-or-vpt-exports). Pairing thousands of trains is also quicker. Empty-stock trains whose heading has no space before the train ID (`EE5C90BV`) are read.
+* **Train print comparison much faster**: see *Speed* under [Two sets of train prints](README.md#using-the-app). Pairing thousands of trains is also quicker. Empty-stock trains whose heading has no space before the train ID (`EE5C90BV`) are read.
 * **Train prints side by side like the timetable comparison**, with activity codes, platforms, allowances and the train's days run and details at the top, in the Live View and on the report's new **Side by Side** sheet. The timetable comparison in the Live View also shows both trains' days at the top.
-* **Half minutes kept**: timetables and Attune prints / lists are compared to the half minute unless one side is a whole-minute public timetable (see *Half minutes* under [Timetable Comparison](README.md#check-a-timetable-against-train-prints-or-an-attune-train-list)).
+* **Half minutes kept**: timetables and Attune prints / lists are compared to the half minute unless one side is a whole-minute public timetable (see *Half minutes* under [Timetable Comparison](README.md#using-the-app)).
 * Fix: comparing a CWN containing cells moved without a style (e.g. by another program) could stop with *'NoneType' object has no attribute 'fontId'*.
 
 **3.9.0**
-* **Station Working Book** (new on the CWN Tools tab): a TRACS-RS style station working book from an Attune XML - every train leaving a station (or a group of its platforms), with its inward working(s), stock, platform and calling points, dividing and attaching trains, berthing and day notes, on SX / SO / Su sheets. See [Station Working Book](README.md#station-working-book-tracs-rs-layout). Command line: `stationbook`.
+* **Station Working Book** (new on the CWN Tools tab): a TRACS-RS style station working book from an Attune XML - every train leaving a station (or a group of its platforms), with its inward working(s), stock, platform and calling points, dividing and attaching trains, berthing and day notes, on SX / SO / Su sheets. See [Station Working Book](README.md#using-the-app). Command line: `stationbook`.
 * **Capacity report** (was *Seats report*): new **Seating capacity** and **Standing room** tick boxes choose which figures are shown (both: total capacity too). Tabs are now *Capacity Summary*, *Capacity by Hour* and *Capacity by Train*. Command line: `--capacity-group` / `--capacity-corridor` / `--capacity-from` / `--capacity-to` (the `--seats-...` names still work), `--no-seating`, `--no-standing`.
 * **Live View**: *Ignore trains in the source that are not in the files compared with it* (e.g. when a print covers part of a timetable), and *Check for differences* - untick to put each train side by side with its match for checking by eye, with nothing flagged; trains in only one file are still listed so nothing is missed. Both apply straight away, without reading the files again.
 * **Drag and drop goes where you drop it**: a file dropped on a box now goes in that box on every tab (Live View used to fill the boxes in order). Several train prints dropped on a prints box are all added.
@@ -1342,12 +1342,12 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 * An unedited corridor list from 3.6 / 3.7 is brought up to date automatically.
 
 **3.7.0**
-* **Compare two timetables in unit reports and seats reports**: tick *Compare two timetables* and choose the original and updated XML + TRENT print. The output shows every summary figure side by side (original, updated, change, change %) and, for trains, units and diagrams, only what changed and what is in one timetable only. See [Comparing two timetables](README.md#comparing-two-timetables-unit-and-capacity-reports).
+* **Compare two timetables in unit reports and seats reports**: tick *Compare two timetables* and choose the original and updated XML + TRENT print. The output shows every summary figure side by side (original, updated, change, change %) and, for trains, units and diagrams, only what changed and what is in one timetable only. See [Comparing two timetables](README.md#using-the-app).
 * **Save/Load menu** (was *Saved*): save as many named settings as you like on each tab, and load, load and run, replace, rename or delete each one from its tab's sub-menu. Settings saved by earlier versions are kept.
 * Fixes and polish: options are read before a Stats Pack run starts rather than from the background task (this could crash on Windows); *Check for updates* waits for runs on every tab, not just two; stats-pack-only output options are hidden for unit and seats reports instead of greyed out; "Please choose the ... file" messages keep names such as *Attune XML* and *CWN* in capitals; a time window ending at 24:00 is shown as 24:00; *Put day variants in order* no longer saves an identical copy when everything is already in order; damaged saved settings can no longer cause an error. A new test checks that every module of the app imports.
 
 **3.6.0**
-* **Seats report** (new on the Stats Pack tab): seats, standing and total capacity of every passenger train in a service group or on a corridor (both chosen from drop-downs), per day or for the week with a daily average, optionally only trains arriving at / departing a station between two times (e.g. 07:00-10:00 into London Victoria). Excel, PDF or Word, with per-day, per-hour and per-train tabs. The service groups and corridors are an editable list (*Options > Edit service groups and corridors*), starting from a draft Southern / Gatwick Express list to check. See [Seats report](README.md#capacity-report). Command line: `statspack ... --seats-group NAME` or `--seats-corridor NAME`, with `--between 07:00-10:00 --at STATION --direction arriving|departing|both`.
+* **Seats report** (new on the Stats Pack tab): seats, standing and total capacity of every passenger train in a service group or on a corridor (both chosen from drop-downs), per day or for the week with a daily average, optionally only trains arriving at / departing a station between two times (e.g. 07:00-10:00 into London Victoria). Excel, PDF or Word, with per-day, per-hour and per-train tabs. The service groups and corridors are an editable list (*Options > Edit service groups and corridors*), starting from a draft Southern / Gatwick Express list to check. See [Seats report](README.md#using-the-app). Command line: `statspack ... --seats-group NAME` or `--seats-corridor NAME`, with `--between 07:00-10:00 --at STATION --direction arriving|departing|both`.
 
 **3.5.0**
 * **CWN Compare is now CWN Tools**, as it also puts day variants in order.
@@ -1357,7 +1357,7 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 * Live View table columns and wrapped text now size themselves from the text size instead of fixed pixel widths.
 
 **3.4.0**
-* **Put each train's day variants in order** (new on the CWN Compare tab): saves a tidier copy of a multi-day CWN with each train's variants listed MO first, then in day order to FO (then SO, Su), or by departure time first. Nothing in the CWN is changed or removed, and links between tabs follow the rows. See [Putting day variants in order](README.md#putting-day-variants-in-order). Also on the command line: `reorder CWN.xlsx [--by-time]`.
+* **Put each train's day variants in order** (new on the CWN Compare tab): saves a tidier copy of a multi-day CWN with each train's variants listed MO first, then in day order to FO (then SO, Su), or by departure time first. Nothing in the CWN is changed or removed, and links between tabs follow the rows. See [Putting day variants in order](README.md#using-the-app). Also on the command line: `reorder CWN.xlsx [--by-time]`.
 * **Consistent names**: every app tab and heading uses capital letters (*Timetable Comparison*, *Live View*), and step 1 on the CWN Compare tab is now *What to do*.
 * **Clearer output tab names**, all in capitals: change report *By Train* is now *Changes by Train*; train print and train list comparisons have *Changes by Train*, *Trains Added*, *Trains Removed*, *How Trains Were Paired* (was *Match audit*) and *What Was Compared* (was *Audit*); unit reports have *Washes and CETs by Unit* / *by Diagram* / *by Fleet*, *Depot Moves by Diagram*, *Depot Moves by Day* (was *Depot moves summary*), *Depot Moves by Depot* (was *Depot pairs*), *Captive Diagrams* and *Captive Units*; the Live View export has *Comparison Details* (was *About*), *Trains Listed* and *Differences in Detail*.
 
@@ -1380,7 +1380,7 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 * Fix: the Live view stopped with "Can't get local object 'cwn.<locals>.model_of'" when comparing large CWNs (big files are read on several CPU cores, and one reader could not be passed to the helper processes). Any reader that can't run in a helper process is now read in the app instead, and a new test checks the multi-core path for every Live view comparison.
 
 **3.2.0**
-* **Compare two folders of CWNs (batch)**: every updated CWN is paired with its original by file name and all pairs are compared in one go, several at once (one per CPU core, as memory allows). Drop two folders on the CWN tab, or use `--original-folder` on the command line. See [Comparing two folders of CWNs](README.md#comparing-two-folders-of-cwns-batch).
+* **Compare two folders of CWNs (batch)**: every updated CWN is paired with its original by file name and all pairs are compared in one go, several at once (one per CPU core, as memory allows). Drop two folders on the CWN tab, or use `--original-folder` on the command line. See [Comparing two folders of CWNs](README.md#using-the-app).
 * **Saved comparisons** (*Saved* menu): save a tab's files and options under a name and run them again in one click.
 * **Live view export**: save the trains listed, with their differences, to Excel, PDF or Word.
 * **Notification** when a run finishes while the app is in the background: the taskbar button flashes and a notice appears in the corner of the screen (*Options* to switch off).
@@ -1389,8 +1389,8 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 * Code clean-up (unused code removed) and new tests for batch pairing, saved settings, help text and the Live view export.
 
 **3.1.0**
-* **Live view** (new tab): browse any comparison in the app train by train, side by side with differences coloured and described, and see changes as soon as a file is saved. See [Live view](README.md#side-by-side).
-* **CWN Compare: check only some days.** Tick the days to check and output. Only trains running on those days are compared and written, and days the CWNs don't cover are greyed out. Command line: `--days FO`. See [Checking only some days of the week](README.md#checking-only-some-days-of-the-week).
+* **Live view** (new tab): browse any comparison in the app train by train, side by side with differences coloured and described, and see changes as soon as a file is saved. See [Live view](README.md#using-the-app).
+* **CWN Compare: check only some days.** Tick the days to check and output. Only trains running on those days are compared and written, and days the CWNs don't cover are greyed out. Command line: `--days FO`. See [Checking only some days of the week](README.md#using-the-app).
 * Tables follow the light / dark theme. Ctrl+4 opens the Live view.
 * Faster re-runs: a file that has not changed since it was last read is not read again.
 
@@ -1403,7 +1403,7 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 * Command-line CWN comparisons print a clear error instead of a Python traceback for an unreadable file.
 
 **3.0.1**
-* **Train prints against a timetable** and **Attune train list against a timetable** (new on the Timetable comparison tab): the print or list is the reference and the timetable is checked by the same rules, into the same template. See [Train prints or an Attune train list against a timetable](README.md#check-a-timetable-against-train-prints-or-an-attune-train-list).
+* **Train prints against a timetable** and **Attune train list against a timetable** (new on the Timetable comparison tab): the print or list is the reference and the timetable is checked by the same rules, into the same template. See [Train prints or an Attune train list against a timetable](README.md#using-the-app).
 * The **Options / Help bar** now follows the theme (dark or light), including its drop-down menus.
 * Attune **Single Train Report** prints are now read column by column for print-against-print comparisons too, so changes are named precisely. This also fixes two problems with that layout in 3.0.0: trains with the same ID on different days (e.g. FO and FSX) were merged, and heading fields were read as calling points.
 * Fewer false positives in every timetable comparison: a station where the other table shows only one of the two times is no longer reported, and a missing arrival is no longer reported as "Departure time shown instead of arrival" when the departure shown is the train's own correct departure.
@@ -1412,14 +1412,14 @@ Later versions are in [CHANGELOG.md](CHANGELOG.md) and the README's [Version his
 
 **3.0.0**
 * **Renamed to Train Planning Tools.** Settings, fleet data and the depot list from Rolling Stock Tools are copied across automatically; *Check for updates* in 2.1.5 / 2.1.6 finds this release.
-* **New Timetable comparison tab**: GTR timetable against the Network Rail timetable, written into the approved *Consolidated TT Comparison* template (with tidier formatting: borders, coloured results, totals, percentages, print settings); plus **train print** (PDF / Word) and **Attune train list** (Excel) comparisons. See [Timetable comparison](README.md#timing-tools).
+* **New Timetable comparison tab**: GTR timetable against the Network Rail timetable, written into the approved *Consolidated TT Comparison* template (with tidier formatting: borders, coloured results, totals, percentages, print settings); plus **train print** (PDF / Word) and **Attune train list** (Excel) comparisons. See [Timetable comparison](README.md#using-the-app).
 * Large inputs are read on several CPU cores at once.
 * Command line: `TrainPlanningTools.exe timetable ...`.
 * Fix: the built-in depot list was missing from the 2.1.6 exe, so unit reports only recognised depots by name. Every data file the app needs is now bundled automatically, and a missing or locked depot list no longer stops a run.
 * Code clean-up and new tests for the timetable comparisons.
 
 **2.1.6**
-* **Unit reports** (new on the Stats Pack tab): **washes and CETs per unit**, **depot returns / swaps** and **captive units**, for the whole week (units followed with the Attune next-day workings) or for each day. See [Unit reports](README.md#unit-reports-washes-and-cets-depot-returns--swaps-captive-units-fuel-check).
+* **Unit reports** (new on the Stats Pack tab): **washes and CETs per unit**, **depot returns / swaps** and **captive units**, for the whole week (units followed with the Attune next-day workings) or for each day. See [Unit reports](README.md#using-the-app).
 * **PDF and Word**: every Stats Pack output, and the CWN change report, can be saved as PDF or Word as well as Excel (still the default).
 * **Options > Edit depot list** to tell the app which locations are depots.
 * Command line: `--format pdf|docx`, `--unit-reports washes,depots,captive` and `--per-day` for stats packs; `--report-format` for CWN Compare.

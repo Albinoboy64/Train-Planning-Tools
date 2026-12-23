@@ -8,10 +8,10 @@ A portable Windows desktop app for GTR train planning (formerly *Rolling Stock T
 * **Stock Tools** compares two **Carriage Working Notices (CWNs)** or platform workings and adds rounds to an earlier comparison, puts a multi-day CWN's day variants in order, splits a CWN by date, adds berthing arrangements and other operators' trains to platform workings, makes and compares **berthing charts** (with next-day diagram numbers, or for chosen dates), makes a CWN from the XML and combines CWNs by period, reports date splits, checks unit diagrams and trains for possible merges, lists the trains at chosen locations, and makes **TRACS-RS style station working books** from an Attune XML. A CWN comparison produces:
   1. **A comparison CWN.** This is the updated CWN with every amendment highlighted in a colour you choose. Tabs that contain changes are highlighted too.
   2. **A change report.** This is a separate workbook summarising every change by category, by location tab and by train.
-* **Stats Pack** builds the rolling stock stats pack (the same tabs and figures as the TRACS-RS stats pack), mileage for a period, **unit reports** (washes and CETs, depot returns and swaps, captive units, the 171 fuel check, the diagrams each unit really ran) and **capacity reports** from an Attune diagram XML and the TRENT VL29 prints (SNGX and TLGN). It also compares two plans, or two stats packs, to show the mileage and other effects of a new plan, and makes a **timetable summary** of an Attune XML (or compares two). See [Stats Pack](#stats-pack).
-* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; shows how trains really ran against the plan; and summarises and checks timetable changes, crowding and robustness. See [Timing Tools](#timing-tools).
-* **Side by side** shows these comparisons and checks inside the app, train by train, and compares again as you save the files. See [Side by side](#side-by-side).
-* **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight, every train on a map of the network, and the real trains now (*Live trains*). See [Track map](#track-map).
+* **Stats Pack** builds the rolling stock stats pack (the same tabs and figures as the TRACS-RS stats pack), mileage for a period, **unit reports** (washes and CETs, depot returns and swaps, captive units, the 171 fuel check, the diagrams each unit really ran) and **capacity reports** from an Attune diagram XML and the TRENT unit prints (SNGX and TLGN). It also compares two plans, or two stats packs, to show the mileage and other effects of a new plan, and makes a **timetable summary** of an Attune XML (or compares two).
+* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; shows how trains really ran against the plan; and summarises and checks timetable changes, crowding and robustness.
+* **Side by side** shows these comparisons and checks inside the app, train by train, and compares again as you save the files.
+* **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight, every train on a map of the network, and the real trains now (*Live trains*).
 
 Since version 4 the app has a new window. The previous one is kept as **Train Planning Tools Classic**, released on its own with the same tools and outputs, for anyone who prefers it (see [Updates](#updates)).
 
@@ -45,7 +45,7 @@ Every file you drop on the app or choose with a Browse button (CWNs, XMLs, VPTs,
 
 **Menus and keyboard.** The *Settings* menu opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each list page; *Saved settings* keeps each tool's files and options to load or run again; *Recent outputs* lists the outputs saved lately by any tool, to open with a click (also on the app's taskbar button: right-click it); *Help* has the user guide, shortcuts and drag and drop, updates, data updates, the error log, *Check this PC...* and the licences. Shortcuts: **F5** or **Ctrl+Enter** run the tool shown, **Esc** stops a run, **Ctrl+T**, **Ctrl+1** to **5** or **Ctrl+Tab** switch tools, **F1** opens the user guide at the tool shown, **Ctrl+O** opens the last output, **Ctrl+D** shows *Details*, **Ctrl+F** finds a train in Side by side and **Space** confirms it (*Help > Shortcuts and drag and drop...* lists them all).
 
-**Settings window.** Every setting in one place, a page each: *General* (theme, text size, *Save outputs to* (the one folder every tool saves to; see [Where outputs are saved](#where-outputs-are-saved)), *Open outputs when finished*, *Show a notification when a run finishes in the background*, *Show full paths in the file boxes' lists*, *Keep a copy of each file brought in*, *Clear remembered inputs...*, *Opening the app* and *Backups*), *Updates* (check for updates and for data updates when the app starts, check now, *Data updates...*, a GitHub access token), *Accounts and keys* (a card each for the Network Rail open data account, used by Live trains and *Help > Data updates*, with the days of real times to keep and the signalling tables; the HSP key for *Check running against the plan*; the Knowledgebase keys for the track map's data; the file exchange with your other PC; and *Share what Live learns*), *File limits* (the largest files the app reads), *Fleet data*, *Depots*, *Stabling locations* and *Corridors* (edited as tables in the app: double-click a cell to change it, add, delete or move rows, *Back to built-in*, *Save*; *Open in Excel* is still there for big changes), *Berthing locations* (each chart's sheets and berths; see [Berthing charts](#berthing-charts)), *Berthing notes*, *Track map names*, *Section 4 rules* (the Network Rail rules and Section 4 rule sets) and *Crew rules* (your crew diagram compendium's rules and the relief points, kept on this PC only). A change applies at once, apart from the account and keys and the list pages, which keep their own *Save*; Settings asks before closing with typing not yet saved. Your own copies of the SMART, CORPUS and train service code files are chosen in *Help > Data updates* under *Your own copies*.
+**Settings window.** Every setting in one place, a page each: *General* (theme, text size, *Save outputs to* (the one folder every tool saves to; see [Where outputs are saved](#where-outputs-are-saved)), *Open outputs when finished*, *Show a notification when a run finishes in the background*, *Show full paths in the file boxes' lists*, *Keep a copy of each file brought in*, *Clear remembered inputs...*, *Opening the app* and *Backups*), *Updates* (check for updates and for data updates when the app starts, check now, *Data updates...*, a GitHub access token), *Accounts and keys* (a card each for the Network Rail open data account, used by Live trains and *Help > Data updates*, with the days of real times to keep and the signalling tables; the HSP key for *Check running against the plan*; the Knowledgebase keys for the track map's data; the file exchange with your other PC; and *Share what Live trains learns*), *File limits* (the largest files the app reads), *Fleet data*, *Depots*, *Stabling locations* and *Corridors* (edited as tables in the app: double-click a cell to change it, add, delete or move rows, *Back to built-in*, *Save*; *Open in Excel* is still there for big changes), *Berthing locations* (each chart's sheets and berths; see *Berthing charts* in the guide), *Berthing notes*, *Track map names*, *Section 4 rules* (the Network Rail rules and Section 4 rule sets) and *Crew rules* (your crew diagram compendium's rules and the relief points, kept on this PC only). A change applies at once, apart from the account and keys and the list pages, which keep their own *Save*; Settings asks before closing with typing not yet saved. Your own copies of the SMART, CORPUS and train service code files are chosen in *Help > Data updates* under *Your own copies*.
 
 A file box shows each file's name (with its folder where two share a name); *Show full paths in the file boxes' lists* shows the whole path instead. A file that has been moved, renamed or deleted is listed in red with that note, and hovering over a file shows its full path. The output name box, the *Save to folder* box and *Open* are explained in the user guide. *Clear remembered inputs...* empties every box the app filled in from earlier runs (files, recent-file lists, folders, names, stations, berthing locations left out or added, the list of other operators' files, Stats Pack's groups, stations and dates) and keeps colours, options, operator choices, saved settings and everything in Settings.
 
@@ -55,350 +55,34 @@ A file box shows each file's name (with its folder where two share a name); *Sho
 
 *Help > Check for updates...* finds the latest release, shows what is new and installs it in place (the app closes and reopens on the new version). The new version is downloaded and checked against the checksum GitHub publishes for it, unpacked beside the app, and put in place in a moment once the window has closed. If anything goes wrong, the version you had is kept as it was. Your *TrainPlanningTools-data* folder is never touched. A copy run from a network share is never updated in place, as colleagues may be using it: the update is saved to your Downloads folder instead, for whoever looks after the shared copy to install when nobody has the app open. **Train Planning Tools Classic** (the previous window) is released on its own as *TrainPlanningTools-classic-portable.zip*; a Classic copy is only ever offered Classic updates, so to move from Classic to version 4, download *TrainPlanningTools-portable.zip* once and copy it over the Classic folder. The repository is public, so no account or token is needed. (For a private copy of the repository, add a read-only access token once in *Settings > Updates*: on GitHub go to *Settings > Developer settings > Personal access tokens > Fine-grained tokens*, give it access to that repository only with *Contents: Read-only*, and paste it in. The token is stored encrypted for your Windows login (DPAPI) and is only ever sent to GitHub.)
 
-*Help > Data updates...* keeps Network Rail's reference lists (location codes, train describer berths and train service codes) up to date between versions of the app (see the guide's *Live trains* section).
+*Help > Data updates...* keeps Network Rail's reference lists (location codes, train describer berths and train service codes) up to date between versions of the app (see *Data updates* in the guide).
 
 ### Where outputs are saved
 
-Every output (comparison CWNs, change reports, tidied CWNs, station books, berthing charts, stats packs, unit and capacity reports, timetable comparisons, and the track map's reports and pictures) is saved **on your PC only**. *Settings > General > Save outputs to* is the one folder every tool saves to; leave it blank to save to your **Downloads** folder (where Windows keeps it, even if IT has moved it). A tool's own *Save to folder* is only for saving somewhere else: left blank, it uses the folder in Settings. The track map's reports, exports, speed check and seats, Side by side's *Export...* and *Save progress...*, and the error log's *Export...* use the folder in Settings too. A folder on a network or shared drive (a `\\server\share` path or a drive letter mapped to one) is refused, whether it is chosen, typed or was saved in your settings, and the box goes back to blank. A batch of CWN comparisons with no folder chosen goes into a folder in Downloads named after the updated CWNs' folder. On the command line, `--out` must also be a local folder. Settings stay in the app's settings folder as before.
+Every output (comparison CWNs, change reports, tidied CWNs, station working books, berthing charts, stats packs, unit and capacity reports, timetable comparisons, and the track map's reports and pictures) is saved **on your PC only**. *Settings > General > Save outputs to* is the one folder every tool saves to; leave it blank to save to your **Downloads** folder (where Windows keeps it, even if IT has moved it). A tool's own *Save to folder* is only for saving somewhere else: left blank, it uses the folder in Settings. The track map's reports, exports, speed check and seats, Side by side's *Export...* and *Save progress...*, and the error log's *Export...* use the folder in Settings too. A folder on a network or shared drive (a `\\server\share` path or a drive letter mapped to one) is refused, whether it is chosen, typed or was saved in your settings, and the box goes back to blank. A batch of CWN comparisons with no folder chosen goes into a folder in Downloads named after the updated CWNs' folder. On the command line, `--out` must also be a local folder. Settings stay in the app's settings folder as before.
 
 ### Dragging and dropping files
 
-Files can be dropped on any tool. Dropped on a file box (or its label or *Browse...* button), a file **replaces** what is in a box that takes one file; a box that takes several files **adds** them (a TRENT VL29 print box is the exception: its prints are one set, so the files dropped replace them). Dropped anywhere else, each file goes to an empty box that takes it; when every such box is full it **replaces** the file in the box it belongs in (e.g. a second CWN replaces the *Updated CWN*). Two files for a pair of boxes go in date order, the older first. Wherever they are dropped, TRENT crew prints and crew compendiums go to *Settings > Crew rules* and are read there, and a Section 4 PDF dropped on a tool without a Section 4 box goes to Timing Tools (each known by its content, not its name).
+Files can be dropped on any tool. Dropped on a file box (or its label or *Browse...* button), a file **replaces** what is in a box that takes one file; a box that takes several files **adds** them (a TRENT unit print box is the exception: its prints are one set, so the files dropped replace them). Dropped anywhere else, each file goes to an empty box that takes it; when every such box is full it **replaces** the file in the box it belongs in (e.g. a second CWN replaces the *Updated CWN*). Two files for a pair of boxes go in date order, the older first. Wherever they are dropped, TRENT crew prints and crew compendiums go to *Settings > Crew rules* and are read there, and a Section 4 PDF dropped on a tool without a Section 4 box goes to Timing Tools (each known by its content, not its name).
 
 ## Using the app
 
-How to use each tool is in the app: **Help > User guide**, or press **F1** for the guide's section on the tool and task shown. Rest the mouse on any control for a short explanation of it. The headings below are the guide's chapters and sections.
-
-## Timetables
-
-In the app: *Help > User guide > Timetables*. Its sections:
-* *Help > User guide > Timetables > Check everything for this timetable*.
-* *Help > User guide > Timetables > The timetable line on each page*.
-* *Help > User guide > Timetables > The menu for any train*.
-
-## Stock Tools
-
-In the app: *Help > User guide > Stock Tools*.
-
-### How trains are compared
-
-In the app: *Help > User guide > Stock Tools > How trains are compared*.
-
-### Change types
-
-In the app: *Help > User guide > Stock Tools > Change types*.
-
-### Comparing two folders of CWNs (batch)
-
-In the app: *Help > User guide > Stock Tools > Comparing two folders of CWNs (batch)*.
-
-### Checking only some days of the week
-
-In the app: *Help > User guide > Stock Tools > Checking only some days of the week*.
-
-### Splitting a CWN by date
-
-In the app: *Help > User guide > Stock Tools > Splitting a CWN by date*.
-
-### Creating a CWN from the XML
-
-In the app: *Help > User guide > Stock Tools > Creating a CWN from the XML*.
-
-### Combining CWNs by timetable period
-
-In the app: *Help > User guide > Stock Tools > Combining CWNs by timetable period*.
-
-### Putting day variants in order
-
-In the app: *Help > User guide > Stock Tools > Putting day variants in order*.
-
-### Merge check
-
-In the app: *Help > User guide > Stock Tools > Merge check*.
-
-### List the trains at chosen locations
-
-In the app: *Help > User guide > Stock Tools > List the trains at chosen locations*.
-
-### Station working book (TRACS-RS layout)
-
-In the app: *Help > User guide > Stock Tools > Station working book (TRACS-RS layout)*.
-
-### Berthing charts
-
-In the app: *Help > User guide > Stock Tools > Berthing charts*.
-
-### Crew rules from a compendium
-
-In the app: *Help > User guide > Stock Tools > Crew rules from a compendium*.
-
-### Platform workings
-
-In the app: *Help > User guide > Stock Tools > Platform workings*.
-
-### Adding other operators' trains
-
-In the app: *Help > User guide > Stock Tools > Adding other operators' trains*.
-
-### Add a new round to an earlier CWN comparison
-
-In the app: *Help > User guide > Stock Tools > Add a new round to an earlier CWN comparison*.
-
-### Change report contents
-
-In the app: *Help > User guide > Stock Tools > Change report contents*.
-
-## Stats Pack
-
-In the app: *Help > User guide > Stats Pack*.
-
-### Input files
-
-In the app: *Help > User guide > Stats Pack > Input files*.
-
-### Using Stats Pack
-
-In the app: *Help > User guide > Stats Pack > Using Stats Pack*.
-
-### Mileage for a period
-
-In the app: *Help > User guide > Stats Pack > Mileage for a period*.
-
-### Comparisons
-
-In the app: *Help > User guide > Stats Pack > Comparisons*.
-
-### Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check)
-
-In the app: *Help > User guide > Stats Pack > Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check, diagrams run)*.
-
-### Output formats
-
-In the app: *Help > User guide > Stats Pack > Output formats*.
-
-### Fleet data
-
-In the app: *Help > User guide > Stats Pack > Fleet data*.
-
-### Output files
-
-In the app: *Help > User guide > Stats Pack > Output files*.
-
-### Comparing two timetables (unit and capacity reports)
-
-In the app: *Help > User guide > Stats Pack > Comparing two plans (unit and capacity reports)*.
-
-### Capacity report
-
-In the app: *Help > User guide > Stats Pack > Capacity report*.
-
-### Timetable summary
-
-In the app: *Help > User guide > Stats Pack > Timetable summary*.
-
-## Timing Tools
-
-In the app: *Help > User guide > Timing Tools*.
-
-### Check the GTR timetable against Network Rail
-
-In the app: *Help > User guide > Timing Tools > Check the GTR timetable against Network Rail*.
-
-### Check a timetable against train prints or an Attune train list
-
-In the app: *Help > User guide > Timing Tools > Check a timetable against train prints or an Attune train list*.
-
-### Compare two sets of train prints or VPT exports
-
-In the app: *Help > User guide > Timing Tools > Compare two sets of train prints or VPT exports*.
-
-### Compare two Attune train lists
-
-In the app: *Help > User guide > Timing Tools > Compare two Attune train lists*.
-
-### Compare two sets of Section 4 documents
-
-In the app: *Help > User guide > Timing Tools > Compare two sets of Section 4 documents*.
-
-### Compare two sets of Timetable Planning Rules
-
-In the app: *Help > User guide > Timing Tools > Compare two sets of Timetable Planning Rules*.
-
-### Check an Attune XML against the Timetable Planning Rules
-
-In the app: *Help > User guide > Timing Tools > Check an Attune XML against the Timetable Planning Rules*.
-
-### Check an Attune XML against Section 4 possessions
-
-In the app: *Help > User guide > Timing Tools > Check an Attune XML against Section 4 possessions*.
-
-### Check associations and RSIDs against the tracker
-
-In the app: *Help > User guide > Timing Tools > Check associations and RSIDs against the tracker*.
-
-### Create a changes sheet from an Attune changes report
-
-In the app: *Help > User guide > Timing Tools > Create a changes sheet from an Attune changes report*.
-
-### Summarise the changes between two timetables
-
-In the app: *Help > User guide > Timing Tools > Summarise the changes between two timetables*.
-
-### Check whether timetable changes worked
-
-In the app: *Help > User guide > Timing Tools > Check whether timetable changes worked*.
-
-### Check crowding and performance
-
-In the app: *Help > User guide > Timing Tools > Check crowding and performance*.
-
-### Measure the work of each timetable change
-
-In the app: *Help > User guide > Timing Tools > Measure the work of each timetable change*.
-
-### Check every passenger train's RSID
-
-In the app: *Help > User guide > Timing Tools > Check every passenger train's RSID*.
-
-### Check how robust the plan is
-
-In the app: *Help > User guide > Timing Tools > Check how robust the plan is*.
-
-### Check running against the plan
-
-In the app: *Help > User guide > Timing Tools > Check running against the plan*.
-
-### Check delays for chosen services
-
-In the app: *Help > User guide > Timing Tools > Check delays for chosen services*.
-
-## Saved settings, notifications and help
-
-In the app: *Help > User guide > Saved settings, notifications and help*.
-
-### Appearance
-
-In the app: *Help > User guide > Saved settings, notifications and help > Appearance*.
-
-## Side by side
-
-In the app: *Help > User guide > Side by side*.
-
-### Confirming trains and saving progress
-
-In the app: *Help > User guide > Side by side > Confirming trains and saving progress*.
-
-### Pop out, export and the right-click menu
-
-In the app: *Help > User guide > Side by side > Pop out, export and the right-click menu*.
-
-### Train route
-
-In the app: *Help > User guide > Side by side > Train route*.
-
-### Comparing a train's two versions on the track map
-
-In the app: *Help > User guide > Side by side > Comparing a train's two versions on the track map*.
-
-### Berthing charts and the Section 4 check
-
-In the app: *Help > User guide > Side by side > Berthing charts and the Section 4 check*.
-
-### Next-day diagram numbers
-
-In the app: *Help > User guide > Side by side > Next-day diagram numbers*.
-
-### Date splits
-
-In the app: *Help > User guide > Side by side > Date splits*.
-
-### Changes between two timetables
-
-In the app: *Help > User guide > Side by side > Changes between two timetables*.
-
-### Did the changes work
-
-In the app: *Help > User guide > Side by side > Did the changes work*.
-
-### The worst trains
-
-In the app: *Help > User guide > Side by side > The worst trains*.
-
-### Where the plan is fragile
-
-In the app: *Help > User guide > Side by side > Where the plan is fragile*.
-
-### The changes sheet
-
-In the app: *Help > User guide > Side by side > The changes sheet*.
-
-### Running against the plan
-
-In the app: *Help > User guide > Side by side > Running against the plan*.
-
-### Delays for chosen services
-
-In the app: *Help > User guide > Side by side > Delays for chosen services*.
-
-### List the trains at chosen locations
-
-In the app: *Help > User guide > Side by side > List the trains at chosen locations*.
-
-## Track map
-
-In the app: *Help > User guide > Track map*.
-
-### Places and pages
-
-In the app: *Help > User guide > Track map > Places and pages*.
-
-### Through the day and overnight
-
-In the app: *Help > User guide > Track map > Through the day and overnight*.
-
-### The Show menu, labels and colours
-
-In the app: *Help > User guide > Track map > The Show menu, labels and colours*.
-
-### Other operators' trains on the map
-
-In the app: *Help > User guide > Track map > Other operators' trains on the map*.
-
-### Following a train
-
-In the app: *Help > User guide > Track map > Following a train*.
-
-### How the map is read
-
-In the app: *Help > User guide > Track map > How the map is read*.
-
-### Track map names and drawing fixes
-
-In the app: *Help > User guide > Track map > Track map names and drawing fixes*.
-
-### Keeping the maps up to date
-
-In the app: *Help > User guide > Track map > Keeping the maps up to date*.
-
-### Moving around, exporting and more maps
-
-In the app: *Help > User guide > Track map > Moving around, exporting and more maps*.
-
-### The network view
-
-In the app: *Help > User guide > Track map > The network view*.
-
-### Data on the network
-
-In the app: *Help > User guide > Track map > Data on the network*.
-
-### Live trains
-
-In the app: *Help > User guide > Track map > Live trains*.
-
-### Live trains' signalling
-
-In the app: *Help > User guide > Track map > Live trains' signalling*.
+The user guide is in the app: *Help > User guide*, or **F1** for the task or the Settings page shown. Its search box finds words in any order and form. Its chapters:
+
+* **Getting started**: what each tool is for, a first run with the sample files, the files you need and where each comes from, reading a result, and where outputs are saved.
+* **Timetables**: timetable sets, date split parts, *Check everything* and the menu for any train.
+* **CWNs**: comparing, adding rounds, making a CWN from the XML, combining and splitting by date, day variants, the date splits check and the merge check.
+* **Platform workings and station lists**: checks, berthing arrangements, other operators' trains, the STP macro workbook, station working books and trains at chosen locations.
+* **Berthing charts**: making, reading, checking, updating and comparing them, and next-day diagram numbers.
+* **Crew**: crew compendiums and prints, and what they are used for.
+* **Stats Pack**: stats packs, mileage, unit and capacity reports, timetable summaries and fleet data.
+* **Timing Tools**: a section for each of its tasks.
+* **Side by side**: comparing train by train, confirming, and what each task shows.
+* **Track map**: locations and pages, through the day and overnight, following a train, names and drawing fixes.
+* **The network and Live trains**: the network map and its overlays, the real trains now and their signals.
+* **Settings**: what each page holds, backups, the file exchange and shared learning.
+* **Updates and troubleshooting**: updating, *Check this PC...*, the error log, and what to do when something goes wrong.
+* **Glossary and command line**: railway terms and short forms, and an example of each command.
 
 ## Known issues
 
@@ -445,6 +129,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.34** - A new user guide, and one name for each thing
+* **User guide:** rewritten in the order the work goes, in 14 shorter chapters: a first run with the sample files, the files you need and where each comes from, what the result colours mean, what to do when something goes wrong, and a glossary. **F1** opens a section of its own for every task and Settings page.
+* **Searching it:** words are found in any order and form (*back up* finds *Backups*), the best match first and highlighted; Enter goes to the next. A search with no match suggests near words.
+* **One name for each thing:** *TRENT unit print* and *TRENT crew print*, *turnaround*, *Location* on the track map, *Details* for the log, *Live trains* and *Live records*, *Station working books*. *Earlier* and *New* are one timetable and the next; *Original* and *Updated* are two versions of one plan.
+* **Messages:** a missing file or folder, a damaged or open file, dates the wrong way round and a mistyped date or time are each said in one way, with what to do. Dates in the window are day first.
+* **Reports:** a few lines follow the same names: *turnaround* in the crowding report, change summary, next-day list and TPR check; day-first dates in the associations report and the stats pack's Summary; *+1 train* in place of *+1 trains* in the timetable summary. No figures change.
+* **Command line:** each command's help ends with a whole example, and a mistyped command names the nearest one.
+* **Track map:** a fault that could end the app as the map closed is fixed.
+
 **5.0.33** - Pages that remember, sample files and smaller windows
 * **Berthing chart:** a round of changes on a chart split by date fills each tab from its own dates, and a dated chart can have a round. Boxes keep the size the chart was made with, the *Runs* line stays with location notes off, and a short note in a day column is no longer lost. Make again any split chart that had a round before this version, and any split chart made with notes off before adding a round.
 * **Crew:** a turn that only prepares a train is listed again, marked *prep*. Where there is no signing-on point or walk, *Relief points and walking* says how the crew gets there (*PASS* on a train, a taxi) with its time, or why it is not known; long walks are no longer estimated from the map. Reliefs after midnight are placed on their own day, and two operators' compendiums are kept side by side. Read your crew prints again with their XML, and each operator's compendium, in *Settings > Crew rules*.
@@ -474,15 +167,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Stop:** station books already saved are listed, *Check everything* still saves its checklist, the change summary keeps its history, and loading files stop being read at once.
 * **Window:** another task, set or refused run clears the last run's result, Details and *Open*. Enter presses *OK* in the berthing chart's dialogs, and means *No* when asked to delete, replace or forget. *Check everything* does not run on a set with no files.
 * **RSID check:** the dates on its *Issues* sheet are day first.
-
-**5.0.30** - Wrong results put right
-* **Section 4 check:** possession windows with their days written as letters run together (*TWThF*, *FS*), or once after the times, are read; the built-in rules are rebuilt with them (6,448 possession rows, 5,818 before), and a window that cannot be read is named in the log. *After passage of* and *until passage of* remarks follow the night over midnight. Trains sharing a headcode each have their row. A rule set you added needs adding again.
-* **Crew prints:** a unit's time in brackets no longer moves the times after it on by a day; work on the grade's line is kept; reading one grade's print keeps the other's lists; and the walking report takes the signing-on point from the compendium's depot. Read all your crew prints again, together, in *Settings > Crew rules*; the compendium need not be.
-* **Berthing chart:** a berth with a capacity shows the note beside its name again (*NO ATTACH* at Three Bridges Tilgate No 1 to 5, *Cannot Attach* at Brighton Plat 4).
-* **CWNs:** a CWN made from the XML lists each visit of a train that calls twice at a location. A cover reading *SO – Saturdays only* means Saturdays. **RSID check:** a train still in two date ranges is not reported as retimed.
-* **Stock Tools:** the options of *List the trains at chosen locations* and four other tasks are on the page again.
-* **Stats Pack:** the months and rail periods are listed once a print is read, and a fleet new to a print comes up ticked. Look over your fleet ticks once: one already left out stays so.
-* **Track map:** *How full the plan's trains are* works, and a place's details count a train over midnight once.
 
 ## Command line (optional)
 

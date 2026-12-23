@@ -21,8 +21,8 @@ def _sections(chapter: str) -> set:
 
 def test_every_f1_entry_names_a_section_of_its_tools_chapter():
     from rstools import guide
-    for (tab, _mode), section in guide.TASK_SECTIONS.items():
-        assert section in _sections(guide.TAB_CHAPTERS[tab]), (tab, section)
+    for place, (chapter, section) in {**guide.TASK_SECTIONS, **guide.SETTINGS_SECTIONS}.items():
+        assert section in _sections(chapter), (place, section)
 
 
 def test_every_task_of_every_tool_has_its_own_f1_section():
@@ -34,7 +34,8 @@ def test_every_task_of_every_tool_has_its_own_f1_section():
         for _g, tasks in groups:
             for mode, _text in tasks:
                 assert (tab, mode) in guide.TASK_SECTIONS, (tab, mode)
-    assert guide.place_for("Stock Tools", "add_others")[1] == "Adding other operators' trains"
+    assert guide.place_for("Stock Tools", "add_others")== (
+        "Platform workings and station lists", "Add other operators' trains")
 
 
 def test_side_by_side_and_track_map_f1_keys_are_real():
@@ -43,15 +44,15 @@ def test_side_by_side_and_track_map_f1_keys_are_real():
     live = {m for _g, tasks in MODE_GROUPS for m, _t in tasks}
     assert {m for t, m in guide.TASK_SECTIONS if t == "Side by side"} <= live
     assert guide.place_for("Side by side", "s4check") == ("Side by side", "Berthing charts and the Section 4 check")
-    assert guide.place_for("Side by side", "cwn")[1] == guide.TASK_SECTIONS["Side by side", "cwn"]
+    assert guide.place_for("Side by side", "cwn") == ("Side by side", "Compare side by side")
     assert {t for t in live if ("Side by side", t) not in guide.TASK_SECTIONS} == set()       # (every task has one)
     assert guide.place_for("Side by side", "running")[1] == "Running against the plan"
     assert guide.place_for("Side by side", "berth_next")[1] == "Next-day diagram numbers"
     assert guide.place_for("Live View", "cwn") == (None, None)                    # (the chapter's name before 4.37)
     for view in guide.TRACKMAP_VIEWS:
-        assert guide.place_for("Track map", view)[1] in _sections("Track map")
-    assert guide.place_for("Track map", "network")[1] == "The network view"
-    assert guide.place_for("Track map", "live")[1] == "Live trains"
+        assert ("Track map", view) in guide.TASK_SECTIONS
+    assert guide.place_for("Track map", "network") == ("The network and Live trains", "The network view")
+    assert guide.place_for("Track map", "live") == ("The network and Live trains", "Reading Live trains")
 
 
 def test_the_track_map_chapter_is_in_sections():
@@ -102,9 +103,9 @@ def test_the_guide_reads_as_settled():
                 "TrainPlanningTools.exe section4", "Consolidated TT Comparison", "Live's", "a Days change",
                 "Split a CWN into its date splits", "while the Station book task is chosen", "London Blackfriars\\"):
         assert old not in text, old
-    timing = " ".join(dict(guide.sections("Timing Tools"))["Timing Tools"])
+    timing = " ".join(guide.sections("Timing Tools")[0][1])
     assert "Timetable changes" in timing and "changes sheet" in timing
-    live = guide.sections("Side by side")[0][1][0]
+    live = " ".join(guide.sections("Side by side")[0][1])
     for task in ("TPR check", "associations check", "merge check", "timetable summaries",
                  "running against the plan", "next-day diagram numbers"):
         assert task in live, task
@@ -115,14 +116,13 @@ def test_the_guide_reads_as_settled():
     assert "Settings > General > Save outputs to" in text and "Settings > Accounts and keys" in text
 
 
-def test_the_readme_points_to_every_guide_section_and_names_the_settings_pages():
+def test_the_readme_lists_the_guides_chapters_and_names_the_settings_pages():
+    """UXR-18: one short list of the guide's chapters, in the guide's order, in place of a heading per section."""
     from rstools import guide
     readme = _read("README.md")
-    for chapter, secs in guide.GUIDE:
-        for section, _p in secs:
-            want = f"*Help > User guide > {chapter}*." if section == chapter else \
-                f"*Help > User guide > {chapter} > {section}*."
-            assert want in readme, want
+    using = readme[readme.index("## Using the app"):readme.index("## Known issues")]
+    assert re.findall(r"(?m)^\* \*\*([^*]+)\*\*:", using) == [chapter for chapter, _secs in guide.GUIDE]
+    assert "###" not in using
     top = readme[:readme.index("## Using the app")]
     for page in ("*General*", "*Updates*", "*Accounts and keys*", "*File limits*", "*Track map names*",
                  "*Section 4 rules*"):
@@ -153,5 +153,5 @@ def test_audit5_the_guide_names_settings_fleet_data():
 def test_audit5_the_guide_says_the_link_and_grade_are_crew_work():
     """PK-11: Crew turn splits compares the link and grade (rstools.crew.turnsplits), and the guide says so."""
     from rstools import guide
-    text = " ".join(p for _s, paras in guide.sections("Stock Tools") for p in paras if "Crew turn splits" in p)
+    text = " ".join(p for _s, paras in guide.sections("CWNs") for p in paras if "Crew turn splits" in p)
     assert "the link and grade" in text

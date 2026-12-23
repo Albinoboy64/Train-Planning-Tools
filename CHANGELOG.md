@@ -6,6 +6,15 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.30** - Wrong results put right
+* **Section 4 check:** possession windows with their days written as letters run together (*TWThF*, *FS*), or once after the times, are read; the built-in rules are rebuilt with them (6,448 possession rows, 5,818 before), and a window that cannot be read is named in the log. *After passage of* and *until passage of* remarks follow the night over midnight. Trains sharing a headcode each have their row. A rule set you added needs adding again.
+* **Crew prints:** a unit's time in brackets no longer moves the times after it on by a day; work on the grade's line is kept; reading one grade's print keeps the other's lists; and the walking report takes the signing-on point from the compendium's depot. Read all your crew prints again, together, in *Settings > Crew rules*; the compendium need not be.
+* **Berthing chart:** a berth with a capacity shows the note beside its name again (*NO ATTACH* at Three Bridges Tilgate No 1 to 5, *Cannot Attach* at Brighton Plat 4).
+* **CWNs:** a CWN made from the XML lists each visit of a train that calls twice at a location. A cover reading *SO – Saturdays only* means Saturdays. **RSID check:** a train still in two date ranges is not reported as retimed.
+* **Stock Tools:** the options of *List the trains at chosen locations* and four other tasks are on the page again.
+* **Stats Pack:** the months and rail periods are listed once a print is read, and a fleet new to a print comes up ticked. Look over your fleet ticks once: one already left out stays so.
+* **Track map:** *How full the plan's trains are* works, and a place's details count a train over midnight once.
+
 **5.0.29** - Tidier code inside, nothing changed in use
 * **Inside the app:** the longest functions (the track map reader, the berthing chart, the CWN comparison, the map's drawing and the Side by side, Timing Tools and Stock Tools pages among them) are split into smaller named steps, and the command line's one file is now a module for each area. Nothing a planner sees, runs or saves changes.
 * **Checked:** every tool's outputs on the real test files, the track map books, the map's pictures and the window's pages are the same as 5.0.28's.

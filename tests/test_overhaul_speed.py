@@ -276,10 +276,10 @@ def test_the_background_build_of_pages_waits_while_the_user_types(window, qtbot)
 
 # ------------------------------------------------------------------------------------- the guide
 def test_the_guide_searches_once_typing_pauses(window, qtbot):
-    win = dialogs.guide_window(window, "Stock Tools")
+    win = dialogs.guide_window(window, "CWNs")
     fills = []
-    real = win._fill
-    win._fill = lambda entries: fills.append(len(entries)) or real(entries)     # (the window goes with the test)
+    real = win._filter
+    win._filter = lambda text: fills.append(text) or real(text)                 # (the window goes with the test)
     for ch in "platform":
         win.search.setText(win.search.text() + ch)
     assert not fills                                  # nothing rebuilt on each key ...

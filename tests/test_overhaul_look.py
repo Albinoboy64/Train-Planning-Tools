@@ -105,13 +105,13 @@ def test_f1_in_settings_opens_the_guide_at_the_page(window, monkeypatch):
     win.help_key.activated.emit()
     win.show_page("Track map names")
     win.open_guide()
-    assert opened == [("Stock Tools", "Berthing charts"), ("Track map", "Track map names and drawing fixes")]
+    assert opened == [("Berthing charts", "Location notes"), ("Track map", "Track map names and drawing fixes")]
     from rstools import guide
     chapters = dict(guide.GUIDE)
     for page in settings_window.PAGES:                     # every page leads to a real chapter (and section)
-        chapter, section = settings_window.guide_place(page)
+        chapter, section = guide.SETTINGS_SECTIONS[page]
         assert chapter in chapters
-        assert section is None or section in [s for s, _p in chapters[chapter]]
+        assert section in [s for s, _p in chapters[chapter]]
     win.close()
 
 
