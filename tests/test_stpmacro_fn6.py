@@ -2,9 +2,12 @@
 (rstools/rsid.py), on made-up RSID lists (CSV and Excel) and a made-up VPT. The macro runs in LibreOffice where it is
 installed (packaging/macro_check_fn6.py); the app's side runs everywhere."""
 import datetime as dt
+import os
+import re
 import sys
 
 import pytest
+import rstools
 from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
 
 import macro_check_fn6 as F
@@ -81,6 +84,7 @@ def every_rule():
         r("SN020200", "1Z02BS", "SX", "06:01"),                                            # new headcode, kept
         r("SN029600", "1G12BS", "SX", "07:00", o="London Victoria", d="Gatwick Airport"),  # time band
         r("", "1G14BS", "SX", "11:00"),
+        s("SN021900", head="1A16BS", dep="10:02", uid="N66666", stp="N"),                  # an LTP train's twin
         *T.WORLD[-4:]]                                                                      # the Q paths
     earlier = [r("SN020200", "1A02BS", "SX", "06:00"), r("SN020600", "1A06BS", "SX", "07:00"),
                r("SN027700", "1G14BS", "SX", "11:00")]
@@ -99,8 +103,8 @@ def test_stage14_every_later_rule_is_found_by_the_app(files):
     rows, earlier = every_rule()
     summary, issues = F.app_issues(T.write_csv(files / "every.csv", rows), T.write_csv(files / "before.csv", earlier))
     kinds = {(i[2], i[1]) for i in issues}
-    assert {("2A08BS", "STP"), ("1Z08BS", "Reused"), ("1A12BS", "STP"), ("1T90BS", "STP"), ("1A16BS", "Other days"),
-            ("1A04BS", "Service group"), ("1A06BS", "Changed"), ("1G12BS", "Time band"),
+    assert {("2A08BS", "STP"), ("1Z08BS", "Reused"), ("1A12BS", "STP"), ("1T90BS", "STP"), ("1A16BS", "STP"),
+            ("1A16BS", "Other days"), ("1A04BS", "Service group"), ("1A06BS", "Changed"), ("1G12BS", "Time band"),
             ("9N05BS", "Q path")} <= kinds
     assert ("1Z02BS", "Changed") not in kinds
     _summary, issues = F.app_issues(write_vpt_joins(files / "joins.vpt"))
@@ -121,3 +125,18 @@ def test_stage14_the_macro_finds_what_the_app_finds(files, kind):
         path = (T.write_csv if kind == "csv" else write_xlsx)(files / f"rsids.{kind}", T.WORLD)
         earlier = T.write_csv(files / "before.csv", [T.row("SN020000", "1A02BS", "SX", "06:05")])
     assert F.check_file(path, str(files / "out"), earlier) == []
+
+
+def test_audit5_every_macro_function_gives_its_own_result():
+    """STK-7: SameJourney set 'Like_', a name it had before, so the macro stopped with a compile error (Option
+    Explicit). Every function in the macro's modules sets its own name."""
+    folder = os.path.join(os.path.dirname(rstools.__file__), "stpmacro", "vba")
+    found = 0
+    for name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, name), encoding="ascii") as fh:
+            text = fh.read()
+        for func, body in re.findall(r"^\s*(?:Public |Private )?Function (\w+)\(.*?$(.*?)^\s*End Function", text,
+                                     re.M | re.S):
+            found += 1
+            assert re.search(rf"(?:^|\bThen |\bElse |: |\bSet )\s*{func} = ", body, re.M), f"{name}: {func}"
+    assert found > 50

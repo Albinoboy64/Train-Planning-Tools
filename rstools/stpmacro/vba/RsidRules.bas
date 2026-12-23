@@ -1363,9 +1363,9 @@ Private Function SameJourney(a As Long, b As Long, within As Long) As Boolean
         If Abs(tDep(a) - tDep(b)) > within Then Exit Function
     End If
     If tOC(a) = tOC(b) And tDC(a) = tDC(b) Then
-        Like_ = True
+        SameJourney = True
     ElseIf Left$(tTrain(a), 4) = Left$(tTrain(b), 4) Then
-        Like_ = (tOC(a) = tOC(b) Or tDC(a) = tDC(b))
+        SameJourney = (tOC(a) = tOC(b) Or tDC(a) = tDC(b))
     End If
 End Function
 

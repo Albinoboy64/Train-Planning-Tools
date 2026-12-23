@@ -1223,6 +1223,22 @@ def register(trains: Sequence[Train], matched: Dict[int, Before], earlier: bool)
     return rows
 
 
+def _other_ranges(t: Train, matched: Train, earlier: Sequence[Train]) -> List[Tuple[Train, str]]:
+    """The earlier timetable's other records of the train `t` was matched to (the same train between the same ends,
+    leaving within EARLIER_NEAR, in another date range or on other days), and how `t` differs from each: `t` runs in
+    place of them all, so none was withdrawn."""
+    out = []
+    for e in earlier:
+        if (e is matched or e.plan == "C" or not e.passenger or e.train != matched.train or not e.days & t.days
+                or (e.origin, e.dest, e.brand) != (matched.origin, matched.dest, matched.brand)
+                or _overlap(e, matched)):
+            continue
+        gap = 0 if t.dep is None or e.dep is None else abs(t.dep - e.dep)
+        if gap <= EARLIER_NEAR:
+            out.append((e, "headcode" if e.headcode != t.headcode else "same" if gap < 60 else "retimed"))
+    return out
+
+
 def changes(trains: Sequence[Train], earlier: Sequence[Train], matched: Dict[int, Before]) -> List[List]:
     """The changes since the earlier timetable, train by train: new services, withdrawn ones, retimed, a new
     headcode on the same path, and RSIDs changed."""
@@ -1235,16 +1251,18 @@ def changes(trains: Sequence[Train], earlier: Sequence[Train], matched: Dict[int
         if m is None:
             rows.append(["New service", *_where(t), t.code(), "", "", "", ""])
             continue
-        seen.add(id(m.train))
-        what = {"retimed": ["Retimed"], "headcode": ["New headcode"]}.get(m.how, [])
-        if m.train.number and t.number and not _same_number(m.train, t):
-            what.append("RSID changed")
-        elif not m.train.number and t.number:
-            what.append("RSID added")
-        if what:
-            e = m.train
-            rows.append([", ".join(what), *_where(t), t.code(), e.train, days_words(e.days), _hhmm(e.dep),
-                         e.code()])
+        for e, how in [(m.train, m.how), *_other_ranges(t, m.train, earlier)]:
+            if id(e) in seen and e is not m.train:
+                continue
+            seen.add(id(e))
+            what = {"retimed": ["Retimed"], "headcode": ["New headcode"]}.get(how, [])
+            if e.number and t.number and not _same_number(e, t):
+                what.append("RSID changed")
+            elif not e.number and t.number:
+                what.append("RSID added")
+            if what:
+                rows.append([", ".join(what), *_where(t), t.code(), e.train, days_words(e.days), _hhmm(e.dep),
+                             e.code()])
     for e in _ordered(earlier):
         if e.plan != "C" and e.passenger and id(e) not in seen:
             rows.append(["Withdrawn", *_where(e), "", e.train, days_words(e.days), _hhmm(e.dep), e.code()])

@@ -290,6 +290,19 @@ def test_an_earlier_train_is_matched_by_its_path_when_its_headcode_changed(tmp_p
     assert [(r[0], r[9]) for r in gone] == [("New headcode", "1A02BS"), ("Withdrawn", "1A06BS")]
 
 
+def test_audit5_an_earlier_train_in_two_date_ranges_is_not_withdrawn_when_one_train_replaces_both(tmp_path):
+    """STK-6: the earlier timetable had the train in two date ranges; the new one's single train was matched with
+    one of them and the other was listed as Withdrawn."""
+    first = dict(row("SN020200", "1A02BS", "SX", "06:00"), To="31/01/2027")
+    second = dict(row("SN020200", "1A02BS", "SX", "06:04", uid="P1A02X"), From="01/02/2027")
+    gone = row("SN020600", "1A06BS", "SX", "07:00")
+    trains = rsid.read(write_csv(tmp_path / "now.csv", [row("SN020200", "1A02BS", "SX", "06:00")]))
+    earlier = rsid.read(write_csv(tmp_path / "before.csv", [first, second, gone]))
+    matched = rsid.match_earlier(trains, earlier, rsid.Context((), rsid.Places()))
+    got = rsid.changes(trains, earlier, matched)
+    assert [(r[0], r[9]) for r in got] == [("Retimed", "1A02BS"), ("Withdrawn", "1A06BS")]
+
+
 def test_the_same_journey_in_another_date_range_keeps_its_rsid(tmp_path):
     first = dict(row("SN020200", "1A02BS", "SX", "06:00"), To="31/01/2027")
     later = dict(row("SN020600", "1A02BS", "SX", "06:00", uid="P1A02X"), From="01/02/2027")
