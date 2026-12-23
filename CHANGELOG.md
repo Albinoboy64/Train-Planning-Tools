@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.23** - Berthing chart: tab colours and red tabs
+* **Date split tabs** are in their part's colour, as on the Calendar, never one of the layout's tab colours (Summer was the same blue as most tabs); the base tab keeps the layout's.
+* A date split tab whose trains, times and roads are the same as its base tab's, differing only in unit order or next-day workings, says the split may only be due to an error (May 27: Victoria's summer tab).
+* **Red tabs:** a tab with a light orange next-day fault or a broken berthing rule is red, listed in the Notes; it is worked out each time, so the next chart of a plan put right shows the usual colour.
+
 **5.0.22** - Berthing chart: rule checks made exact
 * **Date splits:** a diagram version without CET or a wash that runs only in a later part no longer marks the main part's cell, whose own version has it; each part lists the versions it shows, under its own dates. May 2027: 12 lines moved to their own part, and one wrong line went.
 * **Blocked roads:** a road is flagged as blocked only when a unit on it comes in or leaves while the other road holds too much, not whenever both are used on the same night (Horsham's No. 3 Down Siding: 2 false flags gone). Horsham's *8/4* likewise.

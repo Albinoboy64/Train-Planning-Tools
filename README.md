@@ -445,6 +445,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.27** - Quicker runs and smaller CWN files
+* **GTR loadings:** what was read of a loadings workbook is kept in the app's data folder on that PC (never shared or backed up), so the crowding check and the capacity report skip over a minute's reading the next time.
+* **Stats Pack as PDF**, the TPR check, the change summary, crew changes and CWNs by period are quicker, with the same results.
+* **Built CWNs and CWNs by period** are smaller files. **A split CWN** no longer carries the headcodes' links between tabs, which made it slow to open.
+* **Change history:** the oldest summaries are dropped before the file is too large to read; it read as empty before.
+* **Track map:** an Attune XML on a network drive that does not answer no longer holds up the window.
+
 **5.0.26** - More fixes from the audit of 5.0.24
 * **Stats Pack and unit reports:** two packs' fleet totals are matched by fleet, so one new fleet no longer marks the rest; next-day links use only the diagram that runs.
 * **Platform workings:** siding moves after midnight are in order, and a unit named two ways is counted once. **RSID check:** rows it cannot read are listed, and suggested RSIDs are never offered twice.
@@ -466,11 +473,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.24** - Credits: the map data's sources as shipped
 * **Credits:** the README and the notices inside the app named the track model as the extract of 10 February 2025, though 5.0.2 moved the map to the extract of 23 November 2026; both now give the right date, and a test checks it against the shipped tracks. BPLAN is now credited to the Rail Data Marketplace, where it comes from, not the Open Rail Data wiki.
-
-**5.0.23** - Berthing chart: tab colours and red tabs
-* **Date split tabs** are in their part's colour, as on the Calendar, never one of the layout's tab colours (Summer was the same blue as most tabs); the base tab keeps the layout's.
-* A date split tab whose trains, times and roads are the same as its base tab's, differing only in unit order or next-day workings, says the split may only be due to an error (May 27: Victoria's summer tab).
-* **Red tabs:** a tab with a light orange next-day fault or a broken berthing rule is red, listed in the Notes; it is worked out each time, so the next chart of a plan put right shows the usual colour.
 
 ## Command line (optional)
 
