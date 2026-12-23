@@ -130,8 +130,8 @@ def entry_of(blk: Block) -> dict:
 
 
 def berths(layout: Layout, operator: str = "SNGX") -> List[Tuple[str, GridSheet, Block]]:
-    """(key, sheet, berth) of every berth in the layout, in chart order."""
-    return [(key(sh.name, b.label, operator), sh, b) for sh in layout.sheets if isinstance(sh, GridSheet)
+    """(key, sheet, berth) of every berth in the layout, in chart order (a date split's own tab: its location's)."""
+    return [(key(sh.base or sh.name, b.label, operator), sh, b) for sh in layout.sheets if isinstance(sh, GridSheet)
             for b in sh.blocks]
 
 

@@ -10,7 +10,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from .layout import DAY_COLUMNS, Cell, DepotSheet, GridSheet, Layout, changed_words, vacated_words
+from .layout import (DAY_COLUMNS, Block, Cell, DepotSheet, GridSheet, Layout, changed_words, vacated_text,
+                     vacated_words)
 from .mapping import norm
 
 Key = Tuple[str, str, int]              # (sheet, berth, day column)
@@ -46,6 +47,20 @@ def cells(layout: Layout) -> Dict[Key, List[Tuple[int, Cell]]]:
                 for c, unit in enumerate(blk.units[off]):
                     if unit is not None and unit.text:
                         out[(norm(sheet.name), norm(blk.label), c)].append((off, unit))
+    return out
+
+
+def vacated_cells(layout: Layout) -> Dict[Key, List[Tuple[int, Cell]]]:
+    """Every cell of a chart that says a unit has left it (Cell.vacated), as cells() gives the units' cells."""
+    out: Dict[Key, List[Tuple[int, Cell]]] = defaultdict(list)
+    for sheet in layout.sheets:
+        for blk in sheet.blocks:
+            rows = sorted(blk.units.items()) if isinstance(blk, Block) else list(enumerate(blk.cells))
+            label = blk.label if isinstance(blk, Block) else blk.title
+            for r, row in rows:
+                for c, cell in enumerate(row):
+                    if cell is not None and cell.vacated:
+                        out[(norm(sheet.name), norm(label), c)].append((r, cell))
     return out
 
 
@@ -241,24 +256,66 @@ def highlight(layout: Layout, marked: Dict[Key, set], colour: str, words: Option
 
 def sheet_room(sheet) -> Optional[int]:
     """The rows every berth's box on a location sheet will have as the writer lays it out (None for a depot)."""
-    from .writer import MIN_ROWS, rows_needed
-    if not isinstance(sheet, GridSheet):
-        return None
-    return max([rows_needed(b) for b in sheet.blocks] + [MIN_ROWS])
+    from .writer import sheet_rows
+    return sheet_rows(sheet) if isinstance(sheet, GridSheet) else None
 
 
 def _vacate_all(layout: Layout, gone: Gone, colour: str) -> List[str]:
     lines: List[str] = []
+    shown = vacated_cells(layout) if gone else {}       # (a newer chart that already shows a cell as left: a round's)
     for sheet in layout.sheets:
         heads = DAY_COLUMNS if isinstance(sheet, GridSheet) else _depot_heads()
         room = sheet_room(sheet)
         for blk in sheet.blocks:
             label = getattr(blk, "label", "") or getattr(blk, "title", "")
             for c in range(16):
-                for r, was in gone.get((norm(sheet.name), norm(label), c), []):
-                    note = vacated_words(was)
-                    put_vacated(blk, r, c, note, colour, room)
+                key = (norm(sheet.name), norm(label), c)
+                for r, was in gone.get(key, []):
+                    told = next((x for _r, x in shown.get(key, []) if not x.text and canonical(vacated_text(x.vacated))
+                                 == canonical(was.text)), None)
+                    if told is not None:
+                        shown[key] = [y for y in shown[key] if y[1] is not told]
+                        note, told.fill = told.vacated, colour
+                    else:
+                        note = vacated_words(was)
+                        put_vacated(blk, r, c, note, colour, room)
                     lines.append(f"{sheet.name}, {label}, {heads[c] if c < len(heads) else c + 1}: {note}")
+    return lines
+
+
+def carry_vacated(earlier: Layout, layout: Layout, skip: Iterable[str], colour: str) -> List[str]:
+    """Earlier rounds' vacated cells put back on the chart in their own colour (5.0.32), after this round's own
+    (highlight), and their Notes lines. One is no longer shown once its unit is back in the same berth and column,
+    or another unit fills its place (the berth has more units there than on the earlier chart). `colour`: for a note
+    that had no cell of its own (it was on a unit's cell, whose fill, unless in `skip`, may be the round's)."""
+    held, before, after = vacated_cells(earlier), cells(earlier), cells(layout)
+    marks = {s.upper() for s in skip}
+    lines: List[str] = []
+    for sheet in layout.sheets:
+        heads = DAY_COLUMNS if isinstance(sheet, GridSheet) else _depot_heads()
+        room = sheet_room(sheet)
+        for blk in sheet.blocks:
+            label = blk.label if isinstance(blk, Block) else blk.title
+            for c, head in enumerate(heads):
+                key = (norm(sheet.name), norm(label), c)
+                if key not in held:
+                    continue
+                more = Counter(canonical(x.text) for _r, x in after.get(key, []))
+                more.subtract(canonical(x.text) for _r, x in before.get(key, []))
+                extra = sum(more.values())
+                kept = []
+                for r, cell in held[key]:
+                    fill = cell.fill if cell.fill.upper() not in marks else ""
+                    for note in cell.vacated.split("\n"):
+                        t = canonical(vacated_text(note))
+                        if more[t] > 0:                         # the unit is back
+                            more[t] -= 1
+                            extra -= 1
+                        else:
+                            kept.append((r, note, fill or colour))
+                for r, note, fill in kept[max(extra, 0):]:      # (another unit now fills the first ones' places)
+                    put_vacated(blk, r, c, note, fill, room)
+                    lines.append(f"{sheet.name}, {label}, {head}: {note}")
     return lines
 
 
@@ -270,6 +327,9 @@ def put_vacated(blk, r: int, c: int, note: str, colour: str, room: Optional[int]
     rows each box of the sheet will have (sheet_room), else the box's own height."""
     grid = isinstance(getattr(blk, "units", None), dict)
     height = (blk.height if room is None else room) if grid else len(blk.cells)
+    if grid:                                    # (its long notes go under the units: leave them their rows)
+        from .writer import _box_notes
+        height = max(height - len(_box_notes(blk)), 1)
 
     def at(o: int) -> Optional[Cell]:
         if grid:

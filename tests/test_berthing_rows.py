@@ -182,3 +182,25 @@ def test_the_depot_option_lists_no_cet_or_wash_problem_at_the_major_depots():
              A.Missing(A.STABLED, "BI4", "Monday", "LOVRSWS", "", "5A04", "", "why"),
              A.Missing(A.CET, "BI5", "Monday", "BRGHTN", "1", "5A05", "", "why")]
     assert [m.key for m in A.depots_done(found)] == ["BI4", "BI5"]
+
+
+def test_ber5_notes_in_a_smaller_boxs_hover_note_are_read_back(tmp_path):
+    """Notes under the name (one line of the hover note) and the box's long ones, however often the chart is used."""
+    from rstools.berthing import layout, writer
+    long = "ENSURE ANY ALTERATIONS TO ECS MOVES PUT STOCK IN CORRECT FORMATION"
+    lay = layout.Layout("", "Cover", [], [layout.GridSheet("Hove Yard", blocks=[
+        layout.Block("Siding 3", "12", notes={1: ("NO ATTACH", ""), 2: ("/DETACH", ""), 3: ("Allowed", "")},
+                     data_notes={(1, 0): "Driver splits Sunday AM", (2, 0): long}),
+        layout.Block("Siding 4", "12")])])
+    said = ["NO ATTACH /DETACH Allowed", "Driver splits Sunday AM", long]
+    for n in range(3):
+        path = str(tmp_path / f"small{n}.xlsx")
+        writer.write(lay, path, rows="shown")
+        lay = layout.read_chart(path)
+        assert lay.sheets[0].blocks[0].label == "Siding 3" and lay.sheets[0].box_rows in (0, 1)
+        blk = lay.sheets[0].blocks[0]
+        assert blk.notes == {1: (said[0], "")} and [t for _k, t in sorted(blk.data_notes.items())] == said[1:]
+    writer.write(lay, str(tmp_path / "full.xlsx"))
+    ws = openpyxl.load_workbook(tmp_path / "full.xlsx")["Hove Yard"]
+    shown = [c.value for row in ws.iter_rows(min_row=2) for c in row if c.value]
+    assert set(said) <= set(shown) and "Siding 3" in shown and not any(c.comment for row in ws.iter_rows() for c in row)

@@ -13,13 +13,13 @@ from rstools.clock import clock as _hhmm
 from dataclasses import dataclass, field
 
 from .chart import FLAG_FILL, STP_FILL, fix_text
-from .layout import (COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, NOTE_MARK, SECTION_HEAD,
-                     SECTION_LINE, Block, Cell, CoverRow, DepotSheet, GridSheet, Layout, text_shade)
+from .layout import (APP_NAME, COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, NOTE_COLOUR, NOTE_MARK,
+                     OTHER_PREFIX, SECTION_HEAD, SECTION_LINE, Block, Cell, CoverRow, DepotSheet, GridSheet, Layout,
+                     text_shade)
 
 FONT = "Arial"
 HEADER_FILL = "FFFF00"
 SIDING_FILL = "CCFFFF"          # the siding names and capacities, light blue as on the original charts
-NOTE_COLOUR = "FF0000"          # notes about the sidings: red bold
 NOTE_FILL = "FFF2CC"            # a long note inside a berth's box: pale yellow
 NIGHT_LINE = "595959"           # the line between one day's FINISH and the next day's START (before each START column)
 COUNT_FILL = "EDEDED"
@@ -33,7 +33,6 @@ MIN_ROWS = 3                    # rows in every berth's box, at least (as built:
 # note on the berth's name, which ends NOTE_MARK
 ROW_MODES = ("full", "capacity", "shown")
 LONG_NOTE = 40                  # a note longer than this goes on its own full-width row under the location
-OTHER_PREFIX = "Other – "          # the label of a berth made for a location that is not on the chart's sheets
 WIDE_LABEL_CAP = 80.0           # column A's widest, for the 'Other - ...' labels and the counts headings
 LONG_DATA_NOTE = 18             # ... and a note in the day columns longer than this (it would spill over the boxes)
 
@@ -274,7 +273,7 @@ def _write(layout: Layout, path: str, cover: Callable[[str], str], legend: Seque
             c.font = _font()
             from openpyxl.styles import Alignment
             c.alignment = Alignment(wrap_text=True, vertical="top")
-    wb.properties.creator = wb.properties.lastModifiedBy = "Train Planning Tools"
+    wb.properties.creator = wb.properties.lastModifiedBy = APP_NAME
     if summary is not None:                  # its formulas are the app's own: save_workbook keeps them and saves
                                              # any other formula-looking text as text
         from . import summary as front
@@ -398,6 +397,12 @@ def rows_needed(blk: Block) -> int:
     return max([MIN_ROWS, 1 + len(short)] + [o + 1 for o in used] + ([_notes_start(blk) + len(notes)] if notes else []))
 
 
+def sheet_rows(sheet: GridSheet) -> int:
+    """The rows every berth's box on a location sheet has, as built: enough for the fullest, and no fewer than on the
+    chart the sheet was read from (a round of changes moves no berth)."""
+    return max([rows_needed(b) for b in sheet.blocks] + [MIN_ROWS, sheet.box_rows])
+
+
 def pad_format(tail: str) -> str:
     """A number format showing a cell's text with blank room after it as wide as `tail` (Excel's '_x' leaves the
     width of character x): a coupled train's later unit, aligned right, then sits right under the first unit,
@@ -498,7 +503,7 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
             continue
         _note_row(ws, r, a, b)
         _frame(ws, r)
-    tallest = max([rows_needed(b) for b in sheet.blocks] + [MIN_ROWS])      # as built: every box the same
+    tallest = sheet_rows(sheet)                         # as built: every box the same
     mode = _ROWS.get()
     sections = sorted({b.section for b in sheet.blocks})
     for sec in sections:

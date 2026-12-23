@@ -15,9 +15,9 @@ from rstools.fsutil import given_twice, output_folder, same_file, unique_stem
 
 from . import auto, writer
 from .chart import STP_FILL, Units, place
-from .compare import carry_colours, colour_name, diff_all, highlight, write_report
+from .compare import carry_colours, carry_vacated, colour_name, diff_all, highlight, write_report
 from .layout import (COVER_DATES, DAY_COLUMNS, ORDER_ONLY_LINE, RED_TAB, DepotSheet, GridSheet,
-                     Layout, changed_words, read_chart, red_note)
+                     Layout, changed_words, drop_other, read_chart, red_note)
 from .mapping import load as load_locations
 from .names import default_name  # (named here too, as before)
 from .stays import build
@@ -1009,6 +1009,7 @@ def _split_sheets(main_layout: Layout, main_span, others: list, colours: Optiona
                 part.name = base                         # (the base tab: the location's own name, kept)
             else:
                 part.name = DS.tab_name(base, first, names)
+                part.base = base
                 names.append(part.name)
                 if tab_colours and first.dates() in tab_colours:
                     part.tab = tab_colours[first.dates()]
@@ -1729,6 +1730,7 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     left = highlight(after, marked, colour.upper(), words, went)
     from .chart import FLAG_FILL
     carry_colours(chart, after, skip=[STP_FILL, FLAG_FILL], over=[FLAG_FILL])
+    left_before = carry_vacated(chart, after, [STP_FILL, FLAG_FILL], ROUND_FIRST)
     _location_notes(after, xmls, show_notes, log, operator)
     path = _out(out_dir, name, default_name("round", [chart_path], issue=issue), WITH_REPORT)
     report = os.path.splitext(path)[0] + " – Change Report.xlsx"
@@ -1739,7 +1741,8 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     cover = lambda t: _updates_line(rewrite(t), shade)
     progress(0.75, "Writing the chart...")
     _save(lambda: writer.write(after, path, cover, _legend(len(updated) > 1, operator, bool(others)),
-                               _notes(list(updated), chart_path, warnings, others) + _vacated_notes(left), counts,
+                               _notes(list(updated), chart_path, warnings, others)
+                               + _vacated_notes(left, left_before), counts,
                                _front(summary, _timetable(xmls), xmls, operator),
                                _marking(cell_notes, only_changed, xmls,
                                         _round_key(colour_key, operator, colour, issue))), path)
@@ -1844,9 +1847,10 @@ def unused_colour(chart_path: str) -> str:
     work). Light green when every one is used."""
     from cwn_compare.options import PRESET_COLOURS
     from .chart import FLAG_FILL
-    from .compare import cells
+    from .compare import cells, vacated_cells
     chart = read_chart(chart_path, load_locations())
-    used = {c.fill.upper()[-6:] for items in cells(chart).values() for _r, c in items if c.fill}
+    used = {c.fill.upper()[-6:] for found in (cells(chart), vacated_cells(chart)) for items in found.values()
+            for _r, c in items if c.fill}
     used |= {STP_FILL.upper()[-6:], FLAG_FILL.upper()[-6:]}
     order = [ROUND_FIRST] + [v for v in PRESET_COLOURS.values() if v.upper() != ROUND_FIRST]
     return next((v for v in order if v.upper() not in used), ROUND_FIRST)
@@ -1860,9 +1864,12 @@ def _round_key(on: bool, operator: str, colour: str, issue: str) -> Optional[Lis
                                           "Changed in this round")])
 
 
-def _vacated_notes(lines: Sequence[str]) -> List[str]:
-    """The Notes lines for the cells a unit has left (4.37.26), under their heading."""
-    return (["Cells a unit has left, filled in the round's colour with a note:"] + list(lines)) if lines else []
+def _vacated_notes(lines: Sequence[str], earlier: Sequence[str] = ()) -> List[str]:
+    """The Notes lines for the cells a unit has left (4.37.26), under their heading, then those an earlier round's
+    units left, under theirs (5.0.32)."""
+    out = (["Cells a unit has left, filled in the round's colour with a note:"] + list(lines)) if lines else []
+    return out + ((["Cells a unit left in an earlier round, still filled in that round's colour with a note:"]
+                   + list(earlier)) if earlier else [])
 
 
 def _updates_line(text: str, shade: str) -> str:
@@ -1871,8 +1878,12 @@ def _updates_line(text: str, shade: str) -> str:
 
 
 def _clear_units(layout: Layout):
-    """A new chart starts without highlights (the layout chart's units are replaced anyway)."""
+    """A new chart starts without highlights (the layout chart's units are replaced anyway), without the berths made
+    for its units ('Other – ...'), and with boxes as tall as its own units need."""
     for sheet in layout.sheets:
+        if isinstance(sheet, GridSheet):
+            drop_other(sheet)
+            sheet.box_rows = 0
         for blk in sheet.blocks:
             if hasattr(blk, "units"):
                 blk.units = {}

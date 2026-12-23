@@ -13,7 +13,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set, Tuple, Union, cast
 
-from .layout import NIGHTS, Block, Cell, CellAbout, DepotBlock, DepotSheet, GridSheet, Layout
+from .layout import NIGHTS, Block, Cell, CellAbout, DepotBlock, DepotSheet, GridSheet, Layout, drop_other
 from .mapping import ANY, Berth, Locations
 from .stays import Berthing, End, Stay, Visit
 from rstools.days import DAY_NAMES
@@ -297,6 +297,7 @@ def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Unit
         if isinstance(sheet, DepotSheet):
             _fill_depot(sheet, locations, berthing, units, warnings)
             continue
+        drop_other(sheet)                       # (a chart read back: made again below for the units that need them)
         berths: List[Optional[Berth]] = [locations.berth(sheet.name, b.label) for b in sheet.blocks]
         no_location += [f"{sheet.name}: {b.label}" for b, br in zip(sheet.blocks, berths)
                         if br is None or not br.tiploc]

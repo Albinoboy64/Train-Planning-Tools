@@ -1346,3 +1346,47 @@ def test_a_turn_back_far_off_does_not_hide_which_end_a_train_comes_in_at():
                             True) == "C"
     assert nextday._side_of(_calls("REDHILL", "EARLSWD", "YARD", "EARLSWD", "REDHILL"), "REDHILL", places,
                             True) == ""
+
+
+def test_ber4_notes_edited_for_a_timetable_reach_every_tab_of_a_date_split(plan):
+    """On a new chart and after a round of changes, read back from the saved chart."""
+    from rstools.berthing import notes
+    from rstools.berthing.layout import read_chart
+    (plan / "later.xml").write_text(later_plan(arrive="22:45:00"))
+    path = str(plan / "later.xml")
+    notes.save({"MAY27": {"Hove Yard|Siding 6": notes.entry("", ["MY EDITED NOTE"])}})
+
+    def shown(chart):
+        wb = openpyxl.load_workbook(chart)
+        return {n: any(c.value == "MY EDITED NOTE" for (c,) in wb[n].iter_rows(max_col=1)) for n in wb.sheetnames
+                if n.startswith("Hove Yard")}
+    r = engine.generate([path], out_dir=str(plan), split_dates=True)
+    assert shown(r.chart) == {"Hove Yard": True, "Hove Yard 16.09-11.12": True}
+    back = {s.name: s.base for s in read_chart(r.chart).sheets if s.base}
+    assert back == {"Hove Yard 16.09-11.12": "Hove Yard", "Brighton 16.09-11.12": "Brighton"}
+    notes.save({})
+    plain = engine.generate([path], out_dir=str(plan), name="plain", split_dates=True).chart
+    assert not any(shown(plain).values())
+    notes.save({"MAY27": {"Hove Yard|Siding 6": notes.entry("", ["MY EDITED NOTE"])}})
+    r = engine.add_round(plain, [path], [path], "92D050", str(plan), "round")
+    assert shown(r.chart) == {"Hove Yard": True, "Hove Yard 16.09-11.12": True}
+
+
+def test_ber4_a_split_tab_with_a_cut_name_finds_its_base():
+    from rstools.berthing import layout
+    from rstools.datesplit import Span, tab_name
+    span = Span(datetime.date(2027, 9, 16), datetime.date(2027, 12, 11))
+    names = ["Selhurst Field Siding", "Selhurst Field Siding North Yard", "Hove", "Hove Yard"]
+    sheets = []
+    for n in names:
+        sheets += [layout.GridSheet(n, preface=[("Runs A, week of Fri 1", "")]),
+                   layout.GridSheet(tab_name(n, span, [s.name for s in sheets]),
+                                    preface=[("Runs B, week of Fri 2", "")])]
+    layout._find_bases(layout.Layout("", sheets=sheets))
+    assert [s.base for s in sheets[1::2]] == names and not any(s.base for s in sheets[::2])
+    assert sheets[3].name == "Selhurst Field 16.09-11.12 (2)"
+    moved = sheets[::2] + sheets[5::2]                      # (tabs moved to the end in Excel)
+    for s in moved:
+        s.base = ""
+    layout._find_bases(layout.Layout("", sheets=moved))
+    assert [s.base for s in moved[4:]] == names[2:]

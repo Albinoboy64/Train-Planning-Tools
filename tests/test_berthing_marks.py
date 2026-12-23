@@ -276,3 +276,165 @@ def test_a_comparisons_colour_key_names_its_highlight(data):
     assert ("Changed from the older chart", "", layout.text_shade(GREEN)) in _key(words.chart, "Brighton")
     left = [k for k in _key(words.chart, "Brighton") if k[1] == GREEN]
     assert all(k[0] == "Changed from the older chart – a cell a unit has left" for k in left)
+
+
+# ------------------------------------------------------- a chart read back and used again (5.0.32, BER-2, 3 and 6)
+BLUE, ORANGE = "00B0F0", "FFC000"
+
+
+def _grid_cells(path):
+    """{(sheet, cell): (text, fill, hover note)} of a chart's location sheets."""
+    return {(ws.title, c.coordinate): (c.value, c.fill.fgColor.rgb if c.fill.fill_type else "",
+                                       c.comment.text if c.comment else "")
+            for ws in openpyxl.load_workbook(path) if ws.title not in ("Cover", "Notes")
+            for row in ws.iter_rows() for c in row if c.value is not None or c.fill.fill_type or c.comment}
+
+
+def _vacated(path):
+    """{(sheet, berth, column letter): (fill, note)} of the cells a unit has left."""
+    out = {}
+    for ws in openpyxl.load_workbook(path):
+        berth = ""
+        for row in ws.iter_rows():
+            berth = row[0].value if row[0].value and not row[0].font.color else berth
+            out |= {(ws.title, berth, c.column_letter): (c.fill.fgColor.rgb[-6:], c.comment.text)
+                    for c in row if c.comment and "Vacated: " in c.comment.text}
+    return out
+
+
+def test_ber2_rounds_with_no_change_move_nothing_on_the_built_in_chart(data):
+    """Notes in the day columns lower down than the units made some boxes shorter once the chart was read back."""
+    plan = str(data / "plan.xml")
+    path = engine.generate([plan], "", str(data), "first").chart
+    before = _grid_cells(path)
+    for n in range(3):
+        path = engine.add_round(path, [plan], [plan], GREEN, str(data), f"round{n}").chart
+        assert _grid_cells(path) == before
+    r = engine.compare_charts(str(data / "first.xlsx"), path, GREEN, str(data), "cmp")
+    assert r.summary.startswith("No differences") and _grid_cells(r.chart) == before
+
+
+def test_ber2_a_new_chart_from_a_layout_is_as_tall_as_its_own_units_need(data):
+    chart = layout.read_chart(engine.generate([str(data / "plan.xml")], "", str(data)).chart)
+    assert {s.name: s.box_rows for s in chart.sheets}["Preston Park"] == 6
+    engine._clear_units(chart)
+    assert not any(s.box_rows for s in chart.sheets)
+    assert not any(s.box_rows for s in layout.read_chart(str(data / "chart.xlsx")).sheets)     # (not made by the app)
+
+
+def test_ber2_a_depot_sheet_reads_back_to_the_same_rows(data):
+    from rstools.berthing import writer
+    depot = layout.DepotSheet("Depot", blocks=[
+        layout.DepotBlock("4 377", 3, [[layout.Cell("22+00", fill=GREEN, vacated="")] + [None] * 15]),
+        layout.DepotBlock("4 387", 4, [[layout.Cell("", fill=GREEN, vacated="Vacated: was 23+00")] + [None] * 15])])
+    writer.write(layout.Layout("", "Cover", [], [depot]), str(data / "depot.xlsx"))
+    back = layout.read_chart(str(data / "depot.xlsx")).sheets[0]
+    assert [(b.title, b.rows) for b in back.blocks] == [("4 377", 3), ("4 387", 4)]
+    left = back.blocks[1].cells[0][0]
+    assert (left.text, left.fill, left.vacated) == ("", GREEN, "Vacated: was 23+00")
+
+
+def _other(sheet):
+    return [b.label for b in sheet.blocks if b.label.startswith("Other")]
+
+
+def test_ber3_a_berth_the_app_made_is_read_back_as_a_berth(data):
+    plan = str(data / "plan.xml")
+    path = first = engine.generate([plan], str(data / "chart.xlsx"), str(data), "first").chart
+    before = _grid_cells(first)
+    sheet = next(s for s in layout.read_chart(first).sheets if s.name == "Brighton")
+    labels = ["Other – BRGHTN platform/road 2", "Other – BRGHTN platform/road 4"]
+    assert _other(sheet) == labels and sheet.sections[-2:] == labels
+    assert [b.section for b in sheet.blocks] == [0, 1, 2, 3]
+    for n in range(3):                                      # no stale line is left, however many rounds
+        path = engine.add_round(path, [plan], [plan], GREEN, str(data), f"round{n}").chart
+        assert _grid_cells(path) == before
+    # a change on such a berth is reported under it, by a round and by a comparison alike
+    trains, diagrams = base_plan()
+    late = data / "late.xml"
+    late.write_text(xml([t.replace("02:20:00", "02:25:00") for t in trains],
+                        [d.replace("02:20:00", "02:25:00") for d in diagrams]))
+    r = engine.add_round(path, [plan], [str(late)], GREEN, str(data), "changed")
+    c = engine.compare_charts(first, r.chart, GREEN, str(data), "compared")
+    for report in (r.report, c.report):
+        rows = list(openpyxl.load_workbook(report)["Changes"].iter_rows(min_row=2, max_col=2, values_only=True))
+        assert rows and set(rows) == {("Brighton", labels[0])}
+
+
+def test_ber3_older_charts_other_berths_and_stale_lines_are_read(data):
+    """A chart from before en dashes names the berth with a hyphen; one that had a round before 5.0.32 has the name
+    left as a red note under the berth above."""
+    first = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), "first").chart
+    wb = openpyxl.load_workbook(first)
+    ws = wb["Brighton"]
+    for r in range(1, ws.max_row + 1):
+        if str(ws.cell(r, 1).value).startswith("Other – "):
+            ws.cell(r, 1).value = ws.cell(r, 1).value.replace(" – ", " - ")
+    stale = ws.cell(row_of(ws, "Plat 7") + 1, 1)
+    stale.value, stale.font = "Other – BRGHTN platform/road 2", openpyxl.styles.Font(bold=True, color="FFFF0000")
+    wb.save(data / "older.xlsx")
+    sheet = next(s for s in layout.read_chart(str(data / "older.xlsx")).sheets if s.name == "Brighton")
+    assert _other(sheet) == ["Other – BRGHTN platform/road 2", "Other – BRGHTN platform/road 4"]
+    assert not any(a.startswith("Other") for b in sheet.blocks for a, _b in b.notes.values())
+    assert engine.compare_charts(first, str(data / "older.xlsx"), GREEN, str(data)).summary.startswith("No diff")
+    # used as a layout, only the berths its own units need are made
+    r = engine.generate([_plan(data / "gone.xml", drop_bi1=True)], str(data / "older.xlsx"), str(data), "again")
+    assert _other(next(s for s in layout.read_chart(r.chart).sheets if s.name == "Brighton")) == _other(sheet)
+    assert _other(engine._layout_for(str(data / "older.xlsx"), "SNGX", print).sheets[0]) == _other(sheet)
+    blank = engine.blank("SNGX", str(data / "older.xlsx"), out_dir=str(data), name="blank").chart
+    assert not any(_other(s) for s in layout.read_chart(blank).sheets)
+
+
+def test_ber6_earlier_vacated_cells_are_kept_until_the_berth_is_filled_again(data):
+    plan, gone = str(data / "plan.xml"), _plan(data / "gone.xml", drop_bi1=True)
+    late = _plan(data / "late.xml", "02:10:00")
+    first = engine.generate([plan], str(data / "chart.xlsx"), str(data), "first").chart
+    one = engine.add_round(first, [plan], [gone], GREEN, str(data), "one").chart
+    was = _vacated(one)
+    assert was and {fill for fill, _n in was.values()} == {GREEN} and was["Brighton", "Plat 1", "C"][1].endswith(
+        "4 387 02+02 (BI1, in on 5H73BV)")
+    assert engine.unused_colour(one) != GREEN               # the round's colour is in use, though on empty cells
+    # two rounds with no change: every cell, its colour and its Notes line kept
+    path = one
+    for n, colour in ((2, BLUE), (3, ORANGE)):
+        path = engine.add_round(path, [gone], [gone], colour, str(data), f"round{n}").chart
+        assert _vacated(path) == was and _grid_cells(path) == _grid_cells(one)
+        notes = _notes_sheet(path)
+        head = notes.index("Cells a unit left in an earlier round, still filled in that round's colour with a note:")
+        assert len(notes[head + 1:]) == len(was) and all("Vacated: was " in n for n in notes[head + 1:])
+        assert "Cells a unit has left, filled in the round's colour with a note:" not in notes
+    # the same unit back, or another in its place: the berth is filled, so the cells it fills are vacated no more
+    for name, back in (("same", plan), ("other", late)):
+        r = engine.add_round(path, [gone], [back], BLUE, str(data), name).chart
+        assert ("Brighton", "Plat 1", "C") not in _vacated(r)
+        ws = openpyxl.load_workbook(r)["Brighton"]
+        assert ws.cell(row_of(ws, "Plat 1"), 3).fill.fgColor.rgb == "FF" + BLUE
+        # and left once more: the latest round's note and colour only
+        again = engine.add_round(r, [back], [gone], ORANGE, str(data), name + "-left").chart
+        fill, note = _vacated(again)["Brighton", "Plat 1", "C"]
+        assert fill == ORANGE and note.count("Vacated: ") == 1
+
+
+def test_ber6_a_comparison_shows_a_cell_already_marked_as_left_once(data):
+    plan, gone = str(data / "plan.xml"), _plan(data / "gone.xml", drop_bi1=True)
+    first = engine.generate([plan], str(data / "chart.xlsx"), str(data), "first").chart
+    one = engine.add_round(first, [plan], [gone], GREEN, str(data), "one").chart
+    r = engine.compare_charts(first, one, ORANGE, str(data), "compared").chart
+    assert {k: (ORANGE, n) for k, (_f, n) in _vacated(one).items()} == _vacated(r)
+    same = engine.compare_charts(one, one.replace("one", "first"), ORANGE, str(data), "back").chart
+    assert not _vacated(same)
+
+
+@pytest.mark.parametrize("text, extra", [("4 387 02+02", " (BI1, in on 5H73BV)"), ("(4 377)", ""), ("L (4 377)", ""),
+                                         ("(4 377) 23+35", " (BI2 + BI3)"), ("4 377 Berth", ""), ("23+00", "")])
+def test_ber6_the_unit_a_vacated_note_names(text, extra):
+    assert layout.vacated_text(f"Vacated: was {text}{extra}") == text
+
+
+def test_ber2_a_vacated_cell_leaves_the_boxs_long_notes_their_rows():
+    from rstools.berthing import writer
+    from rstools.berthing.compare import put_vacated
+    blk = layout.Block("Plat 1", units={0: [None, None, layout.Cell("4 377 0100")] + [None] * 13},
+                       notes={1: ("A note long enough to go across the day columns of the box", "")})
+    put_vacated(blk, 2, 3, "Vacated: was A", GREEN, room=3)
+    assert writer.rows_needed(blk) == 3 and blk.units[0][3].vacated == "Vacated: was A"
