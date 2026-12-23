@@ -98,6 +98,20 @@ def _free(node: Any) -> None:
         shiboken6.delete(node)
 
 
+def _at_the_end(layer: Any, win: QQuickWindow, name: str) -> Any:
+    """Call the layer's method `name` when the window's scene graph ends (by a weak reference, so a layer gone first
+    is not called). Returns the function connected: kept by the layer while it is."""
+    import weakref
+    me = weakref.ref(layer)
+
+    def ending() -> None:
+        it = me()
+        if it is not None:
+            getattr(it, name)()
+    win.sceneGraphInvalidated.connect(ending, Qt.ConnectionType.DirectConnection)
+    return ending
+
+
 MESH_MOST = 65532                   # corners in one mesh (two triangles a stroke: 10,922 strokes): Qt Quick numbers a
 #                                     batch's corners in 16 bits, so a larger mesh joins triangles to the wrong
 #                                     corners (grey wedges and long straight lines across the network, 4.6.0 to 4.9.1)
@@ -169,15 +183,7 @@ class ImageLayer(QQuickItem):
             self._dirty = True
         win = self.window()
         if win is not None and win is not self._watched:   # (textures freed while the graphics are still there,
-            import weakref                                  # never after; by a weak reference, so a layer gone
-            me = weakref.ref(self)                          # first is not called)
-
-            def ending() -> None:
-                layer = me()
-                if layer is not None:
-                    layer._release()
-            win.sceneGraphInvalidated.connect(ending, Qt.ConnectionType.DirectConnection)
-            self._watched, self._ending = win, ending
+            self._watched, self._ending = win, _at_the_end(self, win, "_release")            # never after)
         if old is None:                                  # (Qt deleted the one on the graph, with its texture)
             for gone in self._gone:
                 _free(gone)
@@ -357,6 +363,15 @@ class TextLayer(QQuickItem):
         self._placed_at: Optional[float] = None           # the zoom the holders were last placed for
         self.sizer: Optional[Callable[[float, float], float]] = None   # (page size, zoom) -> pixels
         self.family = ""
+        self._watched: Any = None                         # the window whose scene graph's end lets the nodes go
+        self._ending: Any = None
+
+    def _ended(self) -> None:
+        """The scene graph has ended and Qt has deleted its nodes. It does not tell PySide so for a node the window
+        made, and the next object made at the same address was taken for the old node, which could end the process:
+        nothing of them is kept."""
+        self._layouts, self._holders = [], []
+        self._dirty = True
 
     def set_labels(self, labels: Sequence[Label], scale: Optional[float] = None) -> None:
         """The labels, laid out for the zoom `scale` (the view's now when not given)."""
@@ -387,6 +402,8 @@ class TextLayer(QQuickItem):
     def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:
         root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
         window = self.window()
+        if window is not None and window is not self._watched:
+            self._watched, self._ending = window, _at_the_end(self, window, "_ended")
         if old is None:                                  # (Qt deleted the last text nodes)
             self._dirty = True
             self._layouts, self._holders = [], []
@@ -1056,18 +1073,16 @@ class OverlayLayer(QQuickItem):
     def releaseResources(self) -> None:
         self._release()
 
+    def _ended(self) -> None:
+        """As _release, and nothing kept of the nodes Qt has deleted (as TextLayer._ended)."""
+        self._release()
+        self._tags, self._texts, self._groups = {}, {}, []
+        self._shown = [[] for _ in range(GROUPS)]
+
     def _watch(self, win: QQuickWindow) -> None:
         if win is self._watched:
             return
-        import weakref
-        me = weakref.ref(self)
-
-        def ending() -> None:
-            layer = me()
-            if layer is not None:
-                layer._release()
-        win.sceneGraphInvalidated.connect(ending, Qt.ConnectionType.DirectConnection)
-        self._watched, self._ending = win, ending
+        self._watched, self._ending = win, _at_the_end(self, win, "_ended")
 
     def _sprite_texture(self, win: QQuickWindow) -> Any:
         """The dots' material, its texture made again from the atlas when a new kind of dot was drawn into it."""

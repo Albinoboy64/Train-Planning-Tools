@@ -292,6 +292,29 @@ def test_moving_labels_are_laid_out_once_then_only_moved(page, qtbot, world, mon
     assert not shiboken6.isValid(gone)                              # (the second label's text node freed)
 
 
+def test_nothing_is_kept_of_the_text_nodes_once_the_maps_scene_has_ended(qtbot):
+    """Qt deletes the text nodes its window made when the scene ends, and does not tell PySide: while a layer still
+    held them, the next object made at the same address was taken for the old node, which ended a test run now and
+    then (seen in 5.0.32 and 5.0.33)."""
+    import shiboken6
+    from PySide6.QtQuick import QQuickView
+
+    from tpt_qt.trackmap.scene import OverlayLayer, TextLayer
+
+    qt_app.make_app()
+    view = QQuickView()
+    view.resize(200, 100)
+    names, overlay = TextLayer(view.contentItem()), OverlayLayer(view.contentItem())
+    names.set_labels([(10.0, 10.0, "Brighton", 9.0, (0, 0, 0))])
+    overlay.set_items([], [], [], [(50.0, 50.0, "Hove", 9, (0, 0, 0), False)],
+                      tags=[(30.0, 15.0, "1A01", 9, (0, 0, 0), True)])
+    view.show()
+    qtbot.waitUntil(lambda: bool(names._layouts and overlay._tags and overlay._texts), timeout=10000)
+    shiboken6.delete(view)
+    assert not names._layouts and not names._holders
+    assert not overlay._tags and not overlay._texts and not overlay._groups and not any(overlay._shown)
+
+
 def test_a_picture_under_the_map_replaced_is_freed_with_its_texture(page, qtbot, world):
     """The node and texture Qt's window makes for the picture under the map (the network's background, the original
     drawing) are not Python's, so Python never frees them: each one replaced was left in memory, a whole picture at
