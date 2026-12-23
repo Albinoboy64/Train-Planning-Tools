@@ -4,13 +4,16 @@ the tab's queue `q` and puts its messages there, `(kind, ...)`, for the window t
 from __future__ import annotations
 
 import os
-from typing import Callable, List, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, List, Optional, Sequence
 
 from rstools import errorlog
 from rstools.naming import plural
 
 from .loader import LoadError
 from .options import Options, colour_name
+
+if TYPE_CHECKING:                      # the berthing engine itself is imported only when a task runs
+    from rstools.berthing.engine import Result
 
 
 def _log(q) -> Callable[[str], None]:
@@ -81,6 +84,133 @@ def _split(text: str) -> List[str]:
     return [p.strip() for p in text.split(";") if p.strip()]
 
 
+def _made_chart(files: List[str], o: Options, others: List[str], log, prog) -> Result:
+    """A berthing chart made from the XML: one chart, or one for each date-split part."""
+    from rstools.berthing import engine
+    op = o.berth_operator
+    xml = [p for p in files[:2] if p]
+
+    def chart(part: str = "") -> engine.Result:
+        return engine.generate(xml, files[2] if op == "SNGX" else "",
+                               o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
+                               progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
+                               add=o.berth_add.get(op, []), others=others,
+                               show_notes=o.berth_notes, summary=o.berth_summary, next_day=o.berth_next,
+                               split_dates=o.berth_split, split_names=_split_names(o),
+                               activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
+                               split_colours=_split_colours(o), split_all=o.berth_split_all,
+                               rule_files=o.berth_rule_files,
+                               rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
+                               short_weeks=o.berth_short_weeks, part=part,
+                               cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed,
+                               calendar=o.berth_calendar, colour_key=o.berth_colour_key,
+                               maint=o.berth_maint, rows=o.berth_box_rows,
+                               depots_done=o.berth_depots_done)
+    return (engine.each_part(xml, chart, op, log, o.berth_short_weeks,
+                             files[2] if op == "SNGX" else "") if o.berth_split_files
+            else chart())
+
+
+def _dated_chart(files: List[str], o: Options, others: List[str], log, prog) -> Result:
+    """A berthing chart for a period's dates (raises the dated chart's own errors)."""
+    from rstools.berthing import dated
+    from cwn_compare.stock_state import period_dates
+    op = o.berth_operator
+    first, last = period_dates(o.berth_period)
+    return dated.generate(_split(files[0]), first, last, files[1] if op == "SNGX" else "",
+                          o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
+                          progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
+                          add=o.berth_add.get(op, []), show_notes=o.berth_notes,
+                          sheets=o.berth_period_sheets, cell_notes=o.berth_cell_notes,
+                          others=others, summary=o.berth_summary, rule_files=o.berth_rule_files,
+                          activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
+                          rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
+                          maint=o.berth_maint, rows=o.berth_box_rows,
+                          depots_done=o.berth_depots_done)
+
+
+def _split_cwn_job(files: List[str], o: Options, log, prog) -> Result:
+    """A CWN laid out by the XML's date splits."""
+    from rstools.berthing import engine
+    from rstools.datesplit import load_names
+    from .datesplit import split_cwn
+    done = split_cwn(files[0], [p for p in files[1:3] if p], o.output_dir, o.output_name, o.colour,
+                     load_names(), log, prog, o.berth_short_weeks, o.berth_split_files,
+                     calendar=o.berth_calendar, only_changed=o.berth_only_changed)
+    notes = list(done.get("notes", []))
+    return engine.Result(done["path"], "", done["summary"], done["warnings"] + notes, notes)
+
+
+def _next_day_list(files: List[str], o: Options, log, prog) -> Result:
+    """The next-day workings list: one, or one for each date-split part."""
+    from rstools.berthing import engine
+    xml = [p for p in files[:2] if p]
+
+    def listed(part: str = "") -> engine.Result:
+        return engine.next_day_list(xml, o.output_dir, o.output_name, o.berth_next,
+                                    o.berth_split, _split_names(o), log, prog, o.berth_rule_files,
+                                    short_weeks=o.berth_short_weeks, part=part,
+                                    operators=o.next_operators, cell_notes=o.berth_cell_notes)
+    return (engine.each_part(xml, listed, "", log, o.berth_short_weeks) if o.berth_split_files
+            else listed())
+
+
+def _periods_cwn(files: List[str], o: Options, log, prog) -> Result:
+    """CWNs combined by timetable period (other CWNs, or the Attune XML's parts)."""
+    from rstools.berthing import engine
+    from .periods import combine
+    t = o.cwn_tools
+    later, vpts = _split(files[1]), _split(files[3])
+    names = [n.strip() for n in str(t.get("names", "")).split(";")]
+    many = bool(later)
+    done = combine(files[0], later, names, str(t.get("layout", "merged")), bool(t.get("only")),
+                   bool(t.get("mark", True)), bool(t.get("whole")), bool(t.get("diagrams", True)),
+                   not t.get("short"), bool(t.get("order")), out_dir=o.output_dir, name=o.output_name,
+                   log=log, progress=prog, xml_path="" if many else files[2],
+                   vpt_path=vpts[0] if vpts and not many else "", vpts=vpts if many else (),
+                   all_changes=bool(t.get("all")))
+    return engine.Result(done["path"], "", done["summary"], done["warnings"])
+
+
+def _places_list(files: List[str], o: Options, q, log, prog) -> Result:
+    """The trains at chosen places, with real running where asked."""
+    from rstools.berthing import engine
+    from rstools.placelist import run as run_places
+    from rstools.timetable.choices import places_query
+    from .stock_state import places_state
+    state = places_state(o.places, files)
+    key = ""
+    if state["pl_real"] in ("hsp", "both"):
+        from rstools.livefeed import account
+        key = account.hsp_key()
+    trains_listed = run_places(places_query(state), o.output_dir, o.output_name, key, log=log, progress=prog,
+                               stop=lambda: q.stopping)
+    return engine.Result(trains_listed.path, "", trains_listed.summary, list(trains_listed.warnings))
+
+
+def _merge_check(files: List[str], o: Options, log, prog) -> Result:
+    """The merge check (day versions that could merge)."""
+    from rstools.berthing import engine
+    from rstools.statspack import merges
+    from .stock_state import SPLIT_OPERATORS
+    ops = () if set(o.split_operators) >= set(SPLIT_OPERATORS) else tuple(o.split_operators)
+    path, summary = merges.run(files[0], o.output_dir, o.output_name, o.merge_days, ops, files[2], log,
+                               prog, vpt=files[1])
+    return engine.Result(path, "", summary, [])
+
+
+def _blank_chart(files: List[str], o: Options, log, prog) -> Result:
+    """A blank berthing chart."""
+    from rstools.berthing import engine
+    op = o.berth_operator
+    from cwn_compare.stock_state import cover_dates
+    start, end = cover_dates(o.berth_dates) if not files[0] else ("", "")
+    return engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],
+                        o.output_dir, o.output_name, o.berth_issue, o.berth_timetable, start, end,
+                        leave_out=o.berth_leave_out.get(op, []), add=o.berth_add.get(op, []),
+                        log=log, progress=prog, show_notes=o.berth_notes, summary=o.berth_summary)
+
+
 def berthing(mode: str, files: List[str], o: Options, q) -> None:
     """A berthing chart task (made, blank, a round added, two compared), berthing added to platform workings or
     other operators' trains added: 'berth_done' (the engine's result). `files`: the task's boxes, in order."""
@@ -116,44 +246,11 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from .other_trains import add_other_trains
             res = add_other_trains(files[0], _split(files[1]), o.output_dir, o.output_name, log)
         elif mode == "berth_make":
-            op = o.berth_operator
-            xml = [p for p in files[:2] if p]
-
-            def chart(part: str = "") -> engine.Result:
-                return engine.generate(xml, files[2] if op == "SNGX" else "",
-                                       o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
-                                       progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
-                                       add=o.berth_add.get(op, []), others=mine(3),
-                                       show_notes=o.berth_notes, summary=o.berth_summary, next_day=o.berth_next,
-                                       split_dates=o.berth_split, split_names=_split_names(o),
-                                       activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
-                                       split_colours=_split_colours(o), split_all=o.berth_split_all,
-                                       rule_files=o.berth_rule_files,
-                                       rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
-                                       short_weeks=o.berth_short_weeks, part=part,
-                                       cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed,
-                                       calendar=o.berth_calendar, colour_key=o.berth_colour_key,
-                                       maint=o.berth_maint, rows=o.berth_box_rows,
-                                       depots_done=o.berth_depots_done)
-            res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks,
-                                    files[2] if op == "SNGX" else "") if o.berth_split_files
-                   else chart())
+            res = _made_chart(files, o, mine(3), log, prog)
         elif mode == "berth_dated":
             from rstools.berthing import dated
-            from cwn_compare.stock_state import period_dates
-            op = o.berth_operator
-            first, last = period_dates(o.berth_period)
             try:
-                res = dated.generate(_split(files[0]), first, last, files[1] if op == "SNGX" else "",
-                                     o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
-                                     progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
-                                     add=o.berth_add.get(op, []), show_notes=o.berth_notes,
-                                     sheets=o.berth_period_sheets, cell_notes=o.berth_cell_notes,
-                                     others=mine(2), summary=o.berth_summary, rule_files=o.berth_rule_files,
-                                     activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
-                                     rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
-                                     maint=o.berth_maint, rows=o.berth_box_rows,
-                                     depots_done=o.berth_depots_done)
+                res = _dated_chart(files, o, mine(2), log, prog)
             except dated.NeedsFiles as exc:
                 q.put(("berth_needs", str(exc)))
                 return
@@ -161,23 +258,9 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                 q.put(("error", str(exc)))
                 return
         elif mode == "cwn_split":
-            from rstools.datesplit import load_names
-            from .datesplit import split_cwn
-            done = split_cwn(files[0], [p for p in files[1:3] if p], o.output_dir, o.output_name, o.colour,
-                             load_names(), log, prog, o.berth_short_weeks, o.berth_split_files,
-                             calendar=o.berth_calendar, only_changed=o.berth_only_changed)
-            notes = list(done.get("notes", []))
-            res = engine.Result(done["path"], "", done["summary"], done["warnings"] + notes, notes)
+            res = _split_cwn_job(files, o, log, prog)
         elif mode == "berth_next":
-            xml = [p for p in files[:2] if p]
-
-            def listed(part: str = "") -> engine.Result:
-                return engine.next_day_list(xml, o.output_dir, o.output_name, o.berth_next,
-                                            o.berth_split, _split_names(o), log, prog, o.berth_rule_files,
-                                            short_weeks=o.berth_short_weeks, part=part,
-                                            operators=o.next_operators, cell_notes=o.berth_cell_notes)
-            res = (engine.each_part(xml, listed, "", log, o.berth_short_weeks) if o.berth_split_files
-                   else listed())
+            res = _next_day_list(files, o, log, prog)
         elif mode == "cwn_build":
             from .fromxml import create_cwn
             t = o.cwn_tools
@@ -185,50 +268,18 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                               o.output_name, log=log, progress=prog)
             res = engine.Result(done["path"], "", done["summary"], done["warnings"])
         elif mode == "cwn_periods":
-            from .periods import combine
-            t = o.cwn_tools
-            later, vpts = _split(files[1]), _split(files[3])
-            names = [n.strip() for n in str(t.get("names", "")).split(";")]
-            many = bool(later)
-            done = combine(files[0], later, names, str(t.get("layout", "merged")), bool(t.get("only")),
-                           bool(t.get("mark", True)), bool(t.get("whole")), bool(t.get("diagrams", True)),
-                           not t.get("short"), bool(t.get("order")), out_dir=o.output_dir, name=o.output_name,
-                           log=log, progress=prog, xml_path="" if many else files[2],
-                           vpt_path=vpts[0] if vpts and not many else "", vpts=vpts if many else (),
-                           all_changes=bool(t.get("all")))
-            res = engine.Result(done["path"], "", done["summary"], done["warnings"])
+            res = _periods_cwn(files, o, log, prog)
         elif mode == "date_check":
             from rstools.berthing import splitcheck
             from rstools.datesplit import load_names
             res = splitcheck.check([p for p in files[:2] if p], o.output_dir, o.output_name, load_names(), log, prog,
                                    o.split_staggers, o.split_operators, o.split_tabs)
         elif mode == "places":
-            from rstools.placelist import run as run_places
-            from rstools.timetable.choices import places_query
-            from .stock_state import places_state
-            state = places_state(o.places, files)
-            key = ""
-            if state["pl_real"] in ("hsp", "both"):
-                from rstools.livefeed import account
-                key = account.hsp_key()
-            trains_listed = run_places(places_query(state), o.output_dir, o.output_name, key, log=log, progress=prog,
-                                       stop=lambda: q.stopping)
-            res = engine.Result(trains_listed.path, "", trains_listed.summary, list(trains_listed.warnings))
+            res = _places_list(files, o, q, log, prog)
         elif mode == "merges":
-            from rstools.statspack import merges
-            from .stock_state import SPLIT_OPERATORS
-            ops = () if set(o.split_operators) >= set(SPLIT_OPERATORS) else tuple(o.split_operators)
-            path, summary = merges.run(files[0], o.output_dir, o.output_name, o.merge_days, ops, files[2], log,
-                                       prog, vpt=files[1])
-            res = engine.Result(path, "", summary, [])
+            res = _merge_check(files, o, log, prog)
         elif mode == "berth_blank":
-            op = o.berth_operator
-            from cwn_compare.stock_state import cover_dates
-            start, end = cover_dates(o.berth_dates) if not files[0] else ("", "")
-            res = engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],
-                               o.output_dir, o.output_name, o.berth_issue, o.berth_timetable, start, end,
-                               leave_out=o.berth_leave_out.get(op, []), add=o.berth_add.get(op, []),
-                               log=log, progress=prog, show_notes=o.berth_notes, summary=o.berth_summary)
+            res = _blank_chart(files, o, log, prog)
         elif mode == "berth_round":
             res = engine.add_round(files[0], _split(files[1]), _split(files[2]), o.colour, o.output_dir,
                                    o.output_name, o.berth_issue, log, counts=o.berth_counts,

@@ -154,26 +154,8 @@ def _workings_finish(wb, model: CWNModel, full: Optional[CWNModel], rounds: list
                     cell.value = text.upper() if v.strip().isupper() else text
 
 
-def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
-        log: Optional[Callable[[str], None]] = None) -> dict:
-    saved: list = []            # once the CWN is saved a stop is too late: the run finishes, with its report
-
-    def p(frac, msg):
-        if progress:
-            try:
-                progress(frac, msg)
-            except Cancelled:
-                if not saved:
-                    raise
-
-    def lg(msg):
-        if log:
-            try:
-                log(msg)
-            except Cancelled:
-                if not saved:
-                    raise
-
+def _check_choices(opts: Options) -> None:
+    """Refuses a run whose two files are missing, the same file, or whose updated file is a comparison output."""
     if not opts.original or not opts.updated:
         raise RunError("Choose both files.")
     for path in (opts.original, opts.updated):
@@ -185,8 +167,11 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     if is_comparison_output(opts.updated):
         raise RunError("The updated file is a comparison output produced by this app.\n"
                        "Choose the clean updated CWN instead.")
-    cumulative = opts.mode == "cumulative"
 
+
+def _first_file(opts: Options, cumulative: bool, p, lg):
+    """The first file when it is a previous comparison: (its stored clean trains, its earlier changes, its
+    rounds). The trains are None for an original CWN, which is read with the updated one."""
     # ---- first file: a previous comparison (use its stored clean data) or the original CWN
     p(0.02, "Reading first file...")
     lg(f"Reading {os.path.basename(opts.original)}")
@@ -196,8 +181,6 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
                        "Choose a comparison CWN made earlier by this app (Stock Tools), or use "
                        "'Compare two CWNs or platform workings'.")
     prev_changes, rounds = [], []
-    executor = pending = None
-    tracking = ExitStack()                            # lists the helper's pool so closing the window ends it
     m_old: Optional[CWNModel] = None
     if meta:
         m_old = baseline_model(meta, opts.original)
@@ -210,7 +193,15 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
                    "new changes will not be distinguishable. Consider choosing another colour.")
         else:
             lg("The original file is a comparison output – using the clean CWN data stored inside it.")
-    else:
+    return m_old, prev_changes, rounds
+
+
+def _read_both(opts: Options, m_old: Optional[CWNModel], p, lg):
+    """Reads the updated CWN, and the original where the first file gave no trains (`m_old` None): a large one
+    in a helper process meanwhile. Returns (the updated workbook, the original's trains, the updated's)."""
+    executor = pending = None
+    tracking = ExitStack()                            # lists the helper's pool so closing the window ends it
+    if m_old is None:
         # read a large original in a second process while the updated CWN loads here (not when this run
         # is itself one of a batch running in helper processes - each already has its own core); a small one is
         # read here, after it, as starting the process takes longer than reading it (audit 4)
@@ -255,6 +246,12 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         if executor:
             executor.shutdown(cancel_futures=True)
         tracking.close()
+    return wb_new, m_old, m_new
+
+
+def _readable_tabs(m_old: CWNModel, m_new: CWNModel, lg):
+    """Logs both CWNs' warnings and returns the two with only the tabs read in both; a RunError when either has
+    no tabs, or none are left."""
     for w in m_old.warnings + m_new.warnings:
         lg("Warning: " + w)
     if not m_old.sheets:
@@ -266,6 +263,12 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         lg("Warning: " + w)
     if not m_old.sheets or not m_new.sheets:
         raise RunError(NOTHING_LEFT)
+    return m_old, m_new
+
+
+def _chosen_days(opts: Options, m_old: CWNModel, m_new: CWNModel, lg):
+    """Keeps only the trains running on the chosen days, when days were chosen. Returns (m_old, m_new, the full
+    original and updated CWNs or None for all days, the days the original covers, the days the updated covers)."""
     full_old = full_new = None
     base_old, guess_old = coverage(m_old, opts.original)       # the days each CWN covers
     base_new, guess_new = coverage(m_new, opts.updated)
@@ -282,18 +285,11 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
            f"{sum(len(s.blocks) for s in full_new.sheets.values())} train entries in the updated CWN run then")
     lg(f"Found {len(m_new.sheets)} location tabs, "
        f"{sum(len(s.blocks) for s in m_new.sheets.values())} train entries")
+    return m_old, m_new, full_old, full_new, base_old, base_new
 
-    # ---- compare
-    p(0.5, "Comparing trains...")
-    this_round = max((r["round"] for r in rounds), default=0) + 1
-    changes = compare_models(m_old, m_new,
-                             progress=lambda i, n, t: p(0.5 + 0.15 * i / max(n, 1), f"Comparing {t}..."),
-                             loose=opts.ignore_spacing, full_old=full_old, full_new=full_new,
-                             chosen_days=len(set(opts.days or ())), cover_old=base_old, cover_new=base_new)
-    for c in changes:
-        c.round = this_round
-        c.colour = opts.colour
 
+def _carried_forward(prev_changes: list, m_old: CWNModel, m_new: CWNModel, lg) -> list:
+    """The earlier rounds' changes that are still relevant in the updated CWN."""
     # carry forward earlier rounds that are still relevant
     kept_prev = []
     renamed = {o: n for n, o in workings_tab_pairs(m_old, m_new).items()}   # dated tabs of the next week
@@ -316,16 +312,13 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     if gone:
         lg(f"Warning: {plural(gone, 'earlier change')} not carried forward: "
            f"{'its' if gone == 1 else 'their'} tab is not in the updated CWN.")
-    all_changes = kept_prev + changes
-    left_out = Counter(c.category for c in changes
-                       if not opts.cat(c.category, "cwn") and not opts.cat(c.category, "report"))
-    lg(f"Round {this_round}: {plural(len(changes), 'change')} found"
-       + (f" ({sum(left_out.values())} left out, as asked: "
-          + ", ".join(f"{CATEGORY_LABELS.get(k, k)} {v}" for k, v in left_out.items()) + ")" if left_out else "")
-       + (f"; {plural(len(kept_prev), 'earlier change')} carried forward" if cumulative else ""))
+    return kept_prev
 
-    # ---- output CWN
-    p(0.7, "Writing output CWN...")
+
+def _output_cwn(opts: Options, wb_new, m_new: CWNModel, full_new: Optional[CWNModel], all_changes: list,
+                rounds: list, this_round: int, lg):
+    """Marks the changes in the updated workbook and stores the comparison's data in it. Returns (the writer's
+    summary, the rounds with this one added)."""
     acwn = opts.output_type == "acwn"
     summary = apply_changes(wb_new, m_new, all_changes, writing_options(opts), acwn=acwn,
                             only_blocks=bool(opts.days))
@@ -347,7 +340,12 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     wb_new.active = first_visible
     for i, ws in enumerate(wb_new.worksheets):
         ws.sheet_view.tabSelected = i == first_visible
+    return summary, rounds
 
+
+def _save_cwn(opts: Options, wb_new, p):
+    """Saves the output CWN under a free name (chosen again, once, if another run takes it meanwhile). Returns
+    (the CWN's path, the report's path)."""
     cwn_path, rep_path = output_paths(opts)
     p(0.82, "Saving output CWN...")
 
@@ -363,6 +361,75 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     except _NameTaken:                      # the next free name, once (never written over)
         cwn_path, rep_path = output_paths(opts)
         _save(lambda: save_cwn(cwn_path, False), cwn_path)
+    return cwn_path, rep_path
+
+
+def _save_report(opts: Options, cumulative: bool, cwn_path: str, rep_path: str, all_changes: list,
+                 rounds: list) -> None:
+    """Writes the change report beside the saved CWN."""
+    rep_changes = [c for c in all_changes if opts.cat(c.category, "report")]
+    info = {
+        "mode_label": ("Add a new round to an earlier CWN comparison CWN"
+                       if cumulative else "Compare two CWNs"),
+        "original": opts.original, "updated": opts.updated, "output": cwn_path,
+        "output_type_label": OUTPUT_LABELS.get(opts.output_type, "Full CWN"),
+        "days_label": day_label(opts.days) if opts.days else "All days in the CWNs",
+    }
+    _save(lambda: write_report(rep_path, rep_changes, rounds, info), rep_path)
+
+
+def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
+        log: Optional[Callable[[str], None]] = None) -> dict:
+    saved: list = []            # once the CWN is saved a stop is too late: the run finishes, with its report
+
+    def p(frac, msg):
+        if progress:
+            try:
+                progress(frac, msg)
+            except Cancelled:
+                if not saved:
+                    raise
+
+    def lg(msg):
+        if log:
+            try:
+                log(msg)
+            except Cancelled:
+                if not saved:
+                    raise
+
+    _check_choices(opts)
+    cumulative = opts.mode == "cumulative"
+    m_first, prev_changes, rounds = _first_file(opts, cumulative, p, lg)
+    wb_new, m_old, m_new = _read_both(opts, m_first, p, lg)
+    m_old, m_new = _readable_tabs(m_old, m_new, lg)
+    m_old, m_new, full_old, full_new, base_old, base_new = _chosen_days(opts, m_old, m_new, lg)
+
+    # ---- compare
+    p(0.5, "Comparing trains...")
+    this_round = max((r["round"] for r in rounds), default=0) + 1
+    changes = compare_models(m_old, m_new,
+                             progress=lambda i, n, t: p(0.5 + 0.15 * i / max(n, 1), f"Comparing {t}..."),
+                             loose=opts.ignore_spacing, full_old=full_old, full_new=full_new,
+                             chosen_days=len(set(opts.days or ())), cover_old=base_old, cover_new=base_new)
+    for c in changes:
+        c.round = this_round
+        c.colour = opts.colour
+
+    kept_prev = _carried_forward(prev_changes, m_old, m_new, lg)
+    all_changes = kept_prev + changes
+    left_out = Counter(c.category for c in changes
+                       if not opts.cat(c.category, "cwn") and not opts.cat(c.category, "report"))
+    lg(f"Round {this_round}: {plural(len(changes), 'change')} found"
+       + (f" ({sum(left_out.values())} left out, as asked: "
+          + ", ".join(f"{CATEGORY_LABELS.get(k, k)} {v}" for k, v in left_out.items()) + ")" if left_out else "")
+       + (f"; {plural(len(kept_prev), 'earlier change')} carried forward" if cumulative else ""))
+
+    # ---- output CWN
+    p(0.7, "Writing output CWN...")
+    summary, rounds = _output_cwn(opts, wb_new, m_new, full_new, all_changes, rounds, this_round, lg)
+
+    cwn_path, rep_path = _save_cwn(opts, wb_new, p)
     saved.append(cwn_path)
     with finishing():               # the CWN is saved: a Stop now is too late, and the report is written too
         lg(f"Saved CWN: {cwn_path}")
@@ -370,15 +437,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
                   "carried": len(kept_prev), "tabs": len(summary)}
         if opts.make_report:
             p(0.93, "Writing change report...")
-            rep_changes = [c for c in all_changes if opts.cat(c.category, "report")]
-            info = {
-                "mode_label": ("Add a new round to an earlier CWN comparison CWN"
-                               if cumulative else "Compare two CWNs"),
-                "original": opts.original, "updated": opts.updated, "output": cwn_path,
-                "output_type_label": OUTPUT_LABELS.get(opts.output_type, "Full CWN"),
-                "days_label": day_label(opts.days) if opts.days else "All days in the CWNs",
-            }
-            _save(lambda: write_report(rep_path, rep_changes, rounds, info), rep_path)
+            _save_report(opts, cumulative, cwn_path, rep_path, all_changes, rounds)
             result["report"] = rep_path
             lg(f"Saved report: {rep_path}")
         p(1.0, "Done")
