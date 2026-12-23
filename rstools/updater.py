@@ -88,17 +88,20 @@ def _dpapi(data: bytes, encrypt: bool) -> bytes:
     import ctypes
     from ctypes import wintypes
 
+    from rstools import winapi
+
     class Blob(ctypes.Structure):
         _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
     src = Blob(len(data), ctypes.cast(ctypes.create_string_buffer(data, len(data)), ctypes.POINTER(ctypes.c_char)))
     out = Blob()
-    fn = ctypes.windll.crypt32.CryptProtectData if encrypt else ctypes.windll.crypt32.CryptUnprotectData
+    crypt = winapi.dll("crypt32")
+    fn = crypt.CryptProtectData if encrypt else crypt.CryptUnprotectData
     if not fn(ctypes.byref(src), None, None, None, None, 0, ctypes.byref(out)):
         raise OSError("Windows could not protect the token.")
     try:
         return ctypes.string_at(out.pbData, out.cbData)
     finally:
-        ctypes.windll.kernel32.LocalFree(out.pbData)
+        winapi.dll("kernel32").LocalFree(out.pbData)
 
 
 # ------------------------------------------------------------------ GitHub
@@ -286,6 +289,8 @@ def signature_state(path: str) -> str:
         import ctypes
         from ctypes import wintypes
 
+        from rstools import winapi
+
         class GUID(ctypes.Structure):
             _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD),
                         ("d", ctypes.c_ubyte * 8)]
@@ -306,9 +311,7 @@ def signature_state(path: str) -> str:
         info = FILE_INFO(ctypes.sizeof(FILE_INFO), path, None, None)
         data = TRUST_DATA(cbStruct=ctypes.sizeof(TRUST_DATA), dwUIChoice=2, fdwRevocationChecks=0,
                           dwUnionChoice=1, pFile=ctypes.pointer(info), dwStateAction=0, dwProvFlags=0x1000)
-        verify = ctypes.windll.wintrust.WinVerifyTrust
-        verify.argtypes = [wintypes.HWND, ctypes.POINTER(GUID), ctypes.c_void_p]
-        verify.restype = ctypes.c_long
+        verify = winapi.dll("wintrust").WinVerifyTrust
         result = verify(None, ctypes.byref(action), ctypes.byref(data)) & 0xFFFFFFFF
     except Exception:
         return "none"                        # cannot check here: the checksum above still applies
@@ -616,7 +619,9 @@ def refresh_icons(exe: Optional[str] = None):
         return
     try:
         import ctypes
-        notify = ctypes.windll.shell32.SHChangeNotify
+
+        from rstools import winapi
+        notify = winapi.dll("shell32").SHChangeNotify
         SHCNE_UPDATEITEM, SHCNE_ASSOCCHANGED, SHCNF_PATHW, SHCNF_IDLIST = 0x2000, 0x08000000, 0x0005, 0x0000
         targets = [exe]
         for folder in _shortcut_folders():

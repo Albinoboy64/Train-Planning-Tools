@@ -148,7 +148,7 @@ def run_real(real: Dict[str, str], work: str, data: str, say: Callable[[str], No
         try:
             p = subprocess.run(argv, cwd=out, env=env, capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=1800, creationflags=(0x4000 | 0x08000000) if os.name == "nt"
-                               else 0, stdin=subprocess.DEVNULL)
+                               else 0, stdin=subprocess.DEVNULL, check=False)
             code = p.returncode
         except subprocess.TimeoutExpired:
             code = -1

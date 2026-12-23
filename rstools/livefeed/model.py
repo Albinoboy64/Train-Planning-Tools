@@ -861,7 +861,7 @@ def store_dir() -> str:
 
 def _kept_day(name: str) -> str:
     """The day (YYYY-MM-DD) of a kept TRUST file's name, or '' for any other file."""
-    if name.startswith(KEPT_PREFIX) and (name.endswith(KEPT_PLAIN) or name.endswith(KEPT_PACKED)):
+    if name.startswith(KEPT_PREFIX) and name.endswith((KEPT_PLAIN, KEPT_PACKED)):
         return name[len(KEPT_PREFIX):len(KEPT_PREFIX) + 10]
     return ""
 

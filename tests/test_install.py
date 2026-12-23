@@ -204,7 +204,8 @@ def test_every_build_file_the_release_uses_is_in_the_repository():
     with open(os.path.join(ROOT, ".github", "workflows", "build-windows.yml"), encoding="utf-8") as fh:
         used = set(re.findall(r"packaging[/\\]([\w.-]+\.(?:spec|py|cmd))", fh.read()))
     assert {"TrainPlanningTools.spec", "make_portable.py"} <= used
-    tracked = subprocess.run(["git", "ls-files", "packaging"], cwd=ROOT, capture_output=True, text=True).stdout
+    tracked = subprocess.run(["git", "ls-files", "packaging"], cwd=ROOT, capture_output=True, text=True,
+                             check=False).stdout
     if not tracked.strip():
         pytest.skip("not a git checkout")
     names = {line.split("/")[-1] for line in tracked.splitlines()}

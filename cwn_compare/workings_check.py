@@ -127,7 +127,8 @@ def stays(sm: SheetModel, metres: Dict[str, float], fleet_cars: Dict[str, int]) 
         length = 0.0
         for u in units:
             cls = re.sub(r"[()\s]", "", u.unit)
-            cars = int(re.search(r"\d+", u.cars).group(0)) if re.search(r"\d+", u.cars or "") else 0  # type: ignore
+            number = re.search(r"\d+", u.cars or "")
+            cars = int(number.group(0)) if number else 0
             length += _unit_metres(cls, cars, metres, fleet_cars)
         out.append(Stay(b, (b.raw.get("id") or b.raw.get("in_id") or b.base_id or "").upper(), plat, m.group(1),
                         m.group(2).startswith("F"), arrive, leave, from_berth and not b.is_berth, b.is_berth,

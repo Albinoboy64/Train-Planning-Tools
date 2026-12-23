@@ -34,7 +34,9 @@ def _taskbar():
     try:
         import ctypes
         from ctypes import wintypes as W
-        ole32 = ctypes.WinDLL("ole32")
+
+        from rstools import winapi
+        ole32 = winapi.dll("ole32")
         ole32.CoInitializeEx(None, 0x2)                                   # (already done by Qt: harmless)
 
         class GUID(ctypes.Structure):
@@ -42,7 +44,7 @@ def _taskbar():
 
         def guid(text: str) -> GUID:
             out = GUID()
-            ole32.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(out))
+            ole32.CLSIDFromString(text, ctypes.byref(out))
             return out
         ptr = ctypes.c_void_p()
         hr = ole32.CoCreateInstance(ctypes.byref(guid("{56FDF344-FD6D-11d0-958A-006097C9A090}")), None, 1,
@@ -119,11 +121,13 @@ def flash(hwnd: Optional[int]) -> bool:
         import ctypes
         from ctypes import wintypes
 
+        from rstools import winapi
+
         class FlashInfo(ctypes.Structure):
             _fields_ = [("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND), ("dwFlags", wintypes.DWORD),
                         ("uCount", wintypes.UINT), ("dwTimeout", wintypes.DWORD)]
         info = FlashInfo(ctypes.sizeof(FlashInfo), hwnd, 0x3 | 0xC, 0, 0)   # FLASHW_ALL | FLASHW_TIMERNOFG
-        ctypes.windll.user32.FlashWindowEx(ctypes.byref(info))
+        winapi.dll("user32").FlashWindowEx(ctypes.byref(info))
         return True
     except Exception:
         return False

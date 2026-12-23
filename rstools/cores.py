@@ -68,6 +68,8 @@ def memory_mb() -> tuple:
         if os.name == "nt":
             import ctypes
 
+            from rstools import winapi
+
             class Status(ctypes.Structure):
                 _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
                             ("free", ctypes.c_ulonglong), ("page_total", ctypes.c_ulonglong),
@@ -75,7 +77,7 @@ def memory_mb() -> tuple:
                             ("virtual_free", ctypes.c_ulonglong), ("extended", ctypes.c_ulonglong)]
             st = Status()
             st.length = ctypes.sizeof(Status)
-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            if winapi.dll("kernel32").GlobalMemoryStatusEx(ctypes.byref(st)):
                 return int(st.total // 2 ** 20), int(st.free // 2 ** 20)
             return None, None
         total = free = None

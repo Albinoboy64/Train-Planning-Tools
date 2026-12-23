@@ -124,19 +124,19 @@ def save_seconds(folder: str, source: str) -> Optional[float]:
 # ------------------------------------------------------------------------------------------------ start-up
 def _visible_window(pid: int) -> bool:
     """Whether the process has a visible top-level window (Windows only)."""
-    user32 = ctypes.windll.user32
+    from rstools import winapi
+    user32 = winapi.dll("user32")
     found = [False]
     proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
 
     def each(hwnd, _l):
         owner = ctypes.c_ulong()
-        user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(owner))
-        if owner.value == pid and user32.IsWindowVisible(ctypes.c_void_p(hwnd)) \
-                and user32.GetWindowTextLengthW(ctypes.c_void_p(hwnd)) > 0:
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0:
             found[0] = True
             return False
         return True
-    user32.EnumWindows(proc(each), None)
+    user32.EnumWindows(proc(each), 0)
     return found[0]
 
 
@@ -187,6 +187,8 @@ def pc_facts() -> List[Tuple[str, str]]:
     facts = [("Windows", f"{platform.release()} ({platform.version()}, {platform.machine()})"),
              ("Logical processors", str(os.cpu_count() or "?"))]
     if sys.platform == "win32":
+        from rstools import winapi
+
         class MEM(ctypes.Structure):
             _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
                         ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
@@ -194,7 +196,7 @@ def pc_facts() -> List[Tuple[str, str]]:
                         ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
                         ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
         m = MEM(dwLength=ctypes.sizeof(MEM))
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+        if winapi.dll("kernel32").GlobalMemoryStatusEx(ctypes.byref(m)):
             facts.append(("Memory", f"{m.ullTotalPhys / 1e9:.0f} GB, {m.dwMemoryLoad}% in use"))
     return facts
 

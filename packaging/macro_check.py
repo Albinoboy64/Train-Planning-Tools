@@ -28,7 +28,7 @@ def run_vba(modules: Sequence[str], calls: Sequence[Tuple[str, str, Sequence]], 
         json.dump({"modules": list(modules), "calls": [list(c) for c in calls], "convert": list(convert),
                    "profile": os.path.join(folder, "lo-profile")}, fh)
     done = subprocess.run([LO_PYTHON, os.path.join(HERE, "lo_vba.py"), job], capture_output=True, text=True,
-                          timeout=timeout)
+                          timeout=timeout, check=False)
     lines = [x for x in done.stdout.splitlines() if x.startswith("{")]
     if not lines:
         raise RuntimeError(f"LibreOffice gave no result: {done.stderr.strip()[-500:]}")

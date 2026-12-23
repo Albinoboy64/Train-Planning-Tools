@@ -739,8 +739,9 @@ def animations_on() -> bool:
     if sys.platform != "win32":
         return True
     try:
+        from rstools import winapi
         on = ctypes.c_int(1)
-        if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0):   # SPI_GETCLIENTAREAANIMATION
+        if winapi.dll("user32").SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0):   # SPI_GETCLIENTAREAANIMATION
             return bool(on.value)
     except (AttributeError, OSError):
         pass

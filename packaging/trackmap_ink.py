@@ -48,7 +48,7 @@ def _ink(img) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for kind, expr in FAMILIES.items():
         def pick(a: Dict[str, Any], e: str = expr) -> Any:
-            return eval(e, {}, {"r": a["r"], "g": a["g"], "b": a["b"]})     # FAMILIES, our own text
+            return eval(e, {}, {"r": a["r"], "g": a["g"], "b": a["b"]})     # noqa: S307 (FAMILIES, our own text)
         m = ImageMath.lambda_eval(pick, r=r, g=g, b=b)
         out[kind] = m.convert("L").point(lambda v: 255 if v else 0).convert("1")
     return out
@@ -145,7 +145,7 @@ def main(argv: Sequence[str]) -> int:
             finally:
                 pdf.close()
             print(f"{os.path.basename(book)}: read ({time.time() - t0:.0f} s)", flush=True)
-        worst = sorted(result.items(), key=lambda kv: -sum(v["cells"] for v in kv[1].values()))  # type: ignore
+        worst = sorted(result.items(), key=lambda kv: -sum(v["cells"] for v in kv[1].values()))  # type: ignore[index]
         keep = {k for k, _v in worst[:args.pages]}
         for book in books:                      # pictures of the pages leaving most out
             name = pdfmap.import_map(book, progress=lambda _f: None)

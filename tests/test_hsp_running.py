@@ -284,7 +284,7 @@ def test_cli_checks_its_flags_first():
                        (["--times", "0700-1000", "--dates", "2026-11-27:2026-11-02"], "before the first date"),
                        (["--times", "0700-1000", "--dates", "2026-11-02:2026-11-27", "--operators", "Southern"],
                         "two-letter")):
-        out = subprocess.run(base + extra, capture_output=True, text=True)
+        out = subprocess.run(base + extra, capture_output=True, text=True, check=False)
         assert out.returncode != 0 and msg in (out.stdout + out.stderr), extra
 
 
@@ -429,7 +429,8 @@ def test_a_date_range_without_the_chosen_days_is_explained_before_hsp_is_asked()
     assert choices.check_running(state, True) == "There is no Saturday between those dates."
     script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "TrainPlanningTools.py")
     out = subprocess.run([sys.executable, script, "running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000",
-                          "--dates", "2026-11-02:2026-11-06", "--days", "saturday"], capture_output=True, text=True)
+                          "--dates", "2026-11-02:2026-11-06", "--days", "saturday"], capture_output=True, text=True,
+                         check=False)
     assert out.returncode != 0 and "There is no Saturday between those dates." in out.stdout + out.stderr
 
 

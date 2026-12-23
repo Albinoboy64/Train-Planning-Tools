@@ -184,7 +184,7 @@ def holidays(year: int) -> Dict[_dt.date, str]:
     if xmas.weekday() == 5:
         xmas, boxing = xmas + _dt.timedelta(days=2), boxing + _dt.timedelta(days=2)
     elif xmas.weekday() == 6:
-        xmas, boxing = xmas + _dt.timedelta(days=2), boxing
+        xmas += _dt.timedelta(days=2)
     elif boxing.weekday() == 5:
         boxing += _dt.timedelta(days=2)
     out[xmas], out[boxing] = "Christmas Day", "Boxing Day"

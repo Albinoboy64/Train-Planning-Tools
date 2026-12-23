@@ -36,7 +36,9 @@ def update(paths: Sequence[str], app_id: Optional[str] = None) -> bool:
 def _update(paths, app_id) -> bool:
     import ctypes
     from ctypes import wintypes as W
-    ole32 = ctypes.WinDLL("ole32")
+
+    from rstools import winapi
+    ole32 = winapi.dll("ole32")
     ole32.CoInitializeEx(None, 0x2)
 
     class GUID(ctypes.Structure):
@@ -51,7 +53,7 @@ def _update(paths, app_id) -> bool:
 
     def guid(text):
         out = GUID()
-        ole32.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(out))
+        ole32.CLSIDFromString(text, ctypes.byref(out))
         return out
 
     def create(clsid, iid):

@@ -250,7 +250,8 @@ def running_office(pid: int) -> bool:
         return False
     import ctypes
     from ctypes import wintypes
-    kernel = ctypes.windll.kernel32
+    from rstools import winapi
+    kernel = winapi.dll("kernel32")
     handle = kernel.OpenProcess(0x1000, False, pid)           # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
         return False
@@ -272,7 +273,7 @@ def kill(pid: int) -> None:
     root = os.environ.get("SystemRoot") or r"C:\Windows"
     try:
         subprocess.run([os.path.join(root, "System32", "taskkill.exe"), "/PID", str(pid), "/T", "/F"],
-                       stdin=subprocess.DEVNULL, capture_output=True, timeout=30, creationflags=FLAGS)
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=30, creationflags=FLAGS, check=False)
     except (OSError, subprocess.TimeoutExpired):
         pass
 
@@ -287,7 +288,8 @@ def dialog_text(pid: int) -> str:
         return ""
     import ctypes
     from ctypes import wintypes
-    user = ctypes.windll.user32
+    from rstools import winapi
+    user = winapi.dll("user32")
     proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     found: List[str] = []
 

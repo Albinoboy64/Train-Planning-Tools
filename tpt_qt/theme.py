@@ -376,9 +376,11 @@ def apply_title_bar(window: QWidget, theme: str) -> None:
         return
     try:
         import ctypes
+
+        from rstools import winapi
         hwnd = int(window.winId())
         dark = ctypes.c_int(1 if current(theme) == "dark" else 0)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
+        winapi.dll("dwmapi").DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
     except (OSError, AttributeError, ValueError):
         pass                                    # an older Windows keeps its own title bar
 

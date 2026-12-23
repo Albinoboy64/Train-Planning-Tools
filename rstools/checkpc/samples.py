@@ -139,7 +139,7 @@ def run_one(run: SampleRun, folder: str, data: str, mask, command: Optional[List
     try:
         p = subprocess.run((command or app_command()) + expand(run.args, folder), cwd=folder, env=env,
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT,
-                           creationflags=flags, stdin=subprocess.DEVNULL)
+                           creationflags=flags, stdin=subprocess.DEVNULL, check=False)
         code, log = p.returncode, (p.stdout + p.stderr)[-2000:]
     except subprocess.TimeoutExpired:
         code, log = -1, f"stopped after {TIMEOUT} s"

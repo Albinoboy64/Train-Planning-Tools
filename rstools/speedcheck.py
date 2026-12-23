@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
 
-from rstools import cores, naming
+from rstools import cores, naming, winapi
 
 SMOOTH_FPS = 50          # frames a second that look smooth
 SLOW_FRAME_MS = 100      # a frame this late is a visible jerk
@@ -71,7 +71,7 @@ def on_battery() -> Optional[bool]:
         _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
                     ("saver", ctypes.c_ubyte), ("life", ctypes.c_ulong), ("full", ctypes.c_ulong)]
     power = Power()
-    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power)):
+    if not winapi.dll("kernel32").GetSystemPowerStatus(ctypes.byref(power)):
         return None
     return {0: True, 1: False}.get(power.ac)
 

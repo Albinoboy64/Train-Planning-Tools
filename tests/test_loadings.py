@@ -166,10 +166,11 @@ def test_cli_checks_the_loadings_flag_first():
     with tempfile.TemporaryDirectory() as d:
         base = [sys.executable, script, "statspack", "--xml", os.path.join(d, "none.xml"),
                 "--trent", os.path.join(d, "none.docx")]
-        out = subprocess.run(base + ["--loadings", os.path.join(d, "P08.xlsx")], capture_output=True, text=True)
+        out = subprocess.run(base + ["--loadings", os.path.join(d, "P08.xlsx")], capture_output=True, text=True,
+                             check=False)
         assert out.returncode != 0 and "capacity report" in (out.stdout + out.stderr)
         out = subprocess.run(base + ["--capacity-group", "1A", "--loadings", os.path.join(d, "P08.xlsx")],
-                             capture_output=True, text=True)
+                             capture_output=True, text=True, check=False)
         assert out.returncode != 0 and "not found" in (out.stdout + out.stderr)
 
 

@@ -188,7 +188,7 @@ def setup(py: str = sys.executable) -> int:
                   [low, "-m", "pip", "check"]]
     for argv in steps:
         print("> " + " ".join(argv), flush=True)
-        if subprocess.run(argv, cwd=ROOT).returncode != 0:
+        if subprocess.run(argv, cwd=ROOT, check=False).returncode != 0:
             print("Error: that step failed, so the environment is not ready. Delete the half-made folder and try "
                   "again.")
             return 1

@@ -239,7 +239,8 @@ def test_a_folder_dropped_from_a_network_drive_is_listed_on_a_helper_thread(wind
 
 # ------------------------------------------------------------------------------------- lighter first use
 def _modules_after(code: str) -> str:
-    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=120,
+                         check=False)
     assert out.returncode == 0, out.stderr
     return out.stdout.strip()
 

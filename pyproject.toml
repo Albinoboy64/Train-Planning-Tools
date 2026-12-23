@@ -6,7 +6,12 @@ target-version = "py315"
 extend-exclude = ["build", "dist"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "B", "RUF100"]     # (RUF100: a noqa that does nothing)
+select = ["E", "F", "W", "B", "RUF100",      # (RUF100: a noqa that does nothing)
+          "PLE", "PLW0127", "PLW1510",           # clear mistakes; subprocess.run says whether a failure is an error
+          "PERF102", "PIE810", "PGH003", "PGH004",   # .items() for the values only; a blanket "ignore" comment
+          "S113", "S307", "S324", "S501", "S602", "S604", "S605",   # no timeout, eval, weak hash, no TLS check, shell
+          "T10", "LOG", "G010"]                  # a debugger left in; logging mistakes
+# (looked at for 5.0.28 and left out: DTZ, as a planner's times are local ones; PTH, UP and C4, which are style)
 ignore = [
     "B904",   # 'raise ... from err': the app's own error messages replace the library's on purpose
     "B905",   # zip() without strict=: several zips pair lists of deliberately different lengths

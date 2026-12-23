@@ -23,19 +23,19 @@ def fingerprint(item) -> str:
     not when a view option is changed (checking header or timing differences, error checking on or off), which
     only changes how the same details are marked."""
     cells = tuple(tuple(r.cells) for r in item.rows)
-    return "v2:" + hashlib.sha1(repr(cells).encode("utf-8", "replace")).hexdigest()[:16]
+    return "v2:" + hashlib.sha1(repr(cells).encode("utf-8", "replace"), usedforsecurity=False).hexdigest()[:16]
 
 
 def _legacy_fingerprint(item) -> str:
     """The fingerprint saved before 3.38.6 (everything shown, marks included), still accepted when loading."""
-    return hashlib.sha1(repr(item.signature()).encode("utf-8", "replace")).hexdigest()[:16]
+    return hashlib.sha1(repr(item.signature()).encode("utf-8", "replace"), usedforsecurity=False).hexdigest()[:16]
 
 
 def comparison_id(mode: str, files: Dict[str, List[str]]) -> str:
     """The same comparison (mode and files, in any letter case) always gets the same id."""
     parts = [mode] + [f"{k}=" + "|".join(os.path.normcase(os.path.abspath(p)) for p in files[k])
                       for k in sorted(files)]
-    return hashlib.sha1("\n".join(parts).encode("utf-8", "replace")).hexdigest()[:20]
+    return hashlib.sha1("\n".join(parts).encode("utf-8", "replace"), usedforsecurity=False).hexdigest()[:20]
 
 
 def autosave_folder() -> str:

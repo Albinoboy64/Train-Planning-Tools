@@ -149,7 +149,7 @@ class Group:
     def ref(self) -> str:
         """A stable reference for the change (its kind and what it shares, never its counts), the same when the same
         change turns up in another pair of timetables."""
-        return REF_PREFIX + hashlib.sha1(repr((self.kind, self.key)).encode()).hexdigest()[:12]
+        return REF_PREFIX + hashlib.sha1(repr((self.kind, self.key)).encode(), usedforsecurity=False).hexdigest()[:12]
 
     @property
     def weight(self) -> int:

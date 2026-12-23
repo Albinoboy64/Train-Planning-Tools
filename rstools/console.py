@@ -30,6 +30,8 @@ def _parents() -> Dict[int, int]:
     import ctypes
     from ctypes import wintypes
 
+    from rstools import winapi
+
     class Entry(ctypes.Structure):
         _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
                     ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
@@ -37,8 +39,7 @@ def _parents() -> Dict[int, int]:
                     ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
                     ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_char * 260)]
 
-    kernel = ctypes.WinDLL("kernel32")
-    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel = winapi.dll("kernel32")
     snap = kernel.CreateToolhelp32Snapshot(0x2, 0)              # TH32CS_SNAPPROCESS
     if not snap or snap == wintypes.HANDLE(-1).value:
         return {}
@@ -46,12 +47,12 @@ def _parents() -> Dict[int, int]:
     try:
         entry = Entry()
         entry.dwSize = ctypes.sizeof(Entry)
-        ok = kernel.Process32First(wintypes.HANDLE(snap), ctypes.byref(entry))
+        ok = kernel.Process32First(snap, ctypes.byref(entry))
         while ok:
             out[entry.th32ProcessID] = entry.th32ParentProcessID
-            ok = kernel.Process32Next(wintypes.HANDLE(snap), ctypes.byref(entry))
+            ok = kernel.Process32Next(snap, ctypes.byref(entry))
     finally:
-        kernel.CloseHandle(wintypes.HANDLE(snap))
+        kernel.CloseHandle(snap)
     return out
 
 
@@ -61,10 +62,11 @@ def _attach_parent() -> bool:
     none has a console (started from Explorer, say), when this process already has one, or off Windows."""
     if sys.platform != "win32":
         return False
-    import ctypes
     import os
+
+    from rstools import winapi
     try:
-        kernel = ctypes.WinDLL("kernel32")
+        kernel = winapi.dll("kernel32")
         return any(kernel.AttachConsole(p) for p in ancestors(os.getpid(), _parents()))
     except (OSError, AttributeError, ValueError):
         return False

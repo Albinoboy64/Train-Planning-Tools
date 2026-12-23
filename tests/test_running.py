@@ -99,7 +99,7 @@ def test_the_follow_and_compare_decisions_need_no_window():
     probe = ("import sys; import rstools.trackmap.follow; "
              "sys.exit(1 if [m for m in sys.modules if m.split('.')[0] in ('tkinter', '_tkinter')] else 0)")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    assert subprocess.run([sys.executable, "-c", probe], cwd=root).returncode == 0
+    assert subprocess.run([sys.executable, "-c", probe], cwd=root, check=False).returncode == 0
     from rstools.trackmap import follow as F
     from rstools.trackmap.route import compare_trains, from_print
     from rstools.trackmap.running import Places, TrackGraph, locate

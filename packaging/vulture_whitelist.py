@@ -3,7 +3,7 @@ cannot see the use: Qt's and Python's own methods (mousePressEvent, updatePaintN
 library calls, openpyxl and ctypes fields that are only written, dispatchers kept on a window so Python keeps them,
 settings and dataclass fields read by name, and the small hooks the window tests drive. Add a name here only when
 it is used in one of those ways; anything else it reports is dead code to remove."""
-# ruff: noqa
+# ruff: noqa: F821, B018, E501
 # fmt: off
 
 _._bg_dispatcher  # attribute: tpt_qt/trackmap/network.py

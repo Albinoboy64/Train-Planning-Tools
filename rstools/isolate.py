@@ -49,10 +49,8 @@ def _below_normal() -> None:
     end_with_app()
     try:
         if sys.platform == "win32":
-            import ctypes
-            k32 = ctypes.WinDLL("kernel32")
-            k32.GetCurrentProcess.restype = ctypes.c_void_p
-            k32.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+            from rstools import winapi
+            k32 = winapi.dll("kernel32")
             k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)      # BELOW_NORMAL_PRIORITY_CLASS
         else:
             os.nice(5)

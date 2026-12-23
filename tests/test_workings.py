@@ -231,7 +231,7 @@ def test_siding_roads_are_the_same_every_run():
     seen = set()
     for seed in ("1", "2", "3", "4", "5"):
         res = subprocess.run([sys.executable, "-c", SIDING_SCRIPT], cwd=root, capture_output=True, text=True,
-                             timeout=60, env=dict(os.environ, PYTHONHASHSEED=seed))
+                             timeout=60, env=dict(os.environ, PYTHONHASHSEED=seed), check=False)
         assert res.returncode == 0, res.stderr
         seen.add(res.stdout)
     assert len(seen) == 1

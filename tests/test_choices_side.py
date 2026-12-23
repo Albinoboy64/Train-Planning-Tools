@@ -185,10 +185,10 @@ def test_dropping_on_a_trent_box_replaces_its_prints_and_on_a_pdf_box_adds(tab, 
 def test_export_and_progress_start_in_the_default_output_folder(tab, qtbot, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QFileDialog
 
-    import test_qt_live
+    import test_qt_sidebyside
     d = str(tmp_path / "in")
     os.makedirs(d)
-    test_qt_live._compared(tab, qtbot, d)
+    test_qt_sidebyside._compared(tab, qtbot, d)
     root = tmp_path / "outputs"
     root.mkdir()
     tab.window_.opts.output_root = str(root)

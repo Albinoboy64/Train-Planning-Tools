@@ -33,7 +33,11 @@ TITLE = "Train Planning Tools"
 # ---------------------------------------------------------------------------------------------- processes and windows
 def _visible_window(pid: int, title: str) -> bool:
     """True when the process has a visible top-level window whose title starts with title."""
-    u32 = ctypes.windll.user32
+    u32 = ctypes.WinDLL("user32")
+    u32.GetWindowThreadProcessId.argtypes = [W.HWND, ctypes.POINTER(W.DWORD)]
+    u32.IsWindowVisible.argtypes = [W.HWND]
+    u32.GetWindowTextW.argtypes = [W.HWND, W.LPWSTR, ctypes.c_int]
+    u32.EnumWindows.argtypes = [ctypes.c_void_p, W.LPARAM]
     found = []
     proto = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
 
@@ -60,10 +64,16 @@ class _Counters(ctypes.Structure):
                 ("PeakPagefileUsage", ctypes.c_size_t), ("PrivateUsage", ctypes.c_size_t)]
 
 
+def _kernel():
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenProcess.argtypes, k32.OpenProcess.restype = [W.DWORD, W.BOOL, W.DWORD], W.HANDLE
+    k32.GetProcessTimes.argtypes = [W.HANDLE] + [ctypes.POINTER(W.FILETIME)] * 4
+    k32.CloseHandle.argtypes = [W.HANDLE]
+    return k32
+
+
 def _handle(pid: int):
-    k32 = ctypes.windll.kernel32
-    k32.OpenProcess.restype = W.HANDLE
-    return k32.OpenProcess(0x1000 | 0x0010, False, pid)     # QUERY_LIMITED_INFORMATION | VM_READ
+    return _kernel().OpenProcess(0x1000 | 0x0010, False, pid)     # QUERY_LIMITED_INFORMATION | VM_READ
 
 
 def memory_mb(pid: int) -> Dict[str, float]:
@@ -71,9 +81,11 @@ def memory_mb(pid: int) -> Dict[str, float]:
     h = _handle(pid)
     c = _Counters(cb=ctypes.sizeof(_Counters))
     try:
-        ctypes.windll.psapi.GetProcessMemoryInfo(W.HANDLE(h), ctypes.byref(c), c.cb)
+        psapi = ctypes.WinDLL("psapi")
+        psapi.GetProcessMemoryInfo.argtypes = [W.HANDLE, ctypes.POINTER(_Counters), W.DWORD]
+        psapi.GetProcessMemoryInfo(h, ctypes.byref(c), c.cb)
     finally:
-        ctypes.windll.kernel32.CloseHandle(W.HANDLE(h))
+        _kernel().CloseHandle(h)
     mb = 1_000_000                       # (MB of 1,000,000 bytes, as the project says sizes)
     return {"working set": c.WorkingSetSize / mb, "peak working set": c.PeakWorkingSetSize / mb,
             "private": c.PrivateUsage / mb}
@@ -84,9 +96,9 @@ def cpu_seconds(pid: int) -> float:
     h = _handle(pid)
     t = [W.FILETIME() for _ in range(4)]
     try:
-        ctypes.windll.kernel32.GetProcessTimes(W.HANDLE(h), *[ctypes.byref(x) for x in t])
+        _kernel().GetProcessTimes(h, *[ctypes.byref(x) for x in t])
     finally:
-        ctypes.windll.kernel32.CloseHandle(W.HANDLE(h))
+        _kernel().CloseHandle(h)
     return sum((x.dwHighDateTime << 32 | x.dwLowDateTime) for x in t[2:]) / 1e7
 
 

@@ -314,7 +314,7 @@ def turn_merges(turns: Sequence[dict], how: str = "neighbours", train_heads: Ite
     for (prt, depot, turn, *_rest), items in sorted(by.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
         for g in groups(items, how):
             trains = str(g[0].ref.get("Trains", "")).split()                       # type: ignore[attr-defined]
-            out.append(TurnMerge(f"{prt} {depot} {turn}", [str(it.ref.get("Days")) for it in g],   # type: ignore
+            out.append(TurnMerge(f"{prt} {depot} {turn}", [str(it.ref.get("Days")) for it in g],  # type: ignore[attr-defined]
                                  set().union(*(it.days for it in g)), trains,
                                  any(t[:4].upper() in heads for t in trains)))
     return out

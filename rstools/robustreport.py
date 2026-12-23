@@ -382,7 +382,7 @@ def _by_train(results) -> Dict[str, list]:
 
 def train_rows(results, name: Callable[[str], str]) -> List[list]:
     rows = []
-    for _k, rs in _by_train(results).items():
+    for rs in _by_train(results).values():
         t = rs[0].train
         rows.append(([t.headcode, t.part, _days(t.weekdays), clock(t.dep), name(t.origin), name(t.dest), len(rs),
                       _num(mins(sum(r.late for r in rs) / len(rs))), sum(1 for r in rs if r.late >= 300),

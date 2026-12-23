@@ -35,15 +35,17 @@ def downloads_dir() -> str:
             from ctypes import wintypes
             import uuid
 
+            from rstools import winapi
+
             class GUID(ctypes.Structure):
                 _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
                             ("Data4", ctypes.c_ubyte * 8)]
             u = uuid.UUID("374DE290-123F-4565-9164-39C4925E467B")       # FOLDERID_Downloads
             g = GUID(u.time_low, u.time_mid, u.time_hi_version, (ctypes.c_ubyte * 8)(*u.bytes[8:]))
             out = ctypes.c_wchar_p()
-            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(out)) == 0:
+            if winapi.dll("shell32").SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(out)) == 0:
                 path = out.value
-                ctypes.windll.ole32.CoTaskMemFree(out)
+                winapi.dll("ole32").CoTaskMemFree(out)
                 if path and os.path.isdir(path) and not is_network_path(path):
                     return path
         except Exception:
@@ -132,8 +134,8 @@ def _real(path: str) -> str:
 
 def _drive_is_remote(drive: str) -> bool:
     try:
-        import ctypes
-        return ctypes.windll.kernel32.GetDriveTypeW(drive + "\\") == 4      # DRIVE_REMOTE
+        from rstools import winapi
+        return winapi.dll("kernel32").GetDriveTypeW(drive + "\\") == 4      # DRIVE_REMOTE
     except Exception:
         return False
 

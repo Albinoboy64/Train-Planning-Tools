@@ -253,7 +253,7 @@ def run_one(run: Run, args: List[str], work: str, data: str, app: Optional[str])
     start = time.monotonic()
     try:
         p = subprocess.run(app_command(app) + args, cwd=out, env=env, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=TIMEOUT, creationflags=flags)
+                           encoding="utf-8", errors="replace", timeout=TIMEOUT, creationflags=flags, check=False)
         code, log = p.returncode, (p.stdout + p.stderr)[-4000:]
     except subprocess.TimeoutExpired:
         code, log = -1, f"stopped after {TIMEOUT} s"
@@ -298,7 +298,7 @@ def libreoffice_check(paths: List[str], work: str) -> Tuple[List[str], List[str]
         try:
             proc.wait(timeout=OPEN_LIMIT)
         except subprocess.TimeoutExpired:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
             proc.wait()
             slow.append(path)
         else:

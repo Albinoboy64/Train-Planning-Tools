@@ -204,7 +204,7 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
         pytest.skip("not a git checkout")
 
     def ignored(path):
-        return subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=root).returncode == 0
+        return subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=root, check=False).returncode == 0
     for path in ("a.xml", "deep/x/b.XML", "c.XLSX", "d.xltx", "e.xlsm", "f.docx", "g.DOCM", "h.pdf", "i.PDF",
                  "j.vpt", "k.CIF", "trains.csv", "nested/list.CSV", "TrainPlanningTools-data/settings.json",
                  "x/TrainPlanningTools-data/error.log", "cif_saved_as.txt", "deep/x/CIF.TXT",

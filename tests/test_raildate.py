@@ -105,5 +105,5 @@ def test_rail_period_rules_in_the_window_and_on_the_command_line():
         for extra, msg in ((["--mileage-period", "rail_period"], "needs one"),
                            (["--rail-period", "2026-27 P09"], "used with --mileage-period"),
                            (["--mileage-period", "rail_period", "--rail-period", "P99"], "not a period")):
-            out = subprocess.run(base + extra, capture_output=True, text=True)
+            out = subprocess.run(base + extra, capture_output=True, text=True, check=False)
             assert out.returncode != 0 and msg in (out.stdout + out.stderr), extra

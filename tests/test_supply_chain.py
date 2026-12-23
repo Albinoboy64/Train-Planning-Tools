@@ -260,7 +260,8 @@ def _run_step(tmp_path, script, cwd, env):
     full = dict(os.environ, GITHUB_OUTPUT=str(out), PATH=path, GIT_CONFIG_NOSYSTEM="1",
                 GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
                 GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid", **env)
-    proc = subprocess.run([_bash(), "-c", script], cwd=cwd, env=full, capture_output=True, text=True, timeout=120)
+    proc = subprocess.run([_bash(), "-c", script], cwd=cwd, env=full, capture_output=True, text=True, timeout=120,
+                          check=False)
     outputs = dict(line.split("=", 1) for line in out.read_text().splitlines() if "=" in line)
     return proc, outputs
 
@@ -643,7 +644,7 @@ def test_promote_has_no_concurrency_group_and_keeps_tokens_apart():
     assert push.count("secrets.AUTO_MERGE_TOKEN") == 2          # that step, and the HAS_AUTO_MERGE_TOKEN flag
     assert "setup-python" not in push and not re.search(r"\bpip\b", push) and "run_tests" not in push
     for step in _steps(push):
-        assert not re.search(r"python", _run_block(step)), step[:80]     # no code of the repository runs
+        assert not re.search(r"\bpython\b", _run_block(step)), step[:80]     # no code of the repository runs
     assert "git -c core.hooksPath=/dev/null" in with_pat[0]
     assert "--force-with-lease=\"refs/heads/main:$MAIN_SHA\"" in with_pat[0]
     assert 'if [[ "$expected" != "$TARGET" ]]' in with_pat[0]

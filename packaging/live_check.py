@@ -460,7 +460,7 @@ def measure(inputs: Dict[str, Any], out: str, every: int, hours: float) -> None:
         flags = BELOW_NORMAL if sys.platform == "win32" else 0
         got = subprocess.run([sys.executable, os.path.abspath(__file__), "_replay", "--spec", spec, "--out", out,
                               "--every", str(every), "--hours", str(hours)], env=env, cwd=ROOT,
-                             creationflags=flags)
+                             creationflags=flags, check=False)
         if got.returncode != 0:
             raise CheckError(f"The replay failed (exit code {got.returncode}).")
     finally:

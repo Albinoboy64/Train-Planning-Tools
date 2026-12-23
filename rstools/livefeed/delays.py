@@ -177,7 +177,7 @@ def choose(plan, picks: Sequence[Pick], corridors: Sequence[Any] = ()) -> List[V
                 elif p.kind == "group" and head.startswith(p.text):
                     groups.append(p.text)
             if matchers:
-                cs = [SeatCall(c.loc, (c.dep if c.dep is not None else c.arr) or 0, c.stops, None,  # type: ignore
+                cs = [SeatCall(c.loc, (c.dep if c.dep is not None else c.arr) or 0, c.stops, None,  # type: ignore[arg-type]
                                c.arr, i == len(t.calls) - 1) for i, c in enumerate(t.calls)]
                 for name, m in matchers:
                     if m.matches(cs, fleets.get(tid, set()), head):

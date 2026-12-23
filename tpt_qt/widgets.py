@@ -66,8 +66,8 @@ def _drive_is_remote(letter: str) -> bool:
     if os.name != "nt":
         return False
     try:
-        import ctypes
-        return bool(ctypes.windll.kernel32.GetDriveTypeW(f"{letter}:\\") == 4)   # DRIVE_REMOTE (no server asked)
+        from rstools import winapi
+        return bool(winapi.dll("kernel32").GetDriveTypeW(f"{letter}:\\") == 4)   # DRIVE_REMOTE (no server asked)
     except (OSError, AttributeError):
         return False
 

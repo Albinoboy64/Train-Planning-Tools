@@ -165,10 +165,10 @@ def test_check_pc_compare_on_the_command_line(tmp_path):
     b.write_text(text.replace("0123456789abcdef", "0123456789abcde0"), encoding="utf-8")
     env = dict(os.environ, APPDATA=str(tmp_path), LOCALAPPDATA=str(tmp_path), TPT_DATA_DIR=str(tmp_path / "d"))
     done = subprocess.run([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py"), "check-pc", "--compare",
-                           str(a), str(b)], capture_output=True, text=True, env=env, timeout=120)
+                           str(a), str(b)], capture_output=True, text=True, env=env, timeout=120, check=False)
     assert done.returncode == 1 and "Different: sample 01 cwn a/a.xlsx" in done.stdout
     same = subprocess.run([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py"), "check-pc", "--compare",
-                           str(a), str(a)], capture_output=True, text=True, env=env, timeout=120)
+                           str(a), str(a)], capture_output=True, text=True, env=env, timeout=120, check=False)
     assert same.returncode == 0 and "same fingerprint" in same.stdout
 
 

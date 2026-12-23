@@ -41,7 +41,9 @@ def _job_for(proc: subprocess.Popen) -> Optional[int]:
                     ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
     kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     job = kernel.CreateJobObjectW(None, None)
@@ -52,7 +54,7 @@ def _job_for(proc: subprocess.Popen) -> Optional[int]:
     if (kernel.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))      # extended limits
             and kernel.AssignProcessToJobObject(job, int(proc._handle))):                    # type: ignore[attr-defined]
         return job
-    kernel.CloseHandle(wintypes.HANDLE(job))
+    kernel.CloseHandle(job)
     return None
 
 

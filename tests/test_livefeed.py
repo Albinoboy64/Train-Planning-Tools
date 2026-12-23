@@ -1993,7 +1993,7 @@ def test_audit5_only_one_copy_records_the_train_describers(tmp_path):
     code = ("import sys; from rstools.livefeed import recording; "
             f"print(recording.append([sys.argv[2]], sys.argv[1], now={now}))")
     got = subprocess.run([sys.executable, "-c", code, str(tmp_path), line], capture_output=True, text=True,
-                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), check=False)
     if sys.platform == "win32":
         assert got.stdout.strip() == "0", got.stderr
     assert recording.append([line], str(tmp_path), now=now) == 1

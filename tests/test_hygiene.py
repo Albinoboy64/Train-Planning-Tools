@@ -264,7 +264,7 @@ def _qt_probe(code: str):
     pytest = __import__("pytest")
     pytest.importorskip("PySide6")
     out = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {ROOT!r})\n{code}"],
-                         capture_output=True, text=True, timeout=180, cwd=ROOT)
+                         capture_output=True, text=True, timeout=180, cwd=ROOT, check=False)
     return out.returncode, out.stdout, out.stderr
 
 
@@ -333,7 +333,8 @@ def test_no_app_module_loads_what_the_build_leaves_out():
                       f"for m in {mods!r}:",
                       "    importlib.import_module(m)",
                       f"print(sorted(m for m in {left_out!r} if m in sys.modules))"])
-    out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=240)
+    out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=240,
+                         check=False)
     assert out.returncode == 0, out.stderr[-2000:]
     assert out.stdout.strip().splitlines()[-1] == "[]", out.stdout
 
@@ -346,7 +347,7 @@ def test_no_dead_code():
     import subprocess
     got = subprocess.run([sys.executable, "-m", "vulture", "cwn_compare", "rstools", "tpt_qt", "TrainPlanningTools.py",
                           "packaging", "--min-confidence", "60"], cwd=ROOT, capture_output=True, text=True,
-                         timeout=300)
+                         timeout=300, check=False)
     assert got.returncode == 0 and not got.stdout.strip(), got.stdout + got.stderr
 
 

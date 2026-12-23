@@ -29,8 +29,8 @@ def stretches(places: Dict[str, object], placer, names: Callable[[str], str] = l
         card = [(f"Punctuality: {names(tip)}", "title"),
                 (f"{share:.0f}% on time of {plural(t.reports, 'report')} "   # type: ignore[attr-defined]
                  f"({plural(len(t.trains), 'train')})", ""),                  # type: ignore[attr-defined]
-                (f"Average {mean[tip]:.1f} min late; the most {plural(t.most, 'minute')}", ""),   # type: ignore
-                (f"More than 5 minutes late: {plural(t.late_more, 'report')}", "")]            # type: ignore
+                (f"Average {mean[tip]:.1f} min late; the most {plural(t.most, 'minute')}", ""),  # type: ignore[attr-defined]
+                (f"More than 5 minutes late: {plural(t.late_more, 'report')}", "")]  # type: ignore[attr-defined]
         if days:
             card.append((f"From Live trains' kept times, {days}", ""))
         out.append(Stretch("punctuality", [spot], level(mean[tip]) if mean[tip] > 0 else 0, card, COLOURS))

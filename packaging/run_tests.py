@@ -177,6 +177,7 @@ def _on_desktop(argv: Sequence[str], cwd: Optional[str]) -> int:
                                    ctypes.POINTER(PROCESS_INFORMATION)]
     k32.ResumeThread.argtypes = [W.HANDLE]
     k32.WaitForSingleObject.argtypes = [W.HANDLE, W.DWORD]
+    k32.WaitForSingleObject.restype = W.DWORD
     k32.GetExitCodeProcess.argtypes = [W.HANDLE, ctypes.POINTER(W.DWORD)]
     k32.CloseHandle.argtypes = [W.HANDLE]
 

@@ -210,7 +210,7 @@ def test_every_smoke_fixture_command_runs(tmp_path):
         assert "sys.path" not in cmd, cmd                 # (make_inputs puts tests/ on the path once)
         code = tests + cmd
         done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True,
-                              timeout=300)
+                              timeout=300, check=False)
         assert done.returncode == 0, f"{cmd}\n{done.stderr[-2000:]}"
     made = {p.name for p in (tmp_path / "smoke").rglob("*") if p.is_file()}
     for name in ("a.xlsx", "b.xlsx", "sp.xml", "sp.docx", "swb.xml", "attune.pdf", "v1.vpt", "s4plan.xml",

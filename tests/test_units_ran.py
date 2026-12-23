@@ -119,10 +119,10 @@ def test_cli_checks_ran_and_the_consists_flag_first():
     with tempfile.TemporaryDirectory() as d:
         base = [sys.executable, script, "statspack", "--xml", os.path.join(d, "none.xml"),
                 "--trent", os.path.join(d, "none.docx")]
-        out = subprocess.run(base + ["--unit-reports", "ran"], capture_output=True, text=True)
+        out = subprocess.run(base + ["--unit-reports", "ran"], capture_output=True, text=True, check=False)
         assert out.returncode != 0 and "needs --consists" in (out.stdout + out.stderr)
         out = subprocess.run(base + ["--unit-reports", "washes", "--consists", os.path.join(d, "a.log.gz")],
-                             capture_output=True, text=True)
+                             capture_output=True, text=True, check=False)
         assert out.returncode != 0 and "--unit-reports ran" in (out.stdout + out.stderr)
 
 

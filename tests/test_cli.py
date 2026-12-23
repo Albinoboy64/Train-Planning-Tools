@@ -239,7 +239,8 @@ def test_help_loads_no_engine(argv):
             "with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):\n"
             "    try:\n        T.main(sys.argv[1:])\n    except SystemExit:\n        pass\n"
             f"print(','.join(m for m in {ENGINES!r} if m in sys.modules))")
-    res = subprocess.run([sys.executable, "-c", code, *argv], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    res = subprocess.run([sys.executable, "-c", code, *argv], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                         check=False)
     assert res.returncode == 0 and res.stdout.strip() == "", (res.stdout, res.stderr)
 
 

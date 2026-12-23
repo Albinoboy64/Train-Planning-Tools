@@ -32,7 +32,11 @@ def status_path() -> str:
 
 def _alive(pid: int) -> bool:
     import ctypes
+    from ctypes import wintypes as W
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.argtypes, k32.OpenProcess.restype = [W.DWORD, W.BOOL, W.DWORD], W.HANDLE
+    k32.GetExitCodeProcess.argtypes = [W.HANDLE, ctypes.POINTER(W.DWORD)]
+    k32.CloseHandle.argtypes = [W.HANDLE]
     h = k32.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
         return False
@@ -77,6 +81,7 @@ class HeavyRun:
         k32.CreateMutexW.argtypes = [ctypes.c_void_p, W.BOOL, W.LPCWSTR]
         k32.WaitForSingleObject.argtypes = [W.HANDLE, W.DWORD]
         k32.WaitForSingleObject.restype = W.DWORD
+        k32.CloseHandle.argtypes = [W.HANDLE]
         handle = k32.CreateMutexW(None, False, self.name)
         if not handle:
             raise ctypes.WinError(ctypes.get_last_error())

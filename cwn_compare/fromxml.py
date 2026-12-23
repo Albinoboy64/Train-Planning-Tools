@@ -180,7 +180,7 @@ def learn(model, xml, titles: Optional[Dict[str, str]] = None, crs: Optional[Dic
             if not at:
                 continue
             i = at[0]
-            lines = tuple(n for _r, _k, n in b.notes if n.startswith("(via ") or n.startswith("(Reverses at "))
+            lines = tuple(n for _r, _k, n in b.notes if n.startswith(("(via ", "(Reverses at ")))
             dest[tuple(c.loc for c in t.calls[i:])][lines] += 1
             if _clean(b.raw.get("loc")).upper() != "S":
                 v = re.findall(r"\(via [^)]*\)", frm)
@@ -402,7 +402,7 @@ def build(xml, acts: Optional[dict], learned: Learned, monday: datetime.date, ba
     out = []
     for (code, title, tips), groups in zip(chosen, found):
         tab = Tab(code, title, frozenset(tips))
-        for _k, variants in groups.items():
+        for variants in groups.values():
             ordered = sorted(variants.items(), key=lambda kv: min(kv[1]))
             first = _order_key(ordered[0][0])
             for j, (content, days) in enumerate(ordered):

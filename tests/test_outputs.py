@@ -25,7 +25,7 @@ def check_workbook(path: str):
     with zipfile.ZipFile(path) as z:
         assert z.testzip() is None, f"{path}: damaged part"
         for name in z.namelist():
-            if name.endswith(".xml") or name.endswith(".rels"):
+            if name.endswith((".xml", ".rels")):
                 import xml.etree.ElementTree as ET
                 ET.fromstring(z.read(name))                     # every XML part parses
     wb = openpyxl.load_workbook(path)

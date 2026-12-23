@@ -167,9 +167,9 @@ def _places() -> Dict[Tuple[int, int], List[Tuple[float, float, str]]]:
     from rstools.network import places as place_list
     from rstools.network import stations as station_list
     cells: Dict[Tuple[int, int], List[Tuple[float, float, str]]] = {}
-    for _tip, (name, e, n) in station_list.load().items():
+    for name, e, n in station_list.load().values():
         cells.setdefault((int(e // CELL), int(n // CELL)), []).append((e, n, name))
-    for _tip, p in place_list.load().items():
+    for p in place_list.load().values():
         if p.east and p.north:
             cells.setdefault((int(p.east // CELL), int(p.north // CELL)), []).append((p.east, p.north, p.name))
     return cells

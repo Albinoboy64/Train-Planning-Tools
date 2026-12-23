@@ -186,7 +186,7 @@ def _diagrams(xmls, span, weekday: int) -> Dict[Tuple[str, str], tuple]:
     train is the train's work, not the diagram's, so times are left out)."""
     from rstools.berthing import engine
     out: Dict[Tuple[str, str], tuple] = {}
-    for _k, ds in engine.versions(span, xmls).items():
+    for ds in engine.versions(span, xmls).values():
         for d in ds:
             if weekday in d.days:
                 out[(d.fleet, d.key)] = tuple((m.train, m.origin, m.dest) for m in d.moves)
