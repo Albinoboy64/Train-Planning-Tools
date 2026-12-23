@@ -7,6 +7,7 @@ import json
 import os
 import re
 from contextlib import contextmanager
+from typing import Sequence
 
 
 EXCEL_MAX_PATH = 218         # Excel cannot open a file whose full path is longer than this
@@ -177,12 +178,29 @@ def make_output_folder(folder: str) -> str:
 
 
 def temp_path(path: str) -> str:
-    """A short temporary name in the same folder (a long '<name>.tmp' could pass the path limit)."""
+    """A short temporary name in the same folder (a long '<name>.tmp' could pass the path limit). It begins with the
+    process that made it, so those of a helper process that was ended can be found (remove_temps_of)."""
     import secrets
-    return os.path.join(os.path.dirname(os.path.abspath(path)), f"~tpt{secrets.token_hex(6)}.tmp")
+    return os.path.join(os.path.dirname(os.path.abspath(path)),
+                        f"~tpt{os.getpid() & 0xffffff:06x}{secrets.token_hex(3)}.tmp")
 
 
 _TEMP_NAME = re.compile(r"~tpt[0-9a-f]{12}\.tmp", re.IGNORECASE)     # exactly what temp_path makes
+
+
+def remove_temps_of(folder: str, pids: Sequence[int]) -> None:
+    """Delete the temporary files (`temp_path`) in `folder` that these processes of ours, now ended, left there."""
+    marks = {f"{pid & 0xffffff:06x}" for pid in pids}
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for name in names:
+        if _TEMP_NAME.fullmatch(name) and name[4:10].lower() in marks:
+            try:
+                os.remove(os.path.join(folder, name))
+            except OSError:
+                pass
 
 
 def remove_stale_temps(*folders: str, older_than: float = 86400) -> None:
@@ -313,6 +331,14 @@ def same_file(a: str, b: str) -> bool:
         return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
+def given_twice(paths: Sequence[str]) -> str:
+    """The first file given a second time in `paths` ('' when each is given once)."""
+    for n, path in enumerate(paths):
+        if path and any(p and same_file(p, path) for p in paths[:n]):
+            return path
+    return ""
+
+
 @contextmanager
 def atomic_new_path(path: str):
     """Like atomic_path, for a new output: the finished file is moved to `path` only if nothing is there yet
@@ -333,7 +359,9 @@ def atomic_new_path(path: str):
 
 @contextmanager
 def atomic_path(path: str):
-    """Yield a temporary path next to `path`; on success it replaces `path`, on failure it is removed."""
+    """Yield a temporary path next to `path`; on success it replaces `path`, on failure it is removed. For the app's
+    own settings and data files: a run's outputs use atomic_new_path or move_new, which tell a Stop what was saved
+    (rstools.cancel)."""
     tmp = long_path(temp_path(path))
     taken = os.path.lexists(tmp)         # (a random name, so almost never) someone else's file: never removed
     try:
@@ -342,7 +370,6 @@ def atomic_path(path: str):
         from rstools import cancel
         cancel.before_save()
         os.replace(tmp, long_path(path))
-        cancel.saved(path)
     except BaseException:
         if not taken:
             try:

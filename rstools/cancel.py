@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from typing import Iterator
 
 REPORTS = ("log", "prog", "progress", "status", "phase", "step")     # messages a worker sends while it works
-MOST_NOTED = 20                     # outputs a queue remembers as saved since its run started (the last ones)
+MOST_NOTED = 500                    # outputs a queue remembers as saved since its run started (the last ones)
 _run = threading.local()            # the StopQueue a worker thread reports to (known from its first message)
 
 
@@ -65,7 +65,8 @@ class StopQueue(queue.Queue):
         """Tell whoever reads the queue that a message is in it (a window's queue rings its bell; here nothing)."""
 
     def _say_stopped(self):
-        self.put_anyway(("stopped", list(self.saved)) if self.saved else ("stopped",))
+        if not getattr(_run, "held", 0):             # (held: whoever holds it says so, once it has tidied up)
+            self.put_anyway(("stopped", list(self.saved)) if self.saved else ("stopped",))
         raise Cancelled()
 
 
@@ -86,6 +87,24 @@ def before_save():
         q._say_stopped()
 
 
+def stopping() -> bool:
+    """Whether the run on this thread has been asked to stop (for a loop that ends itself, tidying up)."""
+    q = getattr(_run, "queue", None)
+    return bool(q is not None and q.stopping and threading.current_thread() is not threading.main_thread())
+
+
+@contextmanager
+def held() -> Iterator[None]:
+    """A Stop inside still ends the work there (Cancelled), but the window is not told: the caller catches it, tidies
+    up or writes down what was done, and then says so itself (check(), or its own result)."""
+    before = getattr(_run, "held", 0)
+    _run.held = before + 1
+    try:
+        yield
+    finally:
+        _run.held = before
+
+
 @contextmanager
 def finishing() -> Iterator[None]:
     """Work that must finish once it has begun (a CWN's change report, once the CWN is saved): a Stop meanwhile does
@@ -99,7 +118,8 @@ def finishing() -> Iterator[None]:
 
 
 def saved(path: str):
-    """An output has taken its name: a stop from now on says it was saved."""
+    """An output has taken its name: a stop from now on says it was saved. Outputs only: never a settings or data
+    file, which the planner did not ask for and Open must not open."""
     q = getattr(_run, "queue", None)
     if q is not None and threading.current_thread() is not threading.main_thread():
         q.saved = (q.saved + [path])[-MOST_NOTED:]

@@ -211,6 +211,11 @@ def _head(path: str, gz: bool) -> bytes:
         return b""
 
 
+def _read_stoppable(path: str) -> Consists:
+    from rstools import cancel
+    return read_file(path, cancel.check)               # (Stop ends a long read)
+
+
 def read(paths: Sequence[str], progress: Callable[[float, str], None] = lambda f, m: None,
          cancel: Callable[[], None] = lambda: None) -> Consists:
     """Every file together (a file named twice is read once; a train in two files: the later message wins); each
@@ -224,7 +229,7 @@ def read(paths: Sequence[str], progress: Callable[[float, str], None] = lambda f
         if not os.path.isfile(path):
             raise ConsistsError(f"{os.path.basename(path)} was not found. Choose the PTAC archive file again.")
         cancel()
-        one = filecache.remember(read_file, path)
+        one = filecache.remember(_read_stoppable, path)
         book.files += one.files
         book.messages += one.messages
         book.replaced += one.replaced

@@ -357,8 +357,7 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
     return book
 
 
-def read(paths: Sequence[str], progress: Callable[[float, str], None] = lambda f, m: None,
-         cancel: Callable[[], None] = lambda: None) -> Loadings:
+def read(paths: Sequence[str], progress: Callable[[float, str], None] = lambda f, m: None) -> Loadings:
     """Every file's counts together (a file named twice is read once); each file read once while it is unchanged
     (rstools.filecache)."""
     from rstools import filecache
@@ -405,10 +404,11 @@ def read_or_kept(path: str) -> Loadings:
         got = _load_kept(where, path)
         if got is not None:
             return got
-    from rstools import formats
-    book = read_file(path)
+    from rstools import cancel, formats
+    book = read_file(path, cancel=cancel.check)        # (Stop ends a long read)
     if where and not formats.noted(path):              # (a file with something to say is read, and says it, each time)
-        _keep(where, book)
+        with cancel.finishing():       # (a finished read is kept, stopped or not: it takes over a minute)
+            _keep(where, book)
     return book
 
 

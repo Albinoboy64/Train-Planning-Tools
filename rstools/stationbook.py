@@ -1073,6 +1073,48 @@ def _books_job(xml: str, entries: Sequence[Tuple[str, str]], kw: dict) -> List[t
     return out
 
 
+def _books_in_pool(pool, xml: str, entries: Sequence[Tuple[str, str]], kw: dict, done: Dict[int, tuple],
+                   progress: Callable[[float, str], None]) -> None:
+    """Each station's book made by the pool's helpers, put in `done` by its place in `entries`. The helpers save the
+    books, so this process notes each one for a Stop to report (rstools.cancel), and a Stop is looked for here, not
+    only as a book ends: the helpers are ended, what they were part-way through is removed and any book that had
+    just taken its name is kept and noted."""
+    from concurrent.futures import FIRST_COMPLETED, wait
+    from rstools import cancel
+    from rstools.fsutil import output_folder, safe_stem
+    from rstools.pools import stoppable
+    folder = output_folder(kw["out_dir"])
+    before = set(_names_in(folder))
+    try:
+        with stoppable(pool, folder), cancel.held():
+            jobs = {pool.submit(_books_job, xml, [e], kw): i for i, e in enumerate(entries)}
+            pending = set(jobs)
+            while pending:
+                ended, pending = wait(pending, timeout=0.25, return_when=FIRST_COMPLETED)
+                for fut in ended:
+                    res = done[jobs[fut]] = fut.result()[0]  # each station's own errors are in its result
+                    if res[1]:
+                        cancel.saved(res[1])
+                cancel.check()
+                if ended:
+                    progress(0.02 + 0.98 * len(done) / len(entries), f"{len(done)} of {len(entries)} books made")
+    except cancel.Cancelled:
+        known = before | {os.path.basename(r[1]) for r in done.values() if r[1]}
+        left = [safe_stem(entries[i][0]).lower() for i in range(len(entries)) if i not in done]
+        for name in _names_in(folder):                      # (a book saved just before its helper was ended)
+            if name not in known and name.lower().endswith(".xlsx") and any(s in name.lower() for s in left):
+                cancel.saved(os.path.join(folder, name))
+        cancel.check()                                      # (the window told, now that all is known)
+        raise
+
+
+def _names_in(folder: str) -> List[str]:
+    try:
+        return os.listdir(folder)
+    except OSError:
+        return []
+
+
 def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", operator: str = "",
                timetable: str = "", services: str = "", day_types: Sequence[str] = ("SX", "SO", "Su"),
                log: Callable[[str], None] = lambda m: None,
@@ -1095,19 +1137,14 @@ def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", 
     from rstools import cores
     workers = cores.helpers(len(entries) // 2) if len(entries) >= 4 else 0
     if workers >= 2 and multiprocessing.parent_process() is None:
-        from concurrent.futures import ProcessPoolExecutor, as_completed
+        from concurrent.futures import ProcessPoolExecutor
         from multiprocessing import get_context
         from rstools.isolate import end_with_app
         log(f"Making {len(entries)} books on {workers} CPU cores...")
         progress(0.02, f"Making {len(entries)} books...")
         try:                                        # one job per station: each helper reads the XML once (cached)
-            from rstools.pools import stoppable
-            with stoppable(ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"),
-                                               initializer=end_with_app)) as pool:
-                jobs = {pool.submit(_books_job, xml, [e], kw): i for i, e in enumerate(entries)}
-                for fut in as_completed(jobs):
-                    done[jobs[fut]] = fut.result()[0]       # each station's own errors are in its result
-                    progress(0.02 + 0.98 * len(done) / len(entries), f"{len(done)} of {len(entries)} books made")
+            pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"), initializer=end_with_app)
+            _books_in_pool(pool, xml, entries, kw, done, progress)
             results = [done[i] for i in range(len(entries))]
             for st, _path, _w, summary, err in results:
                 log(f"{st}: {summary or err}")

@@ -21,8 +21,9 @@ def closing() -> bool:
     return _CLOSING.is_set()
 
 
-def stop_now(pool) -> None:
-    """Cancel the pool's queued jobs and end its helper processes, without waiting for them."""
+def stop_now(pool, folder: str = "") -> None:
+    """Cancel the pool's queued jobs and end its helper processes, without waiting for them. With `folder` (where they
+    save), they are waited for (a moment: they were ended) and the temporary files they left there are removed."""
     lock = getattr(pool, "_shutdown_lock", None)      # submit() starts helpers holding it: wait, or one is missed
     with lock if lock is not None else nullcontext():
         procs = list((getattr(pool, "_processes", None) or {}).values())
@@ -35,18 +36,26 @@ def stop_now(pool) -> None:
             p.terminate()
         except Exception:
             pass
+    if folder:
+        from rstools.fsutil import remove_temps_of
+        for p in procs:
+            try:
+                p.join(2.0)
+            except Exception:
+                pass
+        remove_temps_of(folder, [p.pid for p in procs if p.pid])
 
 
 @contextmanager
-def stoppable(pool):
+def stoppable(pool, folder: str = ""):
     """Use a pool like `with pool:`, but a stop (Cancelled), an error or the window closing ends it at once;
-    finishing normally waits for the jobs as usual."""
+    finishing normally waits for the jobs as usual. `folder`: see stop_now."""
     with _LOCK:
         _LIVE.add(pool)
     try:
         yield pool
     except BaseException:
-        stop_now(pool)
+        stop_now(pool, folder)
         raise
     else:
         pool.shutdown(wait=True)
