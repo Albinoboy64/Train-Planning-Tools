@@ -15,6 +15,7 @@ from rstools.naming import file_label, plural
 from .model import CHANGED, DIFF_STATES, SAME, marked
 from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, OTHERS, PASSENGER_MODES, STATS_MODES, UNPAIRED_MODES,
                     _join, _split)
+from .watch import named
 
 
 def boxes_of(mode: str) -> List[str]:
@@ -154,6 +155,26 @@ def borrowed(mode: str, boxes: Dict[str, str], elsewhere: Dict[str, str]) -> Dic
         if key in keys and paths and all(p.lower().endswith(exts[key]) for p in paths):
             out[key] = text
     return out
+
+
+def files_kept(mode: str, boxes: Dict[str, str]) -> Dict[str, str]:
+    """The task's boxes as the page remembers them between sessions (Options.live_files): not the other operators'
+    files, which every tool shares, nor the sample files, which are not the planner's."""
+    from rstools.samplefill import is_sample
+    return {k: text for k, text in boxes.items() if k in boxes_of(mode) and k != others_box(mode) and text.strip()
+            and not any(is_sample(p) for p in _split(text))}
+
+
+def files_back(mode: str, kept: Dict[str, str]) -> Dict[str, str]:
+    """The remembered files the task's boxes take (kept from another task, or damaged by hand: left out)."""
+    return {k: v for k, v in kept.items() if k in boxes_of(mode) and k != others_box(mode) and fits(mode, k, v)}
+
+
+def not_found_text(paths: Sequence[str]) -> str:
+    """The status line at start when remembered files have gone since ('' when none has)."""
+    if not paths:
+        return ""
+    return f"Not found since last time: {named(paths)}. Choose {'it' if len(paths) == 1 else 'them'} again."
 
 
 def saved_state(mode: str, boxes: Dict[str, str], opts: Dict[str, bool]) -> Dict[str, Any]:

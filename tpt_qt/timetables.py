@@ -34,6 +34,8 @@ START = ("Keep a period's files together, and every tool fills its boxes from th
 PARTS_NOTE = ("Worked out once when the XML was added. Rename or recolour a part here and every tool uses the new "
               "name.")
 NO_CHECKS = "Tick at least one check."
+SET_LOCKED = "A run is in progress. Stop it, or let it finish, to choose another set."
+PARTS_MOST = 8              # rows of the parts table shown at once (more scroll)
 
 
 def _lay(box) -> QVBoxLayout:
@@ -47,6 +49,8 @@ def _paths(text: str) -> List[str]:
 
 
 class TimetablesPage(RunPage, QWidget):
+    LOCKED_WHY = SET_LOCKED
+
     def __init__(self, window) -> None:
         super().__init__()
         self.window_ = window
@@ -182,9 +186,10 @@ class TimetablesPage(RunPage, QWidget):
             self.status.setText("The timetable sets could not be saved. Check the settings folder can be written "
                                 "to, then try again.")
 
-    def _ask_name(self, title: str, text: str = "") -> str:
+    def _ask_name(self, title: str, text: str = "") -> Optional[str]:
+        """The name typed ('' when left blank, which _put says), or None when cancelled."""
         name, ok = QInputDialog.getText(self, title, "Name (e.g. May 27 Proof 1):", text=text)
-        return name.strip() if ok else ""
+        return name.strip() if ok else None
 
     def _recent(self, key: str) -> List[str]:
         """The recent files a box offers: its file type's (an Attune XML used on any page) and its own."""
@@ -192,15 +197,15 @@ class TimetablesPage(RunPage, QWidget):
 
     def new_set(self) -> None:
         name = self._ask_name("New timetable set")
-        while name and not self._put(ttset.TimetableSet(name)):
-            name = self._ask_name("New timetable set", name)          # (that name is taken: said, and asked again)
+        while name is not None and not self._put(ttset.TimetableSet(name)):
+            name = self._ask_name("New timetable set", name)   # (blank, too long or taken: said, and asked again)
 
     def rename_set(self) -> None:
         tset = self.current()
         if tset is None:
             return
         name = self._ask_name("Rename the timetable set", tset.name)
-        while name and name != tset.name:
+        while name is not None and name != tset.name:
             from dataclasses import replace
             was = tset.name
             moved = was in self.parts and name not in self.parts
@@ -374,14 +379,31 @@ class TimetablesPage(RunPage, QWidget):
             self.status.setText(NO_SET)
             return
         placed, left = ttset.place([os.path.normpath(p) for p in paths])
-        for key, found in placed.items():
-            have = _paths(self.boxes[key].text())
-            self.boxes[key].set_text("; ".join(have + [p for p in found if p not in have]))
-            self._edited(key, None, True)
-        self.status.setText(ttset.placed_words(placed, left))
+        self._add(placed, left)
 
     def _dropped(self, key: str, paths: List[str]) -> None:
-        self.boxes[key].set_text("; ".join(paths))
+        """Files dropped on a box: added to it, as Add... does (those it cannot take are said: ttset.fitting)."""
+        found, wrong = ttset.fitting(key, paths)
+        self._add({key: found} if found else {})
+        if wrong:
+            self.say_problem(wrong)
+
+    def _add(self, placed: Dict[str, List[str]], left: Sequence[str] = ()) -> None:
+        """Files put in their boxes after those already there, and what was added said in the status line."""
+        new: Dict[str, List[str]] = {}
+        there = 0
+        for key, found in placed.items():
+            have = _paths(self.boxes[key].text())
+            held = {os.path.normcase(p) for p in have}
+            fresh = [p for p in dict.fromkeys(found) if os.path.normcase(p) not in held]
+            there += len(found) - len(fresh)
+            if fresh:
+                new[key] = fresh
+                self.boxes[key].set_text("; ".join(have + fresh))
+                self._edited(key, None, True)
+        said = ttset.placed_words(new, left, there)
+        if said:
+            self.status.setText(said)
 
     def _earlier_picked(self) -> None:
         tset = self.current()
@@ -431,10 +453,24 @@ class TimetablesPage(RunPage, QWidget):
             for col, text in enumerate((name, span.dates(), "–" if span == main else cause)):
                 self.parts_table.setItem(row, col, QTableWidgetItem(text))
         fit_table(self.parts_table)
+        self._fit_parts()
         self.parts_note.setText(error or (PARTS_NOTE if len(spans) > 1 else
                                           "No date splits." if spans else
                                           "Add the Attune XML to work out the date split parts."))
         self._grey_names()
+
+    def _fit_parts(self) -> None:
+        """The parts table as tall as the parts it lists (hidden with none): at Qt's own height, ten rows, an empty
+        table pushed Last check and Open checklist off the page."""
+        table, rows = self.parts_table, self.parts_table.rowCount()
+        table.setVisible(rows > 0)
+        tall = sum(table.rowHeight(r) for r in range(min(rows, PARTS_MOST)))
+        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + tall + 2 * table.frameWidth() + 2)
+
+    def refont(self) -> None:
+        """After a change of text size: the parts table fitted to its rows again."""
+        fit_table(self.parts_table)
+        self._fit_parts()
 
     def name_and_colour(self) -> None:
         """The parts named and coloured as Stock Tools' Name the date splits... does (the same lists)."""
@@ -486,8 +522,9 @@ class TimetablesPage(RunPage, QWidget):
                 q.put(("prog", fraction, message))
 
         def work() -> None:
-            from rstools import checkall, errorlog
+            from rstools import cancel, checkall, errorlog
             from rstools.errors import own_words
+            cancel.reports_to(q)              # (a Stop before the first message is answered as well)
             try:
                 done = checkall.run(tset, earlier, folder, log=lambda m: q.put(("log", m)), progress=progress,
                                     stop=lambda: q.stopping)

@@ -92,7 +92,11 @@ def add_rows(new: Iterable[Dict[str, str]], path: Optional[str] = None) -> List[
 def learn(places: Iterable[Tuple[str, str, str]], is_depot: Callable[[str], bool], source: str,
           log: Callable[[str], None] = lambda m: None) -> List[str]:
     """Add the places units were found stabling at (TIPLOC or name, location name, operator) that are not depots
-    and not listed yet; each is noted in the log. Returns the names added. Never raises."""
+    and not listed yet; each is noted in the log. Returns the names added. Never raises. Nothing is added from the
+    app's own sample files: their places are made up."""
+    from rstools.samplefill import is_sample
+    if is_sample(source):
+        return []
     try:
         found = f"{os.path.basename(source)} {datetime.date.today():%d/%m/%Y}" if source else \
             f"{datetime.date.today():%d/%m/%Y}"

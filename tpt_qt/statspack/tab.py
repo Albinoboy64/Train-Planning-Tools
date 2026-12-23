@@ -18,14 +18,14 @@ from rstools.cancel import Cancelled
 from rstools.fsutil import split_paths
 from rstools.naming import plural
 from rstools.statspack import choices
-from tpt_qt import APP_TITLE, workers
+from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header
 from tpt_qt.widgets import (DayPicker, FileBox, Form, LabelColumn, LogView, MoreOptions, OutputCard, Pills, RunBar,
                             StatusLine)
 from tpt_qt.widgets import TaskBox, TwoColumns, enter_runs, finish_title, first_lower, folder_ready, form_label_text
 from tpt_qt.widgets import QWIDGETSIZE_MAX, open_actions, open_files, open_many, plain_label, remote, set_enabled
-from tpt_qt.widgets import set_warn, settings_link, subheading
+from tpt_qt.widgets import LABEL_MOST, set_warn, settings_link, subheading, wrap_ticks
 from rstools.filetypes import dialog_filter
 
 TITLE = f"{APP_TITLE} - Stats Pack"
@@ -84,6 +84,7 @@ class StatsTab(RunPage, QWidget):
         self.train_days = None                # the days the XML's trains run (a timetable summary's days)
         self._prints: list = []
         self._headcode_groups: list = []
+        self._places: list = []                     # (each XML's places, to check a typed station before the run)
         self._stations: list = []
         self._groups: list = []
         self._saved_fleets: Dict[str, bool] = {}
@@ -192,7 +193,7 @@ class StatsTab(RunPage, QWidget):
         ul = QVBoxLayout(self.units_box)
         ul.setContentsMargins(0, 0, 0, 0)
         ul.addWidget(subheading("Reports"))
-        ticks = QGridLayout()
+        self.unit_grid = ticks = QGridLayout()
         ticks.setContentsMargins(0, 0, 0, 0)
         self.unit_ticks: Dict[str, QCheckBox] = {}
         for i, (key, text) in enumerate(choices.UNIT_REPORT_CHOICES):
@@ -391,6 +392,28 @@ class StatsTab(RunPage, QWidget):
         self.seat_at_note.setContentsMargins(INDENT, 0, 0, 0)
         grid.addWidget(self.seat_at_note, 12, 0, 1, 2)
         grid.setColumnStretch(1, 1)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.refont()
+
+    def refont(self) -> None:
+        """The labels, choices and the reports' ticks fitted to the page's width (a change of its size or of the
+        text's)."""
+        beside = [*self.outputs_shown.values(), *self.cmp_ticks.values()]
+        wrap_ticks(beside, QWIDGETSIZE_MAX)
+        across = self.width() - self.page_scroll.verticalScrollBar().sizeHint().width()
+        inside = across - 2 * (theme.PAGE_PAD + theme.CARD_PAD) - 3 * theme.GAP
+        self.labels.fit(LABEL_MOST, inside, max(b.sizeHint().width() for b in beside) + theme.GAP)
+        wrap_ticks(beside, inside - self.labels.width - theme.GAP)
+        ticks = list(self.unit_ticks.values())
+        each = max(t.sizeHint().width() for t in ticks) + theme.GAP
+        columns = max(1, min(3, inside // each))
+        for i, tick in enumerate(ticks):
+            at = self.unit_grid.itemAtPosition(i // columns, i % columns)
+            if at is None or at.widget() is not tick:
+                self.unit_grid.removeWidget(tick)
+                self.unit_grid.addWidget(tick, i // columns, i % columns)
 
     def _build_output(self, left: QVBoxLayout) -> None:
         from rstools.statspack.labels import OUTPUTS
@@ -738,6 +761,7 @@ class StatsTab(RunPage, QWidget):
         self.task_box.show_mode(self._mode)
         self._update_day_note()
         self._update_name_hint()
+        self.offer_samples()
         if self._mode != "packs":
             self._read_inputs()
 
@@ -779,8 +803,7 @@ class StatsTab(RunPage, QWidget):
     def take_files(self, paths: Sequence[str], target=None) -> None:
         """Files dropped on a box (`target`: its key) or anywhere on the tab: where choices.drop_plan says, a folder
         dropped giving the files in it."""
-        if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+        if self.drops_wait():
             return
         from rstools.dropping import expand_folders
         key = target if isinstance(target, str) else None
@@ -794,8 +817,7 @@ class StatsTab(RunPage, QWidget):
 
     def _take_found(self, found: List[str], key: Optional[str]) -> None:
         """Dropped files, folders opened (take_files): placed where the shared rules say."""
-        if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+        if self.drops_wait():
             return
         held = {k: b.text() for k, b in (*self.boxes.items(), *self.extra_boxes.items())}
         plan = choices.drop_plan(found, self._mode, held, key)
@@ -818,8 +840,12 @@ class StatsTab(RunPage, QWidget):
         """What stops a run or a drop, said in the result bar, the cursor put in the box it is about."""
         super().say_problem(text)
         target = self.boxes.get(box) or self.extra_boxes.get(box)
+        typed = {"month": self.month, "rail": self.rail_period, "station": self.seat_station, **self.seat_groups,
+                 "journey_0": self.journey[0], "journey_1": self.journey[1]}.get(box)
         if target is not None and target.isVisibleTo(self) and target.isEnabled():
             target.edit.setFocus()
+        elif typed is not None and typed.isVisibleTo(self) and typed.isEnabled():
+            typed.setFocus()
 
     # ================================================================================================ reading
     def _read_inputs(self, only: Optional[str] = None) -> None:
@@ -857,6 +883,7 @@ class StatsTab(RunPage, QWidget):
             self.xml_days = result[0] if result and not error else None
             self.train_days = result[4] if result and not error else None
             self._headcode_groups, self._stations = (result[1], result[2]) if result and not error else ([], [])
+            self._places = result[5] if result and not error else []
             self._load_groups()
             for start in (result[3] if result and not error else []):
                 self.window_.rules_reminder(start)
@@ -1119,9 +1146,9 @@ class StatsTab(RunPage, QWidget):
         if not folder_ready(self, TITLE, folder):
             self.refused("Choose another output folder, then run again.")
             return
-        problem = choices.check(state, fleets, "after")
+        problem = choices.check(state, fleets, "after", self._places)
         if problem:
-            self.refused(problem, choices.problem_box(state, "after"))
+            self.refused(problem, choices.problem_box(state, "after", self._places))
             return
         files, opts, extra = choices.run_args(dict(state, output_dir=folder), fleets)
         mode = self._run_mode = state["mode"]

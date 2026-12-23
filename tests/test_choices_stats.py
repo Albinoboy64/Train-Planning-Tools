@@ -285,3 +285,43 @@ def test_the_window_refuses_what_the_command_line_refuses():
     assert choices.check(state, None, "after") == "The time window's two times are the same, so no train can be in it."
     state["seats"] = dict(seats, **{"from": "07:00", "to": "10:00"})
     assert choices.check(state, None, "after") == ""
+
+
+# ------------------------------------------------------------------------------------- phase 4 (5.0.33)
+@pytest.mark.parametrize("typed", ["January 2027", "Jan 2027", "Jan 27", "January 27", "01/2027"])
+def test_a_month_can_be_typed_the_ways_planners_write_it(typed):
+    from rstools.statspack.period import parse_month
+    assert parse_month(typed) == parse_month("January 2027")
+
+
+def test_a_mistyped_month_group_or_station_is_caught_before_the_run(tmp_path):
+    """UXT-11: each failed in red after the run had started."""
+    from rstools.statspack.seats import Stations
+    files = {**{k: "" for k in choices.BOXES}, **_plans(tmp_path)}
+    places = [Stations({"ALPHA": "Alpha"})]
+
+    def asked(mode, **more):
+        st = choices.normalise({"mode": mode, "files": files, **more}, None)
+        return choices.check(st, None, "after", places), choices.problem_box(st, "after", places)
+    seat = choices.seat_state(choices.defaults())
+    said, box = asked("seats", seats={**seat, "kind": "Station to station", "journey": ["Alpha", "Alhpa"]})
+    assert said == "'Alhpa' is not a station in the XML. Choose one from the list." and box == "journey_1"
+    groups = {**seat["groups"], "Corridor": "Nowhere"}
+    said, box = asked("seats", seats={**seat, "kind": "Corridor", "groups": groups})
+    assert "Nowhere" in said and box == "Corridor"
+
+
+def test_a_sample_run_adds_no_stabling_locations_and_no_recent_files():
+    from rstools import recent_types, samplefill
+    one = os.path.join(samplefill.folder(), "sp.xml")
+    assert samplefill.is_sample(one) and samplefill.any_sample(["C:/p/a.xml; " + one])
+    assert not samplefill.is_sample("C:/p/sp.xml") and not samplefill.is_sample("")
+    from rstools.statspack import stabling
+    before = stabling.keys()
+    assert stabling.learn([("ZZZZ", "Nowhere Sidings", "SNGX")], lambda p: False, one) == []
+    assert stabling.keys() == before
+    recent: dict = {}
+    recent_types.add(recent, "xml", [one])
+    assert recent == {}
+    recent_types.add(recent, "xml", [one, "C:/p/a.xml"])
+    assert [os.path.basename(p) for p in recent["type:xml"]] == ["a.xml"]

@@ -54,9 +54,12 @@ FIXTURES: Tuple[str, ...] = (
         "t.make(os.path.join(d,'b.xlsx'), b, v)"
     ),
     (
-        "import test_statspack as t; "                    # (the earlier plan is a file of its own: the same one on both
-        "[t.write_xml(f'smoke/{n}.xml') or t.write_docx(f'smoke/{n}.docx', t.plan_lines()) "     # sides is refused)
-        "for n in ('sp', 'sp_old')]"
+        "import test_statspack as t; "                    # (the earlier plan is a file of its own, with a train
+        "t.write_xml('smoke/sp.xml'); t.write_docx('smoke/sp.docx', t.plan_lines()); "    # retimed, other units and
+        "x=open('smoke/sp.xml', encoding='utf-8').read(); "                       # more miles: a comparison finds them)
+        "open('smoke/sp_before.xml', 'w', encoding='utf-8').write(x.replace('05:40:00', '05:38:00')); "
+        "t.write_docx('smoke/sp_before.docx', "
+        "[s.replace('377/4', '377/1').replace('05.40', '05.38') for s in t.plan_lines(12.0)])"
     ),
     "import test_stationbook as t; t.write_xml('smoke/swb.xml')",
     "import os; import test_timetable as t; t._books(os.path.abspath('smoke'))",
@@ -175,8 +178,8 @@ RUNS: Tuple[Run, ...] = (
         'exe did not produce a capacity report',
     ),
     Run(
-        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--old-xml', 'smoke\\sp_old.xml',
-         '--old-trent', 'smoke\\sp_old.docx', '--days', 'MO,TO', '--out', 'smoke', '--name', 'units_cmp',
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--old-xml', 'smoke\\sp_before.xml',
+         '--old-trent', 'smoke\\sp_before.docx', '--days', 'MO,TO', '--out', 'smoke', '--name', 'units_cmp',
          '--unit-reports', 'washes,depots'],
         ['smoke\\units_cmp.xlsx'],
         'exe did not produce a unit report comparison',
@@ -431,8 +434,8 @@ RUNS: Tuple[Run, ...] = (
         'make a timetable summary',
     ),
     Run(
-        ['statspack', '--old-xml', 'smoke\\sp_old.xml', '--xml', 'smoke\\sp.xml', '--timetable-summary', '--days', 'MO',
-         '--out', 'smoke', '--name', 'tt_summary_cmp'],
+        ['statspack', '--old-xml', 'smoke\\sp_before.xml', '--xml', 'smoke\\sp.xml', '--timetable-summary', '--days',
+         'MO', '--out', 'smoke', '--name', 'tt_summary_cmp'],
         ['smoke\\tt_summary_cmp.xlsx'],
         'compare two timetable summaries',
     ),
@@ -550,8 +553,8 @@ RUNS: Tuple[Run, ...] = (
         'work out the signalling from a recording',
     ),
     Run(
-        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--old-xml', 'smoke\\sp_old.xml',
-         '--old-trent', 'smoke\\sp_old.docx', '--days', 'MO,TO', '--out', 'smoke', '--name', 'sp_cmp'],
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--old-xml', 'smoke\\sp_before.xml',
+         '--old-trent', 'smoke\\sp_before.docx', '--days', 'MO,TO', '--out', 'smoke', '--name', 'sp_cmp'],
         ['smoke\\sp_cmp.xlsx'],
         'compare two plans',
     ),

@@ -416,7 +416,7 @@ Work out the relief points list from TRENT crew prints, linked to the XML's plac
 TrainPlanningTools-cli crew-reliefs --xml PLAN.xml [STP.xml ...] [--days SX] [--least 5] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]
 ```
 
-Where units stand long enough for a crew change at the relief points, by station and hour, with the walk between platforms and to signing on: the compendium's walking times, else estimated from the map.
+Where units stand long enough for a crew change at the relief points, by station and hour, with the walk between platforms and to signing on: the compendium's walking times, else estimated from the map (15 minutes at most to signing on). Where there is no depot or walk, how the crew travels is read from the turns.
 
 ## crew-cancellations
 

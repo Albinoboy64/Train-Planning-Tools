@@ -122,7 +122,6 @@ class MainWindow(QMainWindow):
         self.exchange_watch = ExchangeWatch(self)     # (the file exchange: looks while the app is open)
         from tpt_qt.backup_ui import BackupWatch
         self.backup_watch = BackupWatch(self)         # (daily backups, once a folder is chosen)
-        self._status_paths: List[str] = []
         self.pending_update: Optional[str] = None      # a downloaded update, put in place once the window closes
         self.made: Dict[str, QWidget] = {}
         body = QWidget(self)
@@ -308,7 +307,7 @@ class MainWindow(QMainWindow):
         if focused is None or focused in self.buttons.values():      # (the keyboard's ring goes with the page shown)
             self.buttons[key].setFocus()
         for sc in getattr(self, "shortcuts", []):     # the track map's own Esc (full screen, picking a track)
-            if sc.key() == QKeySequence("Escape"):    # would clash with the window's (then neither runs)
+            if sc.key() == QKeySequence("Esc"):       # would clash with the window's (then neither runs)
                 sc.setEnabled(key != "trackmap")
 
     def open_task(self, tool: str, mode: str, files: Dict[str, str]) -> bool:
@@ -486,7 +485,7 @@ class MainWindow(QMainWindow):
             "about": lambda: dialogs.about(self),
             "open_output": lambda: self.open_outputs([str(data)], force=True, remember=False),
             "open_folder": lambda: self.open_outputs([str(data)], force=True, remember=False),
-            "open_last": lambda: self.open_outputs(self._status_paths, force=True, remember=False),
+            "open_last": self.open_last, "details": self.toggle_details,
             "clear_outputs": self.clear_outputs,
             "saved_save": lambda: self.save_settings_as(), "saved_replace": lambda: self.save_settings_as(str(data)),
             "saved_rename": lambda: self.rename_saved(str(data)), "saved_delete": lambda: self.delete_saved(str(data)),
@@ -661,7 +660,6 @@ class MainWindow(QMainWindow):
             self.opts.recent_outputs = recent_outputs.add(files, self.opts.recent_outputs)
             self.host.recent(self.opts.recent_outputs)
             self.save_app_settings()
-            self._status_paths = list(paths)
         if force or (remember and self.opts.open_when_done):
             for p in paths[:6]:
                 problem = open_path(p)
@@ -669,8 +667,26 @@ class MainWindow(QMainWindow):
                     QMessageBox.warning(self, APP_TITLE, problem)
                     break
 
-    def last_outputs(self) -> List[str]:
-        return list(self._status_paths)
+    def open_last(self) -> None:
+        """Ctrl+O: what the last run on the page shown made (its Open button), else the newest output still there of
+        any tool (Recent outputs); said in the status line, as it is when there is none."""
+        page = self.current_page()
+        button = getattr(getattr(page, "action_bar", None), "open_button", None)
+        if button is not None and button.usable():
+            button.open_main()
+            return
+        newest = next((p for p in self.opts.recent_outputs if os.path.exists(p)), "")
+        if not newest:
+            self.show_status("There is no output to open yet. Run a task first.")
+            return
+        self.show_status(f"Opening {os.path.basename(newest)}")
+        self.open_outputs([newest], force=True, remember=False)
+
+    def toggle_details(self) -> None:
+        """Ctrl+D: Details on the page shown (Side by side and the track map have none)."""
+        bar = getattr(self.current_page(), "action_bar", None)
+        if bar is not None and bar.log is not None:
+            bar.details_button.toggle()
 
     def clear_outputs(self) -> None:
         self.opts.recent_outputs = []

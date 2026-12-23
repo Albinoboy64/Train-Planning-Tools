@@ -24,8 +24,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' fall. Name the date splits... names and colours them as Stock Tools does: every tool then uses'
              ' the same names and colours.'),
             ('Checks – tick the checks Check everything runs for the set; the choice is kept with it. The files'
-             ' the ticked checks need have no (optional) after their label, and the line under the ticks names'
-             ' them and says which are still to choose. Clearing a check makes its files optional, though every'
+             ' the ticked checks need have no (optional) after their label, and the lines under the ticks say which'
+             ' checks can run now and which files the others are waiting for. Clearing a check makes its files'
+             ' optional, though every'
              ' tool still fills its boxes from them. With every check ticked the run button reads Check everything'
              ' for this timetable; with some cleared it reads Run the 3 ticked checks (or however many are ticked).'),
             ('Last check – when Check everything last ran for the set and what it found; Open checklist opens its'
@@ -51,7 +52,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' in every box, replacing what is there. The line also lists the set\'s date split parts.'),
             ('Try it with sample files, at the end of the line, puts made-up sample files (the ones Help > Check'
              ' this PC... uses) in the task\'s boxes, so you can see what a task does before choosing your own.'
-             ' They are kept in the data folder\'s Sample files folder. A task with no sample files says so.'),
+             ' They are kept in the data folder\'s Sample files folder and are never taken for your own: the files'
+             ' you had in the boxes come back next time. On a task with no sample files it is greyed and says why.'),
         ]),
         ('The menu for any train', [
             ('Right-click a train in Side by side\'s list, or a train on the track map\'s network, for one menu:'
@@ -274,7 +276,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' working or only the trains it changes or adds.'),
             ('• Changed cells are highlighted in each period\'s colour, or the whole rows, or not at all. Notes are'
              ' in full (Time 07.05 (was 07.00)) or short (Retimed). A change to unit diagram numbers alone can be'
-             ' left out. Each CWN\'s day variants can be put in order and the alike ones merged first.'),
+             ' left out, and a diagram that only gains or loses TRENT\'s letter (19 and 19A) is not a change.'
+             ' Each CWN\'s day variants can be put in order and the alike ones merged first.'),
             ('• From the XML: with only the first week\'s CWN made in TRENT, choose the Attune XML in place of the'
              ' later CWNs. Each date-split part after that week is built from the XML for one week (as Creating a'
              ' CWN from the XML makes it, with names and route lines learned from this CWN) and compared with the'
@@ -722,7 +725,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' formation and unit type. Crew adds six tabs: the parts crews can share (their trains run alike, so'
              ' one set of crew diagrams covers them); what splits a crew diagram (trains retimed at relief points,'
              ' formation, unit type, next-day working and activity changes); unit starts and finishes (first'
-             ' departure, last arrival, stabling place); the crew turns that work each train that changes; crew'
+             ' departure, last arrival, stabling place); the crew turns that work each train that changes, and'
+             ' those that only prepare it, marked prep; crew'
              ' rules after the change (connections and breaks a retiming cuts, a train that no longer calls where'
              ' the crew leaves it, a sign-on or sign-off that moves; diagram length and break windows are not'
              ' checked); and route knowledge (trains sent somewhere new, with the depots whose turns work them and'
@@ -850,7 +854,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " and a change report lists each change. The cover's Updates highlighted in ... line follows the"
              ' colour. Choosing the chart sets the Highlight colour to the first one the chart does not use yet'
              ' (Light green on a chart with no round), which you can change; the command line does the same when'
-             ' --colour is left out.'),
+             " --colour is left out. Each tab of a chart split by date is remade for its own dates, and one is added"
+             ' when a change makes some dates differ that shared a tab; a dated chart keeps its nights. Each'
+             " berth's box keeps the size the chart was made with."),
             ('• Compare two berthing charts: every unit or time in the newer chart that differs from the older'
              ' one is highlighted, with a change report. Spacing slips ((4 387) 00 45), the old L marker and'
              ' 12700 / 12 700 are not differences.'),
@@ -1003,9 +1009,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' From, To, Mins) are read from the pages, each walk named with its location. Only the walking times'
              ' come from a PDF; save the compendium as Word for the other lists.'),
             ('• Each list is read from the heading that names it in the compendium (Full Berth Locations, Walking'
-             ' Times...). Read the next issue the same way: the lists it gives replace the ones kept, and a list'
-             ' it does not give is left as it was. Open list in Excel to check or edit one; your edits are kept'
-             ' until a compendium that gives that list is read again.'),
+             ' Times...). Read the next issue the same way: the lists it gives replace the ones kept from the same'
+             ' operator\'s compendium (named in its title), and a list it does not give is left as it was. Another'
+             ' operator\'s rows stay, each with its operator under Operator. Open list in Excel to check or edit'
+             ' one; your edits are kept until a compendium of that operator that gives that list is read again.'),
             ('• Walking times can come from a compendium in Word, a compendium in PDF and a walking times file of'
              ' their own. Each is kept beside the others, and reading one again replaces only its own walks. Where'
              ' two give the same walk, the one read last is used (of files read together, the walking times file).'
@@ -1014,14 +1021,18 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' on-board staff, TLGN drivers) and lists every place a crew takes over or hands over a train it works,'
              ' busiest first, each linked to the TIPLOC of the Attune XML you choose by the trains\' headcodes and'
              ' times. Rows you add to the list yourself are kept when it is worked out again. It also keeps each'
-             ' turn\'s trains worked (Crew work), which the date splits report\'s crew tabs use. Reading one kind'
+             ' turn\'s trains worked (Crew work), and those it only prepares, which the date splits report\'s crew'
+             ' tabs use. Reading one kind'
              ' of print (SNGX or TLGN) replaces only what was read from that kind before.'),
             ('• Used by the berthing rules check (Berthing charts), the Stats Pack\'s attach, detach and'
              ' change-ends check (Unit reports) and the date splits report\'s crew tabs.'),
             ('• Relief points and walking (command line): where units stand at the relief points long enough for a'
              ' crew change (a unit turning round, going on as another train, or a train waiting), by station and'
              ' hour, each with the walk between platforms and to the signing-on point: the compendium\'s walking'
-             ' times, the sign-on allowance, or else an estimate from the map, and which it is:'),
+             ' times, the sign-on allowance, or else an estimate from the map (to a signing-on point, of 15 minutes'
+             ' at most), and which it is. Where there is no signing-on point or walk, How the crew travels gives'
+             ' what the turns show for the crew leaving or joining the train there (PASS on a train, a taxi) with'
+             ' its time, or why it is not known:'),
             (' TrainPlanningTools-cli crew-reliefs --xml "Dec 26 SNGX.xml" --days SX --least 5'),
             ('• Crew cancellations (command line): trains TRUST cancelled for a crew reason (driver, conductor,'
              ' rostering or diagram) in the running record kept while Live was on, traced to the crew turns and'
@@ -1683,8 +1694,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Victoria); sections whose places are not in the XML are listed under Places Not Checked, by line'
              ' of route (a place on two lines of route is listed under each).'),
             ('• Not Checked lists everything the check left out and why: each possession window that could not be'
-             ' read (30 in the built-in rules), then the rows, sections and trains left out, with the sheet that'
-             ' has them. The result is amber while any window could not be read, or when nothing was checked.'),
+             ' read (5 in the built-in rules), then the rows, sections and trains left out, with the sheet that'
+             ' has them. The result is amber when trains in this timetable run through the section of a window that'
+             ' could not be read, or when nothing was checked.'),
             ('• Remarks are checked for each train. The REMARKS column can except some trains or limit the'
              ' possession, so it is applied to each clash:'),
             ('• excepted train types (e.g. Except ECS, Not applicable to passenger trains, Freight only), from'
@@ -1939,7 +1951,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' so, naming the earlier summary and what the change check found (and Details has the same Note:).'),
             ('• Changes for crew: tick Also save the changes for crew, by depot (Excel) for a workbook to pass to'
              ' the crew diagrammers. By Depot counts, for each depot, what the other tabs list: Crew Turns (the'
-             ' turns that work each changed train), Crew Rules (connections or breaks a retime cuts, a train left'
+             ' turns that work each changed train, or only prepare it, marked prep), Crew Rules'
+             ' (connections or breaks a retime cuts, a train left'
              ' where it no longer calls, sign-on or sign-off moved), Route Knowledge (trains sent through places the'
              ' depot\'s turns do not go), Unit Types (a unit type its turns do not use), What Splits and Unit Starts'
              ' and Finishes. These are the date splits report\'s crew checks, run between the two timetables. The'
@@ -1960,7 +1973,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Inputs: the change summary (Word), the two timetables it compared (their Attune XMLs), a stretch of'
              ' dates before the change (8 to 12 weeks is best) and one after it, the days of the week, and where'
              ' the runs come from: HSP (needs the key in Settings > Accounts and keys), the Live records on this'
-             ' PC, or both. For a crowding reason, GTR\'s loading files of each period.'),
+             ' PC, or both. For a crowding reason, GTR\'s loading files of each period. The dates start as the 12'
+             ' weeks before the last timetable change and the weeks since it.'),
             ('• Reasons it understands: to improve punctuality at a place (e.g. "to improve punctuality at Haywards'
              ' Heath") or at destination, to cut journey time (between two places, or end to end), to recover'
              ' lateness (reliability) and to cut crowding. A reason in other words is listed under Reasons not'
@@ -2225,7 +2239,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Files it had already finished are kept (the result says which); the one it was making is not saved.'),
             ('• Where outputs go: Settings > General > Save outputs to (in the Outputs card) is the one folder'
              ' every tool saves to; left blank, it is your Downloads folder. A folder on a network or shared drive'
-             " is refused. Each tool's own Save to folder is only for saving somewhere else: left blank it uses"
+             " is refused, and one that is not there yet is made when you say so. Each tool's own Save to folder"
+             " is only for saving somewhere else: left blank it uses"
              " the folder in Settings, and its hint names that folder. The track map's reports, exports, map"
              " speed check and seats, Side by side's Export... and Save progress..., and the error log's"
              ' Export... start there too.'),
@@ -2259,7 +2274,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' added twice). The one exception is a TRENT VL29 print box, whose files are one set of prints:'
              ' dropped files replace them. A box that takes one file is replaced by the file dropped.'),
             ('• Files with one home: dropped anywhere, TRENT crew prints and crew diagram compendiums open'
-             ' Settings > Crew rules and are read there (the prints ask for the Attune XML to link them to), and a'
+             ' Settings > Crew rules and are read there (the prints ask whether to link them to an Attune XML), and a'
              ' Section 4 PDF dropped on a tool without a box for one moves to Timing Tools. Each is known by what'
              ' is in it, not its name.'),
             ('• Changes in a file\'s layout: when an Attune XML or VPT, a Network Rail CIF, a TRENT crew print, a'
@@ -2313,7 +2328,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' holds only scrambled copies. While the app is open it looks for new files every minute (or at once'
              ' with Check now); a file that arrives is saved in From my other PC beside your outputs, a Windows'
              ' notification says so, and a small window offers to open the folder and to delete the file from'
-             ' GitHub. Send a file with Recent outputs > Send to my other PC..., Send to my other PC on a tool\'s'
+             ' GitHub (Delete fetched files... on that page does so later). Send a file with Recent outputs > Send'
+             ' to my other PC..., Send to my other PC on a tool\'s'
              ' Open menu, or the button in Help > Check this PC... Until you tick My employer\'s rules allow work'
              ' files on the exchange, only check reports and error logs can be sent. GitHub does not say a deleted'
              ' file is erased from its systems, but what it held was encrypted.'),
@@ -2341,15 +2357,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' app is open, your settings and lists (the review notes, berthing notes and track map names among'
              ' them), the signalling Live trains has learned and the running record are copied there as one zip; the'
              ' last 7 are kept. Passwords, keys and the file exchange\'s set-up are never copied, nor the raw train'
-             ' movements Live trains keeps, nor copies of your input files. A backup that fails is noted in the'
-             ' error log and on the track map\'s status line while Live trains is on. Restore from a backup...'
+             ' movements Live trains keeps, nor copies of your input files. The first is made as soon as the folder'
+             ' is chosen, and Back up now makes one at any time. The page says when the last one was made; a backup'
+             ' that fails is said there, in a band across the main window and in the error log. Restore from a'
+             ' backup...'
              ' brings back all or chosen parts, on this PC or your other one (which also moves your settings between'
              ' home and work); each file it replaces is kept beside it, ending .before-restore, and the app then'
-             ' closes so it opens with what was restored.'),
+             ' closes so it opens with what was restored. Undo the last restore... puts the replaced files back.'),
             ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map'
              ' names): the search box above each table shows only the rows with that text in any column, with a'
              ' count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears'
-             ' the search so the new row shows, and Remove rows removes only rows that are shown.'),
+             ' the search so the new row shows, and Remove rows removes only rows that are shown. Save names any row'
+             ' that cannot be kept, such as one in the list twice or with a number that makes no sense. A list saved'
+             ' in Excel while Settings is open is shown as it is now when you come back to Settings.'),
             ('• File boxes: click in an empty box (or press Down) to pick from the files used there before, or'
              ' type part of a name to narrow them. Browse... opens in the folder of the file shown, else of the'
              ' last one used. A path pasted with quotes round it (Copy as path in File Explorer) is taken as it'
@@ -2371,11 +2391,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Appearance', [
             ('• The tools: Timetables, Stock Tools, Stats Pack, Timing Tools, Side by side and Track map are listed'
              ' down the left of the window; click one to show it. Ctrl+T and Ctrl+1 to Ctrl+5 show them too, and'
-             ' Ctrl+Tab moves to the next. The app opens on the tool that was shown when it was last closed.'),
+             ' Ctrl+Tab moves to the next. Ctrl+O opens the last output, and Ctrl+D shows or hides Details. The app'
+             ' opens on the tool that was shown when it was last closed.'),
             ('• When a run ends, a result bar at the foot of the page, above the run button, says what it made'
              ' and whether anything needs looking at: green when it ran and there is nothing to look at, amber'
              ' when nothing was measured or matched or something needs checking (said first), red when it or part'
-             ' of it failed. Buttons open what it saved; close it with its Close button. The bar, Details and'
+             ' of it failed. Side by side shows it only when there is something to look'
+             ' at. Buttons open what it saved; close it with its Close button. The bar, Details and'
              ' Open are cleared when you choose another task or timetable set, or when a run cannot start, so'
              ' they are never of another run. If the app was'
              ' in the background, Windows shows a notification instead, so you see it when you come back.'),
@@ -2430,8 +2452,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' window). For CWNs Side by side has the same day tickboxes as Stock Tools, and follows its Ignore'
              ' differences only in spacing or punctuation tick. Other operators boxes show the app\'s one list of'
              " other operators' files, the same list as the other tools'."),
-            ('• After a run, Make the report in Stock Tools... (or Stats Pack..., Timing Tools...) under the result'
-             ' shows that tool with the same task chosen and the same files in the same boxes, ready to press its'
+            ('• After a run, Make the report in Stock Tools... (or Stats Pack..., Timing Tools...) beside Refresh'
+             ' when a'
+             ' file is saved shows that tool with the same task chosen and the same files in the same boxes, ready to'
+             ' press its'
              ' run button. Its options are its own, as you left them there. For the unit reports or the capacity'
              " report of two plans, that is Stats Pack's own compare task (Compare the unit reports of two plans,"
              ' or Compare the capacity reports of two plans).'),
@@ -2454,7 +2478,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' time in Excel, say) and the comparison runs again, usually within a second or two, reading only'
              ' the saved file. The selected train stays selected, trains changed by the save are marked * in'
              ' bold, and Show: Updated by the last refresh lists just those. Changing the days or an option'
-             ' compares again without marking anything.'),
+             ' compares again without marking anything. If a compared file is moved or deleted, the note above the'
+             ' list says so, and the list stays as it was compared.'),
+            ('• The task, its files, the Show choice and the ticks are kept for the next time the app is opened. A file'
+             ' that has gone since stays in its box and is named in the status line.'),
             ('• Notes about the comparison (days a file does not cover, trains left out) are shown in the warning'
              ' colour above the list; point at them to read them all.'),
             ('• Options: Leave out trains only in the first file (the original or reference), for a print that'
@@ -2724,7 +2751,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Choose the day (it opens on today, or the next day the XML has unit diagrams for) and the view:'
              ' Through the day or Overnight berthing.'),
             ('• Through the day: drag the time slider, step from one arrival or departure to the next (Previous'
-             ' and Next, or the Left and Right keys), or press Play (Space) at the speed chosen beside it: Real'
+             ' and Next, or the Left and Right keys), type a time in the box beside the slider (07:30, or 01:10 +1'
+             ' for after midnight) and press Enter, or press Play (Space) at the speed chosen beside it: Real'
              ' time (a second of the day each second, from the time shown) or 1, 5 or 15 minutes a second.'
              " Choosing another speed while it plays carries on at that speed. The day before's trains still"
              ' running after midnight are shown too.'),
@@ -2828,6 +2856,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' at real speed. Following from Side by side with Real time ticked starts the map playing in Real'
              ' time.'
              ' Picking another place by hand stops following.'),
+            ('• On the network the map stays on the network: it moves to the train, marks it and keeps it in view.'
+             ' Leave the network to follow it on the track diagrams.'),
         ]),
         ('How the map is read', [
             'These rules explain where the app puts a unit, for when one is drawn somewhere unexpected.',
@@ -2922,7 +2952,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " Windows' animation effects turned off, both happen at once."),
             ('• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at'
              ' the place now is picked and the map glides to it; a train elsewhere, or not here yet, is followed'
-             ' through its journey; a name on the page is glided to; another place is shown.'),
+             ' through its journey; a name on the page is glided to; another place is shown. On the network it also'
+             ' takes a unit diagram (BI104, or its number alone), and moves the time for a train not running now.'),
             ("• Overview and zoom buttons: in the map's bottom right corner, zoom in, zoom out and fit beside the"
              ' whole page drawn small, with the part in view outlined; click or drag on it to move there. Show >'
              ' Overview and zoom buttons turns them off.'),
@@ -2966,7 +2997,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " where it runs, where it is and its next stop, and click it to pick it. To open a place's track"
              ' diagram, right-click it; zoom well out of that page to come back to the network. Network again, or'
              ' choosing a place, goes back to the track diagram.'),
-            ('• Right-click a train for Show its route, Follow ... through its journey (on the track diagrams),'
+            ('• Right-click a train for Show its route, Follow ... through its journey (it stays on the network),'
              " Show diagram ...'s day or Copy its train ID; a place for Open its track diagram, Details... (the"
              " routes it is on with its mileage in miles and chains, the day's trains through it, its platforms"
              ' and service groups, and the distance along the rails to each next place), Zoom in here, Seats from'

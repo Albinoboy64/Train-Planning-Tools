@@ -124,13 +124,16 @@ def place(paths: Sequence[str]) -> Tuple[Dict[str, List[str]], List[str]]:
     return out, left
 
 
-def placed_words(placed: Dict[str, List[str]], left: Sequence[str]) -> str:
-    """What a drop did, for the status line."""
+def placed_words(placed: Dict[str, List[str]], left: Sequence[str], there: int = 0) -> str:
+    """What a drop did, for the status line: the files added to each box, how many were `there` already, and those
+    with no box of their own (`left`)."""
     from rstools.naming import plural
     labels = dict(FILES)
     said = []
     if placed:
         said.append("Added " + ", ".join(f"{plural(len(ps), 'file')} to {labels[k]}" for k, ps in placed.items()) + ".")
+    if there:
+        said.append(f"{plural(there, 'file')} {'was' if there == 1 else 'were'} already there.")
     if left:
         said.append(f"{plural(len(left), 'file')} {'was' if len(left) == 1 else 'were'} left out: drop a workbook on "
                     "the box it belongs in (CWNs, Loadings or Associations tracker).")
@@ -143,15 +146,24 @@ def store_path() -> str:
 
 
 def _clean_name(name: str) -> str:
-    name = " ".join((name or "").split())[:NAME_MOST]
+    name = " ".join((name or "").split())
     if not name:
         raise SetError("Give the timetable set a name, e.g. May 27 Proof 1.")
     return name
 
 
+def _new_name(name: str) -> str:
+    """A name typed for a set, or SetError when it is blank or too long (never cut short without a word)."""
+    name = _clean_name(name)
+    if len(name) > NAME_MOST:
+        raise SetError(f"A timetable set's name can have up to {NAME_MOST} characters, and this one has {len(name)}. "
+                       "Give it a shorter one.")
+    return name
+
+
 def _set_of(raw: dict) -> Optional[TimetableSet]:
     try:
-        name = _clean_name(str(raw.get("name", "")))
+        name = _clean_name(str(raw.get("name", ""))[:NAME_MOST])
     except SetError:
         return None
     lists = {key: [str(p) for p in raw.get(key, []) if isinstance(p, str) and p.strip()]
@@ -222,7 +234,7 @@ def find(sets: Sequence[TimetableSet], name: str) -> TimetableSet:
 
 def put(sets: List[TimetableSet], new: TimetableSet, was: str = "") -> List[TimetableSet]:
     """The sets with `new` added, or put in place of `was` (renamed or changed). Names are unique, case aside."""
-    new.name = _clean_name(new.name)
+    new.name = _new_name(new.name)
     taken = next((s.name for s in sets if s.name.casefold() == new.name.casefold()
                   and s.name.casefold() != was.casefold()), "")
     if taken:                                    # (said first: a set renamed to its earlier timetable's name)

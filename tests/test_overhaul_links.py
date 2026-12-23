@@ -129,6 +129,10 @@ def win(main_window, monkeypatch):
 
 
 def _button(page, words):
+    if words.startswith("Make the report"):             # (on Side by side's action bar: a green run has no result bar)
+        assert page.report_button.isVisibleTo(page) and page.report_button.text() == words
+        assert page.report_button.accessibleName() == words
+        return page.report_button
     bar = page.action_bar.result
     assert bar.isVisibleTo(page), bar.accessibleDescription()
     found = [b for b in bar.buttons if b.text() == words]

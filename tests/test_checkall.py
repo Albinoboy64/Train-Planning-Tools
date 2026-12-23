@@ -90,16 +90,21 @@ def test_only_the_chosen_checks_run_and_need_their_files(monkeypatch):
     full.left_out = list(C.KEYS)
     assert C.needs_text(full) == "Tick at least one check."
     full.left_out = [k for k in C.KEYS if k not in ("section4", "crew-changes")]
-    assert C.needs_text(full) == ("Needs: Attune XML, Section 4, an earlier timetable set and its crew prints. Still "
-                                  "to choose: an earlier timetable set and its crew prints.")
+    assert C.needs_text(full) == ("Can run now: Section 4 check.\nLeft out until their files are chosen: Crew changes "
+                                  "(an earlier timetable set, its crew prints).")
     before = TimetableSet("Dec 26", xmls=["d.xml"])
     full.earlier = "Dec 26"
-    assert C.needs_text(full, before).endswith("Still to choose: Dec 26's crew prints.")
+    assert C.needs_text(full, before).endswith("Crew changes (Dec 26's crew prints).")
     before.crew_prints = ["d.docx"]
-    assert C.needs_text(full, before).endswith("Every one is chosen.")
+    assert C.needs_text(full, before) == "Every ticked check has the files it needs."
+    before.xmls = []
+    assert C.needs_text(full, before).endswith("Crew changes (Dec 26's Attune XML).")
     monkeypatch.setattr(C, "_crew_read", lambda: True)              # (crew prints read under Settings > Crew rules)
-    assert C.needs_text(full) == ("Needs: Attune XML, Section 4, an earlier timetable set and its crew prints. Every "
-                                  "one is chosen.")
+    assert C.needs_text(full).endswith("Crew changes (an earlier timetable set).")
+    full.left_out = [k for k in C.KEYS if k != "section4"]
+    full.xmls = []
+    assert C.needs_text(full) == ("None of the ticked checks can run yet.\nLeft out until their files are chosen: "
+                                  "Section 4 check (Attune XML).")
 
 
 def test_a_run_lists_only_the_chosen_checks(tmp_path, monkeypatch):

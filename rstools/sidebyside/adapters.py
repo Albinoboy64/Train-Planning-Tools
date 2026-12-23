@@ -1285,8 +1285,11 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
     for train, why in res.skipped:
         items.append(SideItem(f"Skipped|{train}", "Not checked", train, SAME, why,
                               [SideRow(["Not checked", why, ""], "muted")], [], len(items)))
-    return SideResult(f"Section 4 check: {os.path.basename(xml)}", ["Item", "Section 4", "Train"], items,
-                      ([stale] if stale else []) + list(statement.warnings) + list(res.warnings))
+    look = ([stale] if stale else []) + res.look
+    for n, why in enumerate([w for w in statement.warnings + res.warnings if w not in look], 1):    # (routine: listed)
+        items.append(SideItem(f"Left out|{n}", "Not checked", "Section 4", SAME, why,
+                              [SideRow(["Not checked", why, ""], "muted")], [], len(items)))
+    return SideResult(f"Section 4 check: {os.path.basename(xml)}", ["Item", "Section 4", "Train"], items, look)
 
 
 # --------------------------------------------------------------------------- associations
@@ -1350,6 +1353,7 @@ def berthing_charts(old_path: str, new_path: str, log: Log) -> SideResult:
     difference is one item; its rows are its cells side by side - [column, older chart, newer chart] - with the
     changed, added and removed cells marked, and the berth's unchanged cells (state 'same') between them in column
     order, so a change is seen in context. Berths with no difference are not listed."""
+    from rstools.berthing.compare import other_days
     from rstools.berthing.layout import read_chart
     from rstools.berthing.mapping import load as load_locations
     from rstools.fsutil import same_file
@@ -1358,6 +1362,9 @@ def berthing_charts(old_path: str, new_path: str, log: Log) -> SideResult:
     locations = load_locations()
     log(f"Reading {os.path.basename(old_path)} and {os.path.basename(new_path)}")
     old, new = _chart(read_chart, old_path, locations), _chart(read_chart, new_path, locations)
+    wrong = other_days(old, new)
+    if wrong:
+        raise SideError(wrong)
     return _berth_result(old, new, f"{os.path.basename(old_path)} vs {os.path.basename(new_path)}",
                          ["Column", "Original chart", "Updated chart"], "No differences between the charts.")
 

@@ -70,6 +70,12 @@ class StopQueue(queue.Queue):
         raise Cancelled()
 
 
+def reports_to(q: "StopQueue") -> None:
+    """The worker thread this is called on reports to `q`, known from its start: a Stop that came before its first
+    message is said too (the Timetables page was left at Stopping...)."""
+    _run.queue = q
+
+
 CHECK_EVERY = 2000                  # rows an output writer writes between two looks at Stop (check)
 
 

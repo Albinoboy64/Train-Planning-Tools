@@ -7,9 +7,10 @@ from __future__ import annotations
 import os
 from typing import List, Sequence, Tuple
 
-from rstools.fsutil import same_file
+from rstools.fsutil import no_file, same_file
 
 from .compare import CATEGORIES
+from .loader import SUPPORTED_EXT
 from .options import Options
 from .stock_specs import BERTH_MODES, LAYOUT_ROW, OTHER_ROW
 
@@ -40,8 +41,8 @@ def compare(o: Options) -> str:
                    "Choose the earlier comparison CWN and the updated CWN." if o.mode == "cumulative"
                    else "Choose the original and the updated CWN.")
     for box, p in (("original", o.original), ("updated", o.updated)):
-        if not os.path.exists(p):
-            return _at(box, f"This file could not be found:\n{p}")
+        if not os.path.isfile(p):
+            return _at(box, no_file(p))
     if same_file(o.original, o.updated):
         return _at("updated", twice(o.updated, "the original" if o.mode != "cumulative" else "the earlier comparison",
                                     "the updated CWN"))
@@ -94,7 +95,7 @@ def reorder(o: Options) -> str:
     if not o.original:
         return _at("util", "Choose the CWN first.")
     if not os.path.isfile(o.original):
-        return _at("util", f"This file could not be found:\n{o.original}")
+        return _at("util", no_file(o.original))
     return ""
 
 
@@ -115,16 +116,31 @@ def berthing_files(o: Options, files: Sequence[str]) -> List[str]:
     return files
 
 
+def _other_kind(kind: str, path: str) -> str:
+    """The files a box takes, in words, when `path` is of another kind by its extension ('' when it is not)."""
+    from .stock_drop import BOX_TYPES
+    ext = os.path.splitext(path)[1].lower()
+    if kind == "xlsx":                       # (an older Excel file is told apart by its reader)
+        return "" if ext in SUPPORTED_EXT else "an Excel file (.xlsx or .xlsm)"
+    if ext in BOX_TYPES[kind]:
+        return ""
+    return {"xml": "an Attune XML (.xml)", "vpt": "a VPT (.vpt)"}.get(
+        kind, "an Attune XML (.xml), a VPT (.vpt), a CIF (.cif, .mca) or an F3 print (.pdf, .docx)")
+
+
 def berthing(o: Options, files: Sequence[str]) -> str:
     """Every box a berthing task needs is filled, and each file in it (';' between several) is there."""
     labels = [lab.rstrip(":") for lab, _k in BERTH_MODES[o.mode][1]]
-    for i, (path, label) in enumerate(zip(files, labels)):
+    for i, (path, label, (_l, kind)) in enumerate(zip(files, labels, BERTH_MODES[o.mode][1])):
         if not path and not label.endswith("(optional)"):
             from rstools.naming import first_lower
             return _at(f"berth:{i}", f"Choose the {first_lower(label)}.")
         for one in (p.strip() for p in path.split(";") if p.strip()):
             if not os.path.isfile(one):
-                return _at(f"berth:{i}", f"This file could not be found:\n{one}")
+                return _at(f"berth:{i}", no_file(one))
+            if (takes := _other_kind(kind, one)):
+                return _at(f"berth:{i}", f"This file cannot go in the box '{label.removesuffix(' (optional)')}':\n"
+                                         f"{one}\nIt takes {takes}.")
     if o.mode == "berth_blank" and not files[0] and o.berth_dates:
         from cwn_compare.stock_state import cover_dates
         try:

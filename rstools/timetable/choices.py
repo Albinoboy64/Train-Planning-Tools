@@ -5,11 +5,12 @@ the checks before a run and the run's summaries.
 No window code: every function takes and returns plain values."""
 from __future__ import annotations
 
+import datetime as _dt
 import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from rstools.fsutil import given_twice, split_paths
+from rstools.fsutil import given_twice, no_file, split_paths
 from rstools.naming import agree, file_label, nonzero, plural
 from rstools.filetypes import dialog_filter
 
@@ -332,7 +333,6 @@ FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
                  WORK: "Work not measured", RSID: "RSID check failed"}
-SETTINGS_PAGES = ("Accounts and keys", "Section 4 rules")         # the Settings pages Timing Tools' messages name
 
 
 def settings_path() -> str:
@@ -487,13 +487,6 @@ def failed_title(mode: str) -> str:
     return FAILED_TITLES.get(mode, f"{task_name(mode)} failed")
 
 
-def settings_page(text: str) -> str:
-    """The Settings page a message names ('Settings > Accounts and keys' -> 'Accounts and keys'; '' when it names
-    none), for its Open Settings button."""
-    from rstools.run_texts import settings_page_in
-    return settings_page_in(text, SETTINGS_PAGES)
-
-
 def warnings_note(count: int) -> str:
     """The line a result adds for the warnings its run logged ('' for none)."""
     return f"{plural(count, 'warning')}: see the log." if count else ""
@@ -505,7 +498,8 @@ def plain_warnings(warnings: Sequence[str]) -> List[str]:
 
 
 def section4_unchecked(count: int) -> str:
-    """The line a Section 4 check adds for its warnings: what they name is in the report's own list."""
+    """The line a Section 4 check adds for its warnings that need a look: what they name is in the report's own
+    list."""
     return f"{plural(count, 'warning')}: see 'Not Checked' in the report, or the log." if count else ""
 
 
@@ -1057,8 +1051,10 @@ def saved_others(s: Any) -> List[str]:
 
 
 def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
-    """Settings > Clear remembered inputs: every file box, the folder and the name emptied; options kept."""
-    return {**state, **{k: "" for k in FILE_KEYS}, "output_dir": "", "output_name": "", "last_dir": ""}
+    """Settings > Clear remembered inputs: every file box, typed box and date, the folder and the name emptied;
+    options kept."""
+    typed = (*RUN_KEYS, *DL_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, "wk_periods", "cs_groups")
+    return {**state, **{k: "" for k in (*FILE_KEYS, *typed)}, "output_dir": "", "output_name": "", "last_dir": ""}
 
 
 # ------------------------------------------------------------------------------------------------------ checks
@@ -1073,7 +1069,7 @@ def check_compare(mode: str, a: str, b: str) -> str:
             return f"Choose one file for the {what}."
         for p in sides[key]:
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return no_file(p)
             if not p.lower().endswith(EXTS[mode][side]):
                 return f"The {what} should be a {' / '.join(EXTS[mode][side])} file:\n{p}"
     if len(unique(sides["a"] + sides["b"])) < len(unique(sides["a"])) + len(unique(sides["b"])):
@@ -1173,7 +1169,7 @@ def check_delays(state: Dict[str, Any], has_key: bool) -> str:
     if not xml:
         return "Choose the Attune XML of the timetable that ran."
     if not os.path.isfile(xml):
-        return f"This file could not be found:\n{xml}"
+        return no_file(xml)
     if not xml.lower().endswith(".xml"):
         return f"The Attune XML should be a .xml file:\n{xml}"
     try:
@@ -1201,7 +1197,7 @@ def check_section4(xml: str, pdfs: Sequence[str], vpt: str, others: Sequence[str
                 f"The latest rules can be downloaded from Network Rail:\n{rules.RULES_URL}")
     for p in [xml, *pdfs]:
         if not os.path.isfile(p):
-            return f"This file could not be found:\n{p}"
+            return no_file(p)
     if not xml.lower().endswith(".xml"):
         return f"The Attune XML should be a .xml file:\n{xml}"
     bad = [p for p in pdfs if not p.lower().endswith(".pdf")]
@@ -1209,7 +1205,7 @@ def check_section4(xml: str, pdfs: Sequence[str], vpt: str, others: Sequence[str
         return f"The Section 4 files should be PDFs:\n{bad[0]}"
     for p in ([vpt] if vpt else []) + list(others):
         if not os.path.isfile(p):
-            return f"This file could not be found:\n{p}"
+            return no_file(p)
         if p == vpt and not p.lower().endswith(".vpt"):
             return f"The VPT should be a .vpt file:\n{p}"
         if p != vpt and not p.lower().endswith(OTHERS_EXTS):
@@ -1225,7 +1221,7 @@ def check_associations(files: Dict[str, str]) -> str:
         if not p:
             return f"Choose the {what}."
         if not os.path.isfile(p):
-            return f"This file could not be found:\n{p}"
+            return no_file(p)
         if not p.lower().endswith(exts):
             return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
     return ""
@@ -1241,7 +1237,7 @@ def check_tovr(files: Dict[str, str], operator_column: bool = False) -> str:
                     continue
                 return f"Choose the {what}."
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return no_file(p)
             if not p.lower().endswith(exts):
                 return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
     if operator_column and not files.get("xml"):
@@ -1262,7 +1258,7 @@ def check_changes(files: Dict[str, List[str]]) -> str:
             return f"Choose the {what}."
         for p in files.get(key, []):
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return no_file(p)
             if not p.lower().endswith(exts):
                 return f"The {what} should be {' / '.join(exts)} files:\n{p}"
     for old, new, what in CS_PAIRS:
@@ -1287,6 +1283,22 @@ def _same_sides(files: Dict[str, List[str]]) -> str:
 def check_inputs(state: Dict[str, Any]) -> Dict[str, List[str]]:
     """The change check's files, by box."""
     return {key: unique(split_paths(str(state.get(f"cc_{key}", "") or ""))) for key, *_r in CC_BOXES}
+
+
+def check_dates(state: Dict[str, Any], today: Optional[_dt.date] = None) -> Dict[str, str]:
+    """The change check's four dates to show, as dd/mm/yyyy: those kept; when none are (or all four are one day, as
+    the boxes once started, which no check can use) the 12 weeks up to the last timetable change with a day run
+    since, and from that change to yesterday (12 weeks at most)."""
+    from rstools.rules import change_dates
+    kept = {k: str(state.get(k, "") or "").strip() for k in CC_DATES}
+    if len(set(kept.values())) > 1:
+        return kept
+    last = (today or _dt.date.today()) - _dt.timedelta(days=1)
+    change = max(d for year in (last.year - 1, last.year) for d in change_dates(year) if d <= last)
+    weeks = _dt.timedelta(weeks=12)
+    day = _dt.timedelta(days=1)
+    dates = (change - weeks, change - day, change, min(last, change + weeks - day))
+    return {k: f"{d:%d/%m/%Y}" for k, d in zip(CC_DATES, dates)}
 
 
 def check_periods(state: Dict[str, Any]):
@@ -1316,7 +1328,7 @@ def check_check(state: Dict[str, Any], has_key: bool) -> str:
             return f"Choose the {what}."
         for p in files.get(key, []):
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return no_file(p)
             if not p.lower().endswith(exts):
                 return f"The {what} should be {' / '.join(exts)} files:\n{p}"
     if len(files["summary"]) > 1:
@@ -1371,7 +1383,7 @@ def check_crowding(state: Dict[str, Any], has_key: bool = True) -> str:
             return f"Choose the {what}."
         for p in files[key]:
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return no_file(p)
             if not p.lower().endswith(exts):
                 return f"The {what} should be {' / '.join(exts)} files:\n{p}"
     try:
@@ -1421,7 +1433,7 @@ def check_robust(state: Dict[str, Any], has_key: bool = True) -> str:
             return f"Choose the {what}."
         for p in files[key]:
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return no_file(p)
             if not p.lower().endswith(exts):
                 return f"The {what} should be {' / '.join(exts)} files:\n{p}"
     try:
@@ -1475,7 +1487,7 @@ def places_problem(state: Dict[str, Any], has_key: bool = True) -> Tuple[str, st
             return "Choose the timetable's files: its Attune XML, with any STP XMLs.", key
         for p in paths:
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}", key
+                return no_file(p), key
             if not p.lower().endswith(exts):
                 return f"The {what} should be {' / '.join(exts)} files:\n{p}", key
     if not str(state.get("pl_d1", "") or "").strip():
@@ -1513,7 +1525,7 @@ def check_work(state: Dict[str, Any]) -> str:
             return f"Choose the {what}."
         for p in files.get(key, []):
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return no_file(p)
             if not p.lower().endswith(exts):
                 return f"The {what} should be {' / '.join(exts)} files:\n{p}"
     try:
@@ -1541,7 +1553,7 @@ def check_rsids(state: Dict[str, Any]) -> str:
                 return f"Choose the {what}."
             continue
         if not os.path.isfile(p):
-            return f"This file could not be found:\n{p}"
+            return no_file(p)
         if not p.lower().endswith(exts):
             return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
     if given_twice(list(files.values())):
@@ -1572,7 +1584,8 @@ def compare_summary(differences: int) -> str:
 
 
 def section4_summary(res: Any, st: Any) -> Tuple[List[str], str, int]:
-    """(the log lines, the summary, how many warnings) of a Section 4 check's result."""
+    """(the log lines, the summary, how many warnings need a look: section4.CheckResult.look) of a Section 4 check's
+    result."""
     every = sum(1 for c in res.clashes if c.all_lines)
     lines = [f"{plural(len(st.possessions), 'possession row')} read; {res.checked:,} checked against the XML "
              f"(periods: {', '.join(p.name for p in res.periods) or 'none'})."]
@@ -1591,7 +1604,7 @@ def section4_summary(res: Any, st: Any) -> Tuple[List[str], str, int]:
                      "MAINT)")])
     if more:
         summary += f" {more}."
-    return lines, summary, len(st.warnings + res.warnings)
+    return lines, summary, len(res.look)
 
 
 def readable_error(exc: BaseException, readers: bool = True) -> str:

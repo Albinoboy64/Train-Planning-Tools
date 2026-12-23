@@ -50,7 +50,7 @@ def test_try_it_with_sample_files_fills_the_task_shown(window, tmp_path):
     where = str(tmp_path / "data" / "Sample files")
     assert stats.boxes["xml_b"].text() == os.path.join(where, "sp.xml") and os.path.isfile(stats.boxes["xml_b"].text())
     stock = window.page("stock")
-    stock.set_mode("batch")
+    stock.set_mode("cumulative")
     assert not stock.timetable_line.try_samples()                   # (no samples: a note, nothing filled)
     stock.set_mode("compare")
     assert stock.timetable_line.try_samples() and stock.orig.text() == os.path.join(where, "a.xlsx")
@@ -66,7 +66,7 @@ def test_a_blank_chart_takes_the_dates_on_its_cover(window):
     assert stock.cover_dates.isVisibleTo(stock)
     stock.cover_dates.setText("17/05/2027 to 31/02/2028")
     stock.run()
-    assert "31/02/2028 is not a date" in stock.action_bar.result.text.text()
+    assert "31/02/2028&#x27; is not a date" in stock.action_bar.result.text.text()
     assert stock.window().focusWidget() is stock.cover_dates
     stock.cover_dates.setText("17/05/2027 to 11/12/2027")
     assert stock._fields().berth_dates == "17/05/2027 to 11/12/2027"
@@ -106,3 +106,30 @@ def test_the_show_menu_network_section_is_grouped_as_drawn(window):
     assert style.INDENT[:1] + "Colour the lines by" in net and style.INDENT[:1] + "From the plan" in net
     assert "Signals, points and crossings" not in texts[texts.index("Track diagram pages"):texts.index("Network")]
     assert set(page.show_ticks) == {k for k, _l, _on in style.SHOW}            # (every tick still there once)
+
+
+@pytest.mark.parametrize("tool", ["stock", "stats", "timing"])
+def test_every_task_with_sample_files_runs_on_them(window, qtbot, tmp_path, tool):
+    """Pressing Run after Try it with sample files makes something, whichever task it is; a comparison finds
+    differences; and the samples' made-up places never join the planner's own stabling locations."""
+    from rstools import samplefill
+    from rstools.statspack import stabling
+    out = tmp_path / "out"
+    out.mkdir()
+    window.opts.output_root = str(out)
+    listed = stabling.keys()
+    page = window.page(tool)
+    said = {}
+    for mode in samplefill.SAMPLES[tool]:
+        page.set_mode(mode)
+        assert page.timetable_line.samples.isEnabled(), mode
+        assert page.timetable_line.try_samples(), mode
+        qtbot.waitUntil(lambda: not getattr(page, "_reading", None), timeout=30000)
+        qtbot.wait(700)                                 # (the boxes' own timers: 400 and 600 ms)
+        page.run()
+        qtbot.waitUntil(lambda: not page.running and not getattr(page, "_pairing", False), timeout=120000)
+        bar = page.action_bar.result
+        said[mode] = (bar.state, bar.text.text())
+    bad = {m: v for m, v in said.items() if v[0] not in ("ok", "warn")}
+    assert not bad, bad
+    assert os.listdir(out) and stabling.keys() == listed

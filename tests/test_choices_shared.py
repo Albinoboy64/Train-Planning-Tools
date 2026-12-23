@@ -71,7 +71,7 @@ def test_each_tool_has_the_open_button_and_no_tick_on_its_bar(window, key):
 
 
 # ------------------------------------------------------------------------------------------------ output folder
-def test_the_default_output_folder_is_chosen_in_general_and_shown_in_each_output_card(window, tmp_path):
+def test_the_default_output_folder_is_chosen_in_general_and_shown_in_each_output_card(window, tmp_path, monkeypatch):
     from tpt_qt.settings_window import open_settings
     card = widgets.OutputCard(window=window)
     assert card.folder.edit.placeholderText() == "Downloads" and card.save_folder() == ""
@@ -85,13 +85,36 @@ def test_the_default_output_folder_is_chosen_in_general_and_shown_in_each_output
     assert card.save_folder() == str(root) == window.opts.save_folder("")
     card.folder.set_text(str(tmp_path))
     assert card.save_folder() == str(tmp_path) == window.opts.save_folder(card.folder_text())
-    general.output_root.set_text(str(tmp_path / "not there"))   # (refused: the folder in use stays)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.No))
+    general.output_root.set_text(str(tmp_path / "not there"))   # (not made: the folder in use stays)
     assert window.opts.output_root == str(root) and general.root_note.property("role") == "warn"
     general.output_root.set_text("")                            # (the clear icon: Downloads again)
     assert window.opts.output_root == "" and card.folder.edit.placeholderText() == "Downloads"
     card.name.setText("Mine")
     card.name_used()
     assert card.name.text() == ""
+    win.close()
+
+
+def test_save_outputs_to_offers_to_make_a_folder_that_is_not_there(window, tmp_path, monkeypatch):
+    """UXD-20: Settings refused a folder that does not exist yet, where every tool page offers to create it."""
+    from tpt_qt.settings_window import open_settings
+    asked = []
+    answer = [QMessageBox.StandardButton.No]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2]) or answer[0]))
+    win = open_settings(window, "General")
+    general = win.pages["General"]
+    root = tmp_path / "New" / "Outputs"
+    general.output_root.set_text(str(root))
+    assert len(asked) == 1 and "Create it?" in asked[0] and not root.exists() and window.opts.output_root == ""
+    assert not general._apply_root() and len(asked) == 1              # (No is not asked again as the box is left)
+    general.output_root.set_text("")
+    answer[0] = QMessageBox.StandardButton.Yes
+    general.output_root.set_text(str(root))
+    assert root.is_dir() and window.opts.output_root == str(root) and general.root_note.text() == ""
+    general.output_root.set_text("not a full path")                   # (still refused without a question)
+    assert len(asked) == 2 and window.opts.output_root == str(root)
+    general.output_root.set_text(str(root))
     win.close()
 
 
@@ -117,7 +140,7 @@ def test_accounts_and_keys_has_its_cards_and_links_open_it(window):
                       "File exchange with your other PC", "Share what Live learns"]
     assert not [b for b in page.findChildren(QPushButton) if b.text() == "Browse..."]     # (no reference files)
     link = widgets.settings_link("Add key...", "Accounts and keys")
-    assert link.settings_page == "Accounts and keys" and link.toolTip() == "Open Settings > Accounts and keys."
+    assert link.toolTip() == "Open Settings > Accounts and keys."
     win.close()
 
 

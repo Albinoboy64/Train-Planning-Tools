@@ -200,9 +200,36 @@ def run_options(o: Options) -> Options:
     return dataclasses.replace(o, output_dir=o.save_folder(o.output_dir))
 
 
-def saved_for_next_time(o: Options) -> Options:
-    """What a run saves as the settings to start with next time: the output name and the days are chosen afresh."""
-    return dataclasses.replace(o, output_name="", days=[])
+def saved_for_next_time(o: Options, before: Optional[Options] = None) -> Options:
+    """What a run, or closing the window, saves as the settings to start with next time: the output name and the days
+    are chosen afresh. The app's own sample files, and what was typed for them, are not the planner's: what `before`
+    (the settings so far) holds in their place is kept."""
+    o = dataclasses.replace(o, output_name="", days=[])
+    return o if before is None else _without_samples(o, before)
+
+
+# what is typed beside a task's files and is about them, so goes back with them after a sample run
+_SAMPLE_TEXTS = {"berth_dated": ("berth_period",), "places": ("places",)}
+
+
+def _without_samples(o: Options, before: Options) -> Options:
+    from rstools.samplefill import any_sample
+    keep: List[str] = []
+    if any_sample([o.original, o.updated]):
+        keep += ["original", "updated"]
+        if o.mode == "station":
+            keep += [f"book_{k}" for k in ("station", "platforms", "list", "timetable", "group")]
+    files = {m: list(v) for m, v in o.berth_files.items()}
+    was = before.berth_files if isinstance(before.berth_files, dict) else {}
+    for mode, paths in files.items():
+        if any_sample(paths):
+            had = was.get(mode)
+            files[mode] = list(had) if isinstance(had, list) else ["" for _p in paths]
+            keep += _SAMPLE_TEXTS.get(mode, ())
+    out = dataclasses.replace(o, berth_files=files, **{k: getattr(before, k) for k in keep})
+    if any_sample(o.other_files or []):
+        share_others(out, before.other_files or [])
+    return out
 
 
 def mode_of(o: Options) -> str:
@@ -607,7 +634,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
     files_only = ("work_berth", "work_check", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods",
                   "stp_macro", "merges", "places")
     return BerthCard(tuple(rows), chart, mode not in files_only,
-                     mode not in files_only + ("berth_blank",), mode == "berth_blank",
+                     mode not in files_only + ("berth_blank", "berth_next"), mode == "berth_blank",
                      mode in ("berth_make", "berth_round", "work_berth", "berth_dated"),
                      mode in ("berth_make", "berth_blank", "berth_dated"), chart,
                      mode in ("berth_make", "berth_round", "berth_blank", "berth_compare", "berth_dated"),
@@ -866,10 +893,18 @@ def files_in_state(s: dict) -> List[str]:
     return [p for p in (s.get("original", ""), s.get("updated", "")) if p]
 
 
+def _typed_date(text: str, example: str):
+    """A date typed as dd/mm/yyyy (or dd/mm/yy). Raises ValueError with words to show."""
+    from rstools.statspack.period import PeriodError, parse_date
+    try:
+        return parse_date(text)
+    except PeriodError:
+        raise ValueError(f"'{text}' is not a date: type it as dd/mm/yyyy, e.g. {example}.") from None
+
+
 def period_dates(text: str):
     """A dated berthing chart's nights, typed as '04/06/2027 to 17/06/2027' (or one date for one night), as
     (first, last) dates. Raises ValueError with words to show."""
-    import datetime as _dt
     import re as _re
     text = (text or "").strip()
     if not text:
@@ -877,12 +912,7 @@ def period_dates(text: str):
     parts = [p.strip() for p in _re.split(r"\s+to\s+|\s*[–-]\s*(?=\d{1,2}/)", text) if p.strip()]
     if len(parts) > 2:
         raise ValueError("Type the nights as the first and last, e.g. 04/06/2027 to 17/06/2027.")
-    got = []
-    for part in parts:
-        try:
-            got.append(_dt.datetime.strptime(part, "%d/%m/%Y").date())
-        except ValueError:
-            raise ValueError(f"{part} is not a date: type it as dd/mm/yyyy, e.g. 04/06/2027.") from None
+    got = [_typed_date(part, "04/06/2027") for part in parts]
     first, last = got[0], got[-1]
     if last < first:
         raise ValueError("The last night is before the first.")
@@ -895,7 +925,6 @@ def period_dates(text: str):
 def cover_dates(text: str) -> Tuple[str, str]:
     """A blank berthing chart's dates on the cover, typed as '17/05/2027 to 11/12/2027' (or with a dash between),
     as ISO dates for rstools.berthing.engine.blank: ('', '') when blank. Raises ValueError with words to show."""
-    import datetime as _dt
     import re as _re
     text = (text or "").strip()
     if not text:
@@ -903,12 +932,7 @@ def cover_dates(text: str) -> Tuple[str, str]:
     parts = [p.strip() for p in _re.split(r"\s+to\s+|\s*[–-]\s*(?=\d{1,2}/)", text) if p.strip()]
     if len(parts) != 2:
         raise ValueError("Type the dates on the cover as the first and last, e.g. 17/05/2027 to 11/12/2027.")
-    got = []
-    for part in parts:
-        try:
-            got.append(_dt.datetime.strptime(part, "%d/%m/%Y").date())
-        except ValueError:
-            raise ValueError(f"{part} is not a date: type it as dd/mm/yyyy, e.g. 17/05/2027.") from None
+    got = [_typed_date(part, "17/05/2027") for part in parts]
     if got[1] < got[0]:
         raise ValueError("The last date on the cover is before the first.")
     return got[0].isoformat(), got[1].isoformat()

@@ -115,7 +115,9 @@ SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
     ("F5", "run", None, "Run the task shown"),
     ("Ctrl+Return", "run", None, "Run the task shown"),
     ("Ctrl+Enter", "run", None, "Run the task shown"),       # (Enter on the number pad)
-    ("Escape", "stop", None, "Stop the run"),
+    ("Esc", "stop", None, "Stop the run"),
+    ("Ctrl+O", "open_last", None, "Open the last output"),
+    ("Ctrl+D", "details", None, "Show or hide the run's details"),
     ("Ctrl+T", "tool", "timetables", "Timetables"),
     ("Ctrl+1", "tool", "stock", "Stock Tools"),
     ("Ctrl+2", "tool", "stats", "Stats Pack"),

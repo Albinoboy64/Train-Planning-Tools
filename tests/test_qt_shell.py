@@ -126,7 +126,7 @@ def test_recent_outputs_and_the_status_bar(window, tmp_path, monkeypatch):
     out.write_text("x")
     window.open_outputs([str(out)])
     assert window.opts.recent_outputs == [str(out)] and window.jump[-1] == [str(out)]
-    assert window.last_outputs() == [str(out)] and opened == []           # not opened unless asked
+    assert opened == []                                                   # not opened unless asked
     window.do("open_last")
     assert opened == [str(out)]
     window.opts.open_when_done = True
@@ -134,6 +134,27 @@ def test_recent_outputs_and_the_status_bar(window, tmp_path, monkeypatch):
     assert opened[-1] == str(out)
     window.do("clear_outputs")
     assert window.opts.recent_outputs == [] and window.jump[-1] == []
+
+
+def test_ctrl_o_and_ctrl_d_work_on_the_page_shown(window, tmp_path, monkeypatch):
+    """UXW-21: Ctrl+O opens what the page's last run made, else the newest output still there; Ctrl+D is Details."""
+    opened = []
+    monkeypatch.setattr("tpt_qt.winhost.open_path", lambda p: opened.append(p) or "")
+    assert ("Ctrl+O", "open_last") in [s[:2] for s in menus.SHORTCUTS]
+    window.do("open_last")
+    assert opened == [] and window.statusBar().currentMessage() == "There is no output to open yet. Run a task first."
+    old = tmp_path / "old.xlsx"
+    old.write_text("x")
+    window.opts.recent_outputs = [str(tmp_path / "gone.xlsx"), str(old)]
+    window.do("open_last")
+    assert opened == [str(old)]
+    window.show_tool("stock")
+    bar = window.page("stock").action_bar
+    was = bar.details_button.isChecked()
+    window.do("details")
+    assert bar.details_button.isChecked() != was
+    window.show_tool("live")
+    window.do("details")                                                # (no Details there: nothing happens)
 
 
 def test_only_documents_and_folders_are_opened(tmp_path):
@@ -218,8 +239,8 @@ def test_crew_files_and_a_section4_pdf_dropped_anywhere_go_to_their_homes(window
     monkeypatch.setattr(compendium, "folder", lambda w=None: w or str(tmp_path / "crew_rules"))
     asked, read = [], []
     monkeypatch.setattr(CrewRulesPage, "work_out", lambda self, prints, xmls: read.append((list(prints), xmls)))
-    monkeypatch.setattr("tpt_qt.settings_window.QFileDialog.getOpenFileName",
-                        lambda *a, **k: asked.append(a[1]) or ("", ""))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(
+        lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.No))
     got, timing = [], []
     stock, other = _Page(), _Page()
     stock.take_files = lambda paths, target: got.append(list(paths))
@@ -235,6 +256,7 @@ def test_crew_files_and_a_section4_pdf_dropped_anywhere_go_to_their_homes(window
     window.take_dropped([str(cwn), crew, s4, book])
     win = window.settings_win
     page = win.pages["Crew rules"]
+    qtbot.waitUntil(lambda: not page.job.running, timeout=10000)          # (read on a helper thread since 5.0.33)
     assert win.current_page() == "Crew rules" and page.status.text().startswith("Read 10 lists")
     assert read == [([crew], [])] and asked and "Attune XML" in asked[0]
     assert got == [[str(cwn)]] and timing == [[s4]] and window.current_tool() == "timing"
@@ -346,7 +368,7 @@ def test_settings_pages_and_a_list_saved_to_the_users_copy(window, qtbot):
     page = win.pages["Depots"]
     assert page.model.rowCount() > 0
     page.add_row()
-    page.model.setItem(page.model.rowCount() - 1, 0, page.model.item(0, 0).clone())
+    page.model.item(page.model.rowCount() - 1, 0).setText("NEWDEPOT")
     assert page.dirty and page.save() and not page.dirty
     assert os.path.abspath(page.path) != os.path.abspath(page.spec.default)
     for name in PAGES:
@@ -884,7 +906,7 @@ def test_a_settings_list_that_cannot_be_read_is_kept_aside_before_it_is_shown_em
     win = open_settings(window, "Depots")
     page = win.pages["Depots"]
     page.add_row()
-    page.model.setItem(page.model.rowCount() - 1, 0, page.model.item(0, 0).clone())
+    page.model.item(page.model.rowCount() - 1, 0).setText("NEWDEPOT")
     assert page.save()
     path = page.path
     win.close()
@@ -898,6 +920,246 @@ def test_a_settings_list_that_cannot_be_read_is_kept_aside_before_it_is_shown_em
     import pathlib
     assert kept and pathlib.Path(folder, kept[0]).read_bytes() == b"\x00\x01\x02" * 1000
     win.close()
+
+
+def _fleet(window, qtbot):
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Fleet data")
+    qtbot.waitExposed(win)
+    return win, win.pages["Fleet data"]
+
+
+def test_a_settings_list_is_not_saved_with_rows_that_make_no_sense_or_none(window, qtbot, monkeypatch):
+    """UXD-6: nonsense was saved, and a list emptied and saved came back as the built-in one without a word."""
+    from rstools import csvfile
+    said, asked = [], []
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: said.append(a[2])))
+    answers = [QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2]) or answers.pop(0)))
+    win, page = _fleet(window, qtbot)
+    n, file = page.model.rowCount(), csvfile.read(page.path)
+    page.add_row()
+    page.add_row()
+    page.model.item(n + 1, 0).setText(page.model.item(0, 0).text())
+    assert page.save() is False and page.dirty and csvfile.read(page.path) == file
+    assert f"is in rows 1 and {n + 2}. Keep one of them." in said[0]
+    page.model.setRowCount(0)
+    assert page.save() is False and "There are no rows left in Fleet data" in asked[0]
+    assert page.save() is True and page.model.rowCount() == n and page.status.text() == "Back to the built-in list."
+    win.close()
+
+
+def test_excel_and_a_settings_list_do_not_write_over_each_other(window, qtbot, monkeypatch):
+    """UXD-7: Open in Excel opened the list without the page's changes, and Save wrote over what Excel had saved."""
+    from rstools import csvfile
+    from tpt_qt import settings_window
+    opened, asked, choices = [], [], []
+    monkeypatch.setattr(window, "open_outputs", lambda paths, **k: opened.append(paths))
+    answers = [QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Save]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2]) or answers.pop(0)))
+    monkeypatch.setattr(settings_window, "_changed_outside", lambda parent, name: choices.pop(0))
+    win, page = _fleet(window, qtbot)
+
+    def excel(spare, extra=""):
+        headings, rows = csvfile.read(page.path)
+        rows[0]["Spare Units"] = spare
+        if extra:
+            headings.append(extra)
+            rows[0][extra] = "mine"
+        assert csvfile.write(page.path, headings, rows)
+
+    def kept():
+        return csvfile.read(page.path)[1][0]
+    col = [c.name for c in page.columns].index("Spare Units")
+    page.model.item(0, col).setText("41")
+    page.open_file()                                        # (Cancel)
+    assert not opened and page.dirty and "Save the changes to Fleet data first?" in asked[0]
+    page.open_file()                                        # (Save)
+    assert opened == [[page.path]] and not page.dirty and kept()["Spare Units"] == "41"
+    excel("4242", extra="My column")
+    page.look_again()                                       # (as when Settings comes to the front)
+    assert page.model.item(0, col).text() == "4242" and "changed outside this page" in page.status.text()
+    assert page.columns[-1].name == "My column" and page.save() and kept()["My column"] == "mine"
+    page.model.item(0, col).setText("43")
+    excel("4444")
+    page.look_again()
+    assert page.model.item(0, col).text() == "43"           # (changed here: left for Save to ask)
+    choices[:] = ["cancel", "save"]
+    assert page.save() is False and page.dirty and kept()["Spare Units"] == "4444"
+    assert page.save() is True and kept()["Spare Units"] == "43"
+    page.model.item(0, col).setText("45")
+    excel("4646")
+    choices[:] = ["file"]
+    assert page.save() is False and not page.dirty and page.model.item(0, col).text() == "4646"
+    win.close()
+
+
+def test_the_question_about_a_list_changed_outside_has_three_answers(window, qtbot, monkeypatch):
+    from tpt_qt import settings_window
+    for text, answer in (("Save this page's rows", "save"), ("Show the changed list", "file"), ("Cancel", "cancel")):
+        def press(box, text=text):
+            box.show()
+            next(b for b in box.buttons() if b.text().replace("&", "") == text).click()
+            return 0
+        monkeypatch.setattr(QMessageBox, "exec", press)
+        assert settings_window._changed_outside(window, "Depots") == answer
+
+
+def test_berthing_locations_say_which_rows_have_no_sheet_or_berth(window, qtbot, monkeypatch):
+    """UXD-6, UXD-7: rows with no sheet or berth were dropped without a word, and Save wrote over a berth list changed
+    in Excel."""
+    from rstools import csvfile
+    from rstools.berthing import mapping, sets
+    from tpt_qt import settings_window
+    said, choices = [], ["cancel", "save"]
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: said.append(a[2])))
+    monkeypatch.setattr(settings_window, "_changed_outside", lambda parent, name: choices.pop(0))
+    win = settings_window.open_settings(window, "Berthing locations")
+    page = win.pages["Berthing locations"]
+    page.table.item(0, 2).setText("")
+    assert page.save() is False and "Row 1: Berth is blank." in said[0] and not sets.info("SNGX")["saved"]
+    page.reload()
+    page.table.item(0, 3).setText("7")
+    path = mapping.ensure_user_copy()
+    headings, rows = csvfile.read(path)
+    assert csvfile.write(path, headings, rows + [{**rows[0], "Berth": "Extra"}])
+    assert page.save() is False and not sets.info("SNGX")["saved"]
+    assert page.save() is True and sets.info("SNGX")["saved"]
+    page.dirty = False
+    win.close()
+
+
+def test_accounts_refuse_nonsense_and_ask_for_an_email_only_when_one_is_missing(window, qtbot, monkeypatch):
+    """UXD-10: nonsense was saved, an HSP key alone brought a request for an email, Forget sat in Network Rail's card,
+    and the sign-up addresses were plain text."""
+    from PySide6.QtWidgets import QGroupBox, QLabel, QPushButton
+
+    from rstools.livefeed import account
+    from tpt_qt.settings_window import open_settings
+    monkeypatch.setattr(account, "_protect", lambda text: "dpapi:" + text)
+    win = open_settings(window, "Accounts and keys")
+    page = win.pages["Accounts and keys"]
+    page.email.setText("someone")
+    page.hsp_key.setText("a key")
+    assert page.save() is False and page.status.text().startswith("Nothing was saved. 'someone' is not an email")
+    assert account._read().get("hsp_key") is None
+    page.email.setText("")
+    url = page.kb_boxes["stations"][0]
+    url.setText("raildata.org.uk/stations")
+    assert page.save() is False and "https://" in page.status.text()
+    url.setText("")
+    assert page.save() is True and page.status.text() == "Saved." and account._read()["hsp_key"]
+    page.email.setText("me@example.com")
+    assert page.save() is True and page.status.text() == "Saved. Live trains also needs the account's password."
+    forget = next(b for b in page.findChildren(QPushButton) if b.text() == "Forget the account and keys")
+    above = forget.parentWidget()
+    while above is not page:
+        assert not isinstance(above, QGroupBox)
+        above = above.parentWidget()
+    links = [x for x in page.findChildren(QLabel) if x.openExternalLinks()]
+    assert [x.toolTip() for x in links] == [account.SIGN_UP, account.MARKETPLACE, account.MARKETPLACE]
+    win.close()
+
+
+def test_compendiums_are_read_off_the_windows_thread_and_a_missing_one_is_said_plainly(window, qtbot, monkeypatch,
+                                                                                       tmp_path):
+    """UXD-16: the window froze while compendiums were read, a missing file gave Windows' own words, and Cancel at the
+    XML went on without one."""
+    import threading
+
+    from rstools.crew import compendium
+    from tpt_qt.settings_window import CrewRulesPage
+    monkeypatch.setattr(compendium, "folder", lambda w=None: w or str(tmp_path / "crew_rules"))
+    go, on = threading.Event(), []
+
+    def add(paths):
+        on.append((threading.current_thread() is threading.main_thread(), [os.path.basename(p) for p in paths]))
+        go.wait(10)
+        return {}, []
+    monkeypatch.setattr(compendium, "add", add)
+    page = CrewRulesPage(window)
+    qtbot.addWidget(page)
+    (tmp_path / "here.docx").write_bytes(b"x")
+    page.read_files([str(tmp_path / "gone.docx"), str(tmp_path / "here.docx")])
+    assert page.job.running and not page.read_button.isEnabled() and not page.points_button.isEnabled()
+    read = []
+    monkeypatch.setattr(page, "work_out", lambda prints, xmls: read.append(xmls))
+    B = QMessageBox.StandardButton
+    answers = [B.Cancel, B.Yes, B.Yes, B.No]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: answers.pop(0)))
+    picks = [("", ""), ("plan.xml", "")]
+    monkeypatch.setattr("tpt_qt.settings_window.QFileDialog.getOpenFileName", lambda *a, **k: picks.pop(0))
+    for _i in range(4):
+        page.take_prints(["prints.docx"])
+    assert read == [["plan.xml"], []]                       # (Cancel at the question or the XML: nothing read)
+    ran = []
+    page._begin("Next...", "points", lambda log: ran.append(1) or ("Read", 0, 0))      # (waits for the first)
+    assert not ran
+    go.set()
+    qtbot.waitUntil(lambda: bool(ran) and not page.job.running, timeout=10000)
+    assert on == [(False, ["here.docx"])]
+    assert page.status.text().startswith("No lists were read. gone.docx was not read: it is no longer there. Choose it "
+                                         "again. Read.")
+    assert page.read_button.isEnabled() and page.points_button.isEnabled()
+
+
+def test_the_update_window_tries_again_and_cancels_a_download(window, qtbot, monkeypatch, tmp_path):
+    """UXD-13: no Try again after a failed check, no way to cancel a download, and Download and install greyed under
+    'You have the latest version'."""
+    import threading
+
+    from rstools import updater
+    from tpt_qt import update_window, workers
+    rel = updater.Release(version="99.0.0", tag="v99.0.0", notes="", page="", asset_api=updater.ASSET_API + "1",
+                          asset_size=1, digest="")
+    same = updater.Release(version=update_window.__version__, tag="v0", notes="", page="", asset_api="", asset_size=0,
+                           digest="")
+    answers = [updater.UpdateError("Offline."), same, rel]
+
+    def latest(token=""):
+        got = answers.pop(0)
+        if isinstance(got, Exception):
+            raise got
+        return got
+    monkeypatch.setattr(updater, "latest_release", latest)
+    win = update_window.UpdateWindow(window)
+    win.show()
+    qtbot.waitUntil(win.again_button.isVisible, timeout=5000)
+    assert win.head.text() == "Could not check for updates" and win.install_button.isHidden()
+    win.again_button.click()
+    assert win.again_button.isHidden() and not win.bar.isHidden()
+    qtbot.waitUntil(lambda: win.head.text() == "You have the latest version", timeout=5000)
+    assert win.install_button.isHidden() and win.again_button.isHidden()
+    win.check()
+    qtbot.waitUntil(win.install_button.isVisible, timeout=5000)
+    assert win.cancel_button.isHidden()
+
+    monkeypatch.setattr(updater, "download_target", lambda r: str(tmp_path / "new.zip"))
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2])))
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: asked.append(a[2])))
+    for late in (False, True):                              # (cancelled while it comes in, and once it is all there)
+        go, started = threading.Event(), threading.Event()
+
+        def download(r, target, token, progress, go=go, started=started, late=late):
+            started.set()
+            go.wait(10)
+            if not late:
+                progress(0.5)
+            (tmp_path / "new.zip").write_bytes(b"x")
+            return target
+        monkeypatch.setattr(updater, "download", download)
+        win.install_button.click()
+        assert started.wait(5) and win.cancel_button.isVisible() and not win.install_button.isEnabled()
+        win.cancel_button.click()
+        assert win.sub.text() == "Cancelling..." and not win.cancel_button.isEnabled()
+        go.set()
+        qtbot.waitUntil(lambda: not win.downloading, timeout=5000)
+        assert win.sub.text().startswith("The download was cancelled.") and win.install_button.isEnabled()
+        assert win.head.text() == "Version 99.0.0 is available" and win.cancel_button.isHidden()
+        assert os.listdir(tmp_path) == [] and not asked
+    win.close()
+    workers.wait()
 
 
 def test_one_update_download_at_a_time_even_from_a_new_window(window, qtbot, monkeypatch, tmp_path):
@@ -1467,6 +1729,7 @@ def test_the_crew_rules_page_reads_a_compendium(window, qtbot, monkeypatch, tmp_
     assert page.table.rowCount() == len(compendium.LISTS) and page.table.item(0, 1).text() == "Not read"
     assert not page.open_button.isEnabled()
     page.read_files([made.compendium_docx(tmp_path / "book.docx", made.BOOK)])
+    qtbot.waitUntil(lambda: not page.job.running, timeout=10000)
     assert page.status.text().startswith("Read 10 lists: Full berth locations (2)")
     assert page.table.item(0, 1).text() == "2" and page.table.item(0, 2).text() == "book.docx"
     page.table.selectRow(0)

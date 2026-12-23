@@ -23,10 +23,11 @@ from rstools import run_texts
 from rstools.fsutil import split_paths
 from rstools.naming import file_label
 from rstools.timetable import choices
-from tpt_qt import APP_TITLE, workers
+from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header, typing_in
-from tpt_qt.widgets import FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, TaskBox, TwoColumns
+from tpt_qt.widgets import LABEL_MOST, FileBox, FlowLayout, Form, LabelColumn, LogView, OutputCard, Pills, RunBar
+from tpt_qt.widgets import QWIDGETSIZE_MAX, TaskBox, TwoColumns, wrap_ticks
 from tpt_qt.widgets import (StatusLine, alive, enter_runs, finish_title, folder_ready, open_actions, remote,
                             settings_link, share_other_files, start_folder)
 
@@ -236,17 +237,15 @@ class TimingTab(RunPage, QWidget):
             elif key == "xml":
                 form.add_note(choices.TOVR_XML_NOTE)
                 ops = QWidget()
-                row = QHBoxLayout(ops)
-                row.setContentsMargins(0, 0, 0, 0)
+                row = FlowLayout(ops, tall=True)
                 self.tv_ops: Dict[str, QCheckBox] = {}
                 for name in choices.operators_chosen(""):
                     tick = QCheckBox(name)
                     tick.setChecked(True)
                     tick.setToolTip(choices.TOVR_OPS_TIP)
                     tick.setAccessibleName(f"Show {name} trains")
-                    row.addWidget(tick)
+                    row.add(tick)
                     self.tv_ops[name] = tick
-                row.addStretch(1)
                 form.add_row(choices.TOVR_OPS_TEXT, ops, key="ops")
             elif key == "trains":
                 form.add_note(choices.TOVR_TRAINS_NOTE)
@@ -551,7 +550,7 @@ class TimingTab(RunPage, QWidget):
             self.cr_boxes[key] = box
         self.cr_days = Pills(choices.DL_DAYS, label="Days")
         form.add_row("Days", self.cr_days, key="cr_days")
-        self.cr_source = Pills(choices.CR_SOURCES, exclusive=True, label="Real running")
+        self.cr_source = Pills(choices.CR_SOURCES, exclusive=True, label="Real running", wraps=True)
         self.cr_source.setToolTip(choices.CR_SOURCE_TIP)
         form.add_row("Real running", self.cr_source, key="cr_source")
         self.cr_hsp_state = _small("")
@@ -595,13 +594,13 @@ class TimingTab(RunPage, QWidget):
             if key == "tprs":
                 box.setToolTip(choices.RB_TPR_TIP)
             self.rb_boxes[key] = box
-        self.rb_check = Pills(choices.RB_CHECKS, exclusive=True, label="Check")
+        self.rb_check = Pills(choices.RB_CHECKS, exclusive=True, label="Check", wraps=True)
         self.rb_check.setToolTip(choices.RB_CHECK_TIP)
         form.add_row("Check", self.rb_check, key="rb_check")
         self.rb_check.toggled.connect(self._update_name_hint)
         self.rb_days = Pills(choices.DL_DAYS, label="Days")
         form.add_row("Days", self.rb_days, key="rb_days")
-        self.rb_source = Pills(choices.RB_SOURCES, exclusive=True, label="Real running")
+        self.rb_source = Pills(choices.RB_SOURCES, exclusive=True, label="Real running", wraps=True)
         self.rb_source.setToolTip(choices.RB_SOURCE_TIP)
         form.add_row("Real running", self.rb_source, key="rb_source")
         self.rb_hsp_state = _small("")
@@ -878,8 +877,9 @@ class TimingTab(RunPage, QWidget):
             self.cs_order.set_chosen([st.get("cs_order") or "size"])
             for k, b in self.cc_boxes.items():
                 b.set_text(st.get(f"cc_{k}", ""))
+            cc_dates = choices.check_dates(st)
             for k, d in self.cc_dates.items():
-                d.setDate(self._date_from(st.get(k, "")))
+                d.setDate(self._date_from(cc_dates[k]))
             self.cc_days.set_chosen(list(st.get("cc_days") or "01234"))
             self.cc_source.set_chosen([st.get("cc_source") or "both"])
             self._cc_form.set_row_visible("cc_hsp", (st.get("cc_source") or "both") != "live")
@@ -917,6 +917,22 @@ class TimingTab(RunPage, QWidget):
             day = None
         day = day or _dt.date.today() - _dt.timedelta(days=1)
         return QDate(day.year, day.month, day.day)
+
+    def resizeEvent(self, event) -> None:
+        """The label column narrower, its longer labels wrapped, where a small window has no room for the longest tick
+        beside it."""
+        super().resizeEvent(event)
+        self.refont()
+
+    def refont(self) -> None:
+        """The labels and ticks fitted to the page's width (a change of its size or of the text's)."""
+        ticks = self.page_scroll.left_col.findChildren(QCheckBox)
+        wrap_ticks(ticks, QWIDGETSIZE_MAX)
+        # (from the page's own width: the scroll area in it is given its size after a resize)
+        across = self.width() - self.page_scroll.verticalScrollBar().sizeHint().width()
+        inside = across - 2 * (theme.PAGE_PAD + theme.CARD_PAD) - 3 * theme.GAP
+        self.labels.fit(LABEL_MOST, inside, max(t.sizeHint().width() for t in ticks) + theme.GAP)
+        wrap_ticks(ticks, inside - self.labels.width - theme.GAP)
 
     def _load_settings(self) -> Dict[str, Any]:
         """timetable.json (the defaults when there is none or it cannot be read)."""
@@ -1036,6 +1052,7 @@ class TimingTab(RunPage, QWidget):
         elif look.section in ("delays", "changecheck", "crowding", "robustness"):
             self.show_hsp_key()
         self._update_name_hint()
+        self.offer_samples()
 
     def show_rule_set(self) -> None:
         self.rule_note.setText(choices.rule_set_text(self.s4_boxes["pdf"].text()))
@@ -1084,8 +1101,7 @@ class TimingTab(RunPage, QWidget):
     def take_files(self, paths: Sequence[str], target=None) -> None:
         """Files dropped on a box (`target`: 'a', 'b', 's4_pdf'...) or anywhere on the tab: where the shared rules say
         (choices.drop_route; PDFs are read first, off the window's thread, to tell Section 4 ones from prints)."""
-        if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+        if self.drops_wait():
             return
         from rstools.dropping import expand_folders
         key = target if isinstance(target, str) else None
@@ -1099,8 +1115,7 @@ class TimingTab(RunPage, QWidget):
 
     def _take_found(self, found: List[str], key: Optional[str]) -> None:
         """Dropped files, folders opened (take_files): placed where the shared rules say."""
-        if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+        if self.drops_wait():
             return
         route = choices.drop_route(found, self._mode, bool(key and key.startswith("s4_")))
         if route == "tovr":
@@ -1574,16 +1589,6 @@ class TimingTab(RunPage, QWidget):
         self.open_button.clear_files()
         self.begin_run()
 
-    def _settings_actions(self, text: str) -> list:
-        """An Open Settings button for words that name a Settings page ('...in Settings > Accounts and keys')."""
-        page = choices.settings_page(text)
-        return [("Open Settings...", lambda: self.window_.open_settings(page))] if page else []
-
-    def say_problem(self, text: str, box: str = "") -> None:
-        """As every page (RunPage), with Open Settings when the words name a Settings page."""
-        first, rest = run_texts.problem_parts(text)
-        self.action_bar.result.say(first, rest, state="warn", actions=self._settings_actions(text))
-
     def _title(self) -> str:
         return choices.done_title(self._mode) or finish_title(choices.task_name(self._mode))
 
@@ -1773,7 +1778,7 @@ class TimingTab(RunPage, QWidget):
         self.log_line("Error: " + text, "error")
         title = choices.failed_title(self._mode)
         self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
-        self.action_bar.result.fail(title, text, actions=self._settings_actions(text))
+        self.action_bar.result.fail(title, text)
 
     def close_page(self) -> None:
         if self.running:

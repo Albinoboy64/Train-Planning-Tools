@@ -161,6 +161,9 @@ def check_output_folder(folder: str) -> "tuple[str, str]":
     folder = folder.strip().strip('"')
     if not folder or os.path.isdir(folder):
         return "ok", ""
+    if os.path.isfile(folder):
+        return "refuse", (f"The output folder is a file, not a folder:\n{folder}\n\nChoose a folder, or leave the box "
+                          "empty for Downloads.")
     if is_network_path(folder) or not os.path.isabs(folder):
         return "refuse", (f"The output folder does not exist:\n{folder}\n\nChoose a folder that exists, or leave the "
                           "box empty for Downloads.")
@@ -173,8 +176,29 @@ def make_output_folder(folder: str) -> str:
     try:
         os.makedirs(folder, exist_ok=True)
     except OSError as exc:
-        return f"The folder could not be made:\n{folder}\n\n{exc.strerror or exc}"
+        return (f"The folder could not be made:\n{folder}\n\n{_why_no_folder(exc)}Choose another folder, or leave the "
+                "box empty for Downloads.")
     return ""
+
+
+def _why_no_folder(exc: OSError) -> str:
+    """Why Windows refused to make a folder, in plain words ('' when it is not one of the usual reasons)."""
+    if getattr(exc, "winerror", None) == 123:               # (a name with a character that is not allowed)
+        return "Its name has a character that Windows does not allow in one. "
+    if isinstance(exc, PermissionError):
+        return "Windows does not let you make a folder there. "
+    if isinstance(exc, (FileExistsError, NotADirectoryError)):
+        return "Part of the path is a file, not a folder. "
+    if isinstance(exc, FileNotFoundError):
+        return "The drive or folder it goes in could not be found. "
+    return ""
+
+
+def no_file(path: str) -> str:
+    """What is said of a path chosen in a file box that is not a file there: a folder is said to be one."""
+    if os.path.isdir(path):
+        return f"This is a folder, not a file:\n{path}\nChoose the file inside it."
+    return f"This file could not be found:\n{path}"
 
 
 def temp_path(path: str) -> str:

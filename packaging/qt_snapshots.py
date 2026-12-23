@@ -8,6 +8,8 @@ OUT must be outside the repository. Each theme and scale runs in a process of it
 window opens), with its own settings folder, on a private desktop of its own (packaging/run_tests.run_hidden), so
 nothing shows on the screen. --quick takes light at 100% only; --theme one theme at both scales. The track map's
 drawing (Qt Quick) is captured apart from its page (a page picture shows the map area empty): <name>-map.png.
+Every tool page is also taken in the smallest window it allows (small-<tool>), and there with Extra large text
+(small-xlarge-<tool>).
 compare lists the pictures of two sets that differ and the share of their pixels changed, whatever each set's label:
 the made-up error log entries have a fixed time, and no box has the keyboard's ring or a blinking caret, so two sets
 of the same code differ only where something changed."""
@@ -100,6 +102,19 @@ def shoot(out: str, label: str, theme_name: str, scale: str) -> None:
         if dlg is not None:
             save(dlg, name)
             dlg.close()
+    # last, so the pictures above stay as they were: each page in the smallest window it allows, then with the
+    # largest text (the window keeps its settings to itself: save_settings=False)
+    for size, name in (("normal", "small"), ("xlarge", "small-xlarge")):
+        if size != "normal":
+            window.set_text_size(size)
+        for key, _name, _ready in TOOLS:
+            window.show_tool(key)
+            settle()
+            window.resize(1, 1)                         # (Qt stops at the least the page shown allows)
+            still(PAGE_SECS)
+            workers.wait()
+            window.resize(1, 1)                         # (rows laid out again for the width can allow less)
+            save(window, f"{name}-{key}")
     window.hide()
 
 

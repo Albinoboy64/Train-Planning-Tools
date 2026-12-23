@@ -490,3 +490,69 @@ def test_the_date_splits_report_choices_show_only_for_its_task_and_are_kept(tab)
     tab.split_ops.set_chosen(["TLGN"])
     o = stock_state.collect(tab._fields(), Options())
     assert o.split_staggers and o.split_operators == ["TLGN"]
+
+
+# ------------------------------------------------------------------------------------- phase 4 (5.0.33)
+@pytest.mark.parametrize("tool", ["stock", "stats", "timing"])
+def test_every_task_fits_a_small_window(tab, qtbot, tool):
+    """No task's cards are wider than the page at 1,024 wide or in the smallest window (880), and Tab does not stop on
+    the scroll area round them (UXS-18)."""
+    from PySide6.QtCore import Qt
+    window = tab.window_
+    window.show_tool(tool)
+    page = window.page(tool)
+    assert page.page_scroll.focusPolicy() == Qt.FocusPolicy.NoFocus
+    modes = [page.task_box.itemData(i) for i in range(page.task_box.count()) if page.task_box.itemData(i)]
+    assert len(modes) > 8
+    for width in (1024, 880):
+        window.resize(width, 700)
+        for mode in modes:
+            page.set_mode(mode)
+            page.page_scroll.reflow()
+            qtbot.waitUntil(lambda: page.page_scroll.widget().width() <= page.page_scroll.viewport().width(),
+                            timeout=3000)
+
+
+def test_the_dated_chart_and_the_date_splits_stand_beside_their_options_at_1280(tab, qtbot):
+    """UXS-3: they dropped to one column with Output above Options, the required Nights box partly off the page."""
+    tab.window_.resize(1280, 800)
+    for mode in ("berth_dated", "date_check"):
+        tab.set_mode(mode)
+        qtbot.waitUntil(tab.side_by_side, timeout=3000)
+    tab.window_.resize(1024, 768)
+    tab.set_mode("berth_dated")
+    qtbot.waitUntil(lambda: not tab.side_by_side(), timeout=3000)
+    qtbot.waitUntil(lambda: tab.period.mapTo(tab, tab.period.rect().topLeft()).y()
+                    < tab.out_card.mapTo(tab, tab.out_card.rect().topLeft()).y(), timeout=3000)
+
+
+def test_the_largest_text_fits_a_small_window(tab, qtbot):
+    """At Extra large text, chosen while the app runs: nothing sideways in the smallest window (long ticks go over two
+    lines), the pills are as high as their words, and a low window scrolls rather than squeeze the boxes and notes."""
+    from PySide6.QtWidgets import QLabel, QPushButton
+    window = tab.window_
+    window.resize(880, 530)
+    for tool, modes in (("timing", ("delays", "prints", "tovr", "changesum")),
+                        ("stats", ("create", "plans", "packs", "units", "units_compare")),
+                        ("stock", ("work_check", "stp_macro", "add_others", "compare"))):
+        window.show_tool(tool)
+        page = window.page(tool)
+        window.set_text_size("normal")
+        window.set_text_size("xlarge")
+        for mode in modes:
+            page.set_mode(mode)
+            scroll = page.page_scroll
+
+            def fits(scroll=scroll):
+                return (scroll.widget().width() <= scroll.viewport().width()
+                        and all(b.height() >= b.minimumSizeHint().height() for b in scroll.findChildren(QPushButton)
+                                if b.isVisible())
+                        and all(x.height() >= x.heightForWidth(x.width()) for x in scroll.findChildren(QLabel)
+                                if x.isVisible() and x.wordWrap() and x.text()))
+            qtbot.waitUntil(fits, timeout=3000)
+    tick = window.page("timing").dl_sections
+    assert "\n" in tick.text() and "\n" not in tick.accessibleName()
+    window.resize(1300, 800)
+    window.set_text_size("normal")
+    window.show_tool("timing")
+    qtbot.waitUntil(lambda: "\n" not in tick.text(), timeout=3000)

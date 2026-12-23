@@ -59,7 +59,6 @@ _.headerData  # method: tpt_qt/sidebyside/trains.py
 _.hoverLeaveEvent  # method: tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py
 _.hoverMoveEvent  # method: tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py
 _.https_open  # method: rstools/livefeed/hsp.py
-_.last_outputs  # method: tpt_qt/shell.py
 _.lessThan  # method: tpt_qt/widgets.py
 _.mouseDoubleClickEvent  # method: tpt_qt/trackmap/scene.py
 _.mouseMoveEvent  # method: tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py

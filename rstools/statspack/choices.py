@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools.days import DAYS, DAY_NAMES
-from rstools.fsutil import same_file, split_paths
+from rstools.fsutil import no_file, same_file, split_paths
 from rstools.naming import file_label
 
 from .labels import OUTPUTS, UNIT_REPORTS
@@ -395,13 +395,14 @@ def read_trents(paths: Sequence[Sequence[str]]) -> Tuple[Counter, Any, list]:
     return fleets, days, prints
 
 
-def read_xmls(paths: Sequence[Sequence[str]]) -> Tuple[Any, list, list, list, Any]:
+def read_xmls(paths: Sequence[Sequence[str]]) -> Tuple[Any, list, list, list, Any, list]:
     """The XML of each box: (the days all of them have unit diagrams for, headcode groups [(code, description)],
-    stations, start dates, the days all of them run trains on)."""
+    stations, start dates, the days all of them run trains on, each XML's places as seats.Stations finds them)."""
     from .attune import parse_attune_xml
     from .engine import cached
-    from .seats import headcode_groups, network_stations
+    from .seats import Stations, headcode_groups, network_stations
     days, groups, stations, starts = None, {}, set(), []      # type: ignore[var-annotated]
+    places = []
     train_days = None
     for p in (box[0] for box in paths):
         data = cached(parse_attune_xml, p)
@@ -411,7 +412,8 @@ def read_xmls(paths: Sequence[Sequence[str]]) -> Tuple[Any, list, list, list, An
         for code, desc in headcode_groups(data):
             groups.setdefault(code, desc)
         stations |= set(network_stations(data))
-    return days, sorted(groups.items()), sorted(stations, key=str.casefold), starts, train_days
+        places.append(Stations(data.locations))
+    return days, sorted(groups.items()), sorted(stations, key=str.casefold), starts, train_days, places
 
 
 def rail_periods_of(prints: Sequence[Any]) -> List[str]:
@@ -738,15 +740,16 @@ def same_both_sides(files: Dict[str, str]) -> str:
     return ""
 
 
-def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> str:
+def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all", places: Sequence[Any] = ()) -> str:
     """What stops a run, as the message shown ('' when it can run). part 'before': the files, the mileage period,
     days, operators and fleets; 'after': the mileage flag, the unit reports and the capacity report's choices. The
-    window checks the output folder (offering to make it) between the two."""
+    window checks the output folder (offering to make it) between the two. `places`: the XMLs' places (read_xmls),
+    for the stations typed; none while they are not read."""
     if part == "all":
-        return check(state, fleets, "before") or check(state, fleets, "after")
+        return check(state, fleets, "before") or check(state, fleets, "after", places)
     mode = state["mode"]
     if part == "after":
-        return _check_options(state)
+        return _check_options(state) or _check_names(state, places)[0]
     files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
     for key, label in files_for(mode):
         if not files.get(key):
@@ -756,7 +759,7 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> st
         parts = split_paths(files[key]) if kind_of(key) == "trent" else [files[key]]
         for p in parts:
             if not os.path.isfile(p):
-                return f"This file could not be found:\n{p}"
+                return no_file(p)
             if not p.lower().endswith(EXT[kind_of(key)]):
                 return f"The {file_label(label)} should be a {' or '.join(EXT[kind_of(key)])} file:\n{p}"
     twice = same_both_sides(files)
@@ -766,6 +769,12 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> st
         st = mileage_state(state)
         if st["kind"] == "month" and not st["month"]:
             return "Choose or type the month, e.g. January 2027."
+        if st["kind"] == "month":
+            from .period import PeriodError, parse_month
+            try:
+                parse_month(st["month"])
+            except PeriodError as exc:
+                return str(exc)
         if st["kind"] == "rail_period":
             from rstools.raildate import RailDateError, parse_period
             if not st["rail"]:
@@ -803,9 +812,10 @@ def to_look_at(warnings: Sequence[str], missing_days: Sequence[str] = ()) -> Lis
             *([f"{plural(rest, 'warning')}, listed under Details."] if rest else [])]
 
 
-def problem_box(state: Dict[str, Any], part: str) -> str:
+def problem_box(state: Dict[str, Any], part: str, places: Sequence[Any] = ()) -> str:
     """The box a check's message is about (check, `part` 'before' or 'after'), for the window to put the cursor in:
-    a file box's key, 'loadings' or 'consists'; '' when the message is not about a box."""
+    a file box's key, 'loadings' or 'consists', a typed box ('month', 'rail', 'Service group', 'Corridor',
+    'journey_0', 'journey_1', 'station'); '' when the message is not about a box."""
     mode = report_of(state["mode"])
     if part == "before":
         files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
@@ -817,14 +827,41 @@ def problem_box(state: Dict[str, Any], part: str) -> str:
             parts = split_paths(files[key]) if kind_of(key) == "trent" else [files[key]]
             if any(not os.path.isfile(p) or not p.lower().endswith(EXT[kind_of(key)]) for p in parts):
                 return key
+        if state["mode"] == "mileage" and not same_both_sides(files):
+            return {"month": "month", "rail_period": "rail"}.get(mileage_state(state)["kind"], "")
         return ""
     seat = seat_state(state)
     ran = mode == "units" and state["unit_reports"].get("ran")
     if ran and (not seat["consists"] or any(not os.path.isfile(p) for p in seat["consists"])):
         return "consists"
     if mode == "seats":
-        return next((k for k in EXTRAS if any(not os.path.isfile(p) for p in seat[k])), "")
+        return (next((k for k in EXTRAS if any(not os.path.isfile(p) for p in seat[k])), "")
+                or ("" if _check_options(state) else _check_names(state, places)[1]))
     return ""
+
+
+def _check_names(state: Dict[str, Any], places: Sequence[Any]) -> Tuple[str, str]:
+    """(what is wrong, the box) with a service group, corridor or station typed for the capacity report: one the run
+    would not find ('' when it would, or when the XMLs are not read yet)."""
+    if report_of(state["mode"]) != "seats":
+        return "", ""
+    from .engine import StatsPackError, seats_group
+    seat = seat_state(state)
+    kind = seat["kind"]
+    typed = []
+    if kind == "Station to station":
+        typed = [(f"journey_{i}", name) for i, name in enumerate(seat["journey"])]
+    else:
+        try:
+            seats_group(kind, seat["groups"][kind])
+        except StatsPackError as exc:
+            return str(exc), kind
+        if seat["window"]:
+            typed = [("station", seat["station"])]
+    for box, name in typed:
+        if places and not any(p.find(name) for p in places):
+            return f"'{name}' is not a station in the XML. Choose one from the list.", box
+    return "", ""
 
 
 def _check_options(state: Dict[str, Any]) -> str:
@@ -845,7 +882,7 @@ def _check_options(state: Dict[str, Any]) -> str:
             return "Choose the PTAC archive days for Diagrams run, or untick it."
         for path in days:
             if not os.path.isfile(path):
-                return f"This PTAC archive file could not be found:\n{path}"
+                return no_file(path).replace("This file", "This PTAC archive file")
     if mode == "seats":
         seat = seat_state(state)
         if not seat["seating"] and not seat["standing"]:
@@ -870,10 +907,10 @@ def _check_options(state: Dict[str, Any]) -> str:
                 return "Choose the station for the time window."
         for path in seat["loadings"]:
             if not os.path.isfile(path):
-                return f"This GTR loading file could not be found:\n{path}"
+                return no_file(path).replace("This file", "This GTR loading file")
         for path in seat["consists"]:
             if not os.path.isfile(path):
-                return f"This PTAC archive file could not be found:\n{path}"
+                return no_file(path).replace("This file", "This PTAC archive file")
     return ""
 
 

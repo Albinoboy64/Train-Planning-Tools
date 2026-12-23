@@ -48,7 +48,8 @@ def kind_type(kind: str, exts: Sequence[str] = ()) -> str:
 
 def add(recent: Dict[str, List[str]], kind: str, paths: Sequence[str]) -> None:
     """Files a run used, first in box `kind`'s list and in each one's file type's list (KEEP kept in each)."""
-    paths = [os.path.normpath(p) for p in paths if p]
+    from rstools.samplefill import is_sample
+    paths = [os.path.normpath(p) for p in paths if p and not is_sample(p)]   # (samples are not theirs)
     if not paths:
         return
     recent[kind] = (paths + [p for p in recent.get(kind, []) if p not in paths])[:KEEP]

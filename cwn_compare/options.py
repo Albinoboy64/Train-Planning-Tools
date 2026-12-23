@@ -133,6 +133,12 @@ class Options:
     live_widths: Dict[str, List[int]] = field(default_factory=dict)  # Side by side: detail column widths set by hand
     live_changed_only: bool = False  # Side by side details: only the rows that differ
     live_mode: str = ""              # Side by side: the task last used ('' = the first)
+    live_files: Dict[str, str] = field(default_factory=dict)    # ... its files by box (the other operators' are
+    #                                  other_files), and as they were left: the list's Show choice and three ticks
+    live_show: str = ""
+    live_auto: bool = True           # ... Refresh when a file is saved
+    live_leave_out: bool = False     # ... Leave out trains only in the first file
+    live_check: bool = True          # ... Check for differences
     live_folder: str = ""            # Side by side: the folder files were last chosen from
     live_route: bool = False         # Side by side: the selected train's planned route shown below the details
     live_route_live: bool = False    # ... run through its journey in real time (a second each second)
@@ -149,6 +155,8 @@ class Options:
     trackmap_vpt: str = ""           # ... a VPT of the same timetable, for its trains' running lines (optional)
     trackmap_vpt_by_hand: bool = False   # ... chosen by hand (else the VPT beside the XML, found by itself)
     trackmap_side: bool = True       # ... its side panel (Trains, List) shown
+    trackmap_speed: str = ""         # ... the speed Play runs at (style.SPEED_CHOICES; '' the usual one)
+    trackmap_night: bool = False     # ... Overnight berthing, not Through the day
     trackmap_hidden_operators: List[str] = field(default_factory=list)   # ... operators whose trains are hidden
     #                                          (the key's tick boxes; rstools.trackmap.operators keys)
     network_plans: List[str] = field(default_factory=list)   # ... more Attune XMLs of GTR shown on the network
@@ -189,6 +197,7 @@ class Options:
                      "trackmap_vpt"):
             setattr(self, name, find_text(getattr(self, name)))
         self.other_files = [find(p) for p in self.other_files]
+        self.live_files = {k: find_text(v) for k, v in self.live_files.items()}
         self.berth_files = {k: [find_text(p) if isinstance(p, str) else p for p in v] if isinstance(v, list) else v
                             for k, v in self.berth_files.items()}
 
@@ -238,6 +247,10 @@ class Options:
             self.trackmap_others_national = False
         if not isinstance(self.trackmap_vpt_by_hand, bool):
             self.trackmap_vpt_by_hand = False
+        if not isinstance(self.trackmap_speed, str):
+            self.trackmap_speed = ""
+        if not isinstance(self.trackmap_night, bool):
+            self.trackmap_night = False
         if not isinstance(self.trackmap_side, bool):
             self.trackmap_side = True
         if not isinstance(self.trackmap_hidden_operators, list):
@@ -247,6 +260,7 @@ class Options:
             if isinstance(self.network_plans, list) else []
         if not isinstance(self.live_window_state, str):
             self.live_window_state = ""
+        self.live_files = {k: v for k, v in self.live_files.items() if isinstance(k, str) and isinstance(v, str)}
         widths = self.live_widths if isinstance(self.live_widths, dict) else {}
         kept = [(k, v[:40]) for k, v in widths.items()      # pixels; the 50 column sets used last
                 if isinstance(k, str) and isinstance(v, list) and all(type(w) is int and 0 <= w <= 4000 for w in v)]

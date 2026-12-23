@@ -107,7 +107,7 @@ def test_the_running_check_shows_the_hsp_key_before_run(tab, monkeypatch):
     monkeypatch.setattr(account, "hsp_key", lambda *a: "")
     tab.set_mode(choices.RUNNING)
     assert tab.hsp_state.text() == "Not added yet." and tab.hsp_state.property("role") == "warn"
-    assert tab.hsp_link.text() == "Add key..." and tab.hsp_link.settings_page == "Accounts and keys"
+    assert tab.hsp_link.text() == "Add key..." and tab.hsp_link.toolTip() == "Open Settings > Accounts and keys."
     tab.hsp_link.click()
     assert tab.settings_opened == ["Accounts and keys"]
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
@@ -220,7 +220,8 @@ def test_the_station_rules():
     head, rest = run_texts.problem_parts(choices.check_running(state, False))
     assert head == "Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys."
     assert rest.startswith("Subscribe")
-    assert choices.settings_page(head) == "Accounts and keys" and choices.settings_page("Choose the XML.") == ""
+    assert run_texts.settings_page_in(head) == "Accounts and keys"
+    assert run_texts.settings_page_in("Choose the XML.") == ""
 
 
 def test_enter_in_a_box_runs_the_task(tab, qtbot):

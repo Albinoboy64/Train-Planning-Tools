@@ -394,6 +394,12 @@ def cwn_days(paths: List[str], cache: dict, token: int, q) -> None:
     q.put(("days", token, found))
 
 
+def sorted_drop(paths: List[str], args: tuple, box, q) -> None:
+    """Files dropped from a network drive looked at: 'dropped' (stock_drop.Drop, the box they were dropped on)."""
+    from .stock_drop import sort_drop
+    q.put(("dropped", sort_drop(paths, *args), box))
+
+
 def round_colour(path: str, token: int, q) -> None:
     """A berthing round's colour for the chart: 'roundcolour' (token, path, the first preset colour the chart does
     not use yet: rstools.berthing.engine.unused_colour). Nothing when the chart cannot be read (the run says why)."""

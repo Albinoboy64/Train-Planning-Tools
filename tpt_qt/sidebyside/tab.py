@@ -31,7 +31,7 @@ from tpt_qt import theme
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import (LABEL_MOST, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
-                            open_settings_at, page_header, search_box, seems_file, set_enabled)
+                            open_settings_at, page_header, search_box, seems_file, set_enabled, start_folder)
 from tpt_qt.widgets import note as _small, remote, share_other_files, typing_in
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
@@ -135,6 +135,8 @@ class SideTab(RunPage, QWidget):
         self._mode_now = ""
         self._started = 0.0
         self._item_notes: List[str] = []
+        self._gone: tuple = ()                         # compared files no longer there (said over the list)
+        self._not_found = ""                           # what was said of remembered files gone since last time
         self._sigs: Dict[str, tuple] = {}              # each item's signature in the last run (made on its thread)
         from rstools.sidebyside.progress import Saver
         self._saver = Saver()
@@ -172,9 +174,34 @@ class SideTab(RunPage, QWidget):
             else "cwn"
         self.task_box.show_mode(mode)
         self._mode_changed()
+        self._bring_back_last()
         changed = getattr(window, "option_changed", None)
         if changed is not None:                      # (another page changed the shared other operators' files)
             changed.connect(self._shared_changed)
+
+    def _bring_back_last(self) -> None:
+        """The files, ticks and Show choice as they were when the app last closed; a file gone since stays in its
+        box (its drive may only be away) and is said in the status line."""
+        opts = self.window_.opts
+        self.auto.setChecked(bool(opts.live_auto))
+        self.ignore.setChecked(bool(opts.live_leave_out))
+        self.check.setChecked(bool(opts.live_check))
+        if opts.live_show in FILTERS and FILTERS[opts.live_show] != "fresh":       # (nothing is fresh at first)
+            self.filter_box.setCurrentText(opts.live_show)
+        files = choices.files_back(self.mode(), opts.live_files)
+        for key, text in files.items():
+            self.boxes[key].set_text(text)
+        gone = [p for paths in choices.files_now(self.mode(), files).values() for p in paths if not seems_file(p)]
+        self._not_found = choices.not_found_text(gone)
+        if self._not_found:
+            self.status.setText(self._not_found)
+
+    def _remember(self) -> None:
+        """The files, ticks and Show choice kept for the next session (window_.opts)."""
+        opts = self.window_.opts
+        opts.live_files = choices.files_kept(self.mode(), self._boxes())
+        opts.live_auto, opts.live_leave_out = self.auto.isChecked(), self.ignore.isChecked()
+        opts.live_check, opts.live_show = self.check.isChecked(), self.filter_box.currentText()
 
     # ================================================================================================ layout
     def _build(self) -> None:
@@ -522,12 +549,29 @@ class SideTab(RunPage, QWidget):
         self.auto.setChecked(True)
         self.auto.setToolTip(TIPS["auto"])
         self.auto.toggled.connect(lambda _on: self._keep_watching())
-        self.action_bar = ActionBar(self.run_bar, self.status, None, [self.auto])
+        self.report_button = QPushButton("")             # the same files in the tool that writes them as a report
+        self.report_button.setAccessibleName("Make the report")
+        self.report_button.clicked.connect(self._make_report)
+        self.report_button.hide()                        # (until a run: _offer_report)
+        self.action_bar = ActionBar(self.run_bar, self.status, None, [self.report_button, self.auto])
         self.result_bar = self.action_bar.result
         self.run_bar.run.clicked.connect(lambda: self.run())     # (after the bar's own: its last result goes first)
         page.addWidget(self.action_bar)
         enter_runs(lambda: self.run(), *self.boxes.values())
         self.file_keys()
+
+    def _offer_report(self) -> None:
+        """'Make the report in Stock Tools...' (or Stats Pack, Timing Tools) on the action bar while a run's results
+        are listed, for a task one of those tools has."""
+        acts = self.window_.report_action(self.mode(), self._result_box_texts()) if self.result is not None else []
+        if acts:
+            self.report_button.setText(acts[0][0])
+            self.report_button.setAccessibleName(acts[0][0])
+        self.report_button.setVisible(bool(acts))
+
+    def _make_report(self) -> None:
+        for _words, go in self.window_.report_action(self.mode(), self._result_box_texts()):
+            go()
 
     def _build_keys(self) -> None:
         """The results' own keys (F3, Shift+F3, Ctrl+F, Space) and the page's Ctrl+Shift+P."""
@@ -658,7 +702,7 @@ class SideTab(RunPage, QWidget):
         _k, label, exts, many = spec
         kinds = type_words(exts)
         filters = f"{kinds} files ({' '.join('*' + e for e in exts)});;All files (*.*)"
-        start = self.window_.opts.live_folder or ""
+        start = start_folder(parent, self.window_.opts.live_folder)
         title = "Choose the " + file_label(label)
         got: Any = (QFileDialog.getOpenFileNames(parent, title, start, filters)[0] if many
                     else QFileDialog.getOpenFileName(parent, title, start, filters)[0])
@@ -703,7 +747,7 @@ class SideTab(RunPage, QWidget):
             label, box = self.labels[key], self.boxes[key]
             self.files_grid.removeWidget(label)
             self.files_grid.removeWidget(box)
-            self.files_grid.addWidget(label, r, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            self.files_grid.addWidget(label, r, 0, Qt.AlignmentFlag.AlignVCenter)      # (as Form.add_row places it)
             self.files_grid.addWidget(box, r, 1, 1, 2)
         for key in ALL_BOXES:
             on = key in spec
@@ -827,6 +871,9 @@ class SideTab(RunPage, QWidget):
         return {k: self.boxes[k].text() for k in choices.boxes_of(self.mode())}
 
     def _files_changed(self) -> None:
+        if self._not_found and self.status.text() == self._not_found:
+            self.status.setText(READY)               # (the files have been changed since it was said)
+        self._not_found = ""
         self._days_known = set()
         self.watching = {}
         self.days.setEnabled(False)
@@ -872,8 +919,7 @@ class SideTab(RunPage, QWidget):
         self.days_note.setText(choices.days_note(set(known)))
 
     def take_files(self, paths: Sequence[str], target=None) -> None:
-        if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+        if self.drops_wait():
             return
         key = target if isinstance(target, str) else None
         placed = choices.place_files(self.mode(), [os.path.normpath(p) for p in paths if os.path.isfile(p)],
@@ -1013,6 +1059,8 @@ class SideTab(RunPage, QWidget):
                     self.boxes[key].edit.setFocus()
             return
         if kind == choices.COMPARED:
+            self.result_bar.hide()                     # (what it said was of the run before)
+            self._remember()
             for key, paths in files.items():
                 self.window_.add_recent(f"live_{key}", *paths[:1])
         self.begin_run("Refreshing..." if kind == choices.REFRESHED
@@ -1137,6 +1185,7 @@ class SideTab(RunPage, QWidget):
         self.fresh = {k for k in self.items if old.get(k) != sigs.get(k)} if refresh else set()
         gone = len(set(old) - set(sigs)) if refresh else 0
         self.watching = dict(stamps)
+        self._gone = ()
         self._keep_watching()
         if not refresh and self.window_out is None:
             QTimer.singleShot(0, self, self._show_results)
@@ -1147,6 +1196,7 @@ class SideTab(RunPage, QWidget):
                                                 len(res.items), len(self.fresh), diffs, len(res.warnings),
                                                 len(self.confirmed), gone, choices.items_word(mode)[:-1]))
         self._show_warnings()
+        self._offer_report()
         cols = list(res.columns)
         self._sizing = True                                       # (Qt resizes the old last column: not by hand)
         try:
@@ -1160,10 +1210,13 @@ class SideTab(RunPage, QWidget):
         if kind == choices.COMPARED:
             title, summary = finish_title(self.task_name()), choices.finish_summary(mode, len(res.items), diffs)
             look = choices.to_look_at(mode, res)
-            said = self.status.text()
-            # the next step: the same files in the tool that writes this comparison as a report (not run there)
-            self.tell(title, summary, look, actions=self.window_.report_action(mode, self._result_box_texts()))
-            self.status.setText(said)                  # (its own words: when, how many, what differs)
+            if look:
+                said = self.status.text()
+                self.tell(title, summary, look)
+                self.status.setText(said)              # (its own words: when, how many, what differs)
+            else:                                      # (the status line and the list say it: no bar over them)
+                self.window_.notify_done(title, summary)
+                self.window_.show_status("")           # (nor a third time at the window's foot)
 
     def _failed(self, msg: str, refresh: bool, stamps) -> None:
         self._finished("failed")
@@ -1204,7 +1257,8 @@ class SideTab(RunPage, QWidget):
     def _show_warnings(self) -> None:
         """The comparison's notes (e.g. days a file does not cover) over the list, all of them in its tooltip (the
         note hides itself while it has none)."""
-        text, full = choices.warnings_text(self.result.warnings if self.result is not None else [])
+        gone = watch.gone_text(self._gone) if self.result is not None else ""
+        text, full = choices.warnings_text([gone] + list(self.result.warnings if self.result is not None else []))
         self.warn_note.setText(text)
         self.warn_note.setToolTip(full)
 
@@ -1549,7 +1603,11 @@ class SideTab(RunPage, QWidget):
     def _stamps_read(self, stamps) -> None:
         try:
             if self.auto.isChecked() and self.result is not None and not self.running and self.watching:
+                gone = watch.gone(stamps, self._pending_change)
                 due, self._pending_change = watch.settled(self.watching, stamps, self._pending_change)
+                if gone != self._gone:                 # (or there again)
+                    self._gone = gone
+                    self._show_warnings()
                 if due:
                     self.run(refresh=True)
         finally:
@@ -1568,7 +1626,8 @@ class SideTab(RunPage, QWidget):
             self._autosave(background=True)
         self.result, self.raw, self.items, self.fresh, self.watching = None, None, {}, set(), {}
         self.confirmed, self.reopened, self._progress_for = {}, set(), ""
-        self._result_files = {}
+        self._result_files, self._gone = {}, ()
+        self.report_button.hide()
         self._ticks_for, self._save_loaded = ("", {}), False
         self.progress_label.setText("")                # (the days stay: they go with the files, _files_changed)
         self.trains.clear()
@@ -1898,6 +1957,7 @@ class SideTab(RunPage, QWidget):
             win.show()
 
     def close_page(self) -> None:
+        self._remember()
         if self.running:
             self.q.stop()
         if self.autosave_timer.isActive():

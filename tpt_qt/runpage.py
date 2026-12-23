@@ -16,6 +16,7 @@ from rstools import formats, run_texts
 from tpt_qt.widgets import FileBox, set_enabled
 
 RUN_GOING = "A run is in progress."
+DROP_NOTE_MS = 10000                           # a drop's note leaves the status bar after 10 s
 TASK_LOCKED = "A run is in progress. Stop it, or let it finish, to choose another task."
 
 
@@ -31,7 +32,9 @@ class RunPage:
     log: Any = None
     q: Any
     LOCKS_TASK = True
+    LOCKED_WHY = TASK_LOCKED
     window_: Any
+    timetable_line: Any
     running: bool = False
     _started: float = 0.0
     _took: float = 0.0
@@ -63,13 +66,29 @@ class RunPage:
                 above.ensureWidgetVisible(box)
             above = above.parentWidget()
 
+    def drop_note(self, text: str) -> None:
+        """What became of files dropped on the page, in the window's status bar for a while."""
+        self.window_.statusBar().showMessage(text, DROP_NOTE_MS)
+
+    def drops_wait(self) -> bool:
+        """Files dropped while a run goes are not taken, and the status bar says so (True)."""
+        if self.running:
+            self.drop_note("Files can be dropped once the run has finished.")
+        return self.running
+
+    def offer_samples(self) -> None:
+        """The Timetable line's *Try it with sample files* greyed, saying why, on a task with none."""
+        from rstools.samplefill import why_none
+        why = why_none(self.timetable_line.tool, self.timetable_line.mode())
+        set_enabled(self.timetable_line.samples, not why, why)
+
     def begin_run(self, status: str = "") -> None:
         """The page while a run goes: run and the task list greyed (saying why), Stop ready, the log and progress
         cleared, the taskbar button showing progress."""
         self.running = True
         set_enabled(self.run_bar.run, False, RUN_GOING)
         if self.LOCKS_TASK:
-            set_enabled(self.task_box, False, TASK_LOCKED)
+            set_enabled(self.task_box, False, self.LOCKED_WHY)
         self.run_bar.stop.setEnabled(True)
         self.run_bar.bar.setValue(0)
         if self.log is not None:

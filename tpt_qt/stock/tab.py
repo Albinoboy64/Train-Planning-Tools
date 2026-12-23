@@ -9,7 +9,7 @@ and the texts of the results. So every output is byte for byte the command line'
 from __future__ import annotations
 
 import os
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Collection, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -25,10 +25,10 @@ from tpt_qt import APP_TITLE, theme, workers
 from rstools.filetypes import dialog_filter
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import alive, card as _card, first_lower, form_label_text, note as _small, plain_label
-from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, Form, LabelColumn, LogView,
-                            MoreOptions, OpenButton, OutputCard,
+from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, FlowLayout, Form, LabelColumn,
+                            LogView, MoreOptions, OpenButton, OutputCard,
                             Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs,
-                            finish_title, keep, open_actions, open_files, open_many, page_header, seems_file,
+                            finish_title, keep, open_actions, open_files, open_many, page_header, remote, seems_file,
                             set_enabled, settings_link, share_other_files, subheading)
 
 CWN_FILTER = dialog_filter("cwn")                # (rstools.filetypes: one name and set of extensions per kind)
@@ -43,7 +43,6 @@ BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "oth
             "plan": stock_drop.BOX_TYPES["plan"]}
 KIND_FILTER = {"xml": XML_FILTER, "xlsx": CHART_FILTER, "vpt": VPT_FILTER,
                "plan": dialog_filter("xml", "vpt", "cif", "prints", name="Timetable files")}
-DROP_NOTE_MS = 10000                           # a drop's note leaves the status line after 10 s
 LABELS_MOST = 170                              # px: the label column (a longer label wraps), so both columns fit
 ONE_COLUMN = 760                               # px: a task with nothing for the right-hand column, at most this wide
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
@@ -61,6 +60,15 @@ def _row(*widgets: QWidget, indent: int = 0) -> QWidget:
     for w in widgets:
         lay.addWidget(w)
     lay.addStretch(1)
+    return holder
+
+
+def _wrap(*widgets: QWidget) -> QWidget:
+    """As _row, onto a second line where the column is too narrow for one."""
+    holder = QWidget()
+    lay = FlowLayout(holder, theme.GAP, tall=True, between=theme.GAP)
+    for w in widgets:
+        lay.add(w)
     return holder
 
 
@@ -148,7 +156,8 @@ class StockTab(RunPage, QWidget):
             "book_done": self._book_done, "berth_done": self._berth_done, "berth_needs": self._berth_needs,
             "books_done": self._books_done,
             "reorder_done": self._reorder_done, "batch_one": self._batch_one, "batch_stopped": self._batch_stopped,
-            "batch_done": self._batch_done, "stopped": self._stopped, "error": self._failed}, self)
+            "batch_done": self._batch_done, "dropped": self._dropped, "stopped": self._stopped,
+            "error": self._failed}, self)
         self._timers: Dict[str, QTimer] = {}
         self._build()
         self.load(self.window_.opts)
@@ -171,8 +180,10 @@ class StockTab(RunPage, QWidget):
         # page shares one label column, so every box starts on one line whichever task is shown
         self.labels = _ShownLabels(self, LABELS_MOST)
         self.page_scroll = TwoColumns(self)
+        self.page_scroll.turned.connect(self._place_cards)
         outer.addWidget(self.page_scroll, 1)
         self.left_col, self.right_col = self.page_scroll.left_col, self.page_scroll.right_col
+        self._sampled_others = False                 # (the other operators' boxes hold sample files, not shared)
         left, right = self.page_scroll.left, self.page_scroll.right
         # (built in the order Tab goes through them: the input, the options, a station book's stations, the output,
         # then a comparison's change types)
@@ -448,7 +459,9 @@ class StockTab(RunPage, QWidget):
         self.period_sheets.setAccessibleName("Sheets")
         self.period_sheets.setToolTip("One sheet for each location across every night, a sheet for each location "
                                       "and week (Friday night to Saturday morning), or both.")
-        self.period_lbl = form.add_row("Nights", self.period, self.period_sheets, key="period")
+        self.period_lbl = form.add_row("Nights", self.period, key="period")
+        # (a row of its own: beside the nights it made the column too wide to stand beside the input at 1,280)
+        self.sheets_lbl = form.add_row("Sheets", self.period_sheets, key="period_sheets")
         from cwn_compare.stock_specs import BOX_ROWS
         self.box_rows = QComboBox()
         for key, words in BOX_ROWS:
@@ -520,18 +533,19 @@ class StockTab(RunPage, QWidget):
                                        "belongs to, as in a chart. Tick to show it as a part of its own.")
         self.split_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
         self.split_ops.setToolTip("The operators whose diagrams the report covers. None chosen: all of them.")
-        self.split_report_row = form.add_full(_row(self.split_staggers, _small("Operators"), self.split_ops))
+        self.split_report_row = form.add_full(_wrap(self.split_staggers, _row(_small("Operators"),
+                                                                                          self.split_ops)))
         self.merge_days = Pills(list(stock_specs.MERGE_DAYS), exclusive=True, label="Day groups")
         self.merge_days.setToolTip(stock_specs.MERGE_DAYS_TIP)
-        self.merge_row = form.add_full(_row(_small("Day groups"), self.merge_days))
+        self.merge_row = form.add_full(_wrap(_small("Day groups"), self.merge_days))
 
     def _build_chart_marks(self, form: Form) -> None:
         """The report's tabs to add, and what a chart highlights: missing activities, broken berthing rules and what
         each date split changes."""
-        self.split_tabs = Pills(list(stock_state.SPLIT_TABS.items()), label="Add tabs")
+        self.split_tabs = Pills(list(stock_state.SPLIT_TABS.items()), label="Add tabs", wraps=True)
         self.split_tabs.setToolTip("Tabs to add to the report: each train that changes, what the parts mean for "
                                    "crews, stations, stock, a calendar and service groups.")
-        self.split_tabs_row = form.add_full(_row(self.split_tabs))
+        self.split_tabs_row = form.add_full(_wrap(_small("Add tabs"), self.split_tabs))
         self.mark_acts = QCheckBox("Highlight units missing an activity")
         self.mark_acts.setToolTip("Fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, in a "
                                   "colour for each, and list them in the chart's Notes.")
@@ -601,7 +615,8 @@ class StockTab(RunPage, QWidget):
                       self.only_changed, self.split_all_row), self.more_chart.lay.addWidget),
                 ("Notes on each unit's cell", (self.cell_notes_row,), self.more_chart.lay.addWidget)):
             if title:
-                heading = GroupHeading(title, rows)
+                # (the links to Settings alone need no heading over them)
+                heading = GroupHeading(title, [row for row in rows if row is not self.links_row])
                 self.group_headings.append(heading)
                 add(heading)
             for row in rows:
@@ -920,8 +935,10 @@ class StockTab(RunPage, QWidget):
         for box in (self.orig, self.upd, self.util, self.out_dir, *[b for bs in self.berth_boxes.values()
                                                                     for b in bs]):
             box.set_text("")
-        for w in (self.out_name, self.timetable, self.cover_dates, *self.book.values()):
+        for w in (self.out_name, self.timetable, self.cover_dates, self.period, self.period_names,
+                  *self.pl_texts.values(), *self.book.values()):
             w.setText("")
+        self._round_chart = ""
         self.issue.setCurrentText("")
         self._set_list("list", "")
         self._set_list("merge", "")
@@ -994,6 +1011,7 @@ class StockTab(RunPage, QWidget):
         self.prev_info.setVisible(mode in ("cumulative", "batch"))   # (else an empty row under Swap)
         self._operator_changed()
         self._place_cards()
+        self.offer_samples()
         if mode == "cumulative":
             self._read_prev_info()
         else:
@@ -1007,20 +1025,23 @@ class StockTab(RunPage, QWidget):
     def _place_cards(self) -> None:
         """The Options and Output cards in the columns the task puts them in (stock_state.columns): the options on the
         left under the input, or on the right when the task has no list or table there; the output last on the left,
-        or above a comparison's change types; one column when nothing is on the right."""
+        or above a comparison's change types; one column when nothing is on the right. Where the columns stand one
+        above the other, the output goes under the options, so what a task needs is never below it."""
         left, right = stock_state.columns(self.mode(), self.operator.value() or "SNGX")
         cols = self.page_scroll
-        out_right = "output" in right
+        cols.moves = self.out_card if tuple(right) == ("options",) else None
+        under = cols.moves is not None and not cols.side_by_side()
+        out_right = "output" in right or under
         to, off = (cols.right, cols.left) if out_right else (cols.left, cols.right)
         if to.indexOf(self.out_card) < 0:
             off.removeWidget(self.out_card)
-            to.insertWidget(0 if out_right else to.count() - 1, self.out_card)     # (above the column's stretch)
+            to.insertWidget(0 if out_right and not under else to.count() - 1, self.out_card)     # (above the stretch)
         on_right = "options" in right
         here, there = (cols.right, cols.left) if on_right else (cols.left, cols.right)
         if here.indexOf(self.opts_card) < 0:
             there.removeWidget(self.opts_card)
             at = here.indexOf(self.out_card)                                        # (above the output, if it is here)
-            here.insertWidget(here.count() - 1 if on_right or at < 0 else at, self.opts_card)
+            here.insertWidget(here.count() - 1 if at < 0 else at, self.opts_card)
         self.opts_card.setVisible(on_right or "options" in left)
         one = not right
         self.right_col.setVisible(not one)
@@ -1076,7 +1097,7 @@ class StockTab(RunPage, QWidget):
         for key, ws in (("issue", (self.issue_lbl, self.issue)), ("edit_sets", (self.edit_sets,)),
                         ("counts", (self.counts,)),
                         ("timetable", (self.tt_lbl, self.timetable, self.dates_lbl, self.cover_dates)),
-                        ("dated", (self.period_lbl, self.period, self.period_sheets)),
+                        ("dated", (self.period_lbl, self.period, self.sheets_lbl, self.period_sheets)),
                         ("use_others", (self.use_others,)),
                         ("operator", (self.op_lbl, self.operator, self.places, self.places_lbl)),
                         ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,)),
@@ -1154,9 +1175,9 @@ class StockTab(RunPage, QWidget):
         self.period_names.setPlaceholderText("Each cover's name")
         self.period_names.setToolTip("Other names for the periods, first period first, with ; between them. Leave "
                                      "one blank to keep its cover's name (or its dates, from the XML).")
-        self.period_rows = [form.add_full(_row(_small("Layout"), self.period_layout, self.period_only)),
-                            form.add_full(_row(self.period_mark, self.period_whole, self.period_short)),
-                            form.add_full(_row(self.period_diagrams, self.period_order, self.period_all)),
+        self.period_rows = [form.add_full(_wrap(_row(_small("Layout"), self.period_layout), self.period_only)),
+                            form.add_full(_wrap(self.period_mark, self.period_whole, self.period_short)),
+                            form.add_full(_wrap(self.period_diagrams, self.period_order, self.period_all)),
                             form.add_full(_row(_small("Period names"), self.period_names))]
 
     def _build_places(self, form) -> None:
@@ -1374,7 +1395,7 @@ class StockTab(RunPage, QWidget):
         if self.mode() != "cumulative":
             return
         path = self.orig.text().strip().strip('"')
-        if not path or not os.path.exists(path):
+        if not seems_file(path):
             self.prev_info.setText("Choose a comparison CWN made earlier by this app.")
             return
         self.tokens["prev"] += 1
@@ -1441,11 +1462,20 @@ class StockTab(RunPage, QWidget):
         return stock_state.entries(self.merge_box.text())
 
     def _share_others(self) -> None:
-        """The boxes' list saved as the one every tool shows (a page showing it follows: option_changed)."""
-        share_other_files(self.window_, self._other_paths())
+        """The boxes' list saved as the one every tool shows (a page showing it follows: option_changed). Sample files
+        in the boxes are not the planner's: they stay unshared, and the shared list comes back when they go."""
+        from rstools.samplefill import any_sample
+        paths, was = self._other_paths(), self._sampled_others
+        self._sampled_others = any_sample(paths)
+        if was and not paths:
+            self._follow_others()
+        else:
+            share_other_files(self.window_, paths)
 
     def _follow_others(self) -> None:
         """The boxes show the shared list as another page (or Settings) left it."""
+        if self._sampled_others:
+            return
         shared = list(self.window_.opts.other_files or [])
         if shared != self._other_paths():
             self.merge_box.set_text(stock_state.others_text(shared))
@@ -1468,8 +1498,7 @@ class StockTab(RunPage, QWidget):
 
     def _merge_dropped(self, paths: Sequence[str]) -> None:
         """Other operators' files dropped on their box join those in it."""
-        if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.", DROP_NOTE_MS)
+        if self.drops_wait():
             return
         have = [os.path.normpath(e) for e in stock_state.entries(self.book_lists["merge"])]
         self._set_list("merge", "; ".join(have + [p for p in (os.path.normpath(x) for x in paths) if p not in have]))
@@ -1539,7 +1568,7 @@ class StockTab(RunPage, QWidget):
             self._later("ops", 100, self._read_book_ops)      # (the other operators' dates checked against it)
 
     def _read_book_ops(self) -> None:
-        paths = [p for p in (e.strip('"') for e in stock_state.entries(self.book_lists["merge"])) if os.path.isfile(p)]
+        paths = [p for p in (e.strip('"') for e in stock_state.entries(self.book_lists["merge"])) if seems_file(p)]
         self.tokens["ops"] += 1
         token = self.tokens["ops"]
         if not paths:
@@ -1581,8 +1610,8 @@ class StockTab(RunPage, QWidget):
         files = self._berth_paths(mode)
         at = LAYOUT_ROW[mode]
         from rstools.fsutil import split_paths
-        xmls = [p for f in files[:at] for p in split_paths(f) if p and os.path.isfile(p)]
-        layout = files[at] if op == "SNGX" and files[at] and os.path.isfile(files[at]) else ""
+        xmls = [p for f in files[:at] for p in split_paths(f) if seems_file(p)]
+        layout = files[at] if op == "SNGX" and seems_file(files[at]) else ""
         self.places.setEnabled(False)
         workers.start(lambda: stock_jobs.chart_layout(op, xmls, layout, self.q))
 
@@ -1611,7 +1640,7 @@ class StockTab(RunPage, QWidget):
         from rstools.fsutil import split_paths
         files = self._berth_paths(self.mode())
         picked = [files[i] for i in self._xml_rows() if i < len(files)]
-        return [p for f in picked for p in split_paths(f) if p and os.path.isfile(p)]
+        return [p for f in picked for p in split_paths(f) if seems_file(p)]
 
     def _ask_for_xml(self, words: str) -> None:
         self.say_problem(words, f"berth:{self._xml_rows()[0]}")
@@ -1701,13 +1730,22 @@ class StockTab(RunPage, QWidget):
     def take_files(self, paths: Sequence[str], target) -> None:
         """Files dropped on a box replace what it holds; dropped elsewhere, each goes to an empty box that takes
         it, or else replaces the file in the box it belongs in (cwn_compare.stock_drop decides)."""
-        from rstools.dropping import Slot, route_drop
-        if self.running:
-            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.", DROP_NOTE_MS)
+        if self.drops_wait():
             return
         keep(paths)
         section = ("berth" if target is not None and any(target in bs for bs in self.berth_boxes.values()) else None)
-        drop = stock_drop.route(list(paths), self.mode(), section, target is not None, target is self.util)
+        files, args = list(paths), (self.mode(), section, target is not None, target is self.util)
+        if any(remote(p) for p in files):          # (a slow share is looked at off the window's own thread)
+            workers.start(lambda: stock_jobs.sorted_drop(files, args, target, self.q))
+        else:
+            self._dropped(stock_drop.sort_drop(files, *args), target)
+
+    def _dropped(self, drop: stock_drop.Drop, target) -> None:
+        """The files dropped put in their boxes, and the status bar says what was left out or why the task changed."""
+        from rstools.dropping import Slot, route_drop
+        if self.drops_wait():                      # (a run started while a slow share was looked at)
+            return
+        lost = drop.left
         if drop.action == "berth":
             xmls, charts = stock_drop.berth_files(drop.paths)
             if not xmls and not charts:
@@ -1723,8 +1761,7 @@ class StockTab(RunPage, QWidget):
             _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.key is target), None),
                                        join=stock_state.others_text)       # (a box of several files adds them)
             self._fill(slots)
-            if left:
-                self.window_.statusBar().showMessage(stock_drop.left_out(len(left)), DROP_NOTE_MS)
+            lost += len(left)
         elif drop.action == "book_merge":
             self.set_mode("station")
             have = stock_state.entries(self.book_lists["merge"])
@@ -1736,19 +1773,22 @@ class StockTab(RunPage, QWidget):
             self.say_problem(drop.message)
         elif drop.action == "batch":
             self.set_mode("batch")
-            slots = self._slots([self.orig, self.upd], os.path.isdir, [None, lambda p: True])
-            route_drop(drop.paths, slots, next((s for s in slots if s.key is target), None))
+            slots = self._slots([self.orig, self.upd], lambda p: True, [None, lambda p: True])
+            _placed, left = route_drop(drop.paths, slots, next((s for s in slots if s.key is target), None))
             self._fill(slots)
+            lost += len(left)
         elif drop.action == "reorder_file":
             self._use_first(drop.paths)
         else:
-            self._drop_cwns(drop.paths, target)
+            self._drop_cwns(drop.paths, target, drop.made)
+        if drop.action != "warn" and (drop.message or lost):
+            self.drop_note(" ".join(t for t in (drop.message, stock_drop.left_out(lost) if lost else "") if t))
 
     def _use_first(self, paths: Sequence[str]) -> None:
         """The task's one box takes the first file dropped, and the status line says how many were not used."""
         self.util.set_text(paths[0])
         if len(paths) > 1:
-            self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(paths) - 1), DROP_NOTE_MS)
+            self.drop_note(stock_drop.more_than_boxes(len(paths) - 1))
 
     @staticmethod
     def _slots(boxes, accepts, prefer=None) -> list:
@@ -1764,30 +1804,31 @@ class StockTab(RunPage, QWidget):
             if slot.touched:
                 slot.key.set_text(slot.text)
 
-    def _drop_cwns(self, files: Sequence[str], target) -> None:
+    def _drop_cwns(self, files: Sequence[str], target, made: Collection[str]) -> None:
+        """CWNs dropped: `made` are the comparisons this app made (stock_drop.sort_drop)."""
         from cwn_compare.loader import SUPPORTED_EXT
-        from cwn_compare.meta import is_comparison_output
         from rstools.dropping import route_drop
         if self.mode() not in ("compare", "cumulative"):
             self.set_mode(self._last["compare"] if self._last["compare"] != "batch" else "compare")
         if len(files) >= 2 and target is None:
-            first, second = stock_drop.first_and_second(list(files[:2]), self.mode() == "cumulative")
+            first, second = stock_drop.first_and_second(list(files[:2]),
+                                                        made if self.mode() == "cumulative" else ())
             self.orig.set_text(first)
             self.upd.set_text(second)
             if len(files) > 2:
-                self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(files) - 2), DROP_NOTE_MS)
+                self.drop_note(stock_drop.more_than_boxes(len(files) - 2))
         else:
             cumulative = self.mode() == "cumulative"
 
             def ok(p):
                 return os.path.splitext(p)[1].lower() in SUPPORTED_EXT
+            # (a new round: the comparison made earlier goes first; else the first empty box, then the updated CWN's)
             slots = self._slots([self.orig, self.upd], ok,
-                                [lambda p: cumulative and is_comparison_output(p, quiet=True),
-                                 lambda p: not (cumulative and is_comparison_output(p, quiet=True))])
+                                [lambda p: p in made, lambda p: p not in made] if cumulative else None)
             _placed, left = route_drop(list(files[:1]) if target is None else list(files), slots,
                                        next((s for s in slots if s.key is target), None))
             if left:
-                self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(left)), DROP_NOTE_MS)
+                self.drop_note(stock_drop.more_than_boxes(len(left)))
             self._fill(slots)
         if self.mode() == "cumulative":
             self._read_prev_info()
@@ -1813,10 +1854,22 @@ class StockTab(RunPage, QWidget):
         last run's result goes (it was another run's)."""
         self.action_bar.result.hide()
         for key, text in files.items():
-            box = self.file_box(key)
-            if box is not None:
+            box = self.file_box(key) or self._typed_box(key)
+            if isinstance(box, FileBox):
                 box.set_text(text)
+            elif key == "list":
+                self._set_list(key, text)
+            elif key == "operator":
+                self.book_group.setCurrentText(text)
+            elif box is not None:
+                box.setText(text)
         self._share_others()          # at once: showing the page next follows the shared list (_follow_others)
+
+    def _typed_box(self, key: str) -> Optional[QLineEdit]:
+        """A typed box by its key (rstools.samplefill.TEXTS): a sample's station, dates and locations."""
+        if key.startswith("pl_"):
+            return self.pl_texts.get(key[3:])
+        return self.period if key == "period" else self.book.get(key)
 
     def box_for(self, key: str) -> Optional[QWidget]:
         """The control a check's words are about (stock_checks.Problem.box), for the cursor to go to."""
@@ -1933,7 +1986,7 @@ class StockTab(RunPage, QWidget):
     def _begin(self, o: Options, status: str, job: Callable[[], None]) -> None:
         """Common start of a run: the settings to start with next time saved (`o` as the page holds it: its own
         folder, blank when it uses Settings' one), buttons, log and progress reset."""
-        self.window_.opts = stock_state.saved_for_next_time(o)
+        self.window_.opts = stock_state.saved_for_next_time(o, self.window_.opts)
         if o.output_dir:
             self.window_.add_recent("output_dir", o.output_dir)
         self.window_.save_app_settings()
@@ -2145,5 +2198,8 @@ class StockTab(RunPage, QWidget):
         self.action_bar.result.fail(title, text.strip())
 
     def close_page(self) -> None:
+        """The choices kept for next time, as the other pages do (the window saves the settings after this)."""
+        self._share_others()
+        self.window_.opts = stock_state.saved_for_next_time(self.collect(), self.window_.opts)
         if self.running:
             self.q.stop()

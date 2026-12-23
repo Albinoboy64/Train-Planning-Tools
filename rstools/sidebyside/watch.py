@@ -4,7 +4,7 @@ saved is not read half-written)."""
 from __future__ import annotations
 
 import os
-from typing import Dict, Iterable, Optional, Tuple
+from typing import Dict, Iterable, Optional, Sequence, Tuple
 
 Stamp = Optional[Tuple[float, int]]          # (modified time, size); None if the file cannot be looked at
 Pending = Optional[Tuple[Tuple[str, Stamp], ...]]
@@ -27,6 +27,23 @@ def read_stamps(paths: Iterable[str]) -> Dict[str, Stamp]:
         except Exception:
             out[p] = None
     return out
+
+
+def named(paths: Sequence[str]) -> str:
+    """Files by name for a sentence: the first three, then how many more."""
+    more = f" and {len(paths) - 3} more" if len(paths) > 3 else ""
+    return ", ".join(os.path.basename(p) for p in paths[:3]) + more
+
+
+def gone(stamps: Dict[str, Stamp], pending: Pending) -> Tuple[str, ...]:
+    """The compared files that were not there at the last look (`pending`) and still are not (`stamps`): one look
+    alone can fall between the two halves of a save."""
+    return tuple(p for p, st in pending or () if st is None and p in stamps and stamps[p] is None)
+
+
+def gone_text(paths: Sequence[str]) -> str:
+    """What the notes over the list say of compared files that have gone ('' for none)."""
+    return f"No longer found: {named(paths)}. The list shows what was compared before." if paths else ""
 
 
 def settled(watch: Dict[str, Stamp], stamps: Dict[str, Stamp], pending: Pending) -> Tuple[bool, Pending]:

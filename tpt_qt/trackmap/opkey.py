@@ -7,77 +7,13 @@ from __future__ import annotations
 
 from typing import Collection, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QLayout, QLayoutItem, QMenu, QPushButton, QSizePolicy, QWidget,
-                               QWidgetItem)
+from PySide6.QtWidgets import QCheckBox, QMenu, QPushButton, QSizePolicy, QWidget
+
+from tpt_qt.widgets import FlowLayout
 
 Item = Tuple[str, str, Optional[str]]           # (key, name, colour; None when the trains are not drawn in it)
-
-
-class FlowLayout(QLayout):
-    """Widgets left to right, onto the next line when the line is full (Qt has no such layout of its own)."""
-
-    def __init__(self, parent: Optional[QWidget] = None, gap: int = 4) -> None:
-        super().__init__(parent)
-        self._items: List[QLayoutItem] = []
-        self._gap = gap
-        self.setContentsMargins(0, 0, 0, 0)
-
-    def addItem(self, item: QLayoutItem) -> None:
-        self._items.append(item)
-
-    def add(self, w: QWidget) -> None:
-        self.addChildWidget(w)
-        self.addItem(QWidgetItem(w))
-
-    def count(self) -> int:
-        return len(self._items)
-
-    def itemAt(self, i: int) -> Optional[QLayoutItem]:
-        return self._items[i] if 0 <= i < len(self._items) else None
-
-    def takeAt(self, i: int) -> Optional[QLayoutItem]:
-        return self._items.pop(i) if 0 <= i < len(self._items) else None
-
-    def expandingDirections(self) -> Qt.Orientation:
-        return Qt.Orientation(0)
-
-    def hasHeightForWidth(self) -> bool:
-        return False
-
-    def heightForWidth(self, width: int) -> int:
-        return self._lay_out(QRect(0, 0, width, 0), False)
-
-    def setGeometry(self, rect: QRect) -> None:
-        super().setGeometry(rect)
-        self._lay_out(rect, True)
-
-    def sizeHint(self) -> QSize:
-        return self.minimumSize()
-
-    def minimumSize(self) -> QSize:
-        size = QSize()
-        for item in self._items:
-            w = item.widget()
-            if w is None or not w.isHidden():
-                size = size.expandedTo(item.minimumSize())
-        return size
-
-    def _lay_out(self, rect: QRect, place: bool) -> int:
-        x, y, line = rect.x(), rect.y(), 0
-        for item in self._items:
-            w = item.widget()
-            if w is not None and w.isHidden():
-                continue
-            hint = item.sizeHint()
-            if x > rect.x() and x + hint.width() > rect.right() + 1:
-                x, y, line = rect.x(), y + line + self._gap, 0
-            if place:
-                item.setGeometry(QRect(QPoint(x, y), hint))
-            x += hint.width() + self._gap * 3
-            line = max(line, hint.height())
-        return y + line - rect.y()
 
 
 def _swatch(colour: str, size: int = 12) -> QIcon:
@@ -126,9 +62,15 @@ class OperatorKey(QWidget):
         self._items: Tuple[Item, ...] = ()
         self._hidden: frozenset = frozenset()
         self._fitted = -1
+        self.lines = MAX_LINES                       # (one line on a short page: set_lines)
         for b in (self.more_button, self.all_button):
             self.flow.add(b)
             b.hide()
+
+    def set_lines(self, lines: int) -> None:
+        if lines != self.lines:
+            self.lines = lines
+            self._fit()
 
     def set_lead(self, html: str) -> None:
         if html != self.lead.text():
@@ -176,7 +118,7 @@ class OperatorKey(QWidget):
             self._fit()
 
     def _fit(self) -> None:
-        """As many tick boxes as fit on MAX_LINES lines (with Show all and the 'more' button at the end of the
+        """As many tick boxes as fit on its lines (with Show all and the 'more' button at the end of the
         last), the rest in the 'more' menu."""
         width = max(self.width(), 200)
         self._fitted = self.width()
@@ -191,7 +133,7 @@ class OperatorKey(QWidget):
             for w in widths:
                 if x > 0 and x + w > width:
                     line, x = line + 1, 0
-                if line > MAX_LINES or (line == MAX_LINES and x + w + reserve > width):
+                if line > self.lines or (line == self.lines and x + w + reserve > width):
                     break
                 x, n = x + w + step, n + 1
             return n

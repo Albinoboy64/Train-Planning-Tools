@@ -7,11 +7,13 @@ from __future__ import annotations
 
 from typing import Callable, Dict
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
 from rstools import ttfill, ttset
+from tpt_qt.widgets import StatusLine
 
 NONE = "None"
+BOX_LEAST = 120                          # px: the list of sets is never squeezed narrower
 SETS = "timetable_sets"                  # the option_changed key for a set renamed or removed
 TIP = ("The timetable set whose files fill this page's empty boxes. Make sets on the Timetables page (Ctrl+T).")
 AGAIN_TIP = "Put the set's files in every box this task takes from it, replacing what is there."
@@ -55,9 +57,10 @@ class TimetableLine(QWidget):
         self.box.setAccessibleName("Timetable")
         self.box.setToolTip(TIP)
         self.box.setMinimumContentsLength(16)
+        self.box.setMinimumWidth(BOX_LEAST)          # (gives way first in a small window: the buttons' words were cut)
         label.setBuddy(self.box)
         self.box.activated.connect(lambda _i: self._picked())
-        self.parts = QLabel("")
+        self.parts = StatusLine("")                  # (cut short with its tooltip whole, never wider than the page)
         self.parts.setAccessibleName("Date split parts of the timetable set")
         self.again = QPushButton("Fill from the set again")
         self.again.setProperty("role", "quiet")
@@ -67,6 +70,8 @@ class TimetableLine(QWidget):
         self.samples.setProperty("role", "quiet")
         self.samples.setToolTip(SAMPLE_TIP)
         self.samples.clicked.connect(self.try_samples)
+        self.parts.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.parts.setMinimumWidth(1)
         for w in (label, self.box, self.parts, self.again):
             lay.addWidget(w)
         lay.addStretch(1)

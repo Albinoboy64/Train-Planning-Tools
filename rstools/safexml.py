@@ -52,11 +52,16 @@ def _probe(head: bytes) -> bytes:
 
 def check_head(head: bytes, name: str):
     """Refuse the start of an XML file or part that has a declaration (or no element in its first 64 KB)."""
+    if head[:4] == b"PK\x03\x04":                      # (chosen by its wrong extension: the parser's words say nothing)
+        raise UnsafeXMLError(f"'{name}' is an Excel, Word or zip file, not an XML")
     text = _probe(head)
     named = _ENCODING.match(text.lstrip(b"\xef\xbb\xbf"))
     if named is not None and named.group(1).lower().replace(b"_", b"-").startswith((b"utf-7", b"utf-32")):
         raise UnsafeXMLError(f"'{name}' is saved as {named.group(1).decode('ascii', 'replace')}, which cannot be "
                              "read. Save it again as UTF-8, or export it again")
+    start = text.lstrip(b"\xef\xbb\xbf \t\r\n")
+    if start and start[:1] != b"<":
+        raise UnsafeXMLError(f"'{name}' is not an XML")
     probe = _SKIP.sub(b" ", text)
     first = _ELEMENT.search(probe)
     if first is None and len(head) >= HEAD_BYTES:

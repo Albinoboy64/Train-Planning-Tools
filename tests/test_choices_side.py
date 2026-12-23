@@ -327,7 +327,7 @@ def test_side_by_side_checks_running_with_timing_tools_choices(tab, qtbot, monke
     want = running_check(_query(), lambda m: None, opener=tr.fake([]))
     assert [(it.key, it.state, it.status) for it in tab.result.items] == \
         [(it.key, it.state, it.status) for it in want.items]
-    assert [b.text() for b in tab.result_bar.buttons] == ["Make the report in Timing Tools..."]
+    assert tab.report_button.text() == "Make the report in Timing Tools..." and tab.report_button.isVisibleTo(tab)
 
 
 def test_side_by_side_lists_next_day_numbers_with_stock_tools_choice(tab, qtbot, tmp_path, monkeypatch):

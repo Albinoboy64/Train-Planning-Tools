@@ -53,16 +53,16 @@ def test_drops_are_routed_without_a_window(tmp_path):
     (tmp_path / "A").mkdir()
     (tmp_path / "B").mkdir()
     folders = [str(tmp_path / "A"), str(tmp_path / "B")]
-    assert route([p["old.xlsx"], p["new.xlsx"]], "compare") == ("cwns", [p["old.xlsx"], p["new.xlsx"]], "")
+    assert route([p["old.xlsx"], p["new.xlsx"]], "compare")[:3] == ("cwns", [p["old.xlsx"], p["new.xlsx"]], "")
     assert route([p["plan.xml"]], "compare").action == "station"           # an XML alone: the station book
     assert route([p["old.xlsx"]], "compare", section="util").action == "reorder"
     assert route([p["old.xlsx"]], "reorder").action == "reorder_file"       # dropped anywhere while reordering
     assert route([p["old.xlsx"]], "reorder", on_box=True).action == "cwns"  # ... but on a comparison box
-    assert route(folders, "compare") == ("batch", folders, "")
+    assert route(folders, "compare")[:3] == ("batch", folders, "")
     assert route([p["other.vpt"]], "compare").action == "book_merge"
     assert route([p["print.pdf"]], "station").action == "book_merge"        # an F3 print, for the book only
     assert route([p["print.pdf"]], "compare").action == "warn"
-    assert route([p["plan.xml"], p["notes.cif"]], "berth_make") == ("berth", [p["plan.xml"], p["notes.cif"]], "")
+    assert route([p["plan.xml"], p["notes.cif"]], "berth_make")[:3] == ("berth", [p["plan.xml"], p["notes.cif"]], "")
     gone = str(tmp_path / "gone.xlsx")
     assert route([gone, p["plan.xml"]], "berth_round", section="berth").paths == [p["plan.xml"]]
     warn = route([str(tmp_path / "x.zip")], "compare", section="util")
@@ -101,4 +101,6 @@ def test_adding_other_operators_trains_needs_their_files(tmp_path):
     cwn = tmp_path / "cwn.xlsx"
     cwn.write_bytes(b"")
     assert berthing(Options(mode="add_others"), [str(cwn), ""]) == "Choose the other operators."
-    assert berthing(Options(mode="add_others"), [str(cwn), str(cwn)]) == ""
+    vpt = tmp_path / "other.vpt"
+    vpt.write_bytes(b"")
+    assert berthing(Options(mode="add_others"), [str(cwn), str(vpt)]) == ""

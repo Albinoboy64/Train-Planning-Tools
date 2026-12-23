@@ -16,7 +16,7 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "berth_mark_rules", "berth_cell_notes", "berth_only_changed", "berth_colour_key", "split_staggers",
               "split_operators",
               "split_tabs", "berth_calendar", "next_operators", "cwn_tools", "merge_days", "places",
-              "berth_rule_files", "berth_period", "berth_period_sheets",
+              "berth_rule_files", "berth_period", "berth_period_sheets", "berth_dates",
               "use_others",
               "berth_operator", "berth_leave_out",
               "berth_add", "original", "updated", "output_type", "colour", "highlight_tabs", "only_changed",

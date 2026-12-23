@@ -6,17 +6,19 @@ from __future__ import annotations
 
 import os
 import time
-from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QEvent, QSortFilterProxyModel, QStringListModel, Qt, QTimer, Signal
+from PySide6.QtCore import (QEvent, QPoint, QRect, QSize, QSortFilterProxyModel, QStringListModel, Qt, QTimer,
+                            Signal)
 from PySide6.QtGui import QColor, QPainter, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QBoxLayout, QColorDialog, QComboBox,
                                QCompleter, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QGroupBox,
-                               QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMessageBox, QPlainTextEdit,
-                               QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate,
-                               QStyleOptionComboBox, QStylePainter, QTableView, QTableWidget, QTableWidgetItem,
-                               QToolButton, QVBoxLayout, QWidget)
+                               QHBoxLayout, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMessageBox,
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStyle,
+                               QStyledItemDelegate, QStyleOptionComboBox, QStylePainter, QTableView, QTableWidget,
+                               QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, QWidgetItem)
 
+from rstools import run_texts
 from rstools.naming import first_lower  # a label inside a sentence (other pages import it from here)
 from tpt_qt import theme
 
@@ -299,16 +301,101 @@ def open_folder(title: str, start: str = "") -> Callable[[QWidget], str]:
     return lambda parent: _remember(QFileDialog.getExistingDirectory(parent, title, start_folder(parent, start)))
 
 
+class FlowLayout(QLayout):
+    """Widgets left to right, onto the next line when the line is full (Qt has no such layout of its own). `tall`: the
+    widget holding it is as high as its lines need at the width it is given, for a row on a page that scrolls (in a
+    window that sizes itself, a height that follows the width made Qt resize it back and forth); then the widgets of
+    a line are centred on it, and one wider than the line is held to it."""
+
+    def __init__(self, parent: Optional[QWidget] = None, gap: int = 4, tall: bool = False,
+                 between: Optional[int] = None) -> None:
+        super().__init__(parent)
+        self._items: List[QLayoutItem] = []
+        self._gap, self._tall = gap, tall
+        self._between = gap * 3 if between is None else between
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item: QLayoutItem) -> None:
+        self._items.append(item)
+
+    def add(self, w: QWidget) -> None:
+        self.addChildWidget(w)
+        self.addItem(QWidgetItem(w))
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, i: int) -> Optional[QLayoutItem]:
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i: int) -> Optional[QLayoutItem]:
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self) -> Qt.Orientation:
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return self._tall
+
+    def heightForWidth(self, width: int) -> int:
+        return self._lay_out(QRect(0, 0, width, 0), False)
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        self._lay_out(rect, True)
+
+    def sizeHint(self) -> QSize:
+        """`tall`: every widget on one line (so a row inside a row takes a line of its own before it wraps)."""
+        shown = [item.sizeHint() for item in self._items if (w := item.widget()) is None or not w.isHidden()]
+        if not self._tall or not shown:
+            return self.minimumSize()
+        return QSize(sum(s.width() for s in shown) + self._between * (len(shown) - 1), max(s.height() for s in shown))
+
+    def minimumSize(self) -> QSize:
+        size = QSize()
+        for item in self._items:
+            w = item.widget()
+            if w is None or not w.isHidden():
+                size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _lay_out(self, rect: QRect, place: bool) -> int:
+        x, y, line = rect.x(), rect.y(), 0
+        row: List[Tuple[QLayoutItem, QRect]] = []
+
+        def put() -> None:
+            for item, at in row if place else ():
+                item.setGeometry(at.translated(0, (line - at.height()) // 2) if self._tall else at)
+            row.clear()
+        for item in self._items:
+            w = item.widget()
+            if w is not None and w.isHidden():
+                continue
+            hint = item.sizeHint()
+            if self._tall:
+                wide = min(max(hint.width(), item.minimumSize().width()), max(rect.width(), item.minimumSize().width()))
+                hint = QSize(wide, item.heightForWidth(wide) if item.hasHeightForWidth() else hint.height())
+            if x > rect.x() and x + hint.width() > rect.right() + 1:
+                put()
+                x, y, line = rect.x(), y + line + self._gap, 0
+            row.append((item, QRect(QPoint(x, y), hint)))
+            x += hint.width() + self._between
+            line = max(line, hint.height())
+        put()
+        return y + line - rect.y()
+
+
 class Pills(QWidget):
-    """A row of toggle buttons (days, formats). exclusive: one at a time (a choice), else each on or off."""
+    """A row of toggle buttons (days, formats). exclusive: one at a time (a choice), else each on or off. wraps: onto
+    a second line where the page is too narrow for one."""
 
     toggled = Signal()
 
     def __init__(self, items: Sequence[Tuple[str, str]], exclusive: bool = False, label: str = "",
-                 parent: Optional[QWidget] = None) -> None:
+                 parent: Optional[QWidget] = None, wraps: bool = False) -> None:
         super().__init__(parent)
         self.exclusive = exclusive
-        lay = QHBoxLayout(self)
+        lay = FlowLayout(self, tall=True, between=4) if wraps else QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
         self.buttons: Dict[str, QPushButton] = {}
@@ -320,15 +407,22 @@ class Pills(QWidget):
             b.clicked.connect(lambda _c=False, k=key: self._clicked(k))
             # as narrow as its text when room is short (windows11 gives every button about 80 px, which made a row of
             # days the widest thing on the Stock page and pushed its second column off the default-size window)
-            b.setMinimumWidth(b.fontMetrics().horizontalAdvance(text) + 24)
+            self._fit_pill(b)
             b.installEventFilter(self)
             self.buttons[key] = b
             lay.addWidget(b)
-        lay.addStretch(1)
+        if isinstance(lay, QHBoxLayout):
+            lay.addStretch(1)
+
+    @staticmethod
+    def _fit_pill(b: QPushButton) -> None:
+        b.setMinimumWidth(b.fontMetrics().horizontalAdvance(b.text()) + 24)
 
     def eventFilter(self, obj, event) -> bool:
         """Left and Right move to the pill beside, Home and End to the first and last (the pills that can be
         chosen only); in a row of one choice the pill moved to is chosen, as radio buttons are."""
+        if event.type() == QEvent.Type.FontChange and obj in self.buttons.values():      # (the text size changed)
+            QTimer.singleShot(0, obj, lambda: self._fit_pill(obj))
         if event.type() == QEvent.Type.KeyPress and obj in self.buttons.values():
             keys = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last"}
             step = keys.get(Qt.Key(event.key()))
@@ -901,9 +995,23 @@ class ResultBar(QFrame):
         self._said = (summary, details)
         self._show_words()
         self.setAccessibleDescription(f"{summary} {details}".strip())
-        self.set_actions(actions)
+        self.set_actions([*actions, *self._named_places(f"{summary}\n{details}", [words for words, _do in actions])])
         self.show()
         QTimer.singleShot(0, self, self._show_words)          # (at the width it is shown at)
+
+    def _named_places(self, said: str, have: Sequence[str]) -> List[Action]:
+        """A button for each place the words name: the Settings page ('... in Settings > Accounts and keys') and the
+        error log ('The details are in the error log.')."""
+        from rstools.run_texts import settings_page_in
+        out: List[Action] = []
+        page = settings_page_in(said)
+        settings = _window_action(self, "open_settings") if page and "Open Settings..." not in have else None
+        if settings is not None:
+            out.append(("Open Settings...", lambda: settings(page)))
+        log = _window_action(self, "open_error_log") if "error log" in said else None
+        if log is not None:
+            out.append(("Open error log...", log))
+        return out
 
     def _show_words(self) -> None:
         """The words said, a word wider than the bar (a long path with no spaces, which cannot wrap) cut short in
@@ -1089,7 +1197,7 @@ class OpenButton(QToolButton):
     def _tip(self) -> None:
         if self.usable():
             first = next(w for w, usable, _d in self.entries() if usable)
-            tip = f"{first} (what the last run made). The arrow has more, and {WHEN_DONE}."
+            tip = f"{first} (what the last run made; Ctrl+O). The arrow has more, and {WHEN_DONE}."
         else:
             tip = f"{NOTHING_MADE} The arrow has {WHEN_DONE}."
         self.setToolTip(tip)
@@ -1140,19 +1248,19 @@ class ActionBar(QFrame):
         self.details_button = QPushButton("Details", self)
         self.details_button.setCheckable(True)
         self.details_button.setAccessibleName("Show the run's details")
-        self.details_button.setToolTip("Show or hide what each run did.")
+        self.details_button.setToolTip("Show or hide what each run did (Ctrl+D).")
         self.details_button.toggled.connect(self.details.setVisible)
         if log is not None:
             run_bar.add(self.details_button)
         else:
             self.details_button.hide()
         lay.addWidget(run_bar)
+        run_bar.row.addStretch(0)                    # (takes the row's spare width while the status is under it)
         self.buttons = list(buttons)
-        self.more = QWidget(self)                    # where the page's buttons go when the run bar is too narrow
+        self.more = QWidget(self)          # where the status and the page's buttons go when the run bar is too narrow
         more = QHBoxLayout(self.more)
         more.setContentsMargins(0, 0, 0, 0)
         more.setSpacing(theme.GAP)
-        more.addStretch(1)
         self.more.hide()
         lay.addWidget(self.more)
         self.paint_icons(self.palette().color(QPalette.ColorRole.ButtonText).name())
@@ -1171,25 +1279,30 @@ class ActionBar(QFrame):
         return done
 
     def _arrange(self) -> None:
-        """The page's own buttons on the run bar, or in a row under it where the bar has not the width for them (the
-        smallest window with Extra large text cut the run button's words and drew Stop over them)."""
+        """The status line and the page's own buttons on the run bar, or in a row under it where the bar has not the
+        width for them and the progress bar: a small window cut the status to its first word or two (UXW-22), and with
+        Extra large text the run button's words. Counted with the progress bar and the ready words whatever is shown,
+        so nothing moves when a run starts or its status changes."""
         row, more = self.run_bar.row, self.more.layout()
         assert isinstance(more, QHBoxLayout)
         shown = [w for w in (self.run_bar.run, self.run_bar.stop, *self.buttons, self.details_button)
                  if not w.isHidden()]
         need = sum(max(w.sizeHint().width(), w.minimumWidth()) + row.spacing() for w in shown)
-        under = bool(self.buttons) and need > self.width() - 2 * theme.PAGE_PAD
+        need += self.run_bar.bar.minimumWidth() + row.spacing()
+        need += self.status.fontMetrics().horizontalAdvance(run_texts.READY)
+        under = need > self.width() - 2 * theme.PAGE_PAD
         if under == (not self.more.isHidden()):
             return
-        for i, b in enumerate(self.buttons):
-            hidden = b.isHidden()
+        at = row.count() - 1                                   # (before the row's own stretch)
+        for i, w in enumerate((self.status, *self.buttons, self.details_button)):
+            hidden = w.isHidden()
             if under:
-                row.removeWidget(b)
-                more.addWidget(b)
+                row.removeWidget(w)
+                more.addWidget(w, 1 if w is self.status else 0)
             else:
-                more.removeWidget(b)
-                row.insertWidget(row.indexOf(self.status) + 1 + i, b)
-            b.setHidden(hidden)
+                more.removeWidget(w)
+                row.insertWidget(at + i, w, 1 if w is self.status else 0)
+            w.setHidden(hidden)
         self.more.setHidden(not under)
 
     def show_details(self, on: bool) -> None:
@@ -1408,6 +1521,8 @@ class LabelColumn:
         for lab in live:
             need = lab.fontMetrics().horizontalAdvance(plain_label(lab.text()) + ":") + 2
             lab.setWordWrap(need > self.most)
+            # (held to the column: a wrapped label asks for more than it, and the card's boxes then started further in)
+            lab.setMaximumWidth(self.most if need > self.most else QWIDGETSIZE_MAX)
             wide = max(wide, min(need, self.most))
         self.width = wide
         for grid in self.grids:
@@ -1422,6 +1537,26 @@ class LabelColumn:
         if now != self.most:
             self.most = now
             self.refit()
+
+
+def wrap_ticks(ticks: Iterable[QAbstractButton], room: int) -> None:
+    """Tick boxes and choices with more words than fit in `room` px over two lines or more, the others on one (Qt
+    wraps no tick box itself)."""
+    for tick in ticks:
+        text = tick.text()
+        whole = text.replace("\n", " ")
+        fm = tick.fontMetrics()
+        beside = tick.sizeHint().width() - max(fm.horizontalAdvance(line) for line in text.split("\n"))
+        lines = [""]
+        for word in whole.split(" "):
+            longer = f"{lines[-1]} {word}".strip()
+            if lines[-1] and fm.horizontalAdvance(longer) + beside > room:
+                lines.append(word)
+            else:
+                lines[-1] = longer
+        if "\n".join(lines) != text:
+            tick.setText("\n".join(lines))
+            tick.setAccessibleName(whole)
 
 
 class Form:
@@ -1464,7 +1599,8 @@ class Form:
             lab.setToolTip(tip)
             field.setToolTip(field.toolTip() or tip)
         r = self._row()
-        self.grid.addWidget(lab, r, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        # (as wide as its column: held to its own idea of a width, a wrapped label lost its last line)
+        self.grid.addWidget(lab, r, 0, Qt.AlignmentFlag.AlignVCenter)
         if field.maximumWidth() < QWIDGETSIZE_MAX:          # (a narrow box sits at the start of its column)
             self.grid.addWidget(field, r, 1, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         else:
@@ -1505,8 +1641,12 @@ ACCOUNTS_PAGE = "Accounts and keys"     # Settings' page for the Network Rail ac
 def share_other_files(window, paths: Sequence[str]) -> None:
     """The list of other operators' files every tool shares (opts.other_files) made `paths`, unless it is already:
     through the window's set_option, so it is saved and every page showing it follows (option_changed). Blanks
-    and a file named twice (the same path, any capitals) are left out, on every page alike."""
+    and a file named twice (the same path, any capitals) are left out, on every page alike. The app's sample files
+    are never shared: they are in one task's box to try it, and the planner's own list stays."""
     import os
+    from rstools.samplefill import any_sample
+    if any_sample(list(paths)):
+        return
     kept: Dict[str, str] = {}
     for path in (p.strip() for p in paths):
         if path:
@@ -1521,18 +1661,26 @@ def share_other_files(window, paths: Sequence[str]) -> None:
         window.opts.other_files = paths
 
 
-def open_settings_at(widget: QWidget, page: str) -> bool:
-    """Settings opened at `page` from anywhere in the window (the main window's open_settings); False when the
-    widget is not in it."""
+def _window_action(widget: QWidget, name: str) -> Optional[Callable]:
+    """The main window's method `name` (open_settings, open_error_log), from anywhere in it; None outside it."""
     up: Optional[QWidget] = widget
     while up is not None:
         for owner in (up, getattr(up, "window_", None)):
-            opener = getattr(owner, "open_settings", None)
-            if callable(opener) and not isinstance(owner, QDialog):
-                opener(page)
-                return True
+            found = getattr(owner, name, None)
+            if callable(found) and not isinstance(owner, QDialog):
+                return found
         up = up.parentWidget()
-    return False
+    return None
+
+
+def open_settings_at(widget: QWidget, page: str) -> bool:
+    """Settings opened at `page` from anywhere in the window (the main window's open_settings); False when the
+    widget is not in it."""
+    opener = _window_action(widget, "open_settings")
+    if opener is None:
+        return False
+    opener(page)
+    return True
 
 
 def settings_link(text: str, page: str, window=None, parent: Optional[QWidget] = None) -> QPushButton:
@@ -1550,7 +1698,6 @@ def settings_link(text: str, page: str, window=None, parent: Optional[QWidget] =
         else:
             open_settings_at(button, page)
     button.clicked.connect(go)
-    button.settings_page = page                                                         # type: ignore[attr-defined]
     return button
 
 
@@ -1754,6 +1901,8 @@ def fit_table(view: QTableView, numbers: Optional[Sequence[int]] = None, least: 
     def widen() -> None:
         """The columns cut short take the room the last one has no use for."""
         last = model.columnCount() - 1
+        if last not in full:                             # (another set of columns since: fitted on its own)
+            return
         spare = view.viewport().width() - sum(view.columnWidth(c) for c in range(last)) - full[last]
         for c in range(last):
             more = min(full[c] - view.columnWidth(c), spare)
@@ -1903,14 +2052,19 @@ def set_warn(label: QLabel, warn: bool) -> None:
 class TwoColumns(QScrollArea):
     """A tool page's cards in two columns: side by side when both fit its width, else the right one under the left
     (the page then scrolls down, never sideways). Looked at again on a resize and whenever a column's contents change
-    size (the task, the theme, the text size). `left` and `right` are the columns' layouts."""
+    size (the task, the theme, the text size). `left` and `right` are the columns' layouts. `turned` says the
+    columns now stand the other way; a page that then moves a card to the other column names it in `moves`, so its
+    width counts on the left whichever column it is in (else the move itself could turn them back)."""
+    turned = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        self.moves: Optional[QWidget] = None
         self.setObjectName("pageScroll")
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)          # (Tab goes to the first box, not to the page round it)
         self.setWidgetResizable(True)
         self.setFrameShape(QScrollArea.Shape.NoFrame)
-        body = QWidget()
+        self.body = body = QWidget()
         body.setObjectName("pageBody")
         self.setWidget(body)
         self.cols = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
@@ -1931,17 +2085,28 @@ class TwoColumns(QScrollArea):
         self.reflow()
 
     def eventFilter(self, obj, event) -> bool:
-        if event.type() == QEvent.Type.LayoutRequest and (obj is self.left_col or obj is self.right_col):
+        if event.type() in (QEvent.Type.LayoutRequest, QEvent.Type.Resize) and obj in (self.left_col, self.right_col):
             QTimer.singleShot(0, self, self.reflow)      # (tied to the page: dropped if it closes first)
         return False
 
     def reflow(self) -> None:
-        need = (self.left_col.minimumSizeHint().width() + self.right_col.minimumSizeHint().width()
+        left = self.left_col.minimumSizeHint().width()
+        if self.moves is not None:
+            left = max(left, self.moves.minimumSizeHint().width())
+        need = (left + self.right_col.minimumSizeHint().width()
                 + self.cols.spacing() + self.cols.contentsMargins().left() + self.cols.contentsMargins().right())
         side = self.viewport().width() >= need
         want = QBoxLayout.Direction.LeftToRight if side else QBoxLayout.Direction.TopToBottom
         if self.cols.direction() != want:
             self.cols.setDirection(want)
+            self.turned.emit()
+        # (the height the wrapped notes and rows need at each column's own width: Qt counts them as if they were wider,
+        # and in a low window squeezed the boxes and cut the notes rather than scroll)
+        high = [max(col.minimumSizeHint().height(), col.heightForWidth(col.width()))
+                for col in (self.left_col, self.right_col) if not col.isHidden()]
+        margins = self.cols.contentsMargins()
+        self.body.setMinimumHeight(margins.top() + margins.bottom() + (
+            max(high, default=0) if side else sum(high) + self.cols.spacing() * max(0, len(high) - 1)))
 
     def side_by_side(self) -> bool:
         return self.cols.direction() == QBoxLayout.Direction.LeftToRight

@@ -173,7 +173,7 @@ def test_the_run_saves_a_workbook_with_the_issues_and_every_train(tmp_path):
 def test_a_list_without_its_columns_says_which_are_missing(tmp_path):
     path = tmp_path / "bad.csv"
     path.write_text("Headcode,Days\n1A02BS,SX\n", encoding="utf-8")
-    with pytest.raises(rsid.RsidError, match="has no first, last, full RSID column"):
+    with pytest.raises(rsid.RsidError, match="has no From or To or Full RSID column"):
         rsid.read(str(path))
     with pytest.raises(rsid.RsidError, match="is not a VPT export or an RSID list"):
         (tmp_path / "x.xml").write_text("<x/>")

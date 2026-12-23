@@ -104,15 +104,19 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
     assert page.run_bar.run.text() == "Check everything for this timetable"
     assert (label("xmls"), label("section4"), label("trent"), label("earlier")) == (
         "Attune XML:", "Section 4:", "TRENT unit prints (optional):", "Earlier timetable:")
-    assert page.needs.text() == ("Needs: Attune XML, VPT, Section 4, Associations tracker, an earlier timetable set "
-                                 "and its crew prints. Still to choose: Attune XML, VPT, Section 4, Associations "
-                                 "tracker, an earlier timetable set and its crew prints.")
+    assert page.needs.text().startswith("None of the ticked checks can run yet.\nLeft out until their files are "
+                                        "chosen: Date splits (Attune XML); Merge check (Attune XML); Section 4 check "
+                                        "(Attune XML, Section 4); ")
     for key in ("section4", "associations", "change-summary", "crew-changes"):
         page.ticks[key].setChecked(False)
     assert (label("section4"), label("trackers"), label("earlier")) == (
         "Section 4 (optional):", "Associations tracker (optional):", "Earlier timetable (optional):")
     page.boxes["xmls"].set_text(xmls[1])
-    assert page.needs.text() == "Needs: Attune XML. Every one is chosen."
+    assert page.needs.text() == "Every ticked check has the files it needs."
+    page.ticks["section4"].setChecked(True)                          # (UXW-4: check by check)
+    assert page.needs.text() == ("Can run now: Date splits, Merge check.\nLeft out until their files are chosen: "
+                                 "Section 4 check (Section 4).")
+    page.ticks["section4"].setChecked(False)
     kept = ttset.find(ttset.load()[0], "May 27")
     assert kept.left_out == ["section4", "associations", "change-summary", "crew-changes"]
     assert page.run_bar.run.text() == "Run the 2 ticked checks"      # (the owner: not 'everything' when it isn't)
@@ -211,6 +215,82 @@ def test_the_sets_cannot_be_changed_while_a_check_runs(window, qtbot, monkeypatc
     assert all(w.isEnabled() for w in changing) and page.rename_button.toolTip() == ""
     if ends == "done":
         assert page.last.text().endswith(": 1 check done.")
+
+
+def test_a_stop_before_the_first_message_ends_the_check(window, qtbot, monkeypatch, tmp_path):
+    """Stop pressed before Check everything had said anything left the page at Stopping...: the thread was not known
+    to the queue yet, so nothing told the window that the run had ended."""
+    from tpt_qt import workers
+    window.opts.output_root = str(tmp_path)
+    ran = []
+    monkeypatch.setattr("rstools.checkall.steps", lambda s, e, k=None: [
+        ("Date splits", "", lambda *a: ran.append(1) or ("", "No date splits."))])
+    page = window.page("timetables")
+    _named(monkeypatch, "May 27")
+    page.new_set()
+    real = workers.start
+
+    def stopped_first(fn, *a):
+        page.stop_run()
+        return real(fn, *a)
+    monkeypatch.setattr(workers, "start", stopped_first)
+    page.run()
+    assert page.running
+    qtbot.waitUntil(lambda: not page.running, timeout=10000)
+    assert ran == [] and page.status.text() != "Stopping..." and page.run_bar.run.isEnabled()
+    assert os.listdir(tmp_path) == []
+
+
+def test_a_blank_or_long_set_name_is_said_and_asked_again(window, monkeypatch):
+    """UXW-14, UXW-15: OK with no name did nothing, and a long one was cut short without a word."""
+    page = window.page("timetables")
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda _p, _t, text, *a: said.append(text)))
+    _named(monkeypatch, "  ", "x" * 61, "May 27")
+    page.new_set()
+    assert [s.name for s in ttset.load()[0]] == ["May 27"]
+    assert said[0] == "Give the timetable set a name, e.g. May 27 Proof 1."
+    assert said[1].startswith("A timetable set's name can have up to 60 characters, and this one has 61.")
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("", False)))
+    page.new_set()                                                      # (Cancel: nothing said)
+    page.rename_set()
+    assert len(said) == 2 and [s.name for s in ttset.load()[0]] == ["May 27"]
+
+
+def test_files_dropped_on_a_sets_box_are_added_and_kept(window, monkeypatch, xmls):
+    """PG-7: a drop on a box replaced what was there; Add... and a drop on the page added to it."""
+    old, new = xmls
+    page = window.page("timetables")
+    _named(monkeypatch, "May 27")
+    page.new_set()
+    page.boxes["xmls"].set_text(old)
+    page.boxes["xmls"].dropped.emit([new])
+    assert ttset.find(ttset.load()[0], "May 27").xmls == [old, new]
+    assert page.status.text().startswith("Added ")
+    page.take_files([new])                                             # (UXW-15: already there, so not 'Added')
+    assert page.status.text() == "1 file was already there."
+    assert ttset.find(ttset.load()[0], "May 27").xmls == [old, new]
+
+
+def test_the_parts_table_is_as_tall_as_its_parts_and_the_greyed_list_talks_of_sets(window, monkeypatch, xmls):
+    """UXW-13, UXW-16."""
+    from PySide6.QtWidgets import QTableWidgetItem
+
+    from tpt_qt import timetables as TT
+    page = window.page("timetables")
+    _named(monkeypatch, "May 27")
+    page.new_set()
+    page._show_parts()
+    assert page.parts_table.isHidden()
+    heights = []
+    for rows in (1, 3, TT.PARTS_MOST, TT.PARTS_MOST + 5):
+        page.parts_table.setRowCount(rows)
+        for r in range(rows):
+            page.parts_table.setItem(r, 0, QTableWidgetItem("Main"))
+        page._fit_parts()
+        heights.append(page.parts_table.maximumHeight())
+    assert heights[0] < heights[1] < heights[2] == heights[3] and not page.parts_table.isHidden()
+    assert page.LOCKED_WHY == "A run is in progress. Stop it, or let it finish, to choose another set."
 
 
 def test_the_train_menu_greys_what_does_not_apply_and_says_why(window):

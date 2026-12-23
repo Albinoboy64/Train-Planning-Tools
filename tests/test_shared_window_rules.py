@@ -173,7 +173,7 @@ def test_two_dropped_cwns_go_older_first(tmp_path):
     a, b = _file(tmp_path, "a.xlsx"), _file(tmp_path, "b.xlsx")
     os.utime(a, (2_000_000, 2_000_000))
     os.utime(b, (1_000_000, 1_000_000))
-    assert stock_drop.first_and_second([a, b], cumulative=False) == (b, a)
+    assert stock_drop.sort_drop([a, b], "compare").paths == [b, a]
 
 
 # ------------------------------------------------------------------------------------------------- the rest
@@ -239,6 +239,46 @@ def test_list_pages_and_file_limits_are_shared(tmp_path):
     assert limits_edit.parse_limit("PDF_MAX_PAGES", "inf") is None
 
 
+def test_a_settings_list_refuses_rows_that_make_no_sense():
+    """UXD-6: duplicates, blank key cells, "-3" seats and "12.5" vehicles were saved. The built-in lists pass."""
+    from rstools import csvfile, list_pages
+    for name in list_pages.LIST_PAGES:
+        spec = list_pages.page(name)
+        cols = list_pages.columns_of(spec, spec.default)
+        assert list_pages.problems(spec, cols, csvfile.read(spec.default)[1]) == []
+    spec = list_pages.page("Fleet data")
+    cols = list_pages.columns_of(spec, spec.default)
+    rows = [{"Class Name": "111/1", "Spare Units": "-3", "Unit Length (metres)": "20.5"}, {},
+            {"Class Name": "222", "Vehicles per Unit": "12.5", "Units Available": "4.0"},
+            {"Operator": "SNGX", "Standing Capacity": "nan"}, {"Class Name": " 111/1 "}]
+    assert list_pages.problems(spec, cols, rows) == [
+        "Row 1, Spare Units: '-3' is less than 0.", "Row 3, Vehicles per Unit: '12.5' is not a whole number.",
+        "Row 4: Class Name is blank.", "Row 4, Standing Capacity: 'nan' is not a number.",
+        "111/1 is in rows 1 and 5. Keep one of them."]
+    spec = list_pages.page("Corridors")
+    cols = list_pages.columns_of(spec, spec.default)
+    row = {"Type": "Corridor", "Name": "A to B", "Route stations": "A; B"}
+    assert list_pages.problems(spec, cols, [row, {**row, "Type": "Service group"}]) == []
+    assert list_pages.problems(spec, cols, [{**row, "Route stations": ""}]) == ["Row 1: Route stations is blank."]
+    from rstools.berthing import sets
+    assert sets.problems([{"Sheet": "A", "Berth": "1"}, {}, {"Sheet": "A"}, {"Berth": "2", "Capacity": "4"}]) == [
+        "Row 3: Berth is blank.", "Row 4: Sheet is blank."]
+    assert sets.problems(sets.rows("SNGX", builtin=True)) == []
+
+
+def test_the_accounts_are_checked_and_ask_only_for_what_is_missing():
+    """UXD-10: any text was kept as an email or an address, and an HSP key alone brought a request for an email."""
+    from rstools.livefeed import account
+    assert not account.email_problem("") and not account.email_problem(" me.you@example.co.uk ")
+    for bad in ("me", "me@", "me@example", "a b@example.com", "me@@example.com", "me@example..com"):
+        assert "is not an email address" in account.email_problem(bad), bad
+    assert not account.address_problem("X", "") and not account.address_problem("X", "https://api1.example.org/a/b?c=1")
+    for bad in ("example.org", "http://example.org/a", "https://", "https://example", "https://a.org/b c"):
+        assert "https://" in account.address_problem("X", bad), bad
+    assert account.saved_text("", False) == account.saved_text("me@example.com", True) == "Saved."
+    assert "password" in account.saved_text("me@example.com", False) and "email" in account.saved_text("", True)
+
+
 def test_the_berthing_card_book_texts_and_saved_state():
     card = stock_state.berth_card("berth_make", "TLGN")
     assert card.rows == (0, 1, 3) and card.operator and card.issue and not card.timetable    # no layout for TLGN
@@ -283,6 +323,36 @@ def test_the_map_play_clock_moves_the_day_by_the_time_passed():
     assert playclock.step_to([10, 20, 30], 20, 1) == 30 and playclock.step_to([10, 20, 30], 20, -1) == 10
     assert playclock.step_to([10], 10, 1) is None
     assert playclock.clamp(-5) == 0 and playclock.clamp(10 ** 6) == playclock.DAY_END
+
+
+def test_a_time_typed_on_the_map_is_read_or_refused():
+    """UXM-15: the time could only be dragged to."""
+    from rstools.trackmap.playclock import DAY_END, typed_time
+    h = 3600
+    for text, secs in (("07:30", 7.5 * h), ("0730", 7.5 * h), (" 7.30 ", 7.5 * h), ("01:10 +1", 25 * h + 600),
+                       ("0110+1", 25 * h + 600), ("06:00 +1", DAY_END), ("00:00", 0)):
+        assert typed_time(text) == secs, text
+    for text in ("", "+1", "noon", "25:10", "07:75", "06:01 +1"):
+        assert typed_time(text) is None, text
+
+
+def test_the_networks_status_says_when_trains_run():
+    """UXM-7: 'Network: 0 trains running at 04:00' said nothing about when there are any."""
+    from types import SimpleNamespace as NS
+    from rstools.trackmap.session import network_text, not_found_text, sample_time
+    h = 3600
+    routes = [NS(start=1 * h, end=2 * h), NS(start=5 * h, end=6 * h), NS(start=5 * h + 1200, end=7 * h)]
+    assert network_text(1, h, routes) == ("Network: 1 train running at 01:00. Right-click a place to open its track "
+                                          "diagram.")
+    assert network_text(0, 4 * h, routes).endswith("The last train finished at 02:00 and the next starts at 05:00.")
+    assert network_text(0, 0, routes).endswith("The first train starts at 01:00.")
+    assert network_text(0, 9 * h, routes).endswith("The last train finished at 07:00.")
+    assert "Tick an operator" in network_text(0, h, [], hidden=3)
+    assert "None of the plan's places" in network_text(0, h, [], lost=3)
+    assert network_text(0, h, [], day="Sunday") == "Network: the plan has no trains on Sunday. Choose another day."
+    assert sample_time(routes, 8 * h) == 5 * h + 2400               # the middle of the two that run together
+    assert sample_time(routes, h) == h and sample_time([], 8 * h) == 8 * h
+    assert not_found_text('"C:/plans/gone.xml"').startswith("gone.xml could not be found.")
 
 
 def test_the_map_style_rules():
@@ -487,13 +557,13 @@ def test_timing_tools_settings_checks_and_summaries(tmp_path):
     assert choices.compare_summary(0) == "No differences found."
     assert choices.compare_summary(2) == "2 differences found."
     res = SimpleNamespace(clashes=[], checked=4, periods=[], warnings=[], by_line=0, exempt=[], skipped=[], trains=0,
-                          nothing=str)
+                          nothing=str, look=["w"])
     lines, summary, nwarn = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=["w"]))
     assert summary == "No train runs in a Section 4 possession window." and nwarn == 1 and lines[-1] == "Warning: w"
     # counts of 0 are left out of the summary (the user run's T7)
     clash = SimpleNamespace(all_lines=False)
     res = SimpleNamespace(clashes=[clash, clash], checked=4, periods=[], warnings=[], by_line=0, exempt=[],
-                          skipped=[1], trains=1, nothing=str)
+                          skipped=[1], trains=1, nothing=str, look=[])
     _lines, summary, _n = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=[]))
     assert summary == ("1 train runs in a Section 4 possession window: 2 clashes where only some lines are blocked "
                        "(check the line used). 1 train not checked (runs as required or MAINT).")

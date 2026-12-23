@@ -28,7 +28,7 @@ CARD_EDGE = 6
 RADIUS, CONTROL_RADIUS, PILL_RADIUS = 8, 4, 13
 NAV_WIDTH = 196
 TITLE_SCALE, SECTION_SCALE = 1.75, 1.08           # page title and card heading, against the body text
-MIN_WINDOW = (880, 560)                           # the main window is never smaller (every page fits it)
+MIN_WINDOW = (880, 530)                           # the main window is never smaller (every page fits it)
 
 
 @functools.lru_cache(maxsize=1)
@@ -270,7 +270,7 @@ QPushButton[role="primary"]:disabled {{ background: {c["control"]}; color: {c["d
 
 QPushButton[role="pill"] {{
     background: {c["control"]}; color: {c["fg"]}; border: 1px solid {c["control_edge"]};
-    border-radius: {PILL_RADIUS}px; padding: 3px 12px; min-height: 18px; }}
+    border-radius: {PILL_RADIUS}px; padding: 4px 12px; }}
 QPushButton[role="pill"]:hover {{ background: {c["control_hover"]}; }}
 QPushButton[role="pill"]:checked {{ background: {pill_on}; color: {pill_on_fg}; border: 1px solid {c["accent"]}; }}
 QPushButton[role="pill"]:disabled {{ color: {c["disabled"]}; border-color: {c["control_edge"]}; }}
@@ -281,7 +281,7 @@ QPushButton[role="quiet"] {{
     background: transparent; border: 1px solid transparent; border-radius: {CONTROL_RADIUS}px;
     color: {c.get("link", c["accent"]) if not contrast else c["accent"]}; padding: 3px 8px; }}
 QPushButton[role="pill"], QPushButton[role="quiet"], QPushButton:checked {{ outline: none; }}
-QPushButton[role="pill"]:focus {{ border: 2px solid {c["accent"]}; padding: 2px 11px; }}
+QPushButton[role="pill"]:focus {{ border: 2px solid {c["accent"]}; padding: 3px 11px; }}
 QPushButton[role="quiet"]:focus {{ border: 1px solid {c["accent"]}; }}
 QPushButton[role="quiet"]:hover {{ background: {c["hover"]}; }}
 QPushButton[role="quiet"]:pressed {{ background: {c["control_press"]}; }}

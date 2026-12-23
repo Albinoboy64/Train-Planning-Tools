@@ -133,6 +133,104 @@ def test_progress_saved_and_loaded_and_the_list_exported(tab, qtbot, tmp_path):
     assert os.path.isfile(out)
 
 
+def test_a_green_run_shows_no_result_bar_and_the_report_is_on_the_action_bar(tab, qtbot, tmp_path,
+                                                                                    monkeypatch):
+    """UXW-7: the result bar took the list's room to repeat the status line."""
+    d = str(tmp_path / "in")
+    os.makedirs(d)
+    assert not tab.report_button.isVisibleTo(tab)
+    monkeypatch.setattr(choices, "to_look_at", lambda *a: ["Something to look at."])
+    _compared(tab, qtbot, d)
+    assert tab.result_bar.isVisibleTo(tab) and tab.result_bar.state == "warn"
+    monkeypatch.setattr(choices, "to_look_at", lambda *a: [])
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running, timeout=60000)
+    assert not tab.result_bar.isVisibleTo(tab) and tab.status.text().startswith("Compared ")
+    assert tab.report_button.isVisibleTo(tab) and tab.report_button.text() == "Make the report in Timing Tools..."
+    tab.report_button.click()
+    assert tab.window_.current_page() is tab.window_.page("timing")
+    tab.clear_inputs()
+    assert not tab.report_button.isVisibleTo(tab)
+
+
+@pytest.mark.parametrize("size", ["normal", "xlarge"])
+def test_the_foot_and_the_timetable_line_fit_the_smallest_window(tab, qtbot, size):
+    """UXW-22: the status line was cut to a word or two, and the timetable line's two buttons lost their ends."""
+    win, bar = tab.window_, tab.action_bar
+    win.set_text_size(size)
+    win.resize(1, 1)
+
+    def buttons_whole() -> bool:
+        line = tab.timetable_line
+        shown = [bar.run_bar.run, bar.run_bar.stop, tab.auto, line.again, line.samples]
+        shown += [tab.report_button] if tab.report_button.isVisibleTo(tab) else []
+        return win.width() < 900 and all(w.width() >= min(w.sizeHint().width(), w.maximumWidth()) for w in shown)
+    try:
+        qtbot.waitUntil(lambda: buttons_whole() and tab.status.shown() == tab.status.full(), timeout=5000)
+        tab.report_button.setText("Make the report in Timing Tools...")
+        tab.report_button.show()                                       # (the status gives way, never a button)
+        qtbot.waitUntil(buttons_whole, timeout=5000)
+        shut = bar.more.isHidden()
+        bar.run_bar.bar.show()                                         # (a run starting moves nothing)
+        bar._arrange()
+        assert bar.more.isHidden() == shut
+    finally:
+        win.set_text_size("normal")
+
+
+def test_the_files_ticks_and_show_choice_come_back_next_time(tab, tmp_path):
+    """UXW-17: only the task was remembered."""
+    from cwn_compare.options import Options
+    from rstools.remembered import clear_options
+    here, gone = tmp_path / "a.pdf", tmp_path / "gone.pdf"
+    here.write_text("x")
+    tab.set_mode("prints")
+    tab.boxes["a"].set_text(str(here))
+    tab.boxes["b"].set_text(str(gone))
+    tab.auto.setChecked(False)
+    tab.ignore.setChecked(True)
+    tab.filter_box.setCurrentText("Added")
+    tab._remember()
+    opts = tab.window_.opts
+    assert opts.live_files == {"a": str(here), "b": str(gone)}
+    tab.clear_inputs()
+    tab.auto.setChecked(True)
+    tab.ignore.setChecked(False)
+    tab._bring_back_last()
+    assert tab.boxes["a"].text() == str(here) and tab.boxes["b"].text() == str(gone)
+    assert not tab.auto.isChecked() and tab.ignore.isChecked() and tab.filter_box.currentText() == "Added"
+    assert tab.status.text() == "Not found since last time: gone.pdf. Choose it again."
+    tab.boxes["b"].set_text(str(here))
+    assert "Not found" not in tab.status.text()
+    clear_options(opts)
+    assert opts.live_files == Options().live_files == {}
+
+
+def test_a_compared_file_that_goes_is_said_over_the_list(tab, qtbot, tmp_path):
+    """UXW-18: the list stayed as it was with nothing said."""
+    d = str(tmp_path / "in")
+    os.makedirs(d)
+    g_path, _n = _compared(tab, qtbot, d)
+    away = g_path + ".away"
+    os.rename(g_path, away)
+    qtbot.waitUntil(lambda: "No longer found: " + os.path.basename(g_path) in tab.warn_note.text(), timeout=20000)
+    os.rename(away, g_path)
+    qtbot.waitUntil(lambda: "No longer found" not in tab.warn_note.text(), timeout=20000)
+
+
+def test_browse_starts_where_the_last_folder_still_is(tab, tmp_path, monkeypatch):
+    """PG-11: a remembered folder that has gone is not where the file window starts."""
+    from tpt_qt.sidebyside import tab as module
+    asked = []
+    monkeypatch.setattr(module, "start_folder", lambda parent, start: asked.append(start) or str(tmp_path))
+    monkeypatch.setattr(module.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: ("", "")))
+    monkeypatch.setattr(module.QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([], "")))
+    tab.window_.opts.live_folder = "Z:/gone"
+    tab.set_mode("cwn")
+    tab._choose(tab, "a")
+    assert asked == ["Z:/gone"]
+
+
 def test_saved_settings_round_trip(tab):
     tab.set_mode("prints")
     tab.boxes["a"].set_text("C:/a.pdf")

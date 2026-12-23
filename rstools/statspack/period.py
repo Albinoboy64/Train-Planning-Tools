@@ -71,9 +71,9 @@ def parse_date(text: str, what: str = "date") -> _dt.date:
 
 
 def parse_month(text: str) -> Tuple[int, int]:
-    """(year, month) from '2027-01', '01/2027' or 'January 2027' / 'Jan 2027'."""
+    """(year, month) from '2027-01', '01/2027', 'January 2027', 'Jan 2027' or 'Jan 27'."""
     t = (text or "").strip()
-    for fmt in ("%Y-%m", "%m/%Y", "%B %Y", "%b %Y"):
+    for fmt in ("%Y-%m", "%m/%Y", "%B %Y", "%b %Y", "%B %y", "%b %y"):
         try:
             d = _dt.datetime.strptime(t, fmt)
             return d.year, d.month

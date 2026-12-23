@@ -2,21 +2,29 @@
 (rstools.checkpc.samples, made-up data only) put in a task's boxes, so a planner can see what a task does before
 choosing their own files. The samples are unpacked once into the data folder's 'Sample files' folder; each task's
 boxes, by the keys its page's fill_boxes takes (as rstools.ttfill names them), get the sample files listed here.
-A task not listed has no sample set (its button is greyed and says so)."""
+A task not listed has no sample set: its button is greyed and says why (`why_none`). A few tasks need a word or a
+date as well as files; those are listed too (TEXTS), under the names their page's fill_boxes takes.
+
+The samples are never taken for the planner's own files: they are left out of the recent files, the lists every tool
+shares and what a page remembers (`is_sample`)."""
 from __future__ import annotations
 
 import os
-from typing import Dict, List
+from typing import Dict, List, Sequence
 
 FOLDER = "Sample files"
 
 _STATS_ONE = {"xml_a": ["sp.xml"], "trent_a": ["sp.docx"]}
-_STATS_TWO = {"xml_a": ["sp.xml"], "trent_a": ["sp.docx"], "xml_b": ["sp.xml"], "trent_b": ["sp.docx"]}
-_LIVE_TWO = {"xa": ["sp.xml"], "ta": ["sp.docx"], "xb": ["sp.xml"], "tb": ["sp.docx"]}
+_STATS_TWO = {"xml_a": ["sp_before.xml"], "trent_a": ["sp_before.docx"], "xml_b": ["sp.xml"], "trent_b": ["sp.docx"]}
+_LIVE_TWO = {"xa": ["sp_before.xml"], "ta": ["sp_before.docx"], "xb": ["sp.xml"], "tb": ["sp.docx"]}
 
 SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
     "stock": {
         "compare": {"original": ["a.xlsx"], "updated": ["b.xlsx"]},
+        "batch": {"original": ["bo"], "updated": ["bu"]},                    # (two folders)
+        "reorder": {"util": ["multi.xlsx"]},
+        "station": {"util": ["swb.xml"]},
+        "places": {"berth:0": ["swb.xml"]},
         "work_berth": {"berth:0": ["wk_a.xlsx"], "berth:1": ["berth.xml"]},
         "work_check": {"berth:0": ["wk_a.xlsx"]},
         "add_others": {"berth:0": ["wk_a.xlsx"], "berth:1": ["se.cif"]},
@@ -24,6 +32,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "cwn_periods": {"berth:0": ["periods-may.xlsx"], "berth:1": ["periods-sep.xlsx"]},
         "cwn_build": {"berth:0": ["cwnbuild.xml"], "berth:1": ["cwnbuild.vpt"]},
         "berth_make": {"berth:0": ["berth.xml"], "berth:2": ["berth_layout.xlsx"]},
+        "berth_dated": {"berth:0": ["berth.xml"]},
         "berth_next": {"berth:0": ["berth.xml"]},
         "date_check": {"berth:0": ["split.xml"]},
         "merges": {"berth:0": ["daymerge.xml"], "berth:1": ["daymerge.vpt"]},
@@ -32,7 +41,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
     "stats": {
         "create": _STATS_ONE, "mileage": _STATS_ONE, "units": _STATS_ONE, "seats": _STATS_ONE,
         "plans": _STATS_TWO, "units_compare": _STATS_TWO, "seats_compare": _STATS_TWO,
-        "summary": {"xml_a": ["sp.xml"]}, "summaries": {"xml_a": ["sp.xml"], "xml_b": ["sp.xml"]},
+        "summary": {"xml_a": ["sp.xml"]}, "summaries": {"xml_a": ["sp_before.xml"], "xml_b": ["sp.xml"]},
     },
     "timing": {
         "timetables": {"a": ["gtr.xlsx"], "b": ["nr.xlsx"]},
@@ -46,14 +55,15 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "associations": {"as_base": ["assoc_base.xlsx"], "as_xml": ["assoc.xml"], "as_vpt": ["assoc.vpt"]},
         "tovr": {"tv_report": ["changes.pdf"], "tv_vpt": ["changes.vpt"], "tv_trains": ["changes.vpt"]},
         "changesum": {"cs_old": ["cs/old.xml"], "cs_new": ["cs/new.xml"]},
-        "changecheck": {"cc_summary": ["cc/filled.docx"], "cc_old": ["cc/in/old.xml"], "cc_new": ["cc/in/new.xml"]},
+        "work": {"wk_xml": ["work/May 26.xml", "work/Dec 26.xml", "work/May 27.xml"]},
+        "rsids": {"rs_file": ["rsids.csv"], "rs_earlier": ["rsids_before.csv"]},
         "crowding": {"cr_xml": ["crowd/plan.xml"], "cr_loads": ["crowd/loads.xlsx"]},
         "robustness": {"rb_xml": ["robust/plan.xml"], "rb_new": ["robust/new.xml"]},
     },
     "live": {
         "cwn": {"a": ["a.xlsx"], "b": ["b.xlsx"]},
         "capacity": _LIVE_TWO, "sp_plans": _LIVE_TWO, "units": _LIVE_TWO,
-        "sp_summaries": {"xa": ["sp.xml"], "xb": ["sp.xml"]},
+        "sp_summaries": {"xa": ["sp_before.xml"], "xb": ["sp.xml"]},
         "timetables": {"a": ["gtr.xlsx"], "b": ["nr.xlsx"]},
         "prints": {"a": ["p1.pdf"], "b": ["p2.docx"]},
         "lists": {"a": ["l1.csv"], "b": ["l2.csv"]},
@@ -64,6 +74,45 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
     },
     "trackmap": {"": {"xml": ["berth.xml"]}},
 }
+
+# the words and dates a task needs beside its sample files, by the same keys as its boxes
+TEXTS: Dict[str, Dict[str, Dict[str, str]]] = {
+    "stock": {"station": {"station": "Alpha", "platforms": "", "list": "", "operator": "All GTR"},
+              "places": {"pl_places": "Alpha", "pl_d1": "02/11/2026", "pl_d2": "", "pl_cdate": ""},
+              "berth_dated": {"period": "04/01/2027 to 10/01/2027"}},
+}
+
+NO_SAMPLES = "This task has no sample files: choose your own."
+# why a task has none, where there is more to say than that
+WHY_NONE: Dict[str, Dict[str, str]] = {
+    "stock": {"stp_macro": "This task needs no files: run it as it is.",
+              "cumulative": "This task has no sample files: it needs a comparison CWN this app has made.",
+              "berth_round": "This task has no sample files: it needs a berthing chart this app has made.",
+              "berth_compare": "This task has no sample files: it needs two berthing charts this app has made."},
+    "stats": {"packs": "This task has no sample files: it needs two stats packs this app has made."},
+    "timing": {"running": "This task needs no files: choose the stations, times and dates.",
+               "delays": "This task has no sample files: it needs trains that have really run.",
+               "changecheck": "This task has no sample files: it needs trains that have really run."},
+}
+
+
+def why_none(tool: str, mode: str) -> str:
+    """Why a task's *Try it with sample files* is greyed ('' for one with samples)."""
+    return "" if has(tool, mode) else WHY_NONE.get(tool, {}).get(mode, NO_SAMPLES)
+
+
+def is_sample(path: str) -> bool:
+    """A path to one of the unpacked sample files (or their folder)."""
+    path = (path or "").strip().strip('"')
+    if not path:
+        return False
+    where, path = (os.path.normcase(os.path.normpath(p)) for p in (folder(), path))
+    return path == where or path.startswith(where + os.sep)
+
+
+def any_sample(texts: Sequence[str]) -> bool:
+    """One of the paths in these box texts (several joined with '; ') is a sample file."""
+    return any(is_sample(p) for text in texts for p in (text or "").split(";"))
 
 
 def has(tool: str, mode: str) -> bool:
@@ -95,7 +144,9 @@ def unpacked() -> str:
 
 
 def files_for(tool: str, mode: str, where: str) -> Dict[str, str]:
-    """The task's boxes and the sample files that go in them (several joined with '; ', as the boxes take)."""
+    """The task's boxes and the sample files that go in them (several joined with '; ', as the boxes take), then the
+    words it needs beside them (TEXTS)."""
     by_mode = SAMPLES.get(tool, {})
     boxes = by_mode.get(mode, by_mode.get("", {}))
-    return {box: "; ".join(os.path.join(where, *n.split("/")) for n in names) for box, names in boxes.items()}
+    files = {box: "; ".join(os.path.join(where, *n.split("/")) for n in names) for box, names in boxes.items()}
+    return {**files, **TEXTS.get(tool, {}).get(mode, {})}

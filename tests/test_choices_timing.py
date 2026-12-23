@@ -122,7 +122,7 @@ def test_the_hsp_messages_name_settings_accounts_and_keys():
     state = {**choices.defaults(), "mode": choices.RUNNING}
     head, _rest = run_texts.problem_parts(choices.check_running(state, False))
     assert head == "Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys."
-    assert choices.settings_page(head) == "Accounts and keys"
+    assert run_texts.settings_page_in(head) == "Accounts and keys"
     with pytest.raises(hsp.HspError, match="Settings > Accounts and keys"):
         hsp._post("", "serviceMetrics", {})
     src = _read(hsp.__file__)
@@ -279,7 +279,7 @@ def test_the_hsp_key_row_opens_accounts_and_keys(tab, monkeypatch):
     opened = []
     monkeypatch.setattr(tab.window_, "open_settings", lambda page="General": opened.append(page))
     tab.set_mode(choices.RUNNING)
-    assert tab.hsp_link.settings_page == "Accounts and keys"
+    assert tab.hsp_link.toolTip() == "Open Settings > Accounts and keys."
     tab.hsp_link.click()
     assert opened == ["Accounts and keys"]
 
@@ -320,3 +320,44 @@ def test_the_change_summary_view_is_kept_and_read_back():
     assert choices.cs_view(back) == CS.View(True, True, ("1A", "2H"), CS.SIMPLE, CS.BY_GROUP)
     assert choices.cs_view(choices.from_settings({"cs_layout": "odd", "cs_pax": "yes"})) == CS.View()
 
+
+# ------------------------------------------------------------------------------------- phase 4 (5.0.33)
+def test_the_change_check_starts_on_dates_it_can_use():
+    """UXT-5: all four boxes started on yesterday, so the first press was always refused."""
+    import datetime as dt
+
+    from rstools.timetable import choices
+    d = {k: dt.datetime.strptime(v, "%d/%m/%Y").date()
+         for k, v in choices.check_dates({}, dt.date(2027, 3, 10)).items()}
+    a, b, c, e = (d[k] for k in choices.CC_DATES)
+    assert a < b < c < e == dt.date(2027, 3, 5) or (a < b < c < e <= dt.date(2027, 3, 9))
+    assert (b - a).days == 83 and (c - b).days == 1 and c.isoweekday() == 7 and c.month == 12
+    same = {k: "01/02/2027" for k in choices.CC_DATES}
+    assert choices.check_dates(same, dt.date(2027, 3, 10)) == choices.check_dates({}, dt.date(2027, 3, 10))
+    own = {**same, choices.CC_DATES[0]: "01/01/2027"}
+    assert choices.check_dates(own) == own
+
+
+def test_a_message_that_names_a_place_has_a_button_for_it(tab, monkeypatch):
+    """UXT-15: 'The details are in the error log' and 'Settings > ...' had no button."""
+    opened: list = []
+    monkeypatch.setattr(tab.window_, "open_settings", lambda page="": opened.append(page))
+    monkeypatch.setattr(tab.window_, "open_error_log", lambda *a: opened.append("log"))
+    from PySide6.QtWidgets import QPushButton
+    for key in ("timing", "stock", "stats"):
+        bar = tab.window_.page(key).action_bar.result
+        bar.fail("It failed", "No key. Add it in Settings > Accounts and keys. The details are in the error log.")
+        by = {b.text(): b for b in bar.findChildren(QPushButton)}
+        by["Open Settings..."].click()
+        by["Open error log..."].click()
+    assert opened == ["Accounts and keys", "log"] * 3
+
+
+def test_try_it_with_sample_files_is_greyed_with_the_reason_where_there_are_none(tab):
+    """UXT-7."""
+    for key, mode, words in (("timing", "delays", "really run"), ("stock", "stp_macro", "needs no files"),
+                             ("stats", "packs", "two stats packs")):
+        page = tab.window_.page(key)
+        page.set_mode(mode)
+        button = page.timetable_line.samples
+        assert not button.isEnabled() and words in button.toolTip(), key

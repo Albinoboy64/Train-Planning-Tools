@@ -279,3 +279,156 @@ def test_boxes_that_take_several_files_are_said_not_guessed_from_their_words():
     for mode, rows in S.XML_ROWS.items():
         assert all(S.BERTH_MODES[mode][1][r][1] == "xml" for r in rows), mode
     assert S.xml_rows("berth_make") == (0, 1) and S.xml_rows("berth_round") == (2,)
+
+
+# ------------------------------------------------------------------------------------- phase 4 (5.0.33)
+def test_what_is_kept_for_next_time_leaves_the_sample_files_out():
+    """UXT-7: a sample run's files would have opened in the boxes next time, in place of the planner's own."""
+    from rstools import samplefill
+    mine = Options(original="C:/p/a.xlsx", updated="C:/p/b.xlsx", berth_period="01/01/2027")
+    mine.berth_files = {"berth_dated": ["C:/p/plan.xml"]}
+    mine.other_files = ["C:/p/se.cif"]
+    one = os.path.join(samplefill.folder(), "a.xlsx")
+    tried = Options(original=one, updated=one, berth_period="04/01/2027", output_name="x", mode="berth_dated")
+    tried.berth_files = {"berth_dated": [one], "berth_next": ["C:/p/new.xml"]}
+    tried.other_files = [one]
+    kept = stock_state.saved_for_next_time(tried, mine)
+    assert (kept.original, kept.updated, kept.berth_period, kept.output_name) == (
+        "C:/p/a.xlsx", "C:/p/b.xlsx", "01/01/2027", "")
+    assert kept.berth_files["berth_dated"][0] == "C:/p/plan.xml" and kept.berth_files["berth_next"][0] == "C:/p/new.xml"
+    assert kept.other_files == ["C:/p/se.cif"]
+
+
+def test_clear_remembered_empties_every_typed_box():
+    """PG-10: the nights, dates on cover, period names and the trains list's places were left filled."""
+    from rstools import remembered
+    o = Options(berth_dates="x", berth_period="y")
+    o.places = {**stock_state.PLACES, "places": "Alpha", "d1": "01/01/2027"}
+    o.cwn_tools = {**stock_state.CWN_TOOLS, "names": "May"}
+    remembered.clear_options(o)
+    assert (o.berth_dates, o.berth_period, o.places["places"], o.places["d1"], o.cwn_tools["names"]) == ("",) * 5
+
+
+def test_a_file_of_another_kind_and_a_folder_are_said_before_the_run(tmp_path):
+    """UXS-4 and UXS-16: an Excel file in an XML box gave the parser's words; a folder "could not be found"."""
+    from cwn_compare import stock_checks
+    book = tmp_path / "plan.xlsx"
+    book.write_bytes(b"x")
+    for path, words in ((book, "It takes an Attune XML (.xml)."), (tmp_path, "This is a folder, not a file:")):
+        assert words in stock_checks.berthing(Options(mode="date_check"), [str(path), ""]), path
+
+
+def test_an_xml_that_is_another_file_inside_is_said_in_plain_words(tmp_path):
+    from rstools import safexml
+    for data, words in ((b"PK\x03\x04abcd", "is an Excel, Word or zip file, not an XML"), (b"1A01,x", "is not an XML")):
+        p = tmp_path / "plan.xml"
+        p.write_bytes(data)
+        with pytest.raises(safexml.UnsafeXMLError, match=words):
+            safexml.check_file(str(p))
+
+
+def test_a_folder_that_cannot_be_made_says_why_in_plain_words(tmp_path):
+    from rstools import fsutil
+    held = tmp_path / "held"
+    held.write_bytes(b"x")
+    said = fsutil.make_output_folder(str(held / "sub"))
+    assert "Choose another folder" in said and "WinError" not in said and "Errno" not in said
+    assert "is a file, not a folder" in fsutil.check_output_folder(str(held))[1]
+
+
+def _drop(tab, *files):
+    tab.take_files([str(f) for f in files], None)
+
+
+def test_drops_on_the_compare_page_go_where_expected_and_say_so(tab, tmp_path):
+    """UXS-15: one CWN went to Updated; a folder dropped with a file lost the file, and an XML changed the task,
+    both without a word."""
+    cwn, xml, folder = tmp_path / "a.xlsx", tmp_path / "p.xml", tmp_path / "cwns"
+    cwn.write_bytes(b"x")
+    xml.write_text("<a/>")
+    folder.mkdir()
+    bar = tab.window_.statusBar()
+    tab.set_mode("compare")
+    _drop(tab, cwn)
+    assert tab.orig.text() == str(cwn) and not tab.upd.text()
+    _drop(tab, xml)
+    assert tab.mode() == "station" and "opens the station working book" in bar.currentMessage()
+    tab.set_mode("compare")
+    _drop(tab, folder, cwn)
+    assert bar.currentMessage(), "the file left out is said"
+
+
+def test_a_drop_during_a_run_is_said_for_a_while_only(tab, monkeypatch):
+    """PG-8: the message stayed in the status bar until something else was said."""
+    said: list = []
+    monkeypatch.setattr(tab.window_.statusBar(), "showMessage", lambda *a: said.append(a))
+    tab.running = True
+    try:
+        _drop(tab, "C:/p/a.xlsx")
+        for key in ("stats", "timing"):
+            page = tab.window_.page(key)
+            page.running = True
+            page.take_files(["C:/p/a.xml"])
+            page.running = False
+    finally:
+        tab.running = False
+    assert said == [("Files can be dropped once the run has finished.", 10000)] * 3
+
+
+def test_files_dropped_from_a_network_drive_are_looked_at_off_the_window(tab, qtbot, monkeypatch, tmp_path):
+    """PG-9: a slow share held the whole window while each file was opened."""
+    import threading
+
+    from cwn_compare import stock_drop
+    from tpt_qt.stock import tab as page
+    cwn = tmp_path / "a.xlsx"
+    cwn.write_bytes(b"x")
+    real, where = stock_drop.sort_drop, []
+
+    def sort(*a, **k):
+        where.append(threading.current_thread() is threading.main_thread())
+        return real(*a, **k)
+    monkeypatch.setattr(stock_drop, "sort_drop", sort)
+    monkeypatch.setattr(page, "remote", lambda path: True)
+    tab.set_mode("compare")
+    _drop(tab, cwn)
+    qtbot.waitUntil(lambda: tab.orig.text() == str(cwn), timeout=5000)
+    assert where == [False]
+
+
+def test_the_page_keeps_its_choices_on_close_and_brings_them_back(tab, qtbot, monkeypatch, tmp_path):
+    """PG-5: Stock Tools kept its choices only when a run started. A file gone since opens the page without error."""
+    tab.set_mode("berth_blank")
+    tab.cover_dates.setText("17/05/2027 to 11/12/2027")
+    tab.set_mode("date_check")
+    tab.berth_boxes["date_check"][0].set_text(str(tmp_path / "gone.xml"))
+    tab.period.setText("04/06/2027 to 17/06/2027")
+    tab.close_page()
+    again = _tab(qtbot, monkeypatch, tab.window_.opts)
+    assert again.mode() == "date_check" and again.berth_boxes["date_check"][0].text().endswith("gone.xml")
+    assert again.period.text() == "04/06/2027 to 17/06/2027"
+    assert again.cover_dates.text() == "17/05/2027 to 11/12/2027"
+    assert not again.action_bar.result.isVisible()
+    again.clear_inputs()                                                                    # (PG-10)
+    left = [w.text() for w in (again.cover_dates, again.period, again.period_names, *again.pl_texts.values())]
+    assert not any(left) and not again.berth_boxes["date_check"][0].text()
+
+
+def test_saved_settings_bring_back_dates_on_cover(tab):
+    """PG-6."""
+    tab.set_mode("berth_blank")
+    tab.cover_dates.setText("17/05/2027 to 11/12/2027")
+    state = tab.get_state()
+    tab.cover_dates.setText("")
+    tab.set_state(state)
+    assert tab.cover_dates.text() == "17/05/2027 to 11/12/2027"
+
+
+def test_the_next_day_numbers_show_no_tick_that_changes_nothing(tab):
+    """UXS-5 and UXS-10."""
+    tab.set_mode("berth_next")
+    assert not tab.counts.isVisibleTo(tab)
+    tab.set_mode("date_check")
+    from PySide6.QtWidgets import QLabel
+    shown = [x.text() for x in tab.findChildren(QLabel) if x.isVisibleTo(tab)]
+    assert "Operators" in shown and "Add tabs" in shown

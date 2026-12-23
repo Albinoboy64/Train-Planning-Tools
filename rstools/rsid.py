@@ -504,6 +504,7 @@ COLUMNS = (("full", ("full rsid", "rsid (full)", "retail service id")), ("number
            ("stp", ("stp indicator", "stp", "plan type")))
 WEEKDAY_COLUMNS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 NEEDED = ("train", "first", "last")
+HEADINGS = {"train": "Headcode", "first": "From", "last": "To", "days": "Days", "full": "Full RSID"}
 
 
 def _table(path: str) -> List[List[str]]:
@@ -576,9 +577,10 @@ def read_list(path: str) -> List[Train]:
     if "days" not in col and min(week) < 0:
         missing.append("days")
     if "full" not in col and "number" not in col:
-        missing.append("full RSID")
+        missing.append("full")
     if missing:
-        raise RsidError(f"'{name}' has no {', '.join(missing)} column, so its RSIDs could not be checked. Export the "
+        lacks = " or ".join(HEADINGS[r] for r in missing)              # (as the heading row names them)
+        raise RsidError(f"'{name}' has no {lacks} column, so its RSIDs could not be checked. Export the "
                         "RSID list with its Headcode, Days, From, To and Full RSID columns.")
 
     def cell(row: List[str], role: str) -> str:
