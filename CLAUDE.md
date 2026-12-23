@@ -234,9 +234,9 @@
 - **Outputs are deterministic:** the same inputs give byte-identical files apart from stored timestamps
   (`tests/test_outputs.py`). Writers keep data validations and conditional formats with their rows.
 - **User guide:** the walkthroughs live in `rstools/guide.py` (Help > User guide, F1 opens the current tab's
-  section). The README keeps setup, the command line, *Known issues*, the licences, the developer notes and the
+  section). The README keeps setup, the list of commands, *Known issues*, the licences, the developer notes and the
   version history; each guide section has a one-line pointer there. Document a new feature in the guide, and a new
-  subcommand or flag in the README (see *CLI subcommands*).
+  subcommand or flag in `COMMANDS.md` (see *CLI subcommands*).
 - **Known issues:** the README's *Known issues* lists what is open now (since 5.0.0 only the live feed's unencrypted login, which the app
   cannot change; the owner's choice, Q-028). Items the owner closed
   to come back to later (signing, screen readers on the map, high contrast beyond Windows 11, older Windows 10's
@@ -250,7 +250,10 @@
     major mode. Both the workflow and `build_windows.bat` run that one list, side by side (4.37.24: 99 s one by
     one, now about 25 s on the runner): a run waits for the runs whose files it reads, so name each input path
     exactly as the run that saves it does.
-  - Document new subcommands and flags in `README.md`.
+  - Document new subcommands and flags in `COMMANDS.md` (5.0.28), and a new subcommand's line in the README's list
+    (`tests/test_audit.py` checks both).
+  - Call a Windows function through `rstools/winapi.py`, which holds each one's argument and result types (5.0.28;
+    `tests/test_winapi.py` refuses `ctypes.windll` and a call without types).
 - **Side by side parity** (the page planners call *Side by side*; its code is `sidebyside`, but its
   settings, its key in Saved settings and menus are still `live`, so nobody's settings are lost): expose any new comparison
   mode in `rstools/sidebyside/adapters.py` and `tpt_qt/sidebyside/tab.py`, using the same underlying matching engine as the
@@ -306,7 +309,7 @@ them in new text; `CHANGELOG.md` has the detail.
 - A release is made once per version, so each new set of changes bumps `__version__` in `cwn_compare/__init__.py`
   (patch number for fixes and small features) and adds its entry at the top of the README's *Version history*,
   moving the oldest of its four entries to the top of `CHANGELOG.md`'s *Train Planning Tools 4.x*
-  (`tests/test_hygiene.py` checks both, and that the README stays under 70,000 bytes: an addition needs an equal cut).
+  (`tests/test_hygiene.py` checks both, and that the README stays under 70,000 bytes). Versions before 4.0.0 are in `CHANGELOG-3.md`.
 - **Push once per request, not once per item** (the owner's choice: a push takes about 8 minutes from push to
   download as of 5.0.0: the branch build, with the exe built while the two test shards run, then promote, and
   `main`'s run reusing the branch's exe). For a request with several items, work through them locally with one
@@ -317,7 +320,7 @@ them in new text; `CHANGELOG.md` has the detail.
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
   Don't wait on GitHub between items.
 - **What a push runs** (the owner's choice, 2026-12-06; `packaging/ci_scope.py` decides, in the `reuse` job): a push
-  that changes only prose (README, CHANGELOG, CLAUDE.md, CONTRIBUTING, SECURITY; nothing under `.github/`, the pull
+  that changes only prose (README, CHANGELOG, CHANGELOG-3, COMMANDS, CLAUDE.md, CONTRIBUTING, SECURITY; nothing under `.github/`, the pull
   request template included, counts as prose) runs lint and the release, audit, hygiene and supply-chain tests only
   (about 2 minutes), is merged, and is never released. The tests with the oldest versions `requirements.txt` allows
   (`.github/workflows/lowest.yml`, the slowest job) run only when `requirements.txt` or `pyproject.toml` changed, on

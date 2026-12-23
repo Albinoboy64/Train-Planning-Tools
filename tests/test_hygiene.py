@@ -81,7 +81,8 @@ def test_changelog_has_no_pointer_line():
     """The CHANGELOG no longer links to itself; the README points to it before its first entry and keeps the
     number of versions it says it keeps."""
     changelog, readme = _read("CHANGELOG.md"), _read("README.md")
-    assert "](CHANGELOG.md)" not in changelog
+    older = _read("CHANGELOG-3.md")
+    assert "](CHANGELOG.md)" not in changelog and "](CHANGELOG-3.md)" in changelog and "](CHANGELOG-3.md)" not in older
     history = readme.split("\n## Version history\n", 1)[1].split("\n## ", 1)[0]
     pointer, first = history.index("CHANGELOG.md"), history.index("\n**")
     assert pointer < first
@@ -91,6 +92,9 @@ def test_changelog_has_no_pointer_line():
     def versions(t):
         return re.findall(r"^\*\*(\d+\.\d+\.\d+)\*\*", t, re.M)
     assert not set(versions(history)) & set(versions(changelog))
+    # versions before 4.0.0 are in a file of their own, and only there
+    assert versions(older) and all(int(v.split(".")[0]) < 4 for v in versions(older))
+    assert not [v for v in versions(changelog) if int(v.split(".")[0]) < 4]
     last = tuple(int(x) for x in versions(history)[-1].split("."))
     assert tuple(int(x) for x in versions(changelog)[0].split(".")) < last
     # the newest entry is the version being released (a bump without its entry, or the reverse, is caught here)
@@ -118,10 +122,11 @@ def test_readme_links_work_in_the_portable_zip():
 def test_changelog_links_point_at_the_readme_and_headings_stand_alone():
     """The CHANGELOG's section links name README.md (they are README sections), and every version heading
     starts its own paragraph (the 3.28.2 heading had run into the list above it)."""
-    changelog, anchors = _read("CHANGELOG.md"), _headings_anchors(_read("README.md"))
-    assert "](#" not in changelog
-    assert [a for a in re.findall(r"\]\(README\.md#([^)]+)\)", changelog) if a not in anchors] == []
-    assert re.findall(r"[^\n]\n\*\*\d+\.\d+\.\d+\*\*", changelog) == []
+    anchors = _headings_anchors(_read("README.md"))
+    for changelog in (_read("CHANGELOG.md"), _read("CHANGELOG-3.md"), _read("COMMANDS.md")):
+        assert "](#" not in changelog
+        assert [a for a in re.findall(r"\]\(README\.md#([^)]+)\)", changelog) if a not in anchors] == []
+        assert re.findall(r"[^\n]\n\*\*\d+\.\d+\.\d+\*\*", changelog) == []
 
 
 # ------------------------------------------------------------------ LOW-87, LOW-95: text that matches the build

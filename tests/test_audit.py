@@ -178,7 +178,8 @@ def test_cli_unknown_corridor_refused_before_the_plan_is_read(capsys):
 
 
 def test_every_command_line_flag_is_in_the_readme():
-    """The README's command-line section names every option of every command (hidden ones aside)."""
+    """COMMANDS.md names every option of every command (hidden ones aside), and the README's list and COMMANDS.md
+    have every command."""
     import re
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "TrainPlanningTools.py"), encoding="utf-8") as fh:
@@ -187,11 +188,13 @@ def test_every_command_line_flag_is_in_the_readme():
         readme = fh.read()
     start = readme.index("## Command line (optional)")
     section = readme[start:readme.index("\n## ", start + 5)]
+    with open(os.path.join(root, "COMMANDS.md"), encoding="utf-8") as fh:
+        full = fh.read()
     hidden = set(re.findall(r'add_argument\(\s*"(--[a-z0-9-]+)"[^)]*SUPPRESS', src))
     flags = set(re.findall(r'add_argument\(\s*"(--[a-z0-9-]+)"', src)) - hidden
-    assert flags and not sorted(f for f in flags if f not in section)
+    assert flags and not sorted(f for f in flags if not re.search(re.escape(f) + r"(?![a-z0-9-])", full))
     for command in re.search(r"COMMANDS = \(([^)]*)\)", src).group(1).replace('"', "").replace("\n", " ").split(","):
-        assert command.strip() in section
+        assert f"`{command.strip()}`" in section and f"\n## {command.strip()}\n" in full, command
 
 
 def test_gitignore_covers_planning_data_in_any_letter_case():

@@ -443,7 +443,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 ## Version history
 
-The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
+
+**5.0.28** - Shortcuts, tidier pages and stricter checks
+* **Shortcuts:** on Stock Tools, Stats Pack and Timing Tools, Alt+F goes to the task's first file box and Alt+O to the output folder; Alt+F works on Side by side too. They are listed in *Help > Shortcuts*.
+* **Stock Tools:** a comparison's Output card is beside its input, above the change types, so the whole task shows without scrolling at the window's usual size.
+* **File exchange:** a new passphrase needs at least 12 characters. One already in use keeps working.
+* **Security:** an Excel or Word file made of many small parts that unpack to an unrealistic size is refused. The STP macro workbook's comparison keeps its working copy in a new folder of its own (make the workbook again to have this).
+* **Command line:** every command's options are now in [COMMANDS.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/COMMANDS.md), with a list of the commands here. The version history before 4.0.0 is in a file of its own.
+* **Inside the app:** updated packages (the PDF reader among them), stricter calls to Windows, and more automatic checks of the code.
 
 **5.0.27** - Quicker runs and smaller CWN files
 * **GTR loadings:** what was read of a loadings workbook is kept in the app's data folder on that PC (never shared or backed up), so the crowding check and the capacity report skip a minute's reading the next time.
@@ -472,139 +480,57 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Live trains:** a TRUST report that arrives late no longer moves a train back or makes it look last heard of long ago.
 * **Berthing notes:** changed notes are asked about before another location, timetable or operator is shown, or Settings is closed.
 
-**5.0.24** - Credits: the map data's sources as shipped
-* **Credits:** the README and the notices inside the app named the track model as the extract of 10 February 2025, though 5.0.2 moved the map to the extract of 23 November 2026; both now give the right date, and a test checks it against the shipped tracks. BPLAN is now credited to the Rail Data Marketplace, where it comes from, not the Open Rail Data wiki.
-
 ## Command line (optional)
 
 ```
-TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx [--acwn] [--name NAME] [--out FOLDER]
-               [--colour Yellow|RRGGBB] [--highlight-only] [--exclude PLATFORM,BERTHING] [--no-report] [--keep-links]
-               [--exact-text] [--report-format xlsx|pdf|docx] [--only-changed]   (only the changed words marked, bold in a darker shade, in place of filling the cell)
-TrainPlanningTools-cli --previous EARLIER_COMPARISON.xlsx --updated NEWEST.xlsx --colour 92D050
-TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx --days MO,FO        (Monday and Friday trains only)
-TrainPlanningTools-cli --original-folder OLD_CWNS --updated NEW_CWNS [--out FOLDER]   (batch: every pair of CWNs in two folders)
-TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge [--merge-diagrams] [--merge-berths [--merge-berth-diagrams]]] [--name NAME] [--out FOLDER]    (day variants in order)
-TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU] [--week YYYY-MM-DD] [--title NAME] [--name NAME] [--out FOLDER]   (a CWN made from the XML for one week, in TRENT's layout; the VPT gives reversals, attaching and detaching; an earlier CWN gives names, tabs and route lines)
-TrainPlanningTools-cli cwn-periods BASE_CWN.xlsx [LATER_CWN.xlsx ... | --xml PLAN.xml [--vpt PLAN.vpt]] [--all-changes [--vpts BASE.vpt LATER.vpt ...]] [--layout merged|separate] [--changes-only] [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order] [--names NAME ...] [--name NAME] [--out FOLDER]   (the CWNs of timetable periods together, or the XML's date-split parts laid onto the first week's CWN: each later period's changes, added trains and trains that no longer run, day by day; --all-changes also marks changes the CWN does not show)
-TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER] [--short-weeks] [--each-split] [--calendar] [--only-changed]   (a tab for each date split, or a copy for each with --each-split; names kept in the app are used; short weeks and small splits left out unless --short-weeks; --calendar adds a Calendar tab of the parts; --only-changed marks only the changed words)
-TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days] [--operators SNGX,TLGN,Other] [--name NAME] [--out FOLDER]   (weekday versions of unit diagrams, trains and crew turns that could be one version, a suggested renumbering and the steps for Attune, and the versions one thing apart; --vpt compares the trains in full from the same plan's VPT; --after checks the XML after the merges runs the same on every date)
-TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN,Other] [--tabs trains,crew,stations,stock,calendar,groups] [--name NAME] [--out FOLDER]   (a report of the date splits and what to check; staggered changes are shown in the part they belong to unless --show-staggers; --tabs adds tabs, none by default)
-
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx [--days MO,TO,WO] [--operators SNGX,TLGN]
-               [--fleets 377/4,387/3] [--output totals_days|totals|days] [--name NAME] [--out FOLDER]
-TrainPlanningTools-cli statspack --xml NEW.xml --trent NEW.docx --old-xml OLD.xml --old-trent OLD.docx
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --capacity-group 1W
-               [--capacity-corridor NAME --corridor-direction forward|reverse|both]
-               [--capacity-from STATION --capacity-to STATION] [--no-seating] [--no-standing]
-               [--between 07:00-10:00 --at "London Victoria" --direction arriving] [--per-day]
-               [--loadings "2026-27 P08 GTR Passenger Loading.xlsx" ...]   (adds GTR's counted loads, internal use only)
-               [--consists passenger-consist-20261203.log.gz ...]   (adds the formations run, from the PTAC archive)
-               (capacity reports; the older --seats-group / --seats-corridor / --seats-from / --seats-to still work)
-TrainPlanningTools-cli statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
-               [--no-summary] [--changed-tabs-only] [--changed-rows-only] [--only-changed] [--flag-miles 10] [--format xlsx|pdf|docx]
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel,allowances [--possible every|over|off] [--wash-carry] [--depot-acts]
-TrainPlanningTools-cli statspack --trent "TLGN_SX.docx;TLGN_SO.docx;TLGN_SU.docx" --unit-reports washes,depots,captive   (no XML needed)
-               [--unit-period week|days|timetable] [--format xlsx|pdf|docx]
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports ran --consists passenger-consist-20261203.log.gz ...
-               (which unit worked each diagram, from the PTAC archive)
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|rail_period|custom
-               [--month 2027-01] [--rail-period "2026-27 P10"] [--period-from 14/12/2026 --period-to 20/12/2026]
-               (mileage over a period)
-TrainPlanningTools-cli statspack --xml PLAN.xml --timetable-summary [--days MO,WO,SO,SU]   (no TRENT print needed)
-TrainPlanningTools-cli statspack --old-xml OLD.xml --xml NEW.xml --timetable-summary [--days WO]   (what changed)
-
-TrainPlanningTools-cli timetable --gtr GTR.xlsx --nr NR.xlsx [--format xlsx|pdf|docx] [--name NAME] [--out FOLDER]
-TrainPlanningTools-cli timetable --prints OLD.pdf [OLD2.docx ...] --vs NEW.pdf [NEW2.docx ...]
-TrainPlanningTools-cli timetable --lists OLD.xlsx --vs NEW.xlsx
-TrainPlanningTools-cli timetable --base-prints PRINT.pdf [PRINT2.pdf ...] --check TIMETABLE.xlsx
-TrainPlanningTools-cli timetable --base-list ATTUNE_LIST.xlsx --check TIMETABLE.xlsx
-TrainPlanningTools-cli timetable --prints OLD.pdf --vs NEW.pdf --passenger-only
-TrainPlanningTools-cli timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...]       (two sets of Section 4 documents)
-TrainPlanningTools-cli timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...]   (two sets of TPRs)
-               [--highlight-pdfs]                                     (also save the PDFs with the changes marked)
-TrainPlanningTools-cli timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]   (TPR headways and BPLAN running times)
-TrainPlanningTools-cli section4 --xml PLAN.xml [--pdf SECTION4.pdf ...] [--vpt OURS.vpt] [--other-vpt OTHER.vpt|F3.pdf ...]
-               [--out FOLDER] [--name NAME] [--format xlsx|pdf|docx]                   (Section 4 check)
-               (--other and --others are other names for --other-vpt)
-TrainPlanningTools-cli timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...]           (the same, older form)
-TrainPlanningTools-cli stationbook --xml PLAN.xml --station "London Kings Cross" [--book-operator TLGN|SNGX|GTR]
-               [--platforms 10-15] [--sheets SX,SO,Su] [--label NAME] [--title-operator TITLE] [--timetable Dec26]
-               [--services TEXT] [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
-               [--cell-notes units trains]   (a hover note on each train: its unit diagrams and units, and the train each works next)
-               (--merge-xml and --others are other names for --merge; --operator for --title-operator)
-TrainPlanningTools-cli stationbook --xml PLAN.xml --station "Cambridge; London Bridge [10-15]"   (a book each, on several cores)
-TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [--counts] [--summary] [--no-notes] [--issue "Proof 2"]
-               [--chart-operator SNGX|TLGN (--operator is the older name)] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
-               [--name NAME] [--out FOLDER] [--maint]                    (make a berthing chart; --maint shows MAINT units)
-               [--next-day attune|berths] [--split-dates [--mark-splits [--mark-all-splits]]] [--mark-activities]   (next-day workings checked against, or worked out from, the berths; a tab per date split, its changes filled in its colour; units missing STABLD, CET, wash, attach or detach filled)
-               [--mark-rules [--rules TPR.pdf RULEBOOK.docx ...]] [--short-weeks] [--each-split]   (units that break a berthing rule filled: the chart's own notes and capacities, and each TPR or rule book given)
-               [--calendar]   (with --split-dates: a Calendar tab after the cover, every date in its part's colour)
-               [--cell-notes units acts trains] [--only-changed]   (a hover note on each unit's cells: its units and next-day diagram, activities, trains in and out; with --mark-splits, only the changed words marked)
-               [--colour-key]   (a key beside each sheet to the colours used on it)
-               [--depot-acts]   (with --mark-activities: no CET or wash problem at the major depots)
-               [--rows full|capacity|shown]   (each berth's rows: as built, a row per 4 cars, or only those its units need)
-TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml ...] [NEXT_TT.xml ...] --period FIRST:LAST [--sheets whole|weekly|both]   (a dated chart; also --others, --summary, --mark-activities, --mark-rules)
-TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--short-weeks] [--each-split] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
-               [--operators SNGX,TLGN,Other] [--cell-notes units acts trains]   (only those operators' units; a hover note on each row)
-TrainPlanningTools-cli berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]
-               [--timetable "May 2027"] [--from 2027-05-16 --to 2027-12-11]          (a blank chart to fill in)
-TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"|RRGGBB]
-               [--issue "Proof 3"] [--counts] [--summary] [--next-day attune|berths]   (add a round of changes)
-               [--cell-notes units acts trains] [--only-changed] [--colour-key]   (hover notes as above; only the changed words marked, bold in a darker shade, in place of filling the cell; a colour key beside each sheet)
-TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Yellow|RRGGBB] [--summary] [--only-changed] [--colour-key]  (compare two charts)
-               (--summary, with any of these or --blank: a front page with each location's counts, as Excel formulas)
-TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...] [--out FOLDER] [--name NAME] [--cell-notes units trains]   (berthing arrangements for platform workings; a hover note on each platform's line)
-TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
-TrainPlanningTools-cli associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
-TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--xml PLAN.xml [--operators Southern,Thameslink] [--operator-column]] [--trains LIST.xlsx] [--previous OLD.xml [OLD.vpt ...]] [--tracker TRACKER.xlsx] [--merge-hours] [--other TEXT] [--out FOLDER] [--name NAME]   (a changes sheet, once the TOVR sheet, from Attune's changes report printed to PDF; tovr still works as the command's name; the VPT of the same plan adds detail and checks every train in it has an entry; --xml finds each train's operator from its units and --operators keeps those operators' rows only; --operator-column adds an Operator column; --previous takes the plan Network Rail already have (Attune XML, VPT, train prints or CIF) and lists trains changed back to it; --trains checks a list of the trains meant to change (.xlsx, .xlsm, .csv, .txt or a .vpt of them) for a row on the sheet and, with --xml or --vpt, a place in Attune; --tracker adds the rows to a copy of an existing tracker, keeping all it has; --merge-hours puts trains with the same change at a standard interval on one row; --other puts your own words in every row's Other information)
-TrainPlanningTools-cli --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
-TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]
-               [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Accounts and keys)
-TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX] [--source both|hsp|live] [--late-daily] [--sections]
-               [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]   (delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; --records reads Live records from another folder)
-TrainPlanningTools-cli trains-at PLAN.xml [PLAN_STP.xml OTHER.vpt ...] --places "Brighton; HHE" --dates FIRST[:LAST] [--days SX] [--show calls,stops,passes,ecs]
-               [--operators SNGX,TLGN,Other] [--compare [NEW.xml ...]] [--compare-date DATE] [--real both|hsp|live] [--records FOLDER] [--out FOLDER] [--name NAME]   (the trains at each location on a date or dates, a tab each; --compare / --compare-date pair them with another timetable or date; --real adds real dwells)
-TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] [OLD.vpt] --new NEW.xml [NEW_STP.xml ...] [NEW.vpt] [--old-tprs TPR.pdf ... --new-tprs TPR.pdf ...]
-               [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--passenger-only] [--major-only] [--service-groups 1A,2H] [--simple] [--by-service-group] [--out FOLDER] [--name NAME]   (a Word document of the changes, grouped and followed through to the unit diagrams, with evidence and a Reason line per group; --reasons-from suggests earlier reasons)
-TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] --before FIRST:LAST --after FIRST:LAST
-               [--days SX] [--source both|hsp|live] [--records FOLDER] [--old-loadings LOADINGS.xlsx ... --new-loadings LOADINGS.xlsx ...] [--out FOLDER] [--name NAME]   (whether the changes a change summary gives reasons for worked: each reason's verdict, improved, worse, no clear change or not enough data yet, against similar unchanged trains before and after the change, from HSP and Live records; HSP needs the key in Settings > Accounts and keys)
-TrainPlanningTools-cli robustness --check turnarounds|connections|platforms|replay|crew --xml PLAN.xml [PLAN_STP.xml ...] [--new NEW.xml ...] [--days SX]
-               [--source live|hsp|both] [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (where the plan is fragile, from real running: tight unit turnarounds, connections at the stations in the data folder's robustness_rules interchanges list, platform use against the plan, last rail period's first-cause delays replayed through the unit diagrams and crew reliefs, or the crew changeovers in the crew prints read under Settings > Crew rules that the arriving train most often misses; --new also shows how a new plan would cope; --tpr gives each station's minimum turnaround, else 4 minutes; platforms and replay take Live records only, and HSP is asked about the 100 tightest turnarounds or connections; the running is the last 28 days, or for the replay the last complete rail period, unless --running gives others; a Word report and a workbook)
-TrainPlanningTools-cli workings-check WORKINGS.xlsx [--margin MINUTES] [--out FOLDER] [--name NAME]
-TrainPlanningTools-cli timetable-work OLD.xml NEW.xml [MORE.xml ...] [--prints CREW.docx ...] [--periods "NAME: FIRST-LAST; ..."] [--weights trains=1,diagrams=4,crew=3] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
-TrainPlanningTools-cli rsid-check PLAN.vpt|RSIDS.csv|RSIDS.xlsx [--earlier EARLIER.vpt] [--out FOLDER] [--name NAME]   (every passenger train's RSID against the RSID rules)
-TrainPlanningTools-cli crowding --xml PLAN.xml [PLAN_STP.xml ...] --loadings LOADINGS.xlsx [LOADINGS.xlsx ...] [--days SX] [--source live|hsp|both|none]
-               [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (the worst trains for crowding, delays and runs with no arrival recorded, the reasons the evidence suggests and fixes checked against the plan and the rules confirmed in the data folder's crowding_rules lists; --tpr gives the fixes each place's headway and minimum turn-round from the TPRs, else 3 and 4 minutes, and the report lists the places that used them; a Word report and a workbook; HSP needs the key in Settings > Accounts and keys)
-TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--prints PRINT.docx ...] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (the changes between two timetables from the crew side, as a workbook by depot: the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go or given a unit type they do not use; the turns are the crew prints read under Settings > Crew rules, or --prints for this run only)
-TrainPlanningTools-cli crew-rules COMPENDIUM.docx [TAXI_TIMES.docx WALKING_TIMES.docx ...]   (read crew diagram compendiums into the crew rules lists on this PC; a compendium only in PDF gives its walking times; with no files, list what is kept)
-TrainPlanningTools-cli crew-reliefs --xml PLAN.xml [STP.xml ...] [--days SX] [--least 5] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (where units stand long enough for a crew change at the relief points, by station and hour, with the walk between platforms and to signing on: the compendium's walking times, else estimated from the map)
-TrainPlanningTools-cli crew-cancellations --dates FIRST:LAST [--days SX] [--out FOLDER] [--name NAME]   (trains cancelled for a crew reason in the running record kept while Live was on, traced to the crew prints' turns and depots, by turn, depot, day and hour)
-TrainPlanningTools-cli crew-rules --prints PRINT.docx [PRINT.docx ...] [--xml PLAN.xml]   (work out the relief points list from TRENT crew prints, linked to the XML's places)
-TrainPlanningTools-cli live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)
-TrainPlanningTools-cli live-learn --work-out [--recordings FOLDER] [--areas TB,XA] [--no-keep] [--out FOLDER] [--name NAME]   (work every bit out from the recordings; a CSV report)
-TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, the window with every tool, a map scene and a helper process)
-TrainPlanningTools-cli check-pc [--samples-only] [--no-office] [--xml PLAN.xml] [--vpt PLAN.vpt] [--trent VL29.docx] [--cwn A.xlsx B.xlsx] [--out FOLDER]   (Help > Check this PC...: the built-in sample files through every tool against their expected results, the outputs opened in Excel and Word, start-up, save and network checked, in a report with no names or paths; --samples-only checks the samples alone, exit code 1 if any differ)
-TrainPlanningTools-cli check-pc --compare FIRST.txt SECOND.txt     (the outputs whose fingerprints differ between two reports; exit code 1 if any do)
-TrainPlanningTools-cli stp-macro [--out FOLDER] [--name NAME] [--check]   (Stock Tools > Create the STP macro workbook; needs Excel)
-TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--trent ...] [--crew-prints ...] [--cwn ...] [--section4 ...] [--stp-xml ...] [--compendiums ...] [--loadings ...] [--tracker ...] [--earlier SET] [--rename NEW] [--checks CHECK ...] ...     (a period's files chosen once, its date split parts worked out once; --checks: the checks Check everything runs for it; --help lists every kind)
-TrainPlanningTools-cli timetable-set list | show NAME | remove NAME | check NAME [--checks CHECK ...] [--out FOLDER]     (check: every chosen check the set's files allow, into a new folder with one checklist; CHECK is date-splits, merges, section4, associations, change-summary or crew-changes)
-TrainPlanningTools-cli exchange send FILE [FILE ...]     (the file exchange set up in Settings > Accounts and keys: files encrypted on this PC and sent to your other PC through your private GitHub repository)
-TrainPlanningTools-cli exchange get [--delete] [--out FOLDER]     (the files your other PC sent, decrypted under their own names into From my other PC beside the outputs; --delete removes them from GitHub once fetched)
-TrainPlanningTools-cli exchange list     (how many files wait for this PC, and how many this PC sent that are not fetched yet)
+TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx --out C:\Planning        (compare two CWNs)
+TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --out C:\Planning
+TrainPlanningTools-cli berthing --help                                                 (a command's options)
 ```
+
+Every option of every command, with examples, is in [COMMANDS.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/COMMANDS.md). With no command name, two CWNs or platform workings are compared (or two folders of them, with `--original-folder`). The commands:
+
+* `reorder`: day variants in order
+* `cwn-build`: a CWN made from the XML
+* `cwn-periods`: CWNs of timetable periods together
+* `cwn-split`: a CWN split by date
+* `merge-check`: day versions that could be one
+* `date-splits`: a report of the date splits
+* `statspack`: the Stats Pack: unit, mileage and capacity reports, and comparisons
+* `timetable`: checks and comparisons of GTR and Network Rail timetables, train prints, train lists, Section 4 documents and TPRs
+* `section4`: a plan against Section 4 possessions
+* `stationbook`: a station working book
+* `berthing`: a berthing chart: made, updated or compared
+* `workings-berthing`: berthing arrangements for platform workings
+* `other-trains`: other operators' trains added
+* `associations`: associations and RSIDs against the tracker
+* `changes-sheet`: a changes sheet from Attune's report
+* `running`: running against the plan, from HSP
+* `delays`: delays for chosen trains
+* `trains-at`: the trains at chosen locations
+* `change-summary`: the changes between two timetables, in Word
+* `change-check`: whether those changes worked
+* `robustness`: where the plan is fragile
+* `workings-check`: platform workings checked
+* `timetable-work`: the work of each timetable change
+* `rsid-check`: every passenger train's RSID
+* `crowding`: the worst trains for crowding and delays
+* `crew-changes`: timetable changes from the crew side
+* `crew-rules`: crew rules from compendiums and prints
+* `crew-reliefs`: where units stand long enough for a crew change
+* `crew-cancellations`: trains cancelled for a crew reason
+* `live-learn`: Live trains' signalling
+* `selftest`: checks a built exe
+* `check-pc`: Help > Check this PC...
+* `stp-macro`: the STP macro workbook
+* `timetable-set`: a period's files saved as a set, and checked together
+* `exchange`: files to and from your other PC
 
 Option combinations that would be ignored are refused before any file is read (for example `--acwn` with `--highlight-only`, an unknown `--exclude` category or `--unit-reports` name, `--capacity-group` with `--capacity-corridor`, `berthing --compare` with `--layout`, `--old-pack` with `--xml` or `--old-xml`, `--nr` without `--gtr`, an unknown `--sheets` day, `--report-format` with `--no-report`, `--flag-miles` without a comparison, `--name` with several stations or with `--original-folder`), so a script never silently gets a different output from the one asked for. A capacity report's group or corridor is checked against the list before the plan is read. Options must be spelt in full (an abbreviation such as `--orig` is refused).
 
 **Exit codes:** `0` the run finished; `1` the run failed, with an `Error:` line saying why (an error the app did not expect is also saved to `error.log` in `TrainPlanningTools-data`, and the line says so); `2` the command was given wrongly (an unknown option, options that do not go together, a missing input file or folder, a `--colour` that is not a colour, an `--out` folder that does not exist or is on a network drive), with a usage line and `error:` on the error output, before any file is read.
 
 **Running it from a Command Prompt, PowerShell or a script:** use **`TrainPlanningTools-cli.exe`**, beside `TrainPlanningTools.exe`. It runs the app's own command line: it takes the same options, prints as it runs, and the prompt waits for it. Its output can be piped or sent to a file, **Ctrl+C** stops it, and its exit code is kept. Started with no options, it lists them. `--version` prints the version, for IT and scripts.
-
-```
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --out C:\Planning
-echo %ERRORLEVEL%
-TrainPlanningTools-cli --version
-```
 
 `TrainPlanningTools.exe` is a windowed app, so a command typed at a Command Prompt does not wait for it. Use the console exe instead, or `start /wait "" TrainPlanningTools.exe ...` (what it prints shows in the Command Prompt, and `%ERRORLEVEL%` is its exit code). Inside a `.bat` script it is waited for either way. `--help` goes to the normal output and usage errors to the error output.
 
