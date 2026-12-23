@@ -347,6 +347,50 @@ def test_typing_a_rail_period_chooses_it_for_mileage(tab):
     assert tab.mileage_kinds["month"].isChecked()
 
 
+def test_the_months_and_rail_periods_are_listed_once_the_print_is_read(tab, qtbot, tmp_path):
+    """PG-2: the two lists were filled only when Run had been pressed while the print was being read."""
+    f = _plans(str(tmp_path))
+    tab.rail_period.setEditText("2026-27 P10")          # (what was typed stays, as it does after a run)
+    _show(tab, qtbot, "mileage", {"xml_a": f["xml_a"], "trent_a": f["trent_a"]})
+    months, periods = choices.months_of(tab._prints), choices.rail_periods_of(tab._prints)
+    assert months and periods
+    assert [tab.month.itemText(i) for i in range(tab.month.count())] == months
+    assert [tab.rail_period.itemText(i) for i in range(tab.rail_period.count())] == periods
+    assert tab.rail_period.currentText() == "2026-27 P10" and tab.month.currentText() == ""
+    assert not tab._run_when_read and not tab.running
+    tab.boxes["trent_a"].set_text("")                  # (no print: nothing to offer)
+    tab._read_inputs()
+    qtbot.waitUntil(lambda: not tab._reading and not tab._prints, timeout=30000)
+    assert tab.month.count() == 0 and tab.rail_period.count() == 0
+
+
+def _read_print(tab, qtbot, path, fleet, here):
+    tab.boxes["trent_a"].set_text(path)
+    tab._read_inputs("trent")
+    qtbot.waitUntil(lambda: not tab._reading and tab.fleet_info.get(fleet, ("", not here))[1] == here, timeout=30000)
+
+
+def test_a_fleet_the_first_print_lacked_comes_up_ticked_in_the_second(tab, qtbot, tmp_path):
+    """UXT-1: after one print, a second with a fleet the first lacked showed that fleet unticked (its greyed box's
+    blank was taken for the planner's choice), so the pack left it out and the blank was saved."""
+    import test_statspack as ts
+    f = _plans(str(tmp_path))
+    second = str(tmp_path / "second.docx")
+    ts.write_docx(second, [line.replace(":700/0", ":387/2") for line in ts.plan_lines()])
+    _show(tab, qtbot, "create", {"xml_a": f["xml_a"], "trent_a": f["trent_a"]})
+    assert tab.fleet_boxes["700/0"].isChecked() and "387/2" not in tab._shown_fleets()
+    _read_print(tab, qtbot, second, "387/2", True)
+    assert tab.fleet_boxes["387/2"].isEnabled() and tab.fleet_boxes["387/2"].isChecked()
+    assert "387/2" in tab.fleets() and tab._shown_fleets()["387/2"] is True
+    assert choices.settings_of(tab._state(), tab._shown_fleets())["fleets"]["387/2"] is True     # (as saved)
+    # a fleet the planner unticked stays unticked, through a print without it
+    tab.fleet_boxes["387/2"].setChecked(False)
+    _read_print(tab, qtbot, f["trent_a"], "387/2", False)
+    assert tab.fleet_boxes["700/0"].isChecked()                   # (greyed in the second print, back as it was)
+    _read_print(tab, qtbot, second, "387/2", True)
+    assert not tab.fleet_boxes["387/2"].isChecked() and "387/2" not in tab.fleets()
+
+
 def test_audit4_an_unexpected_error_reading_a_print_is_logged_not_shown_in_pythons_words(tab, qtbot, tmp_path,
                                                                                           monkeypatch):
     """Audit 4: any error reading a TRENT print showed str(exc) (a KeyError as 'fleet') and went to no log; a file

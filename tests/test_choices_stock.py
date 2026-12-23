@@ -46,6 +46,23 @@ def test_every_box_of_other_operators_files_shows_the_one_list():
     assert stock_state.others_in_state({"mode": "compare", "book_merge": "C:/d.vpt"}) is None
 
 
+def test_a_task_with_choices_in_the_options_card_shows_the_card():
+    """PG-1: five tasks kept their choices in an Options card that was hidden for them. Every choice a berthing
+    task has, apart from its file boxes and the tick under them, is in that card."""
+    import dataclasses
+    for mode in ("places", "cwn_periods", "merges", "cwn_build", "work_berth"):
+        assert stock_state.options_shown(mode), mode
+        assert "options" in stock_state.columns(mode)[1], mode
+    for mode in BERTH_MODES:
+        for op in ("SNGX", "TLGN"):
+            card = stock_state.berth_card(mode, op)
+            has = [f.name for f in dataclasses.fields(card)
+                   if f.name not in stock_state.IN_INPUT_CARD and getattr(card, f.name)]
+            assert stock_state.options_shown(mode, op) == bool(has), (mode, op, has)
+    for mode in ("work_check", "add_others", "stp_macro"):          # (files only: no card)
+        assert not stock_state.options_shown(mode), mode
+
+
 def test_the_changes_to_include_line():
     every = {k: {"cwn": True, "show_old": True, "report": True} for k in HAS_OLD}
     assert stock_state.categories_summary(every) == "All changes"

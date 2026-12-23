@@ -100,6 +100,61 @@ def test_the_options_card_sits_in_the_column_its_task_puts_it_in(tab):
         assert tab.opts_card.isVisibleTo(tab) == stock_state.options_shown(mode, tab.operator.value() or "SNGX")
 
 
+def _reachable(tab, control) -> bool:
+    """A control the planner can get to: on the page, or under a 'More options' button that is."""
+    if control.isVisibleTo(tab):
+        return True
+    more = tab.more_chart
+    return (more.body.isAncestorOf(control) and control.isVisibleTo(more.body) and more.button.isVisibleTo(tab))
+
+
+def test_every_choice_a_task_has_can_be_reached(tab):
+    """PG-1: the Options card was hidden for five tasks whose choices are in it, so trains at locations had no
+    Locations or Dates box and the others ran on their defaults. For every task and operator, every control the
+    task switches on in the Options card is on the page (or under a More options button that is)."""
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QLineEdit, QWidget
+    for mode, _label in STOCK_TASKS:
+        tab.set_mode(mode)
+        for op in ("SNGX", "TLGN"):
+            tab.operator.set_chosen([op])
+            tab._operator_changed()
+            card, more = tab.opts_card, tab.more_chart
+            on = [w for w in card.findChildren(QWidget)
+                  if isinstance(w, (QAbstractButton, QLineEdit, QComboBox)) and w is not more.button
+                  and (w.isVisibleTo(card) or (more.body.isAncestorOf(w) and w.isVisibleTo(more.body)
+                                               and more.isVisibleTo(card)))]
+            lost = [w.accessibleName() or getattr(w, "text", lambda: "")() or type(w).__name__
+                    for w in on if not _reachable(tab, w)]
+            assert not lost, (mode, op, lost)
+            assert card.isVisibleTo(tab) == bool(on), (mode, op)          # (and no empty card)
+
+
+def test_the_five_tasks_show_the_choices_their_runs_read(tab, qtbot, tmp_path):
+    """PG-1, task by task: what each run reads from the Options card is there to set."""
+    tab.set_mode("places")
+    for key in ("places", "d1", "d2", "cdate"):
+        assert tab.pl_texts[key].isVisibleTo(tab), key
+    for pills in (tab.pl_days, tab.pl_show, tab.pl_real):
+        assert pills.isVisibleTo(tab)
+    xml = tmp_path / "plan.xml"
+    xml.write_text("<x/>", encoding="utf-8")
+    tab.berth_boxes["places"][0].set_text(str(xml))
+    tab.run()                                   # (the date it asks for can be typed: the cursor goes to its box)
+    assert result_text(tab).startswith("Type the date to list")
+    qtbot.waitUntil(lambda: tab.window().focusWidget() is tab.pl_texts["d1"], timeout=2000)
+    tab.set_mode("cwn_build")
+    assert tab.build_days.isVisibleTo(tab)
+    tab.set_mode("cwn_periods")
+    assert all(row.isVisibleTo(tab) for row in tab.period_rows) and tab.period_layout.isVisibleTo(tab)
+    tab.set_mode("merges")
+    assert tab.merge_days.isVisibleTo(tab) and tab.split_ops.isVisibleTo(tab)
+    tab.set_mode("work_berth")
+    assert tab.more_chart.button.isVisibleTo(tab)
+    assert all(_reachable(tab, tick) for tick in tab.cell_notes.values())
+    tab.more_chart.button.setChecked(True)
+    assert all(tick.isVisibleTo(tab) for tick in tab.cell_notes.values())
+
+
 def test_greyed_controls_say_why(tab):
     tab.set_mode("batch")
     assert not tab.out_name.isEnabled() and "batch" in tab.out_name.toolTip()

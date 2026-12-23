@@ -262,14 +262,18 @@ def layout(mode: str) -> Layout:
 
 
 # ------------------------------------------------------------------------------------------------- the page's columns
+# what a BerthCard names that is not in the Options card: the task's file boxes and the tick under them
+IN_INPUT_CARD = ("rows", "use_others")
+
+
 def options_shown(mode: str, operator: str = "SNGX") -> bool:
-    """The task has choices of its own (the Options card): a comparison's output, the order of day variants, a
-    berthing task's chart choices; adding berthing arrangements or other operators' trains has none, and a station
-    book's choices are in its Stations card."""
+    """The task has choices of its own (the Options card): a comparison's output, the order of day variants, any
+    choice a berthing task has apart from its file boxes (every one BerthCard names, so a choice added there cannot
+    be left in a hidden card); platform checks, other operators' trains and the STP macro workbook have none, and a
+    station book's choices are in its Stations card."""
     if mode in BERTH_MODES:
         card = berth_card(mode, operator)
-        return any((card.issue, card.edit_sets, card.counts, card.timetable, card.operator, card.notes, card.summary,
-                    card.next_day, card.split, card.name_splits, card.marks, card.acts))
+        return any(getattr(card, f.name) for f in dataclasses.fields(card) if f.name not in IN_INPUT_CARD)
     return mode != "station"
 
 

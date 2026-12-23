@@ -389,6 +389,29 @@ def test_the_stats_pack_fleet_list_greys_fleets_not_in_the_print():
     assert choices.chosen_fleets({}, {"377": True}) is None
 
 
+def test_a_greyed_fleets_blank_is_not_the_planners_choice():
+    """UXT-1: a fleet not in the print is shown unticked; only the ticks of the fleets in it are the planner's, so a
+    fleet first seen in the next print is ticked and one the planner unticked stays unticked."""
+    from collections import Counter
+
+    from rstools.statspack import choices
+    first = choices.fleet_list(Counter({("377", "SNGX"): 5}), {}, {})
+    shown = {r.fleet: r.ticked for _o, _l, rows in first.groups for r in rows}
+    grey = next(f for f, (_op, here) in first.info.items() if not here and f.upper() != "MAINT")
+    assert shown["377"] is True and shown[grey] is False         # (a fleet of the fleet table, not in the print)
+    own = choices.own_ticks(first.info, shown)
+    assert own == {"377": True}
+    both = Counter({("377", "SNGX"): 5, (grey, "TLGN"): 3, ("999", "TLGN"): 1})
+    second = choices.fleet_list(both, own, {})
+    ticks = {r.fleet: r.ticked for _o, _l, rows in second.groups for r in rows}
+    assert ticks[grey] is True and ticks["999"] is True and ticks["377"] is True
+    assert choices.fleet_list(both, shown, {}).groups != second.groups       # (the greyed blank, taken as a choice)
+    kept = choices.fleet_list(both, choices.own_ticks(first.info, dict(shown, **{"377": False})), {grey: False})
+    ticks = {r.fleet: r.ticked for _o, _l, rows in kept.groups for r in rows}
+    assert ticks["377"] is False and ticks[grey] is False and ticks["999"] is True
+    assert choices.own_ticks({}, {"377": False}) == {"377": False}          # (no print read: every tick is)
+
+
 # ---------------------------------------------------------------------------------------- Timing Tools (3.42.157)
 def test_the_timing_tools_boxes_each_task_shows():
     from rstools.timetable import choices

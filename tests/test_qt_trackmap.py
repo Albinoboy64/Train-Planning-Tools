@@ -854,6 +854,44 @@ def test_the_page_as_drawn_under_the_map(page, qtbot, world):
     page.show_ticks["original"].setChecked(False)
 
 
+def test_the_plans_trains_are_coloured_by_how_full_they_are(page, qtbot, world, tmp_path, monkeypatch):
+    """UXM-1: Show > How full the plan's trains are raised an error every time (a train's time is a value, and
+    was called). Ticked, each train takes its band's colour from the last crowding check, a train the check did
+    not count is grey, and unticked the operators' colours come back."""
+    from types import SimpleNamespace as NS
+
+    from rstools import crowding
+    from tpt_qt.trackmap.network import _rgb
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    routes = net.net.routes
+    by_train: dict = {}
+    for i, r in enumerate(routes):                             # (the check's key: headcode and departure minute)
+        by_train.setdefault((r.train[:4].upper(), (r.start // 60) % 1440), []).append(i)
+    assert len(by_train) >= 3, "the made-up plan needs three trains apart by headcode or departure"
+    (full, full_at), (busy, busy_at), (quiet, quiet_at) = list(by_train.items())[:3]
+    used = {full: crowding.CROWDED + 5.0, busy: 60.0, quiet: 10.0}
+    kept = crowding.save_expected([NS(train=NS(headcode=k[0], dep=k[1] * 60), fig=NS(used=v))
+                                   for k, v in used.items()], str(tmp_path))
+    assert kept == 3
+    real = crowding.expected_loads
+    monkeypatch.setattr(crowding, "expected_loads", lambda where=None: real(str(tmp_path)))
+    before = list(net._train_colours)
+    page.show_ticks["crowding"].setChecked(True)               # (no error: pytest-qt fails the test on one)
+    assert net.crowding and len(net._train_colours) == len(routes)
+    bands = dict((least, _rgb(colour)) for least, colour in crowding.LOAD_BANDS)
+    assert {net._train_colours[i] for i in full_at} == {bands[crowding.CROWDED]}
+    assert {net._train_colours[i] for i in busy_at} == {bands[50.0]}
+    assert {net._train_colours[i] for i in quiet_at} == {bands[0.0]}
+    counted = set(full_at + busy_at + quiet_at)
+    assert {c for i, c in enumerate(net._train_colours) if i not in counted} <= {_rgb("#9AA5B8")}
+    assert len({bands[crowding.CROWDED], bands[50.0], bands[0.0], _rgb("#9AA5B8")}) == 4
+    net._draw()                                                # (drawn in them)
+    page.show_ticks["crowding"].setChecked(False)
+    assert not net.crowding and net._train_colours == before
+
+
 def test_the_show_ticks_for_every_map_reach_the_network(page, qtbot, world):
     """Show's ticks for every map (headcodes, operators' colours, moving trains, tails, overview) are followed on the
     network as on the track diagrams, and Show lists its ticks under headings."""

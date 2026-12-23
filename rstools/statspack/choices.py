@@ -448,9 +448,16 @@ def _fleet_table():
     return FleetTable.load(None if os.path.exists(user_fleet_path()) else DEFAULT_CSV)
 
 
+def own_ticks(info: Dict[str, Tuple[str, bool]], ticked: Dict[str, bool]) -> Dict[str, bool]:
+    """The ticks that are the planner's own: those of the fleets in the print (every fleet when none is read). A
+    greyed fleet is shown unticked because the print lacks it, which is nobody's choice."""
+    return {f: bool(on) for f, on in ticked.items() if info.get(f, ("", True))[1]}
+
+
 def fleet_list(found: Optional[Counter], previous: Dict[str, bool], saved: Dict[str, bool]) -> FleetList:
     """One group per operator: its fleets from the fleet table, plus any others in the print (each fleet under the
-    operator most of its diagrams are with). Fleets not in the print are greyed; MAINT starts unticked."""
+    operator most of its diagrams are with). Fleets not in the print are greyed; MAINT starts unticked. `previous`
+    and `saved` are the planner's own ticks (own_ticks): a fleet in neither is new to the planner, so ticked."""
     table = _fleet_table()
     groups: Dict[str, List[str]] = {op: [] for op in OPERATORS}
     in_print: Dict[str, str] = {}

@@ -1220,6 +1220,13 @@ def speed_cap(net: Network, place: Point) -> int:
     return int(round(kmh / 1.609344))
 
 
+def from_the_day_before(route) -> bool:
+    """A train of the day before still running after midnight, as the network holds it beside the day's own
+    (rstools.trackmap.route.still_running): a copy on the day's clock, so it starts before 00:00. It is drawn on its
+    way in the small hours; it is not one of the day's trains."""
+    return bool(route.points) and route.start < 0
+
+
 def place_details(net: Network, tip: str, mileages=None, clock: Callable[[int], str] = str,
                   appendix=None) -> List[Tuple[str, str]]:
     """What the network knows about a place, as (heading, text) rows for its Details window: its name and TIPLOC,
@@ -1251,6 +1258,8 @@ def place_details(net: Network, tip: str, mileages=None, clock: Callable[[int], 
     groups: Counter = Counter()
     hours: Counter = Counter()
     for r in net.routes:
+        if from_the_day_before(r):                       # (counted on its own day: here it would be counted twice,
+            continue                                     # and its times before midnight are yesterday's)
         for p in r.points:
             if p.loc != tip:
                 continue

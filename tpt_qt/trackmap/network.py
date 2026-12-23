@@ -571,7 +571,7 @@ class NetworkView(QWidget):
 
         def colour(r) -> str:
             if loads is not None:
-                got = load_colour(r.train, r.points[0].time() if r.points else 0, loads)
+                got = load_colour(r.train, r.start, loads)      # (its first time: a value, not a call)
                 if got is not None:
                     return got
                 return "#9AA5B8"                         # (not counted)

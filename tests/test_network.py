@@ -310,6 +310,36 @@ def test_mileages_in_network_rails_terms_and_a_places_details(tmp_path):
     assert junction["Kind"].startswith("Junction") and "Route and mileage" not in junction
 
 
+def test_a_places_details_count_a_train_from_the_day_before_once():
+    """UXM-4: the network also holds the day before's trains still running after midnight, as copies on the day's
+    clock (rstools.trackmap.route.still_running: their times before midnight negative). A place's Details counted
+    such a train's calls twice, its own day's and the copy's, and gave yesterday evening's time as the first."""
+    from dataclasses import replace
+
+    from rstools.trackmap.engine import clock_day
+    h, day = 3600, 86400
+    early = _route("1A01XX", [("AAA", "Alpha", None, 8 * h), ("BBB", "Beta", 8 * h + 600, 8 * h + 660),
+                              ("CCC", "Gamma", 8 * h + 1400, None)], days=range(7))
+    late = _route("1A99XX", [("AAA", "Alpha", None, 23 * h + 1800), ("BBB", "Beta", 23 * h + 3000, 23 * h + 3120),
+                             ("CCC", "Gamma", 24 * h + 1200, None)], days=range(7))
+    carried = replace(late, days={2}, points=[replace(p, arr=None if p.arr is None else p.arr - day,
+                                                      dep=None if p.dep is None else p.dep - day)
+                                              for p in late.points])
+    assert model.from_the_day_before(carried) and not model.from_the_day_before(late)
+    plain = model.build([early, late], STATIONS)
+    net = model.build([early, late, carried], STATIONS)
+    for tip in ("AAA", "BBB", "CCC"):
+        rows, alone = dict(model.place_details(net, tip, clock=clock_day)), dict(model.place_details(
+            plain, tip, clock=clock_day))
+        assert rows["Trains on this day"] == "2 trains: 2 calls, 0 passes", tip
+        for heading in ("Trains on this day", "First and last", "Busiest hour", "Service groups"):
+            assert rows[heading] == alone[heading], (tip, heading)
+    beta = dict(model.place_details(net, "BBB", clock=clock_day))
+    assert beta["First and last"] == "08:11 and 23:52"
+    assert dict(model.place_details(net, "CCC", clock=clock_day))["First and last"] == "08:23 and 00:20 +1"
+    assert len(model.trains_at(net, 600)) == 1                  # (the copy is still drawn on its way after midnight)
+
+
 def test_mileages_between_a_routes_ends_are_taken_from_its_posts():
     """The mileage along a route's line is taken from its mileposts, not spread evenly between its ends; a post
     out of step with the rest is left out; posts on a route measured in kilometres are read as kilometres."""

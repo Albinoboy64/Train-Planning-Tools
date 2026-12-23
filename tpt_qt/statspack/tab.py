@@ -641,7 +641,7 @@ class StatsTab(RunPage, QWidget):
         return choices.defaults()
 
     def _shown_fleets(self) -> Dict[str, bool]:
-        return {f: b.isChecked() for f, b in self.fleet_boxes.items() if self.fleet_info.get(f, ("", True))[1]}
+        return choices.own_ticks(self.fleet_info, {f: b.isChecked() for f, b in self.fleet_boxes.items()})
 
     def save_settings(self) -> None:
         from rstools.fsutil import write_json
@@ -891,21 +891,23 @@ class StatsTab(RunPage, QWidget):
                 self._run_when_read = False
                 self.status.setText(run_texts.READY)
                 QTimer.singleShot(0, self.run)
-                for box, items in ((self.month, choices.months_of(self._prints)),
-                                   (self.rail_period, choices.rail_periods_of(self._prints))):
-                    current = box.currentText()
-                    box.blockSignals(True)
-                    box.clear()
-                    box.addItems(items)
-                    box.setEditText(current)
-                    box.blockSignals(False)
+            # the months and rail periods the print covers, after every read (what was typed stays)
+            for box, items in ((self.month, choices.months_of(self._prints)),
+                               (self.rail_period, choices.rail_periods_of(self._prints))):
+                current = box.currentText()
+                box.blockSignals(True)
+                box.clear()
+                box.addItems(items)
+                box.setEditText(current)
+                box.blockSignals(False)
         self._update_day_note()
         self._update_name_hint()
 
     def _show_fleets(self, found: Optional[Counter]) -> None:
         """One group per operator: its tick, then its fleets' ticks (choices.fleet_list; greyed when not in the
         TRENT print)."""
-        previous = {f: b.isChecked() for f, b in self.fleet_boxes.items()}
+        previous = self._shown_fleets()                    # (not a greyed fleet's blank: choices.own_ticks)
+        self._saved_fleets.update(previous)                # (kept while a later print lacks the fleet)
         listing = choices.fleet_list(found, previous, self._saved_fleets)
         self.fleet_note.setText(listing.note)              # (also when the list is the same: 'Reading...' goes)
         set_warn(self.fleet_note, False)
