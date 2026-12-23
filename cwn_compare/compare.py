@@ -12,7 +12,7 @@ import re
 from collections import defaultdict
 import dataclasses
 from dataclasses import dataclass, asdict, fields
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from .days import tab_day
 from .model import Block, CWNModel, SheetModel, FIELD_LABELS, UnitRow, is_next_working
@@ -122,10 +122,11 @@ def _days_within(b: Block, cover: set) -> set:
     return code_days(b.variant, cover) or days
 
 
-def _days_of(blocks) -> set:
+def _days_of(blocks, cover: set) -> set:
+    """The days a headcode's entries run between them; one with no day code runs every day its CWN covers."""
     out: set = set()
     for b in blocks:
-        out |= _variant_days(b)
+        out |= _variant_days(b) or cover
     return out
 
 
@@ -135,8 +136,10 @@ def _day_names(days) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def match_blocks(old: List[Block], new: List[Block]):
-    """Returns (pairs [(old, new, mode)], removed old blocks, added new blocks).
+def match_blocks(old: List[Block], new: List[Block], cover_old: Iterable[int] = range(7),
+                 cover_new: Iterable[int] = range(7)):
+    """Returns (pairs [(old, new, mode)], removed old blocks, added new blocks). cover_old / cover_new: the days
+    each CWN covers, which a train with no day code runs on.
 
     mode is "same", "split" (a new days-variant compared with its closest original) or
     "merged" (an original days-variant that no longer has its own entry, compared with the
@@ -199,7 +202,7 @@ def match_blocks(old: List[Block], new: List[Block]):
         # a variant whose days no entry on the other side runs is a day dropped or added, not a split or merge:
         # it is left unpaired (reported as no longer / now also running on those days), so the other variants
         # are not marked with differences they do not have (Thursday's platform shown as a change to Friday's)
-        old_cover, new_cover = _days_of(oa), _days_of(na)
+        old_cover, new_cover = _days_of(oa, set(cover_old)), _days_of(na, set(cover_new))
         nl = [n for n in nl if not _variant_days(n) or _variant_days(n) & old_cover]
         ol = [o for o in ol if not _variant_days(o) or _variant_days(o) & new_cover]
         split_from = set()
@@ -313,7 +316,7 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
         if progress:
             progress(i, len(keys), title)
         ctx = _Ctx(sk, title, loose, single)
-        pairs, removed, added = match_blocks(so.blocks if so else [], sn.blocks if sn else [])
+        pairs, removed, added = match_blocks(so.blocks if so else [], sn.blocks if sn else [], cover_o, cover_n)
         pair_map: Dict[str, List[str]] = defaultdict(list)
         for o, n, _mode in pairs:
             pair_map[o.key].append(n.key)
@@ -442,6 +445,8 @@ def _compare_pair(ctx: _Ctx, o: Block, n: Block, mode: str = "same"):
             continue                            # one-day CWN: no day codes, every train runs that day
         if f == "dest" and is_next_working(orw.get("dest", "")) and is_next_working(nrw.get("dest", "")):
             continue    # berth / next-day working lines are compared as a set below
+        if f == "loc" and f not in om:
+            continue                            # the original has no LOC column: nothing to compare it with
         if f == "loc":
             desc = (f"{lbl}: changed from {LOC_CODES.get(om[f], _show(orw.get(f)))} to "
                     f"{LOC_CODES.get(nm[f], _show(nrw.get(f)))} at {ctx.title}")

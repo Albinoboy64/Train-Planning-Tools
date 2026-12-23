@@ -1353,6 +1353,46 @@ def test_a_day_variant_that_stops_running_is_reported_as_such(tmp_path):
     assert not any("No longer runs" in d or "Now also runs" in d for _c, _t, d in merged)
 
 
+def test_audit5_a_train_with_no_day_code_split_by_day_is_compared_with_each_part(tmp_path):
+    """STK-1: an entry with no DAYS runs every day its CWN covers, so FX and FO entries in its place are its two
+    parts, compared with it; they were left out of the comparison and nothing was reported. The same the other way."""
+    from cwn_compare.compare import compare_models
+    from cwn_compare.engine import load_model
+    from rstools.live import adapters
+
+    def row(days, time="05.23", pl="7"):
+        r = T("1A01BT", time, pl, "Victoria", "377/4", "XBI", "166", "04+48", "Lovers Walk Depot", "05+07", "5A01BT")
+        r[1] = days
+        return r
+    whole, split = str(tmp_path / "whole.xlsx"), str(tmp_path / "split.xlsx")
+    make(whole, [row(None)], VIC_ORIG)
+    make(split, [row("FX"), row("FO", "05.30", "8")], VIC_ORIG)
+
+    def changes(a, b):
+        return [(c.category, c.train) for c in compare_models(load_model(a), load_model(b))]
+    got = changes(whole, split)
+    assert {("TIME", "1A01BT (FO)"), ("PLATFORM", "1A01BT (FO)")} <= set(got)
+    assert not [c for c in got if c[1] == "1A01BT (FX)" and c[0] in ("TIME", "PLATFORM")]
+    back = changes(split, whole)
+    assert {"TIME", "PLATFORM"} <= {c for c, _t in back}
+    shown = adapters.cwn(whole, split, None, lambda m: None)
+    assert any("05.30" in str(i) for i in shown.items)                    # (Side by side pairs them as the report does)
+
+
+def test_audit5_a_loc_column_only_the_updated_cwn_has_is_not_a_change(tmp_path):
+    """STK-14: with no LOC column in the original, the comparison ended in an unexpected error."""
+    from cwn_compare.compare import compare_models
+    from cwn_compare.engine import load_model
+    a, b = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+    make(b, BTN_ORIG, VIC_ORIG)
+    wb = openpyxl.load_workbook(b)
+    for name in ("BTN", "VIC"):
+        wb[name].delete_cols(len(HEAD))
+    wb.save(a)
+    assert compare_models(load_model(a), load_model(b)) == []
+    assert compare_models(load_model(b), load_model(a)) == []
+
+
 def _variants(tmp_path, variants, name="week.xlsx"):
     """2C02BT's variants on BTN: (days, platform, diagram) each; merged, and its rows read back."""
     from cwn_compare.reorder import reorder_cwn

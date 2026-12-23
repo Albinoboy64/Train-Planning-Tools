@@ -718,13 +718,14 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
     for c in changes:
         by_block[(c.sheet, c.block_key, c.kind in ("remove_block",))].append(c)
     items: List[LiveItem] = []
+    cover_o, cover_n = coverage(full_old or m_old)[0], coverage(full_new or m_new)[0]
     keys = list(m_new.sheets) + [k for k in m_old.sheets if k not in m_new.sheets]
     for sk in keys:
         so, sn = m_old.sheets.get(sk), m_new.sheets.get(sk)
         sheet = sn or so
         assert sheet is not None                    # every key is a tab of one CWN or the other
         title, cols = sheet.title, list(sheet.cols)
-        pairs, removed, added = match_blocks(so.blocks if so else [], sn.blocks if sn else [])
+        pairs, removed, added = match_blocks(so.blocks if so else [], sn.blocks if sn else [], cover_o, cover_n)
         entries = [(o, n) for o, n, _m in pairs] + [(o, None) for o in removed] + [(None, n) for n in added]
         entries.sort(key=_entry_order)
         for o, n in entries:
