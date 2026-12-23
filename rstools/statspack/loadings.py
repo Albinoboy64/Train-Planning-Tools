@@ -412,6 +412,11 @@ def read_or_kept(path: str) -> Loadings:
     return book
 
 
+def _digest(body: bytes) -> bytes:
+    import hashlib
+    return hashlib.sha256(body).digest()
+
+
 def _keep(where: str, book: Loadings) -> None:
     """Keep what was read; a folder that cannot be written only means the workbook is read again next time."""
     from rstools import zfile
@@ -424,11 +429,12 @@ def _keep(where: str, book: Loadings) -> None:
     data = {"dates": [d.isoformat() for d in dates], "formations": list(forms), "counts": counts, "names": book.names,
             "first": book.first and book.first.isoformat(), "last": book.last and book.last.isoformat(),
             "rows": book.rows, "added": book.added}
+    body = json.dumps(data, separators=(",", ":")).encode("utf-8")
     folder = os.path.dirname(where)
     try:
         os.makedirs(folder, exist_ok=True)
         with atomic_path(where) as tmp, open(tmp, "xb") as raw, zfile.open_write(raw, 3) as fh:
-            fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
+            fh.write(_digest(body) + body)          # (so a copy damaged on the disk is seen, not used)
         files = sorted((e for e in os.scandir(folder) if e.name.endswith(".json.zst")),
                        key=lambda e: e.stat().st_mtime, reverse=True)
         for old in files[KEPT_MOST:]:
@@ -447,9 +453,9 @@ def _load_kept(where: str, path: str) -> Optional[Loadings]:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
         with zfile.open_read(where) as fh:
             body = read_most(fh, most)
-        if len(body) > most:
+        if len(body) > most or body[:32] != _digest(body[32:]):
             return None
-        data = json.loads(body.decode("utf-8"))
+        data = json.loads(body[32:].decode("utf-8"))
         if data["rows"] > limits.get("LOADINGS_MAX_ROWS"):
             return None                                 # (read again, which says the limit was passed)
         dates = [_dt.date.fromisoformat(d) for d in data["dates"]]

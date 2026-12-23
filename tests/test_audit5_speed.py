@@ -214,6 +214,26 @@ def test_what_was_read_of_a_loadings_workbook_is_kept_until_it_changes(tmp_path,
     assert len(os.listdir(folder)) == LD.KEPT_MOST
 
 
+def test_kept_loadings_changed_on_the_disk_are_read_again(tmp_path, monkeypatch):
+    """NEW-2: one changed bit of the kept file often still read as good loads, with other figures."""
+    from rstools import branding
+    from rstools.statspack import loadings as LD
+    monkeypatch.setattr(LD, "KEPT_LEAST", 0)
+    path = _loads(tmp_path / "loads.xlsx")
+    book = LD.read_or_kept(path)
+    folder = os.path.join(branding.settings_dir(), LD.KEPT_FOLDER)
+    kept = os.path.join(folder, os.listdir(folder)[0])
+    with open(kept, "rb") as fh:
+        good = fh.read()
+    assert LD._load_kept(kept, path) == book
+    for at in range(0, len(good) * 8, 13):
+        bad = bytearray(good)
+        bad[at // 8] ^= 1 << at % 8
+        with open(kept, "wb") as fh:
+            fh.write(bad)
+        assert LD._load_kept(kept, path) in (None, book), at
+
+
 def test_kept_loadings_are_never_backed_up():
     from rstools import backup
     assert backup._part_of("loadings/0123456789abcdef.json.zst") == ""
