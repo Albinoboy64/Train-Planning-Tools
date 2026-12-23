@@ -203,6 +203,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.164** - CWN comparison: two faults fixed
+* **Trains with no DAYS**: a train with nothing in DAYS that is split into day versions (FX and FO, say), or the other way round, is compared with them; its time and platform changes were missing, in Live View too.
+* **LOC column**: an original CWN with no LOC column no longer stops the comparison with an unexpected error. The same fixes as Train Planning Tools 5.0.25.
+
 **3.42.163** - December change date and a plain progress file message
 * **December timetable change**: in years when 1 December is a Sunday (the next is 2030) the December change is the 15th, the Sunday after the second Saturday, not the 8th, so timetables and names are no longer a week early. The same fix as Train Planning Tools 5.0.0.
 * **Live View**: a progress file that cannot be read is now said in plain words, without Python's own message.
@@ -242,11 +246,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.155** - The empty track map's hint stays in the middle
 * **Track map**: the words on the empty map (what to drop or choose next) could stay too high and too narrow when the window opened, if they were drawn before the map had its size, and resizing the window never moved them. They are now drawn again in the middle whenever the map changes size.
 * **Checked**: the full test suite passes, with a test that the hint is moved to the middle.
-
-**3.42.154** - The berthing and rules Settings pages' words shared with the Qt 6 window
-* **No change in use**: Settings > Berthing locations, Berthing notes and Rules look and work as before. Their words (what each page says about the locations, notes and rule sets shown, and their questions) and the rows made from an XML are now in shared code, so the same pages in the Qt 6 window say the same.
-* **Checked**: the full test suite passes, with new tests for the shared words.
-
 
 ## Command line (optional)
 
