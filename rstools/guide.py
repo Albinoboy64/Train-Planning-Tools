@@ -284,7 +284,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' activities, timing load...) has its headcode highlighted and a note saying what changed, from each'
              ' period\'s VPT (one for each CWN, the first period\'s first) or the XML\'s parts.'),
             ('• Platform workings are combined in the same way, each day\'s tab with the same day\'s.'),
-            ('• A tab only a later period has is left out, with a warning.'),
+            ('• A tab only a later period has is left out, with a warning. So is a column only one of the two CWNs'
+             ' has.'),
+            ('• CWNs with no day in common (an SX and an SO) are not compared, and the run says so. With an Attune XML,'
+             ' the part the first period\'s CWN is for is told from the dates on its cover, else from its trains; when'
+             ' neither tells, nothing is combined: put its part\'s dates on its cover and run it again.'),
             ('Command line: cwn-periods BASE_CWN.xlsx [LATER_CWN.xlsx ... | --xml PLAN.xml [--vpt PLAN.vpt]]'
              ' [--all-changes [--vpts BASE.vpt LATER.vpt ...]] [--layout merged|separate] [--changes-only]'
              ' [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order] [--names NAME ...]'

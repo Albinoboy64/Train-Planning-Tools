@@ -445,6 +445,16 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.32** - Notes, reliefs and possession windows no longer lost
+* **Section 4 check:** times and possessions the PDFs strike through are no longer checked as if in force, and windows passed over without a word (*until* or a dash for *to*, a missing *to*) are read. 26 of the 30 windows that could not be read now are; five rows are left on *Not Checked*, four of them with no days in the PDF. Add your own rule sets again to have this.
+* **Berthing chart:** a round of changes keeps every box's height, the notes you edited for a location on its date split tabs, the hover notes of smaller boxes, and the cells earlier rounds' units left. Berths made for units with no place of their own no longer pile up under the last one.
+* **Crew:** every table of the compendium is read, a relief written after *On* or *Off* is a relief, and a train a crew only prepares is not one it joins. A headcode worked twice in a turn is compared with the right one, and every line of work that differs is said. The walking times of a compendium, a PDF and a file of their own are kept together. Read your crew prints, compendiums and walking times again in *Settings > Crew rules*.
+* **CWNs by period:** the part of the XML a CWN is for is told from its dates and its trains, and nothing is combined when it cannot be. CWNs for different days say that nothing was compared, two periods of one name are kept apart, columns are matched by their headings, and trains after midnight stay in order.
+* **CWN comparison:** the Word change report's long tables are cut into tables of up to 500 rows, each with the heading row, so it opens sooner.
+* **Timetable comparison:** a train that calls at a place twice has each call compared with its own. **RSID check:** a train in two date ranges at the same time, each with its RSID, is not reported as changed; make the STP macro workbook again to have this there.
+* **Timetables page:** renaming a set no longer blanks the *Timetable* line, and sets cannot be changed while *Check everything* runs.
+* **Track map:** line widths, busiest hours and the seats on a stretch count a train over midnight once. **GTR loadings:** a kept copy damaged on the disk is read again from the workbook.
+
 **5.0.31** - Results that say what happened
 * **Results:** green means a run finished with nothing to look at. Nothing measured or matched, or something to check, is amber and says so first; a failure is red, *Check everything* included, and is never notified as finished.
 * **Section 4 check:** a *Not Checked* sheet lists each possession window that could not be read (30 in the built-in rules), so its result is amber. The TPR, crowding and robustness checks say when they checked nothing.
@@ -466,14 +476,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.29** - Tidier code inside, nothing changed in use
 * **Inside the app:** the longest functions (the track map reader, the berthing chart, the CWN comparison, the map's drawing and the Side by side, Timing Tools and Stock Tools pages among them) are split into smaller named steps, and the command line's one file is now a module for each area. Nothing a planner sees, runs or saves changes.
 * **Checked:** every tool's outputs on the real test files, the track map books, the map's pictures and the window's pages are the same as 5.0.28's.
-
-**5.0.28** - Shortcuts, tidier pages and stricter checks
-* **Shortcuts:** on Stock Tools, Stats Pack and Timing Tools, Alt+F goes to the task's first file box and Alt+O to the output folder; Alt+F works on Side by side too. They are listed in *Help > Shortcuts and drag and drop*.
-* **Stock Tools:** a comparison's Output card is beside its input, above the change types, so the whole task shows without scrolling at the window's usual size.
-* **File exchange:** a new passphrase needs at least 12 characters. One already in use keeps working.
-* **Security:** an Excel or Word file made of many small parts that unpack to an unrealistic size is refused. The STP macro workbook's comparison keeps its working copy in a new folder of its own (make the workbook again to have this).
-* **Command line:** every command's options are now in [COMMANDS.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/COMMANDS.md), with a list of the commands here. The version history before 4.0.0 is in a file of its own.
-* **Inside the app:** updated packages (the PDF reader among them), stricter calls to Windows, and more automatic checks of the code.
 
 ## Command line (optional)
 

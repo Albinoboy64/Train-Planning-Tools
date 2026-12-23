@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.28** - Shortcuts, tidier pages and stricter checks
+* **Shortcuts:** on Stock Tools, Stats Pack and Timing Tools, Alt+F goes to the task's first file box and Alt+O to the output folder; Alt+F works on Side by side too. They are listed in *Help > Shortcuts and drag and drop*.
+* **Stock Tools:** a comparison's Output card is beside its input, above the change types, so the whole task shows without scrolling at the window's usual size.
+* **File exchange:** a new passphrase needs at least 12 characters. One already in use keeps working.
+* **Security:** an Excel or Word file made of many small parts that unpack to an unrealistic size is refused. The STP macro workbook's comparison keeps its working copy in a new folder of its own (make the workbook again to have this).
+* **Command line:** every command's options are now in [COMMANDS.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/COMMANDS.md), with a list of the commands here. The version history before 4.0.0 is in a file of its own.
+* **Inside the app:** updated packages (the PDF reader among them), stricter calls to Windows, and more automatic checks of the code.
+
 **5.0.27** - Quicker runs and smaller CWN files
 * **GTR loadings:** what was read of a loadings workbook is kept in the app's data folder on that PC (never shared or backed up), so the crowding check and the capacity report skip a minute's reading the next time.
 * **Stats Pack as PDF**, the TPR check, the change summary, crew changes and CWNs by period are quicker, with the same results.
