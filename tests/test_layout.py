@@ -72,3 +72,25 @@ def test_audit5_hover_notes_lose_control_characters(tmp_path):
         part = next(n for n in z.namelist() if n.startswith("xl/comments") and n.endswith(".xml"))
         ET.fromstring(z.read(part))
     assert ws["A1"].comment.text == "Brighton 22:28\nP2"
+
+
+def test_the_word_change_reports_long_tables_are_cut_into_short_ones(tmp_path):
+    """A real report has one table of over 40,000 rows, which took minutes to open: up to 500 rows each, the heading
+    row and the column widths the same in every one, and every row there once."""
+    import re
+    import zipfile
+
+    from cwn_compare.compare import Change
+    from cwn_compare.report import write_report
+    changes = [Change("TIME", "vic", "VIC", "b", f"1A{n:04d}XX", "arr", "main", old="1000", new="1001", sort_time=n)
+               for n in range(1001)]
+    path = str(tmp_path / "r.docx")
+    write_report(path, changes, [{"round": 1, "colour": "FFFF00", "original": "a", "updated": "b"}], {})
+    with zipfile.ZipFile(path) as z:
+        body = z.read("word/document.xml").decode("utf-8")
+    assert "</w:tbl><w:tbl>" not in body                                   # (Word joins two tables that touch)
+    part = body[body.index("All Changes"):body.index("Changes by Train")]
+    tables = re.findall(r"<w:tbl>.*?</w:tbl>", part, re.S)
+    assert [t.count("<w:tr>") for t in tables] == [501, 501, 2]
+    assert len({t[:t.index("</w:tr>")] for t in tables}) == 1 and all(t.count("<w:tblHeader/>") == 1 for t in tables)
+    assert [int(n) for n in re.findall(r">1A(\d{4})XX<", part)] == list(range(1001))

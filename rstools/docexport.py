@@ -123,7 +123,9 @@ def column_weights(sec: Section) -> List[float]:
 PAGE_TWIPS = 16838 - 2 * 567           # A4 landscape less the margins
 
 
-def _docx_table(sec: Section) -> str:
+def _docx_table(sec: Section, most: int = 0) -> str:
+    """The section's table; with `most`, cut into tables of up to that many rows, each with the heading row and the
+    same column widths (a line's gap between: two tables that touch are one to Word)."""
     widths = [max(int(PAGE_TWIPS * w), 300) for w in column_weights(sec)]
 
     def cell(c, text, fill=None, bold=False, strike=False):
@@ -132,15 +134,18 @@ def _docx_table(sec: Section) -> str:
         return (f'<w:tc><w:tcPr><w:tcW w:w="{widths[c]}" w:type="dxa"/>{shade}</w:tcPr><w:p><w:r>'
                 f'{f"<w:rPr>{rpr}</w:rPr>" if rpr else ""}<w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
                 "</w:tc>")
-    out = ['<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/>'
-           f'<w:tblW w:w="{sum(widths)}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'
-           + "".join(f'<w:gridCol w:w="{w}"/>' for w in widths) + "</w:tblGrid>",
-           '<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>'
-           + "".join(cell(c, h, HEAD_FILL, True) for c, h in enumerate(sec.headers)) + "</w:tr>"]
+    start = ('<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/>'
+             f'<w:tblW w:w="{sum(widths)}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'
+             + "".join(f'<w:gridCol w:w="{w}"/>' for w in widths) + "</w:tblGrid>"
+             '<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>'
+             + "".join(cell(c, h, HEAD_FILL, True) for c, h in enumerate(sec.headers)) + "</w:tr>")
+    out = [start]
     from rstools import cancel
     for r, row in enumerate(sec.rows):
         if r % cancel.CHECK_EVERY == 0:
             cancel.check()                        # (Stop ends a long write)
+        if most and r and r % most == 0:
+            out += ["</w:tbl>", _para(""), start]
         row_fill = sec.fills.get((r, -1))
         bold, strike = r in sec.bold_rows, r in sec.strike_rows
         cells = [cell(c, _cell(v), sec.fills.get((r, c), row_fill), bold, strike)
@@ -151,7 +156,8 @@ def _docx_table(sec: Section) -> str:
     return "".join(out)
 
 
-def write_docx(path: str, title: str, sections: Sequence[Section]):
+def write_docx(path: str, title: str, sections: Sequence[Section], table_rows: int = 0):
+    """The Word document; `table_rows`: the most rows one table has (0: any number)."""
     from .zipw import Deflated
     doc = Deflated()                    # compressed section by section: never the whole document in memory
     doc.write(f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="{W}" '
@@ -173,7 +179,7 @@ def write_docx(path: str, title: str, sections: Sequence[Section]):
                 for text in sec.paras:
                     doc.write(_para(text))
             if part.headers:
-                doc.write(_docx_table(part))
+                doc.write(_docx_table(part, table_rows))
     doc.write('<w:sectPr><w:footerReference w:type="default" r:id="rId2"/>'
               '<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
               '<w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567" w:header="284" w:footer="284" '
@@ -421,8 +427,12 @@ def sections_from_workbook(wb) -> List[Section]:
     return out
 
 
-def write_document(path: str, title: str, sections: Sequence[Section]):
-    (write_pdf if path.lower().endswith(".pdf") else write_docx)(path, title, sections)
+def write_document(path: str, title: str, sections: Sequence[Section], table_rows: int = 0):
+    """A PDF or Word document by the path's ending (`table_rows`: write_docx's; a PDF's tables are never cut)."""
+    if path.lower().endswith(".pdf"):
+        write_pdf(path, title, sections)
+    else:
+        write_docx(path, title, sections, table_rows)
 
 
 def ext_for(fmt: Optional[str]) -> str:

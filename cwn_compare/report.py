@@ -25,6 +25,10 @@ THIN = Side(style="thin", color="FFBFBFBF")
 BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 
 
+WORD_TABLE_ROWS = 500       # the most rows of one table in the Word report (the owner's choice, 23 Dec 2026): a real
+#                             report has over 40,000 changes, and a table that long takes minutes to open
+
+
 def _fill(c):
     from rstools.xlsave import fill
     return fill(c)
@@ -216,6 +220,6 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
 
     if path.lower().endswith((".pdf", ".docx")):
         from rstools.docexport import sections_from_workbook, write_document
-        write_document(path, "Carriage Working Notice – Change Report", sections_from_workbook(wb))
+        write_document(path, "Carriage Working Notice – Change Report", sections_from_workbook(wb), WORD_TABLE_ROWS)
     else:
         save_workbook(wb, path)          # stores text from the CWNs as text, never as a formula
