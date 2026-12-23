@@ -7,10 +7,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.berthing import engine  # noqa: E402
-from rstools.berthing.compare import canonical  # noqa: E402
-from rstools.berthing.stays import build  # noqa: E402
-from rstools.berthing.xmlread import BerthingError, read_xml  # noqa: E402
+from rstools.berthing import engine
+from rstools.berthing.compare import canonical
+from rstools.berthing.stays import build
+from rstools.berthing.xmlread import BerthingError, read_xml
 
 ALL = "NNYYYYYYY"            # Attune daysRun: 2nd character Sunday, then Monday..Saturday
 WEEKDAYS = "NNYYYYYNN"

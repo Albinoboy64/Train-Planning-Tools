@@ -7,7 +7,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from rstools import branding, fsutil, limits  # noqa: E402
+from rstools import branding, fsutil, limits
 
 
 def test_the_write_probe_never_touches_an_existing_file(tmp_path):

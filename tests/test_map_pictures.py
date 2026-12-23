@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("PIL")
 
 
-import map_pictures as mp  # noqa: E402
+import map_pictures as mp
 
 
 def _picture(path, size=(40, 30), dots=()):

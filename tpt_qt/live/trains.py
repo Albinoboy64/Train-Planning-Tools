@@ -46,13 +46,13 @@ class TrainList(QAbstractTableModel):
             self.headerDataChanged.emit(Qt.Orientation.Horizontal, 2, 2)
 
     # -------------------------------------------------------------------------------------- the model's answers
-    def rowCount(self, parent: Any = NO_PARENT) -> int:    # noqa: N802 (Qt's names)
+    def rowCount(self, parent: Any = NO_PARENT) -> int:
         return 0 if parent.isValid() else len(self.rows)
 
-    def columnCount(self, parent: Any = NO_PARENT) -> int:    # noqa: N802
+    def columnCount(self, parent: Any = NO_PARENT) -> int:
         return 0 if parent.isValid() else len(HEADINGS)
 
-    def headerData(self, section: int, orientation, role: int = Qt.ItemDataRole.DisplayRole):    # noqa: N802
+    def headerData(self, section: int, orientation, role: int = Qt.ItemDataRole.DisplayRole):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.headings[section]
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.ToolTipRole and section == 0:
@@ -132,7 +132,7 @@ class HintTree(QTreeView):
             self.setAccessibleDescription(text)
             self.viewport().update()
 
-    def paintEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def paintEvent(self, event) -> None:
         super().paintEvent(event)
         model = self.model()
         if self.hint and (model is None or model.rowCount() == 0):
@@ -150,7 +150,7 @@ class HintTreeWidget(QTreeWidget):
             self.setAccessibleDescription(text)
             self.viewport().update()
 
-    def paintEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def paintEvent(self, event) -> None:
         super().paintEvent(event)
         if self.hint and self.topLevelItemCount() == 0:
             _draw_hint(self.viewport(), self.hint)

@@ -11,10 +11,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import datesplit as DS  # noqa: E402
-from rstools.berthing import engine, nextday  # noqa: E402
-from rstools.berthing.xmlread import read_xml  # noqa: E402
-from test_berthing import diagram, train, xml  # noqa: E402
+from rstools import datesplit as DS
+from rstools.berthing import engine, nextday
+from rstools.berthing.xmlread import read_xml
+from test_berthing import diagram, train, xml
 
 # Brighton stands for a place nearer London, Hove Yard for a siding further out: the trains come in from London
 PLACES = nextday.Places({"BRGHTN": (530000.0, 170000.0), "HOVEY36": (530000.0, 150000.0)})
@@ -967,7 +967,7 @@ def test_only_the_charts_diagrams_make_its_date_splits():
     x = BerthXML("", "", "", {}, {}, [d("BI1", "377/4", "LOVRSWS", "HOVEY36"), d("HE1", "700/0", "BEDFDM", "HOVEY36"),
                                       d("HE2", "700/0", "BEDFDM", "BEDFDM"), d("TB1", "700/0", "BRGHTN", "BRGHTN")])
     lay = SimpleNamespace(sheets=[])
-    keys = lambda xs: sorted(dd.key for dd in xs[0].diagrams)  # noqa: E731
+    keys = lambda xs: sorted(dd.key for dd in xs[0].diagrams)
     assert keys(engine.on_chart([x], "TLGN", lay, None)) == ["BI1", "HE1", "HE2", "TB1"]   # BI1 berths where HE1 does
     assert keys(engine.on_chart([x], "SNGX", lay, None)) == ["BI1", "HE1"]
     assert len(x.diagrams) == 4                                       # (the XML read is shared: never changed)

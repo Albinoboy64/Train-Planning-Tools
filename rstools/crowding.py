@@ -908,7 +908,7 @@ def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], 
     for path in tprs:
         try:
             rows = run(TL.read_tpr_lengths, path, name=os.path.basename(path))
-        except Exception as exc:                  # noqa: BLE001 - PDFium's own errors: reported, the rest goes on
+        except Exception as exc:                  # PDFium's own errors: reported, the rest goes on
             log(f"Warning: the turn-rounds and platform lengths in {os.path.basename(path)} could not be read "
                 f"({exc}).")
             continue

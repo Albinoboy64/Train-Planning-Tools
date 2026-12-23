@@ -102,7 +102,7 @@ class Trains(QQuickItem):
         self._view = (scale, dx, dy)
         self.update()
 
-    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
+    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:
         root = old if old is not None else QSGNode()
         if self._rebuild or old is None:
             root.removeAllChildNodes()

@@ -6,10 +6,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QInputDialog, QMessageBox,  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QInputDialog, QMessageBox,
                                QWidget)
 
-from tpt_qt import menus, shell  # noqa: E402
+from tpt_qt import menus, shell
 
 
 @pytest.fixture

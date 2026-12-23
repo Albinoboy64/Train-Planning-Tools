@@ -101,13 +101,13 @@ class FakeGitHub:
                     return self._send(204)
                 return self._send(404, {"message": "Not Found"})
 
-            def do_GET(self):        # noqa: N802
+            def do_GET(self):
                 self._route("GET")
 
-            def do_POST(self):       # noqa: N802
+            def do_POST(self):
                 self._route("POST")
 
-            def do_DELETE(self):     # noqa: N802
+            def do_DELETE(self):
                 self._route("DELETE")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

@@ -828,7 +828,7 @@ def test_prepush_runs_what_the_workflow_runs():
     arguments, so a push GitHub would fail is found here first. Each check's own exit code decides its result."""
     import prepush
     jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
-    names = lambda checks: [c.name for c in checks]                                       # noqa: E731
+    names = lambda checks: [c.name for c in checks]
     prose = prepush.plan(prose=True, lowest=False, py="py")
     assert names(prose) == ["ruff", "prose tests"]
     assert " ".join(prose[1].argv[1:]) in jobs["prose"].replace("\n          ", " ")     # the same files, in order
@@ -1000,6 +1000,13 @@ def test_each_files_time_and_the_slowest_tests_come_from_the_reports():
     assert conftest.slowest(stats, 2) == [(4.0, "tests/test_b.py::three"), (2.0, "tests/test_a.py::one")]
 
 
+def test_audit5_the_flaky_hunt_takes_every_file_that_drives_the_window():
+    import flaky_hunt as fh
+    got = fh.window_tests()
+    assert {"tests/test_qt_shell.py", "tests/test_overhaul_live.py", "tests/test_choices_stock.py",
+            "tests/test_choices_timing.py"} <= set(got) and "tests/test_clock.py" not in got and len(got) > 30
+
+
 def test_the_flaky_hunt_tells_flaky_from_broken(tmp_path):
     """packaging/flaky_hunt.py (stage 2): a test that failed in some rounds but not all is flaky, one that failed in
     every round is broken, a skip is not a failure."""
@@ -1021,7 +1028,7 @@ def test_the_flaky_hunt_tells_flaky_from_broken(tmp_path):
     text = fh.words(flaky, broken, rounds)
     assert "failed in 1 of 3 rounds" in text and "every round" in text
     assert fh.words([], [], 5).endswith("Every test passed in every round.\n")
-    assert all(f.startswith("tests/test_qt_") for f in fh.window_tests()) and len(fh.window_tests()) >= 10
+    assert all(f.startswith("tests/test_") for f in fh.window_tests()) and len(fh.window_tests()) >= 10
     flow = _read(".github", "workflows", "flaky-weekly.yml")
     assert "flaky_hunt.py run 5" in flow and "issues: write" in flow and "--issues" in flow
 

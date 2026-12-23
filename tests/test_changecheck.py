@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from rstools import changecheck as CC  # noqa: E402
+from rstools import changecheck as CC
 
 PLACES = {"haywards heath": "HYWRDSH", "three bridges": "THBDGS", "london victoria": "VICTRIC",
           "brighton": "BRGHTN", "heath": "HEATHX"}

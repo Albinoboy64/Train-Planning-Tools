@@ -10,8 +10,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import naming, updater  # noqa: E402
-from rstools.zipw import write_zip  # noqa: E402
+from rstools import naming, updater
+from rstools.zipw import write_zip
 
 
 def test_zip_round_trip():

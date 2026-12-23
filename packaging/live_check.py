@@ -56,9 +56,9 @@ import time
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # (loaded by path in the tests)
-import checkstore  # noqa: E402
-from checkstore import load, save  # noqa: E402
-from heavylock import BELOW_NORMAL  # noqa: E402
+import checkstore
+from checkstore import load, save
+from heavylock import BELOW_NORMAL
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 RESULT = "current.json.gz"

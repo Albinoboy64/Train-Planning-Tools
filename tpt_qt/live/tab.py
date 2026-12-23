@@ -77,13 +77,13 @@ class OwnWindow(QMainWindow):
         self.closing = closing
         self.state_changed = state_changed
 
-    def changeEvent(self, event) -> None:    # noqa: N802
+    def changeEvent(self, event) -> None:
         super().changeEvent(event)
         from PySide6.QtCore import QEvent
         if event.type() == QEvent.Type.WindowStateChange and self.state_changed is not None:
             self.state_changed()                    # (full screen left by Windows' own keys too)
 
-    def closeEvent(self, event) -> None:    # noqa: N802
+    def closeEvent(self, event) -> None:
         if self.closing is not None:
             closing, self.closing = self.closing, None
             closing()                                       # (bring_back closes this window again, then accepted)
@@ -94,7 +94,7 @@ class _BodyLayout(QVBoxLayout):
     """The page body's layout, which tells its scroll area it has no height for width: the body is then as tall as
     the page shows, not the height its wrapped notes would like (which scrolled an ordinary window)."""
 
-    def hasHeightForWidth(self) -> bool:    # noqa: N802 (Qt's name)
+    def hasHeightForWidth(self) -> bool:
         return False
 
 
@@ -106,7 +106,7 @@ class _Holder(QWidget):
     then took the results' wanted height as their least, squeezed the Files card (sized by _fit_card) below its
     rows and drew the results over its last row."""
 
-    def hasHeightForWidth(self) -> bool:    # noqa: N802 (Qt's name)
+    def hasHeightForWidth(self) -> bool:
         return False
 
 
@@ -506,7 +506,7 @@ class LiveTab(RunPage, QWidget):
         for c in range(4):
             ol.setColumnStretch(c, 1 if c == 3 else 0)
 
-    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
+    def eventFilter(self, obj, event) -> bool:
         from PySide6.QtCore import QEvent
         if obj is getattr(self, "results", None) and event.type() == QEvent.Type.Resize:
             self._reflow()
@@ -524,7 +524,7 @@ class LiveTab(RunPage, QWidget):
         if card.minimumHeight() != need or card.maximumHeight() != need:
             card.setFixedHeight(need)
 
-    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._reflow()
 
@@ -739,7 +739,7 @@ class LiveTab(RunPage, QWidget):
         for key, text in choices.borrowed(mode, self._boxes(), self._files_elsewhere(mode)).items():
             self.boxes[key].set_text(text)
 
-    def showEvent(self, event) -> None:    # noqa: N802
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         if not self.running:
             self._show_others()                      # the shared other operators' files as another page left them
@@ -964,7 +964,7 @@ class LiveTab(RunPage, QWidget):
                     from cwn_compare.days import days_of_files
                     known = days_of_files(files[key][0] for key in ("a", "b"))
                 q.put(("done", mode, res, kind, stamps, known, files, sigs))
-            except Exception as exc:              # noqa: BLE001 - readable messages from the readers; else logged
+            except Exception as exc:              # readable messages from the readers; else logged
                 if q.stopping:                     # (HSP's query ended by Stop)
                     q.put(("stopped",))
                     return
@@ -1416,7 +1416,7 @@ class LiveTab(RunPage, QWidget):
             try:
                 write(path, res, items, filt, find, confirmed)
                 q.put(("exported", path, ""))
-            except Exception as exc:              # noqa: BLE001 - shown
+            except Exception as exc:              # shown
                 errorlog.note_once(f"{NAME} export", exc)
                 q.put(("exported", path, errorlog.file_problem(exc) or "The export could not be saved. Check the "
                                          "folder can be written to, then try again."))

@@ -22,7 +22,7 @@ import time
 from typing import Any, Dict, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # (loaded by path in the tests)
-import checkstore  # noqa: E402
+import checkstore
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
@@ -48,7 +48,7 @@ def _ink(img) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for kind, expr in FAMILIES.items():
         def pick(a: Dict[str, Any], e: str = expr) -> Any:
-            return eval(e, {}, {"r": a["r"], "g": a["g"], "b": a["b"]})     # noqa: S307 - FAMILIES, our own text
+            return eval(e, {}, {"r": a["r"], "g": a["g"], "b": a["b"]})     # FAMILIES, our own text
         m = ImageMath.lambda_eval(pick, r=r, g=g, b=b)
         out[kind] = m.convert("L").point(lambda v: 255 if v else 0).convert("1")
     return out

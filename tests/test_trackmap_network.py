@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.trackmap.pdfmap import Label, MapPage, Track  # noqa: E402
+from rstools.trackmap.pdfmap import Label, MapPage, Track
 
 
 def _thin_page(path, band):

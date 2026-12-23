@@ -12,8 +12,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import raildate as R  # noqa: E402
-from tests.test_statspack import opts, setup_plan  # noqa: E402
+from rstools import raildate as R
+from tests.test_statspack import opts, setup_plan
 
 API = {"1996-04-28": ("1996-97", 1, 2, 1), "2001-04-01": ("2001-02", 2, 1, 1), "2009-03-31": ("2008-09", 3, 13, 31),
        "2011-05-01": ("2011-12", 4, 2, 1), "2015-05-02": ("2015-16", 5, 1, 32), "2018-09-15": ("2018-19", 5, 6, 28),

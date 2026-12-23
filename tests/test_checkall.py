@@ -7,8 +7,8 @@ import openpyxl
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import checkall as C  # noqa: E402
-from rstools.ttset import SetError, TimetableSet  # noqa: E402
+from rstools import checkall as C
+from rstools.ttset import SetError, TimetableSet
 
 
 def test_each_check_runs_only_when_the_set_has_its_files(monkeypatch):

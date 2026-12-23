@@ -156,7 +156,7 @@ def service_status(self: MapPage, opener: Optional[Callable] = None) -> None:
             self.q.put(("kb_status", kb.status_rows(kb.service_status(data)), ""))
         except kb.KbError as exc:
             self.q.put(("kb_status", None, str(exc)))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("kb_status", None, errorlog.describe(exc)))
     workers.start(work)
@@ -192,7 +192,7 @@ def fetch_station_details(self: MapPage, opener: Optional[Callable] = None, wher
             self.q.put(("kb_stations", found, ""))
         except kb.KbError as exc:
             self.q.put(("kb_stations", None, str(exc)))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("kb_stations", None, errorlog.describe(exc)))
     workers.start(work)
@@ -234,7 +234,7 @@ def add_usage(self: MapPage, path: str, where: str = "") -> None:
             self.q.put(("usage", None, str(exc)))
         except OSError as exc:            # (a file problem in plain words, never '[Errno 13] ...')
             self.q.put(("usage", None, workers.problem(exc, "The station usage file could not be read")))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("usage", None, errorlog.describe(exc)))
     workers.start(work)
@@ -287,7 +287,7 @@ def show_delays(self: MapPage, paths: Sequence[str]) -> None:
             errorlog.write("Delay file not read: " + errorlog.format_exc())
             q.put(("delays", None, f"{failed}: it is not a CSV file (or a zip of them) as Network Rail "
                                    "publishes them."))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             q.put(("delays", None, errorlog.describe(exc)))
     workers.start(work)
@@ -376,7 +376,7 @@ def _draw_delays(self: MapPage) -> None:
                 self._placer = (plan_net, Placer(plan_net))
             got, lost = delays.stretches(found, self._placer[1], hours, ops)
             self.q.put(("delays_drawn", (asked, found, got, lost), ""))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("delays_drawn", None, errorlog.describe(exc)))
     net.when_made(lambda: workers.start(place))
@@ -419,7 +419,7 @@ def _fetch_layer(self: MapPage, name: str, fetch: Callable[[Callable[[], bool]],
     def work() -> None:
         try:
             got = fetch(stop)
-        except Exception as exc:          # noqa: BLE001 - shown (a web service's own words), else logged
+        except Exception as exc:          # shown (a web service's own words), else logged
             self.q.put(("layer_data", (name, asked, None, then, failed), workers.problem(exc)))
         else:
             self.q.put(("layer_data", (name, asked, got, then, failed), ""))
@@ -459,7 +459,7 @@ def _place_layer(self: MapPage, name: str, make: Callable[[Any], Tuple[list, str
                     self._placer = (plan_net, Placer(plan_net))
                 got, words = make(self._placer[1])
             self.q.put(("layer", (name, asked, got, words), ""))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             self.q.put(("layer", (name, asked, None, ""), workers.problem(exc)))
     net.when_made(lambda: workers.start(place))
 
@@ -515,7 +515,7 @@ def show_works(self: MapPage, path: str = "") -> None:
         except OSError as exc:            # (a file problem in plain words; a fetch says it was one)
             self.q.put(("works", None, workers.problem(exc, "The incidents file could not be read" if path
                                                        else "National Rail's incidents could not be fetched")))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("works", None, errorlog.describe(exc)))
     workers.start(work)
@@ -600,7 +600,7 @@ def check_tpr(self: MapPage, xml: str, pdfs: Sequence[str]) -> None:
             self.q.put(("tpr", check(xml, pdfs), ""))
         except TPRCheckError as exc:
             self.q.put(("tpr", None, str(exc)))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("tpr", None, errorlog.describe(exc)))
     workers.start(work)
@@ -678,7 +678,7 @@ def _import(self: MapPage, pdfs: Sequence[str]) -> None:
                 done.append(add_pdf(p))
             except TrackMapError as exc:
                 errors.append(str(exc))
-            except Exception as exc:      # noqa: BLE001 - shown, and in the error log
+            except Exception as exc:      # shown, and in the error log
                 from rstools import errorlog
                 errors.append(errorlog.describe(exc))
         self.q.put(("added", (done, errors, [n for n, _s in outdated_maps()]), ""))
@@ -716,7 +716,7 @@ def _coverage(self: MapPage) -> None:
             self.q.put(("coverage", (save_coverage(rows, folder, d), rows), ""))
         except TrackMapError as exc:
             self.q.put(("coverage", None, str(exc)))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("coverage", None, errorlog.describe(exc)))
     workers.start(work)

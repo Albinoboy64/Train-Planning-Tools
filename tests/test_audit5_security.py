@@ -34,7 +34,7 @@ def test_audit5_the_exchange_key_is_not_sent_where_a_redirect_points(monkeypatch
     monkeypatch.setattr(urllib.request, "urlopen", _URLOPEN)                   # socket reaches nowhere else)
 
     class Other(BaseHTTPRequestHandler):
-        def do_GET(self):    # noqa: N802
+        def do_GET(self):
             seen["auth"] = self.headers.get("Authorization")
             body = b'{"id": 1, "assets": []}'
             self.send_response(200)
@@ -47,7 +47,7 @@ def test_audit5_the_exchange_key_is_not_sent_where_a_redirect_points(monkeypatch
     other = HTTPServer(("127.0.0.1", 0), Other)
 
     class First(Other):
-        def do_GET(self):    # noqa: N802
+        def do_GET(self):
             seen["first"] = self.headers.get("Authorization")
             self.send_response(302)
             self.send_header("Location", f"http://127.0.0.1:{other.server_address[1]}/elsewhere")

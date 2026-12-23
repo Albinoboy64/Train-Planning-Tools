@@ -154,7 +154,7 @@ def pieces_of(lines: List[List[Point]], tol: float = SIMPLIFY, tags: Optional[Se
     than SAME_TRACK metres from it, is left out: the release has overlapping links of the same track under
     different asset numbers (the two tracks of a loop, 3.4 m or more apart, are both kept)."""
     joined = _joined(lines, LINK_JOIN)
-    key = lambda p: (round(p[0]), round(p[1]))                  # noqa: E731
+    key = lambda p: (round(p[0]), round(p[1]))
     uses: Dict[Tuple[int, int], int] = defaultdict(int)
     for line in joined:
         for k, p in enumerate(line):
@@ -250,7 +250,7 @@ def _joined(lines: List[List[Point]], join: float = JOIN) -> List[List[Point]]:
 def _graph(lines: List[List[Point]], tags: Optional[Sequence[Optional[Tag]]] = None) -> Graph:
     """Lines as a graph: nodes where lines end or meet (shared points, to the metre), edges between them carrying
     the points in between (and, given each line's tag, each edge's in "info")."""
-    key = lambda p: (round(p[0]), round(p[1]))                  # noqa: E731
+    key = lambda p: (round(p[0]), round(p[1]))
     uses: Dict[Tuple[int, int], int] = defaultdict(int)
     for line in lines:
         pts = [key(p) for p in line]

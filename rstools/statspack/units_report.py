@@ -13,7 +13,7 @@ from .model import round_half_up
 from rstools.naming import agree, plural
 from .units_fuel import (FUEL_LIMIT, WEEK, RUNNING_DAY_MIN, _when, _runs, fuel_state,  # noqa: F401
                          _running_days, fuel_over)
-from .units_model import DayDiagram, UnitWeek  # noqa: F401
+from .units_model import DayDiagram, UnitWeek
 
 if TYPE_CHECKING:
     from .units import Depots

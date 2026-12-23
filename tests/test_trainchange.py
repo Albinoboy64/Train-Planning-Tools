@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import datesplit as DS  # noqa: E402
-from rstools import trainchange as TC  # noqa: E402
-from rstools.berthing.xmlread import Move, TrainVersion, UnitDiagram  # noqa: E402
-from rstools.stationbook import Call  # noqa: E402
+from rstools import datesplit as DS
+from rstools import trainchange as TC
+from rstools.berthing.xmlread import Move, TrainVersion, UnitDiagram
+from rstools.stationbook import Call
 
 NAMES = {"BTN": "Brighton", "HHE": "Haywards Heath", "GTW": "Gatwick Airport", "VIC": "London Victoria",
          "PRP": "Preston Park", "TBD": "Three Bridges"}.get

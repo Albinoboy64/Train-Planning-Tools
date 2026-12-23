@@ -105,7 +105,7 @@ def learn(places: Iterable[Tuple[str, str, str]], is_depot: Callable[[str], bool
         log(f"Warning: the stabling locations list could not be read ({exc}), so no new locations were added to it. "
             "Check Settings > Stabling locations.")
         return []
-    except Exception as exc:                           # noqa: BLE001 - a list is never worth stopping a run for
+    except Exception as exc:                           # a list is never worth stopping a run for
         from rstools import errorlog
         errorlog.note_once("Learning the stabling locations", exc)
         return []

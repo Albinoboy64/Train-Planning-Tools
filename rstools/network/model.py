@@ -911,7 +911,7 @@ def make_detail(net: Network, apart: bool = False) -> None:
         from rstools import isolate
         try:
             packed = isolate.run(packed_detail, net.north, name="the railway's details")
-        except Exception:      # noqa: BLE001 - sorted here instead
+        except Exception:      # sorted here instead
             packed = None
         if packed is not None:
             from rstools import quietgc

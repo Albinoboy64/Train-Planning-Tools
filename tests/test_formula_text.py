@@ -23,7 +23,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_outputs import check_workbook  # noqa: E402
+from test_outputs import check_workbook
 
 # the four starts Excel (or a CSV import) would treat as a formula, each as text a real file could hold
 EQ, PLUS, MINUS, AT = "=HYPERLINK(1)", "+SUM(1,1)", "-Lewes", "@SUM(A1)"

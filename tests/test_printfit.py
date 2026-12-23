@@ -7,10 +7,10 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import openpyxl  # noqa: E402
+import openpyxl
 
-from rstools import printfit  # noqa: E402
-from rstools.xlsave import save_workbook  # noqa: E402
+from rstools import printfit
+from rstools.xlsave import save_workbook
 
 
 def _sheet(wb, title, cols, frozen="A3"):

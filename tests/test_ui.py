@@ -7,7 +7,7 @@ import sys
 
 from shared_fixtures import ROOT
 sys.path.insert(0, ROOT)
-from rstools.naming import file_label, plural  # noqa: E402
+from rstools.naming import file_label, plural
 
 
 def _window_files():

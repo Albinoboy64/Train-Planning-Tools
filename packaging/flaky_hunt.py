@@ -1,8 +1,8 @@
 """The weekly hunt for flaky window tests (stage 2 of the plan to 5.0; .github/workflows/flaky-weekly.yml).
 
     python packaging/flaky_hunt.py run 5 OUT [--visible] [pytest arguments]
-                                                                    the tests (by default the window tests,
-                                                                    tests/test_qt_*.py) run 5 times, each round in a
+                                                                    the tests (by default every file that drives the
+                                                                    window) run 5 times, each round in a
                                                                     new random order, each round's results saved as
                                                                     OUT/round-N.xml (JUnit XML)
     python packaging/flaky_hunt.py report OUT [--issues]            which tests failed in some rounds but not all
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET  # nosec B405 - reads only the JUnit files the rounds themselves wrote
@@ -25,11 +26,20 @@ from typing import Dict, List, Sequence, Tuple
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LABEL = "flaky test"
 TITLE = "Flaky test: {}"
+_DRIVES = re.compile(r"\bqtbot\b|^\s*from tpt_qt|^\s*import tpt_qt|importorskip\(\"PySide6", re.M)
 
 
 def window_tests() -> List[str]:
+    """Every test file that drives the window, whatever its name (audit 5: 16 files, two of them flaky on GitHub's
+    runner, were not test_qt_*.py and were never hunted)."""
     folder = os.path.join(ROOT, "tests")
-    return sorted(f"tests/{n}" for n in os.listdir(folder) if n.startswith("test_qt_") and n.endswith(".py"))
+    out = []
+    for name in sorted(os.listdir(folder)):
+        if name.startswith("test_") and name.endswith(".py"):
+            with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                if _DRIVES.search(fh.read()):
+                    out.append(f"tests/{name}")
+    return out
 
 
 def run_rounds(rounds: int, out: str, args: Sequence[str], visible: bool = False) -> List[Tuple[int, int]]:

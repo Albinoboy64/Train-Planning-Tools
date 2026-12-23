@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import others_fixture as F  # noqa: E402
+import others_fixture as F
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ def test_other_operators_trains_are_drawn_moving_and_at_their_stops_in_their_col
     def locate(r, _linger):
         return NS(moving=state[r.headcode], to="Brighton", frm="Hove", body=[(0, 0), (1, 1)], front=(1, 1))
     theirs = [NS(train=hc + "ZZ", headcode=hc, operator="SW", fleets=[], units=[]) for hc in ("1X50", "1X51")]
-    on_page = lambda _t: True                          # noqa: E731  (a GTR train of the same ID stands there)
+    on_page = lambda _t: True                          # (a GTR train of the same ID stands there)
     got = runs(None, None, False, False, False, True, locate, on_page, "#000", "#F00", others=theirs,
                op_colours={"SW": "#123456"})
     assert [(s, lines, c) for _r, s, lines, c, _route in got] == [

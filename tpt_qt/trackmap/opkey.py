@@ -24,7 +24,7 @@ class FlowLayout(QLayout):
         self._gap = gap
         self.setContentsMargins(0, 0, 0, 0)
 
-    def addItem(self, item: QLayoutItem) -> None:               # noqa: N802 - Qt's name
+    def addItem(self, item: QLayoutItem) -> None:
         self._items.append(item)
 
     def add(self, w: QWidget) -> None:
@@ -34,29 +34,29 @@ class FlowLayout(QLayout):
     def count(self) -> int:
         return len(self._items)
 
-    def itemAt(self, i: int) -> Optional[QLayoutItem]:          # noqa: N802 - Qt's name
+    def itemAt(self, i: int) -> Optional[QLayoutItem]:
         return self._items[i] if 0 <= i < len(self._items) else None
 
-    def takeAt(self, i: int) -> Optional[QLayoutItem]:          # noqa: N802 - Qt's name
+    def takeAt(self, i: int) -> Optional[QLayoutItem]:
         return self._items.pop(i) if 0 <= i < len(self._items) else None
 
-    def expandingDirections(self) -> Qt.Orientation:           # noqa: N802 - Qt's name
+    def expandingDirections(self) -> Qt.Orientation:
         return Qt.Orientation(0)
 
-    def hasHeightForWidth(self) -> bool:                        # noqa: N802 - Qt's name
+    def hasHeightForWidth(self) -> bool:
         return False
 
-    def heightForWidth(self, width: int) -> int:                # noqa: N802 - Qt's name
+    def heightForWidth(self, width: int) -> int:
         return self._lay_out(QRect(0, 0, width, 0), False)
 
-    def setGeometry(self, rect: QRect) -> None:                 # noqa: N802 - Qt's name
+    def setGeometry(self, rect: QRect) -> None:
         super().setGeometry(rect)
         self._lay_out(rect, True)
 
-    def sizeHint(self) -> QSize:                                # noqa: N802 - Qt's name
+    def sizeHint(self) -> QSize:
         return self.minimumSize()
 
-    def minimumSize(self) -> QSize:                             # noqa: N802 - Qt's name
+    def minimumSize(self) -> QSize:
         size = QSize()
         for item in self._items:
             w = item.widget()
@@ -170,7 +170,7 @@ class OperatorKey(QWidget):
         self._hidden = hide
         self._fit()
 
-    def resizeEvent(self, event) -> None:                       # noqa: N802 - Qt's name
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if self.width() != self._fitted:
             self._fit()

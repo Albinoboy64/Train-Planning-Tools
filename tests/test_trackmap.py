@@ -1197,7 +1197,7 @@ def test_same_lines_index_matches_the_plain_search(record_property):
         if tracks and rnd.random() < 0.3:                         # near an existing track's ends, either way round
             t = rnd.choice(tracks)
             a, b = t["pts"][0], t["pts"][-1]
-            jit = lambda p: (p[0] + rnd.uniform(-3, 3), p[1] + rnd.uniform(-3, 3))   # noqa: E731
+            jit = lambda p: (p[0] + rnd.uniform(-3, 3), p[1] + rnd.uniform(-3, 3))
             pts = [jit(b), jit(a)] if rnd.random() < 0.5 else [jit(a), jit(b)]
             kind = t["kind"] if rnd.random() < 0.8 else kind
         plain = any(t["kind"] == kind and _same_line(t["pts"], pts) for t in tracks)

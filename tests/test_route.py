@@ -8,8 +8,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import test_berthing as tb  # noqa: E402
-from rstools.trackmap import route as R  # noqa: E402
+import test_berthing as tb
+from rstools.trackmap import route as R
 
 LOCS = ('<location tiploc="PRSTPRK" longDesc="Preston Park"/><location tiploc="WNDMLBJ" longDesc="Windmill '
         'Bridge Jn"/><location tiploc="VIC" longDesc="London Victoria"/>')

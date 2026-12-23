@@ -14,7 +14,7 @@ from rstools.fsutil import output_folder
 from rstools.docexport import ext_for
 
 from .compare import CompareOptions
-from .labels import DASH, OUTPUTS, UNIT_REPORTS  # noqa: F401  (named here too, as before)
+from .labels import DASH, OUTPUTS, UNIT_REPORTS  # (named here too, as before)
 from .attune import AttuneData, AttuneError, parse_attune_xml
 from rstools.days import DAYS, DAY_NAMES
 from .fleet import FleetTable
@@ -69,7 +69,7 @@ def cached(parser, path: str):
     return filecache.remember(parser, path)
 
 
-from rstools.fsutil import split_paths  # noqa: E402,F401  (several prints in one box, e.g. TLGN SX, SO and SU)
+from rstools.fsutil import split_paths  # noqa: E402  (several prints in one box, e.g. TLGN SX, SO and SU)
 
 
 def _read_trents(paths: List[str], log) -> TrentData:
@@ -888,7 +888,7 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
         outs, w, summary = seats_report(plans[-1], opts, st["kind"], st.get("groups", {}).get(st["kind"], ""),
                                         st["week"], window, st.get("direction", "both"), progress, log, old=old,
                                         corridor_dir=st.get("corridor_dir", "both"),
-                                        journey=tuple(st.get("journey", ("", ""))),   # type: ignore[arg-type]
+                                        journey=tuple(st.get("journey", ("", ""))),
                                         seating=st.get("seating", True), standing=st.get("standing", True),
                                         loadings=[p for p in st.get("loadings", []) if p],
                                         consists=[p for p in st.get("consists", []) if p])

@@ -225,7 +225,7 @@ def name_hint(mode: str, prints: Sequence[Any], files: Dict[str, str], ticked: S
         elif mode == "summaries" and get.get("xml_a") and get.get("xml_b"):
             from .engine import summaries_name
             name = summaries_name(get["xml_a"], get["xml_b"])
-    except Exception:                                # noqa: BLE001 - an example is shown instead
+    except Exception:                                # an example is shown instead
         name = None
     return name or NAME_EXAMPLES.get(mode, NAME_EXAMPLES["create"])
 
@@ -288,7 +288,7 @@ def is_pack(path: str) -> bool:
         with zipfile.ZipFile(path) as z:
             check_zip(z, "xl/workbook.xml")
             book = safexml.fromstring(z.read("xl/workbook.xml"), "xl/workbook.xml")
-    except Exception:                                 # noqa: BLE001 - not readable here: the pack reader says why
+    except Exception:                                 # not readable here: the pack reader says why
         return True
     from .compare import NS, _base_name
     names = [sh.get("name") or "" for sh in book.iter(NS + "sheet")]
@@ -502,7 +502,7 @@ def corridor_list() -> list:
     try:
         return [g for g in load_groups(None if os.path.exists(user_groups_path()) else DEFAULT_GROUPS)
                 if g.kind == "Corridor"]
-    except Exception as exc:                          # noqa: BLE001 - an empty list; the reason goes to error.log
+    except Exception as exc:                          # an empty list; the reason goes to error.log
         from rstools import errorlog
         errorlog.note_once("Reading the corridor list", exc)
         return []

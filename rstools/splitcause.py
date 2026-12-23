@@ -267,7 +267,7 @@ def compare(versions: Sequence[Version], a: DS.Span, b: DS.Span, name: Callable[
                 if o.dep is not None and n.dep is not None:
                     shifts.append((n.dep - o.dep) / 60)
                 if None not in (o.dep, o.arr, n.dep, n.arr):
-                    delta = ((n.arr - n.dep) - (o.arr - o.dep)) / 60          # type: ignore[operator]
+                    delta = ((n.arr - n.dep) - (o.arr - o.dep)) / 60
                     run_change.append(delta)
                     if delta >= 1:
                         longer.add(n.train)
@@ -373,7 +373,7 @@ def names_for(xmls=()) -> Callable[[str], str]:
         own.update({k: v for k, v in (getattr(x, "locations", {}) or {}).items() if v})
     try:
         known = load_tiplocs()
-    except Exception:                       # noqa: BLE001 - names only help: the TIPLOC itself will do
+    except Exception:                       # names only help: the TIPLOC itself will do
         known = {}
 
     def name(t: str) -> str:

@@ -9,7 +9,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import vpt_fixture  # noqa: E402
+import vpt_fixture
 
 STATIONS = [("Brighton (BTN)", "d"), ("Haywards Heath (HHE)", "a"), ("", "d"), ("East Croydon (ECR)", "a"),
             ("London Bridge (LBG)", "a")]

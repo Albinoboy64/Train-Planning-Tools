@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.livefeed import hsp, running  # noqa: E402
+from rstools.livefeed import hsp, running
 
 D1, D2 = dt.date(2026, 11, 2), dt.date(2026, 11, 3)
 CALLS = {   # rid -> [(crs, pta, ptd, ata, atd, reason)]
@@ -115,7 +115,7 @@ def slow(asked, too_big):
 
 
 def _span(body):
-    m = lambda t: int(t[:2]) * 60 + int(t[2:])                                    # noqa: E731
+    m = lambda t: int(t[:2]) * 60 + int(t[2:])
     days = (dt.date.fromisoformat(body["to_date"]) - dt.date.fromisoformat(body["from_date"])).days + 1
     return days, m(body["to_time"]) - m(body["from_time"]) + 1
 

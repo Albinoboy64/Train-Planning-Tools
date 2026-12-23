@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Dict, List, Sequence, Tuple
 
 from rstools.branding import APP_NAME
-from rstools.fsutil import split_paths as _split  # (the files in one box)  # noqa: F401
+from rstools.fsutil import split_paths as _split  # (the files in one box)
 from rstools.run_texts import READY  # noqa: F401 - as on the other tabs (the page imports it from here)
 
 from .model import ADDED, CHANGED, DIFF_STATES, ISSUE, PAIRED, REMOVED, SAME

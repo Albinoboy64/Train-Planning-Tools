@@ -267,7 +267,7 @@ def test_a_loop_a_far_junction_line_a_crossover_short_of_its_line_and_a_train_ba
     assert graph.joins((600.0, 100.0), at, forward=True)                # along the fast and over the crossover
     assert (700.0, 230.0) in places.options("PPRTJN", "Pouparts Jn")      # a line further off, tried last
 
-    pt = lambda loc, name, plat="": SimpleNamespace(loc=loc, name=name, plat=plat)      # noqa: E731
+    pt = lambda loc, name, plat="": SimpleNamespace(loc=loc, name=name, plat=plat)
     pts = [pt("WNORWOD", "West Norwood", "1"), pt("WNORWDJ", "West Norwood Junction"), pt("OFFPAGE", "Gipsy Hill"),
            pt("WNORWDJ", "West Norwood Junction"), pt("WNORWOD", "West Norwood", "2")]
     lower, upper = [(500.0, 230.0)], [(500.0, 100.0)]
@@ -299,7 +299,7 @@ def test_a_trains_seats_and_those_on_a_stretch_each_hour():
     from rstools.mapdata import seats
     info = SimpleNamespace(first=20, standard=200, standing=100)
     fleet = {"377/4": info}
-    pt = lambda loc, t: SimpleNamespace(loc=loc, name=loc.title(), time=t, first=t)      # noqa: E731
+    pt = lambda loc, t: SimpleNamespace(loc=loc, name=loc.title(), time=t, first=t)
     up = SimpleNamespace(train="1A00XX", unit_fleets=["377/4", "377/4"], fleets=["377/4"], runs=lambda d: True,
                          points=[pt("AAA", 7 * 3600), pt("BBB", 7 * 3600 + 600)])
     down = SimpleNamespace(train="1B00XX", unit_fleets=["999"], fleets=["999"], runs=lambda d: True,

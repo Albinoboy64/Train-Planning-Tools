@@ -11,10 +11,10 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from cwn_compare import stock_checks, stock_state  # noqa: E402
-from cwn_compare.options import Options  # noqa: E402
-from cwn_compare.stock_specs import STOCK_TASKS  # noqa: E402
-from shared_fixtures import result_text  # noqa: E402
+from cwn_compare import stock_checks, stock_state
+from cwn_compare.options import Options
+from cwn_compare.stock_specs import STOCK_TASKS
+from shared_fixtures import result_text
 
 
 def test_a_check_names_its_box_and_the_words_stay_the_same():
@@ -29,14 +29,14 @@ def test_every_task_has_its_own_name_for_its_result_and_notification():
     assert stock_state.task_name("berth_next") == "Next-day diagram numbers"
 
 
-def test_the_run_button_says_what_the_task_does(tab):  # noqa: F811
+def test_the_run_button_says_what_the_task_does(tab):
     for mode in ("berth_next", "compare", "work_berth", "add_others"):
         tab.set_mode(mode)
         label = dict(STOCK_TASKS)[mode]
         assert label.startswith(tab.run_bar.run.text()), mode
 
 
-def test_a_check_goes_to_the_box_it_is_about(tab, qtbot):  # noqa: F811
+def test_a_check_goes_to_the_box_it_is_about(tab, qtbot):
     tab.set_mode("berth_round")
     tab.run()
     assert result_text(tab) == "Choose the berthing chart." and tab.action_bar.result.state == "warn"
@@ -44,7 +44,7 @@ def test_a_check_goes_to_the_box_it_is_about(tab, qtbot):  # noqa: F811
     assert not tab.said                                     # (no message box to close)
 
 
-def test_a_failed_run_is_said_in_the_result_bar(tab, monkeypatch):  # noqa: F811
+def test_a_failed_run_is_said_in_the_result_bar(tab, monkeypatch):
     told: list = []
     monkeypatch.setattr(tab.window_, "notify_done", lambda *a, **k: told.append(a))
     tab._run_task = stock_state.task_name("reorder")
@@ -53,7 +53,7 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, monkeypatch):  # noqa: F811
     assert told[0][0] == "Day variants in order failed"
 
 
-def test_one_open_button_with_a_menu_of_what_the_last_run_made(tab, monkeypatch, tmp_path):  # noqa: F811
+def test_one_open_button_with_a_menu_of_what_the_last_run_made(tab, monkeypatch, tmp_path):
     from tpt_qt.widgets import OpenButton
 
     def items():
@@ -79,7 +79,7 @@ def test_one_open_button_with_a_menu_of_what_the_last_run_made(tab, monkeypatch,
     assert not {"Open output", "Open report", "Open folder"} & set(texts)
 
 
-def test_the_options_card_sits_in_the_column_its_task_puts_it_in(tab):  # noqa: F811
+def test_the_options_card_sits_in_the_column_its_task_puts_it_in(tab):
     cols = tab.page_scroll
     for mode, _label in STOCK_TASKS:
         tab.set_mode(mode)
@@ -93,7 +93,7 @@ def test_the_options_card_sits_in_the_column_its_task_puts_it_in(tab):  # noqa: 
         assert tab.opts_card.isVisibleTo(tab) == stock_state.options_shown(mode, tab.operator.value() or "SNGX")
 
 
-def test_greyed_controls_say_why(tab):  # noqa: F811
+def test_greyed_controls_say_why(tab):
     tab.set_mode("batch")
     assert not tab.out_name.isEnabled() and "batch" in tab.out_name.toolTip()
     tab.set_mode("reorder")
@@ -107,7 +107,7 @@ def test_greyed_controls_say_why(tab):  # noqa: F811
     assert not pill.isEnabled() and pill.toolTip() == "Choose both CWNs first."
 
 
-def test_the_shared_pieces_are_used(tab):  # noqa: F811
+def test_the_shared_pieces_are_used(tab):
     from tpt_qt.widgets import DayPicker, FileBox, OutputCard, mnemonic_clashes
     assert isinstance(tab.out_card, OutputCard) and isinstance(tab.days, DayPicker)
     assert isinstance(tab.merge_box, FileBox) and tab.merge_box.multi
@@ -117,18 +117,18 @@ def test_the_shared_pieces_are_used(tab):  # noqa: F811
         assert mnemonic_clashes(tab) == [], mode
 
 
-def test_the_xmls_of_a_round_of_changes_take_more_than_one_file(tab):  # noqa: F811
+def test_the_xmls_of_a_round_of_changes_take_more_than_one_file(tab):
     tab.set_mode("berth_round")
     chart, before, after, _others = tab.berth_boxes["berth_round"]
     assert not chart.multi and before.multi and after.multi
 
 
-def test_a_chart_comparison_hints_at_its_output_name(tab):  # noqa: F811
+def test_a_chart_comparison_hints_at_its_output_name(tab):
     tab.set_mode("berth_compare")
     assert tab.out_name.placeholderText() == "[today's date] [original] vs [updated]"
 
 
-def test_the_station_book_is_filled_in_from_top_to_bottom(tab):  # noqa: F811
+def test_the_station_book_is_filled_in_from_top_to_bottom(tab):
     tab.set_mode("station")
     order, w = [], tab.util.edit
     for _ in range(800):
@@ -141,7 +141,7 @@ def test_the_station_book_is_filled_in_from_top_to_bottom(tab):  # noqa: F811
         < at(tab.merge_box.edit) < at(tab.out_dir.edit)
 
 
-def test_other_operators_dropped_on_their_box_join_those_in_it(tab, tmp_path):  # noqa: F811
+def test_other_operators_dropped_on_their_box_join_those_in_it(tab, tmp_path):
     tab.set_mode("station")
     a, b = str(tmp_path / "a.vpt"), str(tmp_path / "b.cif")
     tab._merge_dropped([a])

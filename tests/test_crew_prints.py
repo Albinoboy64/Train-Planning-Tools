@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.crew import prints  # noqa: E402
+from rstools.crew import prints
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 

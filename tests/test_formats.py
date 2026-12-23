@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools import filecache, formats  # noqa: E402
+from rstools import filecache, formats
 
 XML = """<?xml version="1.0"?>
 <diagramExchange version="1" plantype="L" startdate="2027-05-16" enddate="2027-12-11" creationdate="" user="x">

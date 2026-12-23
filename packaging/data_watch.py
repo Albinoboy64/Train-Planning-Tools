@@ -73,7 +73,7 @@ def fetch_naptan(folder: str) -> str:
     import urllib.request
     path = os.path.join(folder, "NAPTAN-910.csv")
     request = urllib.request.Request(NAPTAN_URL, headers={"User-Agent": "TrainPlanningTools-data-watch"})
-    with urllib.request.urlopen(request, timeout=300) as got, open(path, "wb") as fh:   # noqa: S310 - fixed https
+    with urllib.request.urlopen(request, timeout=300) as got, open(path, "wb") as fh:   # fixed https
         while True:
             part = got.read(1 << 16)
             if not part:

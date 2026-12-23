@@ -70,7 +70,7 @@ def _texts(menu: QMenu):
     return [a.text() for a in menu.actions() if a.text()]
 
 
-def test_maps_holds_only_the_upkeep_and_reports_have_names_of_their_own(page):  # noqa: F811
+def test_maps_holds_only_the_upkeep_and_reports_have_names_of_their_own(page):
     maps = page.maps_menu_in(QMenu(page))
     assert _texts(maps) == UPKEEP
     reports = page.reports_menu_in(QMenu(page))
@@ -85,7 +85,7 @@ def test_maps_holds_only_the_upkeep_and_reports_have_names_of_their_own(page):  
     assert "report" not in page.maps_button.toolTip().lower() and "data" not in page.maps_button.toolTip().lower()
 
 
-def test_the_data_layers_are_under_show(page):  # noqa: F811
+def test_the_data_layers_are_under_show(page):
     subs = [a.menu() for a in page.show_menu.actions() if a.menu() is not None]
     assert subs == [page.data_menu] and page.data_menu.title() == "Data on the network"
     page._fill_data_menu()
@@ -101,7 +101,7 @@ def test_the_data_layers_are_under_show(page):  # noqa: F811
     assert page.show_ticks and all(t in page.show_menu.actions() for t in page.show_ticks.values())
 
 
-def test_every_action_the_old_maps_menu_had_is_still_reachable(page):  # noqa: F811
+def test_every_action_the_old_maps_menu_had_is_still_reachable(page):
     """Nothing was lost in the move: each item of 4.36's Maps menu is on Maps, Reports or Show > Data on the
     network (two under the names they now have)."""
     old = ["Add PDFs...", "Check the trains against the Timetable Planning Rules...", "Late running report",
@@ -116,7 +116,7 @@ def test_every_action_the_old_maps_menu_had_is_still_reachable(page):  # noqa: F
     assert all(new in now for new in renamed.values())
 
 
-def test_each_report_runs_what_it_names(page, monkeypatch):  # noqa: F811
+def test_each_report_runs_what_it_names(page, monkeypatch):
     ran = []
     for name in ("_coverage", "late_running", "seats_on_a_stretch", "_ask_tpr", "speed_check"):
         monkeypatch.setattr(page, name, lambda n=name: ran.append(n))
@@ -131,7 +131,7 @@ def test_each_report_runs_what_it_names(page, monkeypatch):  # noqa: F811
     assert opened == ["Track map names"]
 
 
-def test_seats_on_a_stretch_says_how_to_pick_the_two_places(page, qtbot, world):  # noqa: F811
+def test_seats_on_a_stretch_says_how_to_pick_the_two_places(page, qtbot, world):
     page.seats_on_a_stretch()
     assert _told(page).startswith("Choose the Attune XML first")
     _shown(page, qtbot, world)
@@ -141,7 +141,7 @@ def test_seats_on_a_stretch_says_how_to_pick_the_two_places(page, qtbot, world):
     page.network_button.setChecked(False)
 
 
-def test_the_maps_other_operators_files_are_the_shared_list(page, qtbot, world, monkeypatch):  # noqa: F811
+def test_the_maps_other_operators_files_are_the_shared_list(page, qtbot, world, monkeypatch):
     xml, vpt, book = world / "other.xml", world / "other.vpt", world / "book.xlsx"
     for p in (xml, vpt, book):
         p.write_text("x")
@@ -169,7 +169,7 @@ def test_the_maps_other_operators_files_are_the_shared_list(page, qtbot, world, 
     assert page._others == [str(vpt)]
 
 
-def test_everything_the_map_saves_goes_to_the_output_folder_in_settings(page, qtbot, world, tmp_path,  # noqa: F811
+def test_everything_the_map_saves_goes_to_the_output_folder_in_settings(page, qtbot, world, tmp_path,
                                                                         monkeypatch):
     from tpt_qt.trackmap.window import save_failed
     opts = page.window_.opts
@@ -195,7 +195,7 @@ def test_everything_the_map_saves_goes_to_the_output_folder_in_settings(page, qt
         win.close()
 
 
-def test_the_status_line_offers_accounts_and_keys_and_the_page_names_match_settings(page, monkeypatch):  # noqa: F811
+def test_the_status_line_offers_accounts_and_keys_and_the_page_names_match_settings(page, monkeypatch):
     from tpt_qt import settings_window, widgets
     from tpt_qt.trackmap import live
     from rstools.run_texts import SETTINGS_PAGES, settings_page_in
@@ -220,7 +220,7 @@ def test_the_status_line_offers_accounts_and_keys_and_the_page_names_match_setti
         assert "Settings > Live data" not in inspect.getsource(module), module.__name__
 
 
-def test_side_by_sides_marks_are_named_so(page, qtbot, world):  # noqa: F811
+def test_side_by_sides_marks_are_named_so(page, qtbot, world):
     _shown(page, qtbot, world)
     page.show_network(True)
     page.show_marks([])

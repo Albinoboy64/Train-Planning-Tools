@@ -584,7 +584,7 @@ def test_the_timetable_is_fetched_with_the_account_from_a_server_on_this_pc(tmp_
     seen = {}
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):                                              # noqa: N802
+        def do_GET(self):
             seen["auth"] = self.headers.get("Authorization", "")
             if seen["auth"] != "Basic " + base64.b64encode(b"me@example.com:right").decode():
                 self.send_response(401)
@@ -698,7 +698,7 @@ def test_live_trains_placed_by_their_timetable_with_their_journey():
     got = onmap.placed(net, [tr], 8 * 3600 + 165 + 180, {"A1": plan}, pos)   # 3 late: half way to the junction
     assert len(got) == 1 and 20.0 < got[0].x < 25.0 and got[0].heading == pytest.approx(0.0)   # (from a stop)
     assert got[0].plan is plan
-    hhmm = lambda s: f"{s // 3600:02d}{s % 3600 // 60:02d}"            # noqa: E731
+    hhmm = lambda s: f"{s // 3600:02d}{s % 3600 // 60:02d}"
     rows = onmap.journey(plan, live.reports_of("871A23MZ07"), net.names.get, hhmm)
     assert rows[0][0] == "Test A" and rows[0][1] == "2" and rows[0][4] == "3 min late" and rows[0][3]
     assert rows[1][2].startswith("pass") and rows[1][3] == ""
@@ -1012,7 +1012,7 @@ def test_the_login_goes_to_network_rail_only_not_where_it_redirects(tmp_path, mo
     seen = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):                                              # noqa: N802
+        def do_GET(self):
             auth = self.headers.get("Authorization")
             seen.append((self.path, bool(auth)))
             if self.path.startswith("/ntrod"):
@@ -1076,7 +1076,7 @@ def test_summer_time_and_trusts_times_an_hour_fast_in_it():
     """In British Summer Time TRUST's planned and actual times arrive an hour fast (the Open Rail Data wiki): the hour
     is taken off, unless a movement's actual time agrees with its queue time (Network Rail has put it right)."""
     import calendar
-    utc = lambda *a: calendar.timegm(a + (0,) * (6 - len(a)))         # noqa: E731
+    utc = lambda *a: calendar.timegm(a + (0,) * (6 - len(a)))
     assert not model.summer_time(utc(2026, 3, 29, 0, 59, 59)) and model.summer_time(utc(2026, 3, 29, 1))
     assert model.summer_time(utc(2026, 10, 25, 0, 59)) and not model.summer_time(utc(2026, 10, 25, 1))
     assert not model.summer_time(utc(2026, 12, 8, 12)) and model.summer_time(utc(2027, 7, 1))
@@ -1668,7 +1668,7 @@ def test_a_live_trains_next_stop_and_when_it_is_expected():
              schedule.Call("TESTB", 8 * 3600 + 600, 8 * 3600 + 660, None, "2"),
              schedule.Call("TESTC", 8 * 3600 + 1200, None, None, "1")]
     plan = schedule.Plan("A1", "1A23", "SN", calls=calls)
-    hhmm = lambda s: f"{s // 3600:02d}:{s % 3600 // 60:02d}"            # noqa: E731
+    hhmm = lambda s: f"{s // 3600:02d}:{s % 3600 // 60:02d}"
     tr = model.LiveTrain("1A23", 0.0, tiploc="TESTA", event="departure", late=3)
     assert onmap.next_stop(plan, tr) == ("TESTB", 8 * 3600 + 600, 8 * 3600 + 780)
     assert onmap.next_text(plan, tr, str.lower, hhmm) == "Next stop testb at 08:10, expected 08:13"
@@ -1698,7 +1698,7 @@ def _local_web(monkeypatch, handler):
                         lambda req, timeout=None: urllib.request.build_opener().open(req, timeout=timeout))
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        do_GET = handler                                                       # noqa: N815
+        do_GET = handler
 
         def log_message(self, *a):
             pass

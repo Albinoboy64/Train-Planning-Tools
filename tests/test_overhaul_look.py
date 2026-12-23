@@ -8,13 +8,13 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtGui import QStandardItem, QStandardItemModel  # noqa: E402
-from PySide6.QtWidgets import (QGroupBox, QLabel, QLineEdit, QPushButton, QScrollArea,  # noqa: E402
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtWidgets import (QGroupBox, QLabel, QLineEdit, QPushButton, QScrollArea,
                                QTableView, QToolButton, QWidget)
 
-from rstools import recent_types  # noqa: E402
-from tpt_qt import app as qt_app, settings_window, theme, widgets  # noqa: E402
+from rstools import recent_types
+from tpt_qt import app as qt_app, settings_window, theme, widgets
 
 
 @pytest.fixture

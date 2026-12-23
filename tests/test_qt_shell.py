@@ -7,12 +7,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl  # noqa: E402
-from PySide6.QtGui import QDropEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QMessageBox, QWidget  # noqa: E402
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtGui import QDropEvent
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QMessageBox, QWidget
 
-from cwn_compare.options import Options  # noqa: E402
-from tpt_qt import app as qt_app, dialogs, menus, settings_file, shell, theme, workers  # noqa: E402
+from cwn_compare.options import Options
+from tpt_qt import app as qt_app, dialogs, menus, settings_file, shell, theme, workers
 
 
 @pytest.fixture

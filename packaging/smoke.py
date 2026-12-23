@@ -770,7 +770,7 @@ def make_inputs() -> None:
     if tests not in sys.path:
         sys.path.insert(0, tests)
     for code in FIXTURES:
-        exec(compile(code, "<smoke input>", "exec"), {"__name__": "smoke_input"})    # noqa: S102 - our own text
+        exec(compile(code, "<smoke input>", "exec"), {"__name__": "smoke_input"})    # our own text
 
 
 def _count(folder: str, pattern: str, left_out: str) -> int:

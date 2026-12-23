@@ -144,7 +144,7 @@ def choices(operator: str) -> Tuple[Dict[str, Tuple[str, Block]], str]:
     op = operator.upper()
     try:
         layout = sets.base_layout(op)
-    except Exception as exc:                        # noqa: BLE001 - the built-in layout missing (BerthingError)
+    except Exception as exc:                        # the built-in layout missing (BerthingError)
         return {}, str(exc)
     if op != "SNGX" and not sets.has_set(op):
         return {}, ""

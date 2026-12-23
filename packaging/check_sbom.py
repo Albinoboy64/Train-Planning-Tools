@@ -13,7 +13,7 @@ import sys
 from typing import List
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_sbom import app_version, purl_name, runtime_pins  # noqa: E402
+from make_sbom import app_version, purl_name, runtime_pins
 
 NATIVE = ("python", "pdfium", "pyinstaller-bootloader")
 

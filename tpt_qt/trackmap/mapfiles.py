@@ -26,7 +26,7 @@ def _check_outdated(self: MapPage) -> None:
             from rstools.trackmap.engine import can_refresh
             from rstools.trackmap.pdfmap import outdated_maps
             self.q.put(("outdated_ask", ([n for n, _s in can_refresh()], [n for n, _s in outdated_maps()]), ""))
-        except Exception as exc:          # noqa: BLE001 - never stops the window; in the error log
+        except Exception as exc:          # never stops the window; in the error log
             from rstools import errorlog
             errorlog.describe(exc)
     workers.start(work)
@@ -65,7 +65,7 @@ def _maps_work(self: MapPage, kind: str, start: str, job) -> None:
             q.put(("done", (kind, job(progress, lambda: q.stopping)), ""))
         except TrimStopped:
             q.put(("done", (kind, None), ""))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             q.put(("done", (kind, None), errorlog.describe(exc)))
         finally:

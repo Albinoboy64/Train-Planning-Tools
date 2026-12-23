@@ -94,7 +94,7 @@ def open_path(path: str) -> str:
         return ("This kind of file is not opened from the app (only folders, workbooks, PDF, Word and text files):"
                 f"\n{path}")
     try:
-        os.startfile(path)  # type: ignore[attr-defined]
+        os.startfile(path)
     except (OSError, AttributeError):
         return f"This could not be opened from the app:\n{path}\n\nOpen it from File Explorer instead."
     return ""

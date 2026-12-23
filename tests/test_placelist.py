@@ -10,9 +10,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import placelist as PL, stationbook as SB  # noqa: E402
+from rstools import placelist as PL, stationbook as SB
 
-from test_delay_check import DAY, _t, call, keep, live_rows, plan, train  # noqa: E402
+from test_delay_check import DAY, _t, call, keep, live_rows, plan, train
 
 SLOW = [call("BRGHTN", dep="0700", dep_pub="0700"), call("THBDGS", arr="0725", arr_pub="0726", dep="0729",
                                                           dep_pub="0729"),

@@ -9,7 +9,7 @@ import os
 import pytest
 
 from rstools.livefeed import model, placing, schedule
-from test_livefeed import TRUST, _schedule  # noqa: E402
+from test_livefeed import TRUST, _schedule
 
 
 def _world():

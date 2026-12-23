@@ -13,9 +13,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from cwn_compare.options import Options  # noqa: E402
-from rstools.timetable import choices  # noqa: E402
-from shared_fixtures import ROOT  # noqa: E402
+from cwn_compare.options import Options
+from rstools.timetable import choices
+from shared_fixtures import ROOT
 
 DASH = "–"
 

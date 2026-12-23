@@ -1415,7 +1415,7 @@ class StockTab(RunPage, QWidget):
         if key == "other_files" and alive(self):
             self._follow_others()
 
-    def showEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         if not self.running:
             self._follow_others()

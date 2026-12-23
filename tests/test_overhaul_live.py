@@ -13,14 +13,14 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import QAbstractButton, QMessageBox, QWidget  # noqa: E402
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QAbstractButton, QMessageBox, QWidget
 
-from rstools.live import choices, routeview  # noqa: E402
-from rstools.live.adapters import MODE_GROUPS  # noqa: E402
-from rstools.live.specs import FILES  # noqa: E402
-from tpt_qt import widgets  # noqa: E402
-from tpt_qt.live import trains  # noqa: E402
+from rstools.live import choices, routeview
+from rstools.live.adapters import MODE_GROUPS
+from rstools.live.specs import FILES
+from tpt_qt import widgets
+from tpt_qt.live import trains
 
 
 @pytest.fixture

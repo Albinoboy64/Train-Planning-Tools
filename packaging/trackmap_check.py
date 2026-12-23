@@ -31,8 +31,8 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # (loaded by path in the tests)
-import checkstore  # noqa: E402
-from checkstore import load, save  # noqa: E402
+import checkstore
+from checkstore import load, save
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 

@@ -197,7 +197,7 @@ class MapPage(QWidget):
         self._rested = False
         self._started = False             # the saved XML read, the network warmed and maps checked: on first showing
 
-    def showEvent(self, event) -> None:    # noqa: N802
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         self._rest_timer.stop()
         self.sync_others()                               # (changed on another tool's page meanwhile)
@@ -931,7 +931,7 @@ class MapPage(QWidget):
                 self.q.put(("places", (req, *got, then_show), ""))
             except TrackMapError as exc:
                 self.q.put(("places", (req,), str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+            except Exception as exc:          # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("places", (req,), errorlog.describe(exc)))
         workers.start(work)
@@ -1079,7 +1079,7 @@ class MapPage(QWidget):
                 self.q.put(("view", (req, view, pages, ghost), ""))
             except TrackMapError as exc:
                 self.q.put(("view", (req, None, None, None), str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+            except Exception as exc:          # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("view", (req, None, None, None), errorlog.describe(exc)))
         workers.start(work)
@@ -1766,7 +1766,7 @@ class MapPage(QWidget):
                     if p != main:
                         got += trains_on(p, day)
                     got += still_running(p, day)    # (on their way in the small hours)
-                except Exception as exc:          # noqa: BLE001 - shown in the status line, and in the error log
+                except Exception as exc:          # shown in the status line, and in the error log
                     from rstools import errorlog
                     problems.append(f"{os.path.basename(p)}: {errorlog.describe(exc).splitlines()[0]}")
             self.q.put(("plans", (req, got, problems), ""))
@@ -2265,7 +2265,7 @@ class MapPage(QWidget):
                     got, lost = P.rule_bands(P.in_force_on(statement, today), plan_net,
                                              position.place_finder(plan_net), position.way_finder(plan_net))
                     self.q.put(("possessions", ("today", got, lost, today, P.next_start(statement, today)), ""))
-                except Exception as exc:      # noqa: BLE001 - shown, and in the error log
+                except Exception as exc:      # shown, and in the error log
                     from rstools import errorlog
                     self.q.put(("possessions", None, errorlog.describe(exc)))
             workers.start(alone)
@@ -2277,7 +2277,7 @@ class MapPage(QWidget):
             from rstools.mapdata.possessions import check_plan
             try:
                 self.q.put(("possessions", check_plan(xml, vpt), ""))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+            except Exception as exc:          # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("possessions", None, errorlog.describe(exc)))
         workers.start(work)
@@ -2393,7 +2393,7 @@ class MapPage(QWidget):
                 self.q.put(("backdrop", (key, got), ""))
             except OSError as exc:            # (the reader's own words, or a file problem in plain words)
                 self.q.put(("backdrop", None, workers.problem(exc, "The PDF could not be read", (AppendixError,))))
-            except Exception as exc:          # noqa: BLE001 - said on the status line, and in the error log
+            except Exception as exc:          # said on the status line, and in the error log
                 from rstools import errorlog
                 errorlog.note_once("The page as drawn could not be shown", exc)
                 self.q.put(("backdrop", None, errorlog.describe(exc)))
@@ -2633,7 +2633,7 @@ class MapPage(QWidget):
                     plans, why = national_plans(day)
                     routes = national_routes(plans, day, set(names), lambda t: names.get(t, "")) if plans else []
                     self.q.put(("others", (req, routes, why), ""))
-                except Exception as exc:      # noqa: BLE001 - said on the status line, and in the error log
+                except Exception as exc:      # said on the status line, and in the error log
                     from rstools import errorlog
                     why = (errorlog.describe(exc).splitlines() or [""])[0]
                     self.q.put(("others", (req, [], "Network Rail's timetable could not be read. " + why), ""))
@@ -2650,7 +2650,7 @@ class MapPage(QWidget):
             try:
                 routes, problems = routes_each(paths, day)
                 self.q.put(("others", (req, routes), "\n\n".join(problems)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+            except Exception as exc:          # shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("others", (req, []), errorlog.describe(exc)))
         workers.start(work)
@@ -2860,14 +2860,14 @@ class MapPage(QWidget):
             self.tell("Only track diagram or Timetable Planning Rules PDFs, the Attune XML and its VPT can be used "
                       "here, not: " + ", ".join(other))
 
-    def dragEnterEvent(self, event) -> None:    # noqa: N802
+    def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
 
-    def dragMoveEvent(self, event) -> None:    # noqa: N802
+    def dragMoveEvent(self, event) -> None:
         self.dragEnterEvent(event)                     # (each move is answered too: a real drag asks again)
 
-    def dropEvent(self, event) -> None:    # noqa: N802
+    def dropEvent(self, event) -> None:
         paths = [os.path.normpath(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
         if paths:
             self._files_dropped(paths)
@@ -2939,7 +2939,7 @@ class MapPage(QWidget):
     print_map = _export.print_map
     _graphics_failed = _export._graphics_failed
 
-    def hideEvent(self, event) -> None:    # noqa: N802
+    def hideEvent(self, event) -> None:
         super().hideEvent(event)
         if self._started and not self.in_window:
             self._rest_timer.start()                     # (another tool shown, or the window minimised)
@@ -3066,7 +3066,7 @@ class MapWindow(QMainWindow):
         self.setCentralWidget(self.page)
         self.resize(1320, 860)
 
-    def closeEvent(self, event) -> None:    # noqa: N802
+    def closeEvent(self, event) -> None:
         self.page.close_page()
         if self in _OPEN:
             _OPEN.remove(self)
@@ -3092,7 +3092,7 @@ def open_view(window, xml: str = "") -> MapPage:
     page = window.page("trackmap")
     if xml and isinstance(page, MapPage):
         page.xml.setText(xml)
-    return page                                   # type: ignore[return-value]
+    return page
 
 
 __all__ = ["MapPage", "MapWindow", "OverlayLayer", "open_view", "open_window"]

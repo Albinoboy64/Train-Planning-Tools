@@ -177,7 +177,7 @@ class Client:
                     return
                 self.on_state(f"Could not connect ({e.strerror or e})" if self.once else
                               f"Connection lost ({e.strerror or e}); trying again" + weekly_break())
-            except Exception as e:                      # noqa: BLE001 - audit 5: any other fault ended the feed's
+            except Exception as e:                      # audit 5: any other fault ended the feed's
                 from rstools import errorlog            # thread, with Live still saying Connected
                 errorlog.note_once("Live's connection to the feed failed", e)
                 if self._stop.is_set():
@@ -247,7 +247,7 @@ class Client:
                 topic = frame.headers.get("destination", "").rsplit("/", 1)[-1]
                 try:
                     self.on_message(topic, frame.body)
-                except Exception as exc:                # noqa: BLE001 - one bad message never ends the feed
+                except Exception as exc:                # one bad message never ends the feed
                     from rstools import errorlog        # (a reader's fault is in the log once, not hidden)
                     errorlog.note_once(f"A Live message on {topic} could not be read", exc)
             elif frame.command == "ERROR":

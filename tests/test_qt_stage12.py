@@ -9,10 +9,10 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import Qt
 
-from tpt_qt import app as qt_app  # noqa: E402
-from tpt_qt.widgets import Pills  # noqa: E402
+from tpt_qt import app as qt_app
+from tpt_qt.widgets import Pills
 
 
 @pytest.fixture

@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.statspack import loadings as L  # noqa: E402
-from tests.test_statspack import opts, setup_plan  # noqa: E402
+from rstools.statspack import loadings as L
+from tests.test_statspack import opts, setup_plan
 
 HEAD = ["Unique ID (UID)", "Train ID", "Date", "Day of Count", "Station CRS", "Station name",
         "Station Scheduled Arrival DateTime", "Booked train formation", "Number of Cars", "Standard seating capacity",

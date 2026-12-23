@@ -13,12 +13,12 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtWidgets import QAbstractButton, QLabel, QMenu  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QLabel, QMenu
 
-from test_qt_trackmap import _shown, _told  # noqa: E402
+from test_qt_trackmap import _shown, _told
 
 
-def test_the_page_has_a_compact_header_and_a_map_window_does_not(page, qtbot, world):  # noqa: F811
+def test_the_page_has_a_compact_header_and_a_map_window_does_not(page, qtbot, world):
     from tpt_qt import theme
     from tpt_qt.trackmap import window as W
     assert page.header.isVisible() and page.title_label.text() == "Track map"
@@ -32,7 +32,7 @@ def test_the_page_has_a_compact_header_and_a_map_window_does_not(page, qtbot, wo
     win.close()
 
 
-def test_the_plan_files_are_file_boxes_with_labels_and_recent_files_by_type(page, qtbot, world):  # noqa: F811
+def test_the_plan_files_are_file_boxes_with_labels_and_recent_files_by_type(page, qtbot, world):
     from tpt_qt.widgets import FileBox
     assert isinstance(page.xml_box, FileBox) and page.xml is page.xml_box.edit and page.vpt is page.vpt_box.edit
     labels = {lab.text(): lab for lab in page.findChildren(QLabel) if lab.buddy() is not None}
@@ -46,7 +46,7 @@ def test_the_plan_files_are_file_boxes_with_labels_and_recent_files_by_type(page
     assert plan in page.window_.recent_files("another_xml", (".xml",))     # (every Attune XML box offers it)
 
 
-def test_no_alt_letter_is_used_twice_and_tooltips_are_sentences(page):  # noqa: F811
+def test_no_alt_letter_is_used_twice_and_tooltips_are_sentences(page):
     from tpt_qt.widgets import mnemonic_clashes
     assert mnemonic_clashes(page) == []
     bad = [b.toolTip() for b in page.findChildren(QAbstractButton)
@@ -54,7 +54,7 @@ def test_no_alt_letter_is_used_twice_and_tooltips_are_sentences(page):  # noqa: 
     assert bad == []
 
 
-def test_failures_are_said_on_the_status_line_with_settings_and_open_beside_it(page, qtbot, monkeypatch, tmp_path):  # noqa: F811
+def test_failures_are_said_on_the_status_line_with_settings_and_open_beside_it(page, qtbot, monkeypatch, tmp_path):
     from tpt_qt import widgets
     assert page.export() is None                              # (nothing shown yet: said, not in a box)
     assert "first" in _told(page) and not page.said and not page.status_settings.isVisibleTo(page)
@@ -93,12 +93,12 @@ def test_messages_of_several_lines_read_as_one_paragraph():
     assert settings_page_in("No settings named") == ""
 
 
-def test_greyed_controls_say_why(page):  # noqa: F811
+def test_greyed_controls_say_why(page):
     assert not page.play_button.isEnabled() and page.play_button.toolTip() == "Show a place or the network first."
     assert page.export_button.accessibleDescription() == "Show a place or the network first."
 
 
-def test_the_hover_card_ends_with_right_click_for_more(page, qtbot, world):  # noqa: F811
+def test_the_hover_card_ends_with_right_click_for_more(page, qtbot, world):
     from tpt_qt.trackmap.hud import RIGHT_CLICK
     _shown(page, qtbot, world)
     page.set_time(3 * 3600)
@@ -107,7 +107,7 @@ def test_the_hover_card_ends_with_right_click_for_more(page, qtbot, world):  # n
     assert page.card.isVisible() and page.card.rows[-1] == RIGHT_CLICK == ("Right-click for more", "hint")
 
 
-def test_the_search_box_has_its_icon_and_the_empty_map_hint_uses_the_windows_type(page):  # noqa: F811
+def test_the_search_box_has_its_icon_and_the_empty_map_hint_uses_the_windows_type(page):
     from tpt_qt import theme
     assert not page._find_icon.icon().isNull() and page.find_box.accessibleName() == "Find a train or place"
     hint = page.empty_hint
@@ -119,7 +119,7 @@ def test_the_search_box_has_its_icon_and_the_empty_map_hint_uses_the_windows_typ
         assert hint.quiet.name().lower() == theme.colours(shown)["muted"].lower()
 
 
-def test_f1_opens_the_guide_at_what_the_map_shows(page):  # noqa: F811
+def test_f1_opens_the_guide_at_what_the_map_shows(page):
     assert page.guide_view() == "place"
     page.show_network(True)
     assert page.guide_view() == "network"
@@ -133,7 +133,7 @@ def test_f1_opens_the_guide_at_what_the_map_shows(page):  # noqa: F811
     page.network_button.setChecked(False)
 
 
-def test_the_words_on_the_map(page):  # noqa: F811
+def test_the_words_on_the_map(page):
     """'Live trains', never Live alone (Side by side is a name); full stops on the menus'
     tooltips; the picked train's heading."""
     from rstools.trackmap import otherops
@@ -150,7 +150,7 @@ def test_the_words_on_the_map(page):  # noqa: F811
     assert why.endswith("(it needs a Network Rail open data account in Settings > Accounts and keys).")
 
 
-def test_the_seats_window_has_labelled_times_and_says_why_it_cannot_save(page):  # noqa: F811
+def test_the_seats_window_has_labelled_times_and_says_why_it_cannot_save(page):
     from tpt_qt.trackmap.stretch import StretchSeats
     win = StretchSeats(page, saved=lambda path: None)
     try:

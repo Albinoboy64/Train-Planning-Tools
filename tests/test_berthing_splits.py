@@ -5,9 +5,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.berthing import chart as C, stays as S  # noqa: E402
-from rstools.berthing.layout import Block, GridSheet  # noqa: E402
-from rstools.berthing.xmlread import Move, UnitDiagram  # noqa: E402
+from rstools.berthing import chart as C, stays as S
+from rstools.berthing.layout import Block, GridSheet
+from rstools.berthing.xmlread import Move, UnitDiagram
 
 SUMMER, REST = ("2027-07-20", "2027-08-24"), ("2027-05-18", "2027-07-13")
 

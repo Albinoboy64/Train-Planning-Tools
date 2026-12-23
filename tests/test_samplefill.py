@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import samplefill as F  # noqa: E402
+from rstools import samplefill as F
 
 
 def test_every_sample_named_is_in_the_built_in_set():

@@ -11,11 +11,11 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtCore import QPointF, Qt  # noqa: E402
-from PySide6.QtWidgets import QMessageBox  # noqa: E402
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtWidgets import QMessageBox
 
-from cwn_compare.options import Options  # noqa: E402
-from tpt_qt import app as qt_app, shell  # noqa: E402
+from cwn_compare.options import Options
+from tpt_qt import app as qt_app, shell
 
 
 def _told(page) -> str:
@@ -2357,17 +2357,17 @@ def test_audit4_a_printed_map_is_headed_with_the_time_as_a_clock_shows_it(page, 
         def font(self):
             return self._font
 
-        def setFont(self, font):    # noqa: N802
+        def setFont(self, font):
             self._font = font
 
-        def fontMetrics(self):    # noqa: N802
+        def fontMetrics(self):
             from PySide6.QtGui import QFontMetrics
             return QFontMetrics(self._font)
 
-        def drawText(self, rect, flags, text):    # noqa: N802
+        def drawText(self, rect, flags, text):
             self.texts.append(text)
 
-        def drawImage(self, *a):    # noqa: N802
+        def drawImage(self, *a):
             pass
     painter = Painter()
     page._paint_page(painter, QImage(40, 30, QImage.Format.Format_RGB32))

@@ -6,10 +6,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
-from rstools import backup, errorlog  # noqa: E402
-from tpt_qt import backup_ui, workers  # noqa: E402
+from rstools import backup, errorlog
+from tpt_qt import backup_ui, workers
 
 
 @pytest.fixture

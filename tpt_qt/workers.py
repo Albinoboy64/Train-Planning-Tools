@@ -78,7 +78,7 @@ def start(fn: Callable[[], None], name: str = "tpt-qt-worker") -> threading.Thre
             fn()
         except Cancelled:
             pass
-        except Exception as exc:        # noqa: BLE001 - nothing else would see it: written to error.log
+        except Exception as exc:        # nothing else would see it: written to error.log
             from rstools import errorlog
             errorlog.write(f"{name}: " + "".join(errorlog._format(exc)))
     t = threading.Thread(target=run, name=name, daemon=True)
@@ -98,7 +98,7 @@ def run_job(q: StopQueue, key: str, fn: Callable[[Callable[[str], None]], object
     def work() -> None:
         try:
             result = fn(lambda line: q.put(("progress", str(line))))
-        except Exception as exc:          # noqa: BLE001 - shown by the window (Cancelled, a SystemExit, ends quietly)
+        except Exception as exc:          # shown by the window (Cancelled, a SystemExit, ends quietly)
             q.put((key, None, problem(exc, "A file could not be read")))
         else:
             q.put((key, result, ""))

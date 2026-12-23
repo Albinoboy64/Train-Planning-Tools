@@ -752,7 +752,7 @@ def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[s
                          "Live records only.")
     try:
         reasons = CS.read_reasons(summary_path)
-    except Exception as exc:                  # noqa: BLE001 - a file that is not a summary: said plainly
+    except Exception as exc:                  # a file that is not a summary: said plainly
         raise CheckError(f"{_base(summary_path)} could not be read as a change summary ({exc}).") from None
     if not reasons:
         raise CheckError(f"{_base(summary_path)} has no Reason lines filled in. Fill in the reasons in Word, save "
@@ -845,7 +845,7 @@ def _crowding(items: Sequence[Any], loadings: Tuple[Sequence[str], Sequence[str]
         from rstools.statspack import loadings as LD
         try:
             book, tips = LD.read(list(files)), LD.tiploc_crs()
-        except Exception as exc:          # noqa: BLE001 - shown in the report
+        except Exception as exc:          # shown in the report
             out.append(f"{when}: the loading files could not be read ({exc}).")
             continue
         its = items if as_was else [dataclasses.replace(i, change=dataclasses.replace(i.change, was=i.change.run))

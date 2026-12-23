@@ -7,9 +7,9 @@ import openpyxl
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools.berthing.xmlread import read_xml  # noqa: E402
-from rstools.statspack import merges as M  # noqa: E402
-from test_berthing import diagram, train, xml  # noqa: E402
+from rstools.berthing.xmlread import read_xml
+from rstools.statspack import merges as M
+from test_berthing import diagram, train, xml
 
 
 def mask(*days):

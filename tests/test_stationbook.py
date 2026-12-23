@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import stationbook as SB  # noqa: E402
+from rstools import stationbook as SB
 
 NS = 'xmlns="http://www.tracsis.com/TTVP_Interface"'
 WEEK = "NNYYYYYNN"

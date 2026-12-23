@@ -10,8 +10,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools.live import choices  # noqa: E402
-from rstools.live.specs import FILES  # noqa: E402
+from rstools.live import choices
+from rstools.live.specs import FILES
 
 
 def _exts(mode: str, key: str):

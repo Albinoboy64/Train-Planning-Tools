@@ -232,7 +232,7 @@ class Client:
             raise ExchangeError(f"GitHub asked the app to wait: the exchange is paused until "
                                 f"{time.strftime('%H:%M', time.localtime(self.paused_until))}.")
         try:
-            resp = urllib.request.urlopen(req, timeout=TIMEOUT)         # noqa: S310 - https GitHub addresses only
+            resp = urllib.request.urlopen(req, timeout=TIMEOUT)         # https GitHub addresses only
         except urllib.error.HTTPError as exc:
             if exc.code in ok:
                 return exc

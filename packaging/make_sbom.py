@@ -22,8 +22,8 @@ import uuid
 from typing import Dict, List, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pins as pinfile  # noqa: E402
-import release_tag  # noqa: E402
+import pins as pinfile
+import release_tag
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 REQUIREMENTS = os.path.join(ROOT, "packaging", "build-requirements.txt")
@@ -76,7 +76,7 @@ def native_parts() -> List[Tuple[str, str, str, str]]:
     try:
         from pypdfium2.version import PDFIUM_INFO
         pdfium = str(getattr(PDFIUM_INFO, "build", "") or "")
-    except Exception as exc:                 # noqa: BLE001 - any failure means the build is incomplete
+    except Exception as exc:                 # any failure means the build is incomplete
         raise ValueError(f"a bundled native library could not be identified: {exc}") from exc
     if not pdfium:
         raise ValueError("PDFium has no version")

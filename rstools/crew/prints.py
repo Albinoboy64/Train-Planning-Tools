@@ -236,7 +236,7 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
     def step_from(cells: Dict[int, str], at: int, line: str) -> None:
         """The work on a line whose place column is `at`."""
         assert cur is not None
-        get = lambda name: cells.get(at + cols[name], "") if name in cols else ""     # noqa: E731
+        get = lambda name: cells.get(at + cols[name], "") if name in cols else ""
         place, act = cells.get(at, ""), get("act")
         known = {at} | {at + o for o in cols.values()}
         rest = tuple((i - at, t) for i, t in sorted(cells.items()) if i > at - 3 and i not in known)

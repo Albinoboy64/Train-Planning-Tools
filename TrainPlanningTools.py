@@ -963,8 +963,9 @@ def _operators(ap, text: str) -> list:
     from rstools.statspack.model import OPERATORS
     known = {k.upper(): k for k in OPERATORS}
     ops = [o.strip() for o in (text or "").split(",") if o.strip()]
-    if any(o.upper() not in known for o in ops):
-        ap.error(f"--operators takes {', '.join(OPERATORS)}")
+    bad = [o for o in ops if o.upper() not in known]
+    if bad:
+        ap.error(f"--operators takes {', '.join(OPERATORS)}, not {', '.join(bad)}")
     return list(dict.fromkeys(known[o.upper()] for o in ops))
 
 

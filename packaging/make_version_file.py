@@ -9,7 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cwn_compare import __version__  # noqa: E402
+from cwn_compare import __version__
 
 # the template is read as Python by PyInstaller, so text put into it is written as a Python literal (repr)
 PUBLISHER = os.environ.get("CWN_PUBLISHER", "GTR Train Planning")

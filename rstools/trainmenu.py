@@ -81,7 +81,7 @@ def heading(t: Train) -> str:
     from rstools.days import weekdays_text
     try:
         r = _first(t.xml, t.headcode, t.day)
-    except Exception:                       # noqa: BLE001 - the heading only helps; the items say what is wrong
+    except Exception:                       # the heading only helps; the items say what is wrong
         r = None
     if r is None or not r.points:
         return t.headcode

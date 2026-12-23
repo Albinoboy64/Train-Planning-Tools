@@ -580,7 +580,7 @@ def all_section4(paths: Sequence[str]) -> bool:
     from .sniff import is_section4
     try:
         return all(is_section4(p) for p in paths)
-    except Exception:                                  # noqa: BLE001 - a PDF that cannot be read is not one
+    except Exception:                                  # a PDF that cannot be read is not one
         return False
 
 

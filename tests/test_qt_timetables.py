@@ -9,10 +9,10 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
-from rstools import trainmenu as M, ttset  # noqa: E402
-from tpt_qt import menus, shell  # noqa: E402
+from rstools import trainmenu as M, ttset
+from tpt_qt import menus, shell
 
 
 @pytest.fixture

@@ -6,8 +6,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import datesplit as DS  # noqa: E402
-from rstools import splitcause as SC  # noqa: E402
+from rstools import datesplit as DS
+from rstools import splitcause as SC
 
 ALL = frozenset(range(7))
 D = dt.date

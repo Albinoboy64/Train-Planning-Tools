@@ -71,7 +71,7 @@ def on_battery() -> Optional[bool]:
         _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
                     ("saver", ctypes.c_ubyte), ("life", ctypes.c_ulong), ("full", ctypes.c_ulong)]
     power = Power()
-    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power)):     # type: ignore[attr-defined]
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power)):
         return None
     return {0: True, 1: False}.get(power.ac)
 

@@ -351,7 +351,7 @@ class TimetablesPage(RunPage, QWidget):
                 self.q.put(("parts", name, ttset.parts_for(tset, kept), ""))
             except ttset.SetError as exc:
                 self.q.put(("parts", name, None, str(exc)))
-            except Exception as exc:          # noqa: BLE001 - said on the page, and in the error log
+            except Exception as exc:          # said on the page, and in the error log
                 from rstools import errorlog
                 self.q.put(("parts", name, None, errorlog.describe(exc)))
         workers.start(work)
@@ -434,7 +434,7 @@ class TimetablesPage(RunPage, QWidget):
                 done = checkall.run(tset, earlier, folder, log=lambda m: q.put(("log", m)), progress=progress,
                                     stop=lambda: q.stopping)
                 q.put(("checked", tset.name, done))
-            except Exception as exc:          # noqa: BLE001 - said on the page (and in the error log if unexpected)
+            except Exception as exc:          # said on the page (and in the error log if unexpected)
                 q.put(("error", str(exc) if isinstance(exc, own_words()) else errorlog.describe(exc)))
         workers.start(work)
 

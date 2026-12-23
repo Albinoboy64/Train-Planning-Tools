@@ -6,10 +6,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QCheckBox, QGroupBox, QMessageBox, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QCheckBox, QGroupBox, QMessageBox, QPushButton
 
-from cwn_compare.options import Options  # noqa: E402
-from tpt_qt import app as qt_app, menus, shell, widgets  # noqa: E402
+from cwn_compare.options import Options
+from tpt_qt import app as qt_app, menus, shell, widgets
 
 
 @pytest.fixture

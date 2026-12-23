@@ -29,7 +29,7 @@ class Strip(QWidget):
         self.setAccessibleName("Route strip")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-    def paintEvent(self, _event) -> None:    # noqa: N802
+    def paintEvent(self, _event) -> None:
         r = self.pane.route
         if r is None or not r.points:
             return
@@ -69,11 +69,11 @@ class Strip(QWidget):
             p.drawPolygon(QPolygonF([QPointF(tx - 7, y - 7), QPointF(tx + 9, y), QPointF(tx - 7, y + 7)]))
         p.end()
 
-    def mousePressEvent(self, event) -> None:    # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if self.pane.route is not None:
             self.pane.at(routeview.strip_time(self.pane.route, event.position().x(), self.width()))
 
-    def keyPressEvent(self, event) -> None:    # noqa: N802
+    def keyPressEvent(self, event) -> None:
         if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
             self.pane.step(1 if event.key() == Qt.Key.Key_Right else -1)
         else:
@@ -227,7 +227,7 @@ class RoutePane(QWidget):
                 q.put(("route", req, xml, code, found, found[0] if found else None, day, ""))
             except RouteError as exc:
                 q.put(("route", req, xml, code, [], None, None, str(exc)))
-            except Exception as exc:              # noqa: BLE001 - shown, and in the error log
+            except Exception as exc:              # shown, and in the error log
                 q.put(("route", req, xml, code, [], None, None, errorlog.describe(exc)))
         workers.start(work)
 
@@ -393,13 +393,13 @@ class RoutePane(QWidget):
             self._live_last = time.monotonic()
         self.live_timer.start()
 
-    def showEvent(self, event) -> None:    # noqa: N802
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         if self._live_paused:
             self._live_paused = False
             self._live_resume(carry_on=True)
 
-    def hideEvent(self, event) -> None:    # noqa: N802
+    def hideEvent(self, event) -> None:
         super().hideEvent(event)
         if self.live_timer.isActive():           # (another tool shown, or the window minimised: no ticks unseen)
             self.live_timer.stop()

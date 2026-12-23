@@ -12,7 +12,7 @@ from rstools.naming import plural
 
 from . import check, tracker
 from .find import AssociationsError, find
-from .names import default_stem  # noqa: F401  (named here too, as before)
+from .names import default_stem  # (named here too, as before)
 
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]

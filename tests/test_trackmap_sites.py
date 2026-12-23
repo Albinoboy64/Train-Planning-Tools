@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.trackmap.pdfmap import Label, MapPage, Track  # noqa: E402
+from rstools.trackmap.pdfmap import Label, MapPage, Track
 
 
 def _run(text, x0, y=10.0, w=3.0, h=5.0):

@@ -25,7 +25,7 @@ from .trent import TrentData
 from rstools.naming import agree, plural
 from rstools.csvfile import text
 
-from .units_model import DayDiagram, UnitWeek  # noqa: F401  (kept here too)
+from .units_model import DayDiagram, UnitWeek  # (kept here too)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DEPOTS = os.path.join(HERE, "depots_default.csv")
@@ -580,8 +580,8 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
 
 
 # the reports and fuel, in their own modules: every name is still here too
-from .units_fuel import *  # noqa: E402,F401,F403
-from .units_report import *  # noqa: E402,F401,F403
+from .units_fuel import *  # noqa: E402,F403
+from .units_report import *  # noqa: E402,F403
 from .units_fuel import (_when, _runs, _running_days)  # noqa: E402,F401
 from .units_report import (_agg, _by_unit, _chain, _could, _fleet_days, _fleet_heads,  # noqa: E402,F401
                            _fleet_row, _fleet_totals, _hm, _move_type, _period)

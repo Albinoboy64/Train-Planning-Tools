@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import filetypes as FT  # noqa: E402
+from rstools import filetypes as FT
 
 from shared_fixtures import ROOT
 # save dialogs, and the files only one task reads, keep their own filters

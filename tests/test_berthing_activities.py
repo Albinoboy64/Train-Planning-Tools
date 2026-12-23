@@ -9,12 +9,12 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.berthing import activities as A, engine  # noqa: E402
-from rstools.berthing.xmlread import Move, UnitDiagram  # noqa: E402
-from test_nextday import later_plan  # noqa: E402
+from rstools.berthing import activities as A, engine
+from rstools.berthing.xmlread import Move, UnitDiagram
+from test_nextday import later_plan
 
-from rstools import datesplit as DS  # noqa: E402
-from rstools.berthing import layout as L, rules as R, writer  # noqa: E402
+from rstools import datesplit as DS
+from rstools.berthing import layout as L, rules as R, writer
 
 
 def diag(key, moves, stops, days=(0,), start="", end=""):
@@ -97,7 +97,7 @@ def test_a_wash_one_version_has_is_due_in_another_that_stands_as_long():
     assert [m.at for m in A.across_versions([early, late], no_road, None, {(3, "BI1"): late})] == [((3, "BI1"),)]
 
 
-def test_the_chart_fills_units_missing_an_activity(plan):  # noqa: F811
+def test_the_chart_fills_units_missing_an_activity(plan):
     """The plan's diagrams have no STABLD (their notes are only text), so with the option every unit is filled in
     the stabled colour and listed in the Notes."""
     (plan / "later.xml").write_text(later_plan())
@@ -116,7 +116,7 @@ def test_the_chart_fills_units_missing_an_activity(plan):  # noqa: F811
     wb.close()
 
 
-def filled(plan, text, **kw):  # noqa: F811
+def filled(plan, text, **kw):
     """Each split tab's (value, fill) for every filled cell."""
     (plan / "later.xml").write_text(text)
     r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True, **kw)
@@ -134,7 +134,7 @@ def filled(plan, text, **kw):  # noqa: F811
 FIRST_FREE = DS.COLOURS[2]
 
 
-def test_what_a_date_split_changes_is_filled_in_its_colour(plan):  # noqa: F811
+def test_what_a_date_split_changes_is_filled_in_its_colour(plan):
     tabs = filled(plan, later_plan(arrive="22:45:00"), split_colours={})
     later = next(v for n, v in tabs.items() if n.endswith("16.09-11.12"))
     main = next(v for n, v in tabs.items() if not n.endswith("16.09-11.12"))     # (the base tab: its own name)
@@ -144,7 +144,7 @@ def test_what_a_date_split_changes_is_filled_in_its_colour(plan):  # noqa: F811
 
 
 @pytest.mark.parametrize("split_all", [False, True])
-def test_changes_the_chart_does_not_show_split_and_fill_only_when_asked(plan, split_all):  # noqa: F811
+def test_changes_the_chart_does_not_show_split_and_fill_only_when_asked(plan, split_all):
     tabs = filled(plan, later_plan(), split_colours={"16/09/27 to 11/12/27": "FF7C80"}, split_all=split_all)
     if not split_all:
         assert tabs == {}
@@ -153,7 +153,7 @@ def test_changes_the_chart_does_not_show_split_and_fill_only_when_asked(plan, sp
     assert {v for v, f in later if f == "FF7C80"} >= {"4 377 22+30"}       # BI1's new headcode, same look
 
 
-def test_date_split_colours_are_never_a_marks_colour(plan):  # noqa: F811
+def test_date_split_colours_are_never_a_marks_colour(plan):
     """4.46.1: the parts' colours were the rules' and activities' own (turquoise = Blocked, lavender = Over capacity,
     pink = Stabled), so the colour key could not tell a change from a mark."""
     from rstools.berthing import chart
@@ -192,7 +192,7 @@ def test_a_broken_rule_is_not_a_change_in_the_colour_key():
                                                             "Summer TT")]
 
 
-def test_with_marks_and_splits_on_the_base_tab_names_no_change(plan):  # noqa: F811
+def test_with_marks_and_splits_on_the_base_tab_names_no_change(plan):
     (plan / "later.xml").write_text(later_plan(arrive="22:45:00"))
     r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True, split_colours={},
                         activity_colours=dict(A.COLOURS), rule_colours=dict(R.RULE_COLOURS), colour_key=True)
@@ -209,7 +209,7 @@ def test_with_marks_and_splits_on_the_base_tab_names_no_change(plan):  # noqa: F
     assert FIRST_FREE in fills and later.sheet_properties.tabColor.rgb[-6:] == FIRST_FREE
 
 
-def test_a_chosen_split_colour_a_mark_uses_is_warned_of(plan):  # noqa: F811
+def test_a_chosen_split_colour_a_mark_uses_is_warned_of(plan):
     (plan / "later.xml").write_text(later_plan(arrive="22:45:00"))
     r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True,
                         split_colours={"16/09/27 to 11/12/27": "ABCDEF"},           # (chosen, not an old default)

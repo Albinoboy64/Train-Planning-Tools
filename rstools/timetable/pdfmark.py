@@ -44,7 +44,7 @@ def marks_by_file(cmp: DocComparison) -> Tuple[Dict[str, Dict[int, List[Mark]]],
             continue
         note = _note(it)
         for path, page, rect in refs:
-            side[path][page].append((tuple(rect), COLOURS[it.status], note))      # type: ignore[arg-type]
+            side[path][page].append((tuple(rect), COLOURS[it.status], note))
     return old, new, lost
 
 

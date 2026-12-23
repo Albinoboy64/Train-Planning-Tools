@@ -66,7 +66,7 @@ class LocationsDialog(QDialog):
                                                       "stopped": self._find_stopped}, self)
         self._draw()
 
-    def eventFilter(self, watched, event) -> bool:    # noqa: N802
+    def eventFilter(self, watched, event) -> bool:
         """Enter in "Add a location" adds it and is kept there: else the dialog would also press OK and close."""
         from PySide6.QtCore import QEvent
         if watched is self.typed and event.type() == QEvent.Type.KeyPress \

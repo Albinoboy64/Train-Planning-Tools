@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import ttfill as F, ttset  # noqa: E402
+from rstools import ttfill as F, ttset
 
 MAY = ttset.TimetableSet("May 27", xmls=["may.xml", "may tlgn.xml"], stp_xmls=["may stp.xml"], cwns=["may.xlsx"],
                          trent=["sx.docx", "so.docx"], earlier="Dec 26")

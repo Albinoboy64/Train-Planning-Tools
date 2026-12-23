@@ -129,7 +129,7 @@ class CheckPCDialog(QDialog):
         def work() -> None:
             try:
                 outcome = check.run(opts, say=lambda text: self.q.put(("say", text)), stop=self.halt)
-            except Exception as exc:          # noqa: BLE001 - shown, and written to the error log
+            except Exception as exc:          # shown, and written to the error log
                 self.q.put(("done", None, workers.problem(exc)))
             else:
                 self.q.put(("done", outcome, ""))
@@ -287,7 +287,7 @@ class CheckPCDialog(QDialog):
         watch = getattr(self.shell, "exchange_watch", None)
         try:
             return watch is not None and bool(watch.ready())
-        except Exception:                        # noqa: BLE001 - an exchange file it cannot read: no Send button
+        except Exception:                        # an exchange file it cannot read: no Send button
             return False
 
     def send_report(self) -> None:

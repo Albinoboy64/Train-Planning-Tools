@@ -88,7 +88,7 @@ class _ShortenedLabel(QLabel):
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.setMinimumWidth(0)
 
-    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, max(self.width(), 0))
         if shown != self.text():
@@ -106,7 +106,7 @@ class _StatusLine(QLabel):
         self.warn = False
         self._said = said
 
-    def setText(self, text: str, warn: bool = False) -> None:   # noqa: N802 (Qt's name)
+    def setText(self, text: str, warn: bool = False) -> None:
         super().setText(text)
         self.setVisible(bool(text))
         if warn != self.warn:                    # (restyled only when it changes: the line changes every second
@@ -240,7 +240,7 @@ class _TwoRowBar(QObject):
         self.below = False
         holder.installEventFilter(self)
 
-    def eventFilter(self, _obj, event) -> bool:    # noqa: N802 (Qt's name)
+    def eventFilter(self, _obj, event) -> bool:
         if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
             self.fit()
         return False

@@ -97,7 +97,7 @@ class ExchangeWatch(QObject):
                     exchange.save_state(setup)   # (files that did arrive are not fetched again)
             except (exchange.ExchangeError, OSError) as exc:
                 problem = str(exc)
-            except Exception as exc:             # noqa: BLE001 - else the check would never run again this session
+            except Exception as exc:             # else the check would never run again this session
                 from rstools import errorlog
                 errorlog.note_once("The file exchange", exc)
                 problem = "The file exchange stopped on an unexpected problem. The details are in the error log."
@@ -181,7 +181,7 @@ class ExchangeWatch(QObject):
                 exchange.save_state(setup)
             except (exchange.ExchangeError, OSError) as exc:
                 self.q.put(("deleted", 0, str(exc)))
-            except Exception as exc:                 # noqa: BLE001 - said, not left unanswered
+            except Exception as exc:                 # said, not left unanswered
                 from rstools import errorlog
                 errorlog.note_once("The file exchange", exc)
                 self.q.put(("deleted", 0, "The files could not be deleted from GitHub because of an unexpected "
@@ -220,7 +220,7 @@ class ExchangeWatch(QObject):
                 sent = exchange.send(list(paths), setup, say=lambda t: self.q.put(("said", t)))
             except (exchange.ExchangeError, OSError) as exc:
                 self.q.put(("sent", 0, str(exc)))
-            except Exception as exc:                 # noqa: BLE001 - else the status would say "Sending..." for good
+            except Exception as exc:                 # else the status would say "Sending..." for good
                 from rstools import errorlog
                 errorlog.note_once("The file exchange", exc)
                 self.q.put(("sent", 0, "Nothing more was sent because of an unexpected problem. The details are in "

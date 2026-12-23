@@ -629,7 +629,7 @@ def test_every_routes_detail_from_network_rails_timetable(tmp_path, monkeypatch)
     assert nat.calls("AAA") == 4 and nat.calls("JNC") == 0
     assert nat.busiest() == {("AAA", "JNC"): 2, ("BBB", "JNC"): 2}
     assert nat.find("1a01", 18 * h + 60).uid == "U4" and nat.find("9Z99", 0) is None
-    hhmm = lambda s: f"{s // 3600:02d}:{s % 3600 // 60:02d}"          # noqa: E731
+    hhmm = lambda s: f"{s // 3600:02d}:{s % 3600 // 60:02d}"
     rows = dict(nat.place_rows("AAA", 8 * h + 600, {"BBB": "Beta"}.get, hhmm))
     assert rows["Network Rail's timetable"] == "4 calls and 0 passes today, all operators"
     assert rows["Operators"] == "Southern 3, Southeastern 1" and rows["Busiest hour"].startswith("08:00 to 09:00")
@@ -958,7 +958,7 @@ def test_the_details_sorted_in_a_helper_process_are_the_same_as_sorted_here(monk
     model._DETAIL.clear()
     model.make_detail(net, apart=True)
     assert model.detail_made(net)
-    norm = lambda cells: sorted((k, sorted(map(repr, v))) for k, v in cells.items())    # noqa: E731
+    norm = lambda cells: sorted((k, sorted(map(repr, v))) for k, v in cells.items())
     assert norm(model._DETAIL[0][1]) == norm(here)
     (cx, cy) = next(iter(here))                                         # (one cell with details, and around it)
     box = ((cx - 1) * 20.0, (cy - 1) * 20.0, (cx + 2) * 20.0, (cy + 2) * 20.0)

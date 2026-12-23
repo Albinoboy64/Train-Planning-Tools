@@ -26,7 +26,7 @@ class SetBox(QComboBox):
         super().__init__()
         self._refresh = refresh
 
-    def showPopup(self) -> None:  # noqa: N802 - Qt's name
+    def showPopup(self) -> None:
         self._refresh()
         super().showPopup()
 

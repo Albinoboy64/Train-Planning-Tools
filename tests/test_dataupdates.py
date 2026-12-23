@@ -11,10 +11,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import dataupdates as du  # noqa: E402
-from rstools.livefeed import account, download, servicecodes  # noqa: E402
-from rstools.statspack import loadings  # noqa: E402
-from test_servicecodes import item, tsc_file  # noqa: E402
+from rstools import dataupdates as du
+from rstools.livefeed import account, download, servicecodes
+from rstools.statspack import loadings
+from test_servicecodes import item, tsc_file
 
 
 def corpus(path, rows):

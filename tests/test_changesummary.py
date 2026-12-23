@@ -10,10 +10,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import changesummary as CS  # noqa: E402
-from rstools import datesplit as DS  # noqa: E402
-from rstools.berthing.xmlread import Move, TrainVersion, UnitDiagram  # noqa: E402
-from rstools.stationbook import Call  # noqa: E402
+from rstools import changesummary as CS
+from rstools import datesplit as DS
+from rstools.berthing.xmlread import Move, TrainVersion, UnitDiagram
+from rstools.stationbook import Call
 
 NAMES = {"BTN": "Brighton", "HHE": "Haywards Heath", "TBD": "Three Bridges", "VIC": "London Victoria"}
 SPAN = DS.Span(dt.date(2027, 5, 16), dt.date(2027, 12, 11))
@@ -179,7 +179,7 @@ def write_pair(folder, others=0):
 
     def legs(dep, late=0):
         h, m = divmod(dep, 60)
-        t = lambda mins: f"{mins // 60:02d}:{mins % 60:02d}:00"   # noqa: E731
+        t = lambda mins: f"{mins // 60:02d}:{mins % 60:02d}:00"
         return [("BRGHTN", t(dep), "HYWRDSH", t(dep + 15), "4", "1"),
                 ("HYWRDSH", t(dep + 16 + late), "VICTRIC", t(dep + 60 + late), "1", "15")]
 

@@ -8,9 +8,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.berthing import dated, engine  # noqa: E402
-from rstools.berthing.stays import Calendar  # noqa: E402
-from test_berthing import base_plan, diagram, train, xml  # noqa: E402
+from rstools.berthing import dated, engine
+from rstools.berthing.stays import Calendar
+from test_berthing import base_plan, diagram, train, xml
 
 D = dt.date
 

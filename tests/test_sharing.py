@@ -12,9 +12,9 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("the key is kept by Windows (DPAPI)", allow_module_level=True)
 
-from rstools import exchange  # noqa: E402
-from rstools.livefeed import sclass, shared, sharing  # noqa: E402
-from tests.test_exchange import github as fake_github  # noqa: E402  (the fake GitHub)
+from rstools import exchange
+from rstools.livefeed import sclass, shared, sharing
+from tests.test_exchange import github as fake_github  # (the fake GitHub)
 
 github = fake_github
 

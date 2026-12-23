@@ -159,10 +159,10 @@ class ImageLayer(QQuickItem):
         self._keep, self._gone = [], []
         self._dirty = True
 
-    def releaseResources(self) -> None:    # noqa: N802 (Qt's name)
+    def releaseResources(self) -> None:
         self._release()
 
-    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802 (Qt's name)
+    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:
         root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
         root.setMatrix(self.matrix)
         if old is None:
@@ -316,7 +316,7 @@ class LineLayer(QQuickItem):
         """No build is waiting or under way (for the tests)."""
         return not self._building and self._wanted is None
 
-    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802 (Qt's name)
+    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:
         root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
         root.setMatrix(self.matrix)
         if old is None:                     # Qt dropped the old nodes (the window was hidden, say): build again
@@ -384,7 +384,7 @@ class TextLayer(QQuickItem):
             holder.setMatrix(m)
         self._placed_at = scale
 
-    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
+    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:
         root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
         window = self.window()
         if old is None:                                  # (Qt deleted the last text nodes)
@@ -495,7 +495,7 @@ class MapView(QQuickItem):
         # files dropped on the map (it is a window of its own inside the page, so the page's drops never see them)
         self.setFlag(QQuickItem.Flag.ItemAcceptsDrops, True)
 
-    def geometryChange(self, new: QRectF | QRect, old: QRectF | QRect) -> None:    # noqa: N802
+    def geometryChange(self, new: QRectF | QRect, old: QRectF | QRect) -> None:
         super().geometryChange(new, old)
         for layer in (self.backdrop, self.lines, self.labels, self.overlay):
             layer.setSize(QRectF(new).size())
@@ -663,14 +663,14 @@ class MapView(QQuickItem):
         return p[0] * self.scale_ + self.dx, p[1] * self.scale_ + self.dy
 
     # pointer
-    def mousePressEvent(self, event) -> None:    # noqa: N802
+    def mousePressEvent(self, event) -> None:
         self.stop(settle=False)                   # a press catches a coasting map
         self._press = event.position()
         self._moved = False
         self._trail = [(time.perf_counter(), self._press.x(), self._press.y())]
         event.accept()
 
-    def mouseMoveEvent(self, event) -> None:    # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         if self._press is not None:
             p = event.position()
             if self._moved or abs(p.x() - self._press.x()) + abs(p.y() - self._press.y()) > 3:
@@ -679,7 +679,7 @@ class MapView(QQuickItem):
                 self._press = p
             self._trail = self._trail[-7:] + [(time.perf_counter(), p.x(), p.y())]
 
-    def mouseReleaseEvent(self, event) -> None:    # noqa: N802
+    def mouseReleaseEvent(self, event) -> None:
         press, moved, self._press = self._press, self._moved, None
         if press is not None and moved and event.button() == Qt.MouseButton.LeftButton:
             self.flick(*self._release_speed())
@@ -690,16 +690,16 @@ class MapView(QQuickItem):
             self.clicked.emit(p.x(), p.y(), event.button())
         self._trail = []
 
-    def mouseDoubleClickEvent(self, event) -> None:    # noqa: N802
+    def mouseDoubleClickEvent(self, event) -> None:
         p = event.position()
         self.doubleClicked.emit(p.x(), p.y())
         event.accept()
 
-    def hoverMoveEvent(self, event) -> None:    # noqa: N802
+    def hoverMoveEvent(self, event) -> None:
         p = event.position()
         self.hovered.emit(p.x(), p.y())
 
-    def hoverLeaveEvent(self, event) -> None:    # noqa: N802
+    def hoverLeaveEvent(self, event) -> None:
         self.left.emit()
 
     @staticmethod
@@ -710,22 +710,22 @@ class MapView(QQuickItem):
         import os
         return [os.path.normpath(u.toLocalFile()) for u in data.urls() if u.isLocalFile()]
 
-    def dragEnterEvent(self, event) -> None:    # noqa: N802
+    def dragEnterEvent(self, event) -> None:
         if self._files(event):
             event.acceptProposedAction()
         else:
             event.ignore()
 
-    def dragMoveEvent(self, event) -> None:    # noqa: N802
+    def dragMoveEvent(self, event) -> None:
         self.dragEnterEvent(event)
 
-    def dropEvent(self, event) -> None:    # noqa: N802
+    def dropEvent(self, event) -> None:
         files = self._files(event)
         if files:
             event.acceptProposedAction()
             self.filesDropped.emit(files)
 
-    def wheelEvent(self, event) -> None:    # noqa: N802
+    def wheelEvent(self, event) -> None:
         steps = event.angleDelta().y() / 120.0
         if steps:
             p = event.position()
@@ -1052,7 +1052,7 @@ class OverlayLayer(QQuickItem):
         if hasattr(self, "sprites"):
             self.sprites.reset(0.0)
 
-    def releaseResources(self) -> None:    # noqa: N802 (Qt's name)
+    def releaseResources(self) -> None:
         self._release()
 
     def _watch(self, win: QQuickWindow) -> None:
@@ -1222,7 +1222,7 @@ class OverlayLayer(QQuickItem):
         for n in nodes:
             parent.appendChildNode(n)
 
-    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
+    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:
         if not isinstance(old, QSGTransformNode) or not self._groups:   # first frame, or Qt dropped the nodes
             root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
             root.removeAllChildNodes()

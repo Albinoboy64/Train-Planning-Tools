@@ -13,8 +13,8 @@ import sys
 import time
 from typing import Any, Dict
 
-import uno  # type: ignore[import-not-found]
-from com.sun.star.beans import PropertyValue  # type: ignore[import-not-found]
+import uno
+from com.sun.star.beans import PropertyValue
 
 SOFFICE = os.path.join(os.path.dirname(sys.executable), "soffice.exe")
 if not os.path.isfile(SOFFICE):                 # (Linux: LibreOffice's soffice on the path)
@@ -45,7 +45,7 @@ def main(job_path):
             try:
                 ctx = resolver.resolve(f"uno:pipe,name={pipe};urp;StarOffice.ComponentContext")
                 break
-            except Exception:                   # noqa: BLE001 - not listening yet
+            except Exception:                   # not listening yet
                 time.sleep(0.5)
         if ctx is None:
             raise RuntimeError("LibreOffice did not start")
@@ -72,13 +72,13 @@ def main(job_path):
                 book.storeToURL(_url(path), (_pv("FilterName", "Calc MS Excel 2007 XML"),))
                 book.close(True)
         doc.close(True)
-    except Exception as exc:                    # noqa: BLE001 - reported to the caller
+    except Exception as exc:                    # reported to the caller
         out["error"] = f"{type(exc).__name__}: {exc}"
     finally:
         try:
             if desktop is not None:
                 desktop.terminate()
-        except Exception:                       # noqa: BLE001 - it ends as the bridge closes
+        except Exception:                       # it ends as the bridge closes
             pass
         try:
             office.wait(60)

@@ -23,7 +23,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from rstools.clock import HALF, cell_hhmm  # noqa: F401  (HALF: used by the timetable modules)
+from rstools.clock import HALF, cell_hhmm  # (HALF: used by the timetable modules)
 
 SECTIONS = ("OUT SX", "RTN SX", "OUT SO", "RTN SO", "OUT SuO", "RTN SuO")
 DAY_CODES = {"SX", "SO", "SUO", "SU", "MO", "MX", "MSX", "TO", "WO", "THO", "FO", "FX", "FSX", "SM", "MFO", "TTHO",

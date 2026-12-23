@@ -10,9 +10,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools.live import choices, crosslinks, routeview  # noqa: E402
-from rstools.live.adapters import MODE_GROUPS  # noqa: E402
-from rstools.live.specs import FILES, NAME, TITLE  # noqa: E402
+from rstools.live import choices, crosslinks, routeview
+from rstools.live.adapters import MODE_GROUPS
+from rstools.live.specs import FILES, NAME, TITLE
 
 TASKS = {m: label for _g, ms in MODE_GROUPS for m, label in ms}
 

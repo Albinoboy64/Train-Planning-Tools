@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QBoxLayout, Q
                                QStyleOptionComboBox, QStylePainter, QTableView, QTableWidget, QTableWidgetItem,
                                QToolButton, QVBoxLayout, QWidget)
 
-from rstools.naming import first_lower  # noqa: F401 - a label inside a sentence (other pages import it from here)
+from rstools.naming import first_lower  # a label inside a sentence (other pages import it from here)
 from tpt_qt import theme
 
 if TYPE_CHECKING:
@@ -42,7 +42,7 @@ def keep(paths: Sequence[str]) -> None:
     try:
         from rstools.imported import keep as keep_files
         keep_files([p for p in paths if p])
-    except Exception:                        # noqa: BLE001 - never stops the file being used
+    except Exception:                        # never stops the file being used
         pass
 
 
@@ -159,7 +159,7 @@ class FileBox(QWidget):
         self.edit.setPlaceholderText("Drop files here" if multi else "Drop a file here")
         self.browse.setText("Add..." if multi else "Browse...")
 
-    def eventFilter(self, obj, event) -> bool:    # noqa: N802
+    def eventFilter(self, obj, event) -> bool:
         if obj is self.edit:
             kind = event.type()
             if kind == event.Type.FocusIn:
@@ -241,14 +241,14 @@ class FileBox(QWidget):
         else:
             self.set_text(paths[0])
 
-    def dragEnterEvent(self, event) -> None:    # noqa: N802
+    def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
 
-    def dragMoveEvent(self, event) -> None:    # noqa: N802
+    def dragMoveEvent(self, event) -> None:
         self.dragEnterEvent(event)                     # (each move is answered too: a real drag asks again)
 
-    def dropEvent(self, event) -> None:    # noqa: N802
+    def dropEvent(self, event) -> None:
         paths = [os.path.normpath(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
         if paths:
             keep(paths)
@@ -326,7 +326,7 @@ class Pills(QWidget):
             lay.addWidget(b)
         lay.addStretch(1)
 
-    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt's name
+    def eventFilter(self, obj, event) -> bool:
         """Left and Right move to the pill beside, Home and End to the first and last (the pills that can be
         chosen only); in a row of one choice the pill moved to is chosen, as radio buttons are."""
         if event.type() == QEvent.Type.KeyPress and obj in self.buttons.values():
@@ -603,7 +603,7 @@ class TaskBox(QComboBox):
         """The words the closed box shows (the task, without its indent in the list)."""
         return self.currentText().strip()
 
-    def paintEvent(self, _event) -> None:    # noqa: N802 (Qt's name)
+    def paintEvent(self, _event) -> None:
         painter = QStylePainter(self)
         opt = QStyleOptionComboBox()
         self.initStyleOption(opt)
@@ -688,7 +688,7 @@ class RunBar(QWidget):
         from tpt_qt import icons
         self.stop.setIcon(icons.icon("stop", ink, 14, 4))
 
-    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
+    def eventFilter(self, obj, event) -> bool:
         if obj is self.stop and event.type() == QEvent.Type.EnabledChange:
             self.bar.setVisible(self.stop.isEnabled())
             if self.stop.isEnabled():
@@ -915,7 +915,7 @@ class ResultBar(QFrame):
         cut = (head, body) != (summary, details)
         self.text.setToolTip(f"<span>{escape(summary)}<br>{escape(details)}</span>" if cut else "")
 
-    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if self._said[0]:
             QTimer.singleShot(0, self, self._show_words)      # (once the label has its new width)
@@ -950,7 +950,7 @@ class StatusLine(QLabel):
         self.setMinimumWidth(0)
         self._tip()
 
-    def setText(self, text: str) -> None:    # noqa: N802 (Qt's name)
+    def setText(self, text: str) -> None:
         super().setText(text)
         self._tip()
 
@@ -965,11 +965,11 @@ class StatusLine(QLabel):
     def _tip(self) -> None:
         self.setToolTip(self.full() if self.shown() != self.full() else "")
 
-    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._tip()
 
-    def paintEvent(self, _event) -> None:    # noqa: N802 (Qt's name)
+    def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         self.style().drawItemText(painter, self.contentsRect(), int(align.value), self.palette(), self.isEnabled(),
@@ -1222,7 +1222,7 @@ class CappedLabel(QLabel):
     """A word-wrapped label with a maximum width that is tall enough for its lines: its layout asks its height for
     the whole row, wider than it is drawn, and the last line was cut off."""
 
-    def heightForWidth(self, width: int) -> int:    # noqa: N802 (Qt's name)
+    def heightForWidth(self, width: int) -> int:
         return super().heightForWidth(min(width, self.maximumWidth()))
 
 
@@ -1235,7 +1235,7 @@ class Note(CappedLabel):
     _own = False
     _page_set = False                        # the page showed or hid it itself: left as the page set it
 
-    def setText(self, text: str) -> None:    # noqa: N802 (Qt's name)
+    def setText(self, text: str) -> None:
         super().setText(text)
         self.setAccessibleName(text or "Note")
         if self._page_set:
@@ -1253,7 +1253,7 @@ class Note(CappedLabel):
             self._own = False
         self._auto_hidden = on
 
-    def setVisible(self, visible: bool) -> None:    # noqa: N802 (Qt's name)
+    def setVisible(self, visible: bool) -> None:
         if not self._own:
             self._auto_hidden = False
             if visible != bool(self.text()):         # (hidden with words, or shown empty: the page's own choice from
@@ -1316,12 +1316,12 @@ class FormLabel(QLabel):
         self.column, self.optional = column, optional
         self.setText(text)
 
-    def setText(self, text: str) -> None:    # noqa: N802 (Qt's name)
+    def setText(self, text: str) -> None:
         super().setText(form_label_text(text, self.optional) if text else "")
         if self.column is not None:
             self.column.refit()
 
-    def changeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def changeEvent(self, event) -> None:
         super().changeEvent(event)
         if event.type() == QEvent.Type.FontChange and self.column is not None:
             self.column.refit()
@@ -1625,7 +1625,7 @@ NUMBER_LIKE = r"^\s*[-+]?[\d,]*\.?\d+\s*$"
 class _RightAligned(QStyledItemDelegate):
     """A number column's cells on the right, so the digits line up."""
 
-    def initStyleOption(self, option, index) -> None:    # noqa: N802 (Qt's name)
+    def initStyleOption(self, option, index) -> None:
         super().initStyleOption(option, index)
         option.displayAlignment = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 
@@ -1849,11 +1849,11 @@ class TwoColumns(QScrollArea):
         for side in (self.left_col, self.right_col):
             side.installEventFilter(self)
 
-    def resizeEvent(self, event) -> None:    # noqa: N802
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self.reflow()
 
-    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
+    def eventFilter(self, obj, event) -> bool:
         if event.type() == QEvent.Type.LayoutRequest and (obj is self.left_col or obj is self.right_col):
             QTimer.singleShot(0, self, self.reflow)      # (tied to the page: dropped if it closes first)
         return False
@@ -1892,7 +1892,7 @@ def folder_ready(parent: QWidget, title: str, folder: str) -> bool:
 class NaturalSortProxy(QSortFilterProxyModel):
     """A table's rows sorted as a planner reads them: numbers as numbers (4, 8, 12, 100; Plat 2 before Plat 10)."""
 
-    def lessThan(self, left, right) -> bool:  # noqa: N802 - Qt's name
+    def lessThan(self, left, right) -> bool:
         from rstools.naming import natural_key
         a, b = str(left.data() or ""), str(right.data() or "")
         return natural_key(a) < natural_key(b) if natural_key(a) != natural_key(b) else a.lower() < b.lower()

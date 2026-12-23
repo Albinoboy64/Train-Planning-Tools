@@ -7,10 +7,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QMessageBox
 
-from rstools import exchange  # noqa: E402
-from tpt_qt import workers  # noqa: E402
+from rstools import exchange
+from tpt_qt import workers
 
 
 @pytest.fixture

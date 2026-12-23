@@ -75,7 +75,7 @@ def memory_mb() -> tuple:
                             ("virtual_free", ctypes.c_ulonglong), ("extended", ctypes.c_ulonglong)]
             st = Status()
             st.length = ctypes.sizeof(Status)
-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):     # type: ignore[attr-defined]
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
                 return int(st.total // 2 ** 20), int(st.free // 2 ** 20)
             return None, None
         total = free = None

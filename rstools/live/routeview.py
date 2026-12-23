@@ -286,7 +286,7 @@ def compare_notes(item) -> List[str]:
 
 
 def version_names(item) -> Tuple[str, str]:
-    return tuple(item.names) if len(item.names) == 2 else ("Original", "Updated")     # type: ignore[return-value]
+    return tuple(item.names) if len(item.names) == 2 else ("Original", "Updated")
 
 
 # ------------------------------------------------------------------------------------------------------ own window

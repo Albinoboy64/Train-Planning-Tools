@@ -6,13 +6,13 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QRect  # noqa: E402
-from PySide6.QtWidgets import (QApplication, QDialog, QInputDialog, QMessageBox, QPushButton,  # noqa: E402
+from PySide6.QtCore import QRect
+from PySide6.QtWidgets import (QApplication, QDialog, QInputDialog, QMessageBox, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from cwn_compare.options import Options  # noqa: E402
-from rstools import palette, ttset  # noqa: E402
-from tpt_qt import app as qt_app, dialogs, shell, theme, widgets  # noqa: E402
+from cwn_compare.options import Options
+from rstools import palette, ttset
+from tpt_qt import app as qt_app, dialogs, shell, theme, widgets
 
 YES, NO = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
 
@@ -122,7 +122,7 @@ class _Screen:
     def __init__(self, w, h):
         self.room = QRect(0, 0, w, h)
 
-    def availableGeometry(self):    # noqa: N802
+    def availableGeometry(self):
         return self.room
 
 

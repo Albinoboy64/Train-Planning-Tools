@@ -7,10 +7,10 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.statspack.engine import PlanInputs, load_plan  # noqa: E402
-from rstools.statspack.units import Depots, checks_report, follow_units, wash_cet_reports  # noqa: E402
-from rstools.statspack.units_berth import road_of, same_road  # noqa: E402
-from tests.test_statspack import act, diagram, move, write_docx  # noqa: E402
+from rstools.statspack.engine import PlanInputs, load_plan
+from rstools.statspack.units import Depots, checks_report, follow_units, wash_cet_reports
+from rstools.statspack.units_berth import road_of, same_road
+from tests.test_statspack import act, diagram, move, write_docx
 
 
 def stables(num, days, loc, road, route=None, extra=()):

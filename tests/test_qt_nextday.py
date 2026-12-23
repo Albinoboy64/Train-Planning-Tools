@@ -10,14 +10,14 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from cwn_compare import stock_state  # noqa: E402
-from rstools import datesplit as DS  # noqa: E402
-from rstools.berthing.nextday import RoadEnd  # noqa: E402
-from shared_fixtures import result_text  # noqa: E402
-from tpt_qt.stock.nextday_dialogs import DateSplitsDialog, RoadEndsDialog  # noqa: E402
+from cwn_compare import stock_state
+from rstools import datesplit as DS
+from rstools.berthing.nextday import RoadEnd
+from shared_fixtures import result_text
+from tpt_qt.stock.nextday_dialogs import DateSplitsDialog, RoadEndsDialog
 
 
-def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
+def test_the_controls_show_for_the_tasks_that_use_them(tab):
     tab.more_chart.button.setChecked(True)                  # (the rarely changed ones are folded)
     for mode in ("berth_make", "berth_next", "berth_round", "cwn_split", "berth_blank", "berth_compare",
                  "date_check"):
@@ -42,7 +42,7 @@ def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
         assert tab.next_ops.isVisibleTo(tab) == (mode == "berth_next"), mode
 
 
-def test_the_calendar_and_next_day_operators_go_into_the_settings(tab):  # noqa: F811
+def test_the_calendar_and_next_day_operators_go_into_the_settings(tab):
     tab.set_mode("berth_next")
     assert not tab.calendar.isChecked() and tab.next_ops.chosen() == []
     tab.next_ops.set_chosen(["TLGN"])
@@ -55,7 +55,7 @@ def test_the_calendar_and_next_day_operators_go_into_the_settings(tab):  # noqa:
     assert tab.next_ops.chosen() == ["TLGN"] and tab.calendar.isChecked()
 
 
-def test_the_cell_notes_and_only_changed_go_into_the_settings(tab):  # noqa: F811
+def test_the_cell_notes_and_only_changed_go_into_the_settings(tab):
     tab.set_mode("berth_round")
     assert not any(t.isChecked() for t in tab.cell_notes.values()) and not tab.only_changed.isChecked()
     tab.cell_notes["trains"].setChecked(True)
@@ -70,7 +70,7 @@ def test_the_cell_notes_and_only_changed_go_into_the_settings(tab):  # noqa: F81
     assert tab.only_changed.isChecked()
 
 
-def test_the_choices_go_into_the_settings(tab):  # noqa: F811
+def test_the_choices_go_into_the_settings(tab):
     tab.set_mode("berth_make")
     tab.next_from.setCurrentIndex(tab.next_from.findData("berths"))
     tab.split.setChecked(True)
@@ -85,7 +85,7 @@ def test_the_choices_go_into_the_settings(tab):  # noqa: F811
     assert tab.next_from.currentData() == "berths" and tab.split.isChecked() and tab.short_weeks.isChecked()
 
 
-def test_the_highlight_choices_go_into_the_settings(tab):  # noqa: F811
+def test_the_highlight_choices_go_into_the_settings(tab):
     tab.set_mode("berth_make")
     tab.split.setChecked(False)
     assert not tab.mark_splits.isEnabled() and not tab.act_colours.isEnabled()
@@ -104,7 +104,7 @@ def test_the_highlight_choices_go_into_the_settings(tab):  # noqa: F811
     assert tab.mark_acts.isChecked() and tab.split_all.isChecked() and tab.berth_act_colours == {"cet": "FF7C80"}
 
 
-def test_road_ends_and_date_splits_buttons_ask_for_the_xml_first(tab):  # noqa: F811
+def test_road_ends_and_date_splits_buttons_ask_for_the_xml_first(tab):
     tab.set_mode("berth_next")
     tab.road_ends.click()
     assert result_text(tab).startswith("Choose the Attune XML first")
@@ -174,7 +174,7 @@ def test_the_activity_colours_window(qtbot, yes):
     assert dlg.result_ == COLOURS
 
 
-def test_merging_shows_the_timings_side_then_the_diagramming_side(tab):  # noqa: F811
+def test_merging_shows_the_timings_side_then_the_diagramming_side(tab):
     from cwn_compare import stock_jobs
     tab.set_mode("reorder")
     tab.merge.setChecked(False)
@@ -189,7 +189,7 @@ def test_merging_shows_the_timings_side_then_the_diagramming_side(tab):  # noqa:
     assert stock_jobs.apart_text([], []) == ""
 
 
-def test_the_berthing_rule_choices_go_into_the_settings(tab):  # noqa: F811
+def test_the_berthing_rule_choices_go_into_the_settings(tab):
     tab.set_mode("berth_make")
     tab.mark_rules.setChecked(True)
     tab.berth_rule_files = ["C:/rules/TPR.pdf", "C:/rules/Book.docx"]
@@ -219,7 +219,7 @@ def test_the_berthing_rules_window(qtbot, yes):
     assert dlg.result_[1]["over"] == "CCC0DA"
 
 
-def test_the_station_books_notes_go_into_the_settings(tab):  # noqa: F811
+def test_the_station_books_notes_go_into_the_settings(tab):
     tab.set_mode("station")
     assert tab.book_notes.isVisibleTo(tab) and tab.book_notes.chosen() == []
     tab.book_notes.set_chosen(["trains"])

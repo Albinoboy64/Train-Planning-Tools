@@ -11,10 +11,10 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtWidgets import QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QMessageBox
 
-from rstools.statspack import choices  # noqa: E402
-from tpt_qt.statspack.tab import _version  # noqa: E402
+from rstools.statspack import choices
+from tpt_qt.statspack.tab import _version
 
 
 @pytest.fixture

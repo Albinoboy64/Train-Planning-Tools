@@ -146,7 +146,7 @@ def read_lines(path: str) -> List[str]:
         raise TovrError(str(exc)) from None
     except OSError as exc:
         raise TovrError(f"'{os.path.basename(path)}' could not be read ({exc}).") from None
-    except Exception:                                 # noqa: BLE001 - PDFium's own errors: a damaged file
+    except Exception:                                 # PDFium's own errors: a damaged file
         raise TovrError(f"'{os.path.basename(path)}' could not be read as a PDF. Print the changes report from "
                         "Attune to PDF again.") from None
 
@@ -1115,7 +1115,7 @@ def read_plans(paths: Sequence[str], log: Log = lambda _m: None) -> Plans:
                 plan = read_plan(path)
         except (StationBookError, OSError) as exc:
             raise TovrError(f"'{os.path.basename(path)}' could not be read as a plan ({exc}).") from None
-        except Exception as exc:                      # noqa: BLE001 - each reader's own errors, in plain words
+        except Exception as exc:                      # each reader's own errors, in plain words
             from .prints import PrintError
             if isinstance(exc, PrintError):
                 raise TovrError(str(exc)) from None

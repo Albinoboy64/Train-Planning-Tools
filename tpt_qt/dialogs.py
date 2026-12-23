@@ -402,7 +402,7 @@ class ErrorLogDialog(QDialog):
         from tpt_qt.widgets import fit_window
         fit_window(self, 860, 740)
 
-    def showEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         QTimer.singleShot(0, self, self.fit_summary)          # (its rows' height is known once they are drawn)
 

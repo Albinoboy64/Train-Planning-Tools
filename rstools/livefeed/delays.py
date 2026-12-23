@@ -1008,7 +1008,7 @@ def two_ranges(first: Found, second: Found) -> Tuple[List[str], List[list]]:
     runs_a, runs_b = _runs(first), _runs(second)
     service_of = {id(r): s for runs in (runs_a, runs_b) for s, r in runs.items()}
     trains: List[Tuple[Optional[Service], Optional[Service], str]] = [(sv, sv, "") for sv in runs_a if sv in runs_b]
-    by_dep = lambda r: (r.dep is None, r.dep or 0)                                  # noqa: E731
+    by_dep = lambda r: (r.dep is None, r.dep or 0)
     order = sorted((r for sv, r in runs_a.items() if sv not in runs_b), key=by_dep)  # (the same train in both: paired)
     later = sorted((r for sv, r in runs_b.items() if sv not in runs_a), key=by_dep)
     paired, gone, new = TC.pairs(order, later)

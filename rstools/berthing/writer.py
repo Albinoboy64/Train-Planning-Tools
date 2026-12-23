@@ -135,7 +135,7 @@ def note_text(cell: Cell, mark: Marking) -> str:
     lines = []
     told = cell.about
     if told is not None:
-        place = lambda t: mark.names.get(t, t)                                  # noqa: E731
+        place = lambda t: mark.names.get(t, t)
         if "units" in mark.notes and told.units:
             lines.append(" + ".join(told.units))
         if "units" in mark.notes and told.dates:

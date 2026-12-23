@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.trackmap.pdfmap import Label, MapPage, Track  # noqa: E402
+from rstools.trackmap.pdfmap import Label, MapPage, Track
 
 
 def test_line_names_are_read_from_labels_and_line_codes():

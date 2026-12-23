@@ -615,7 +615,7 @@ def lookup(north: float, apart: bool = False) -> Optional[Lookup]:
             from rstools import isolate
             try:
                 packed = isolate.run(fitted_packed, north, name="the line speeds")
-            except Exception:                           # noqa: BLE001 - (no helper process: fitted here instead)
+            except Exception:                           # (no helper process: fitted here instead)
                 packed = None
         if packed is None:
             packed = fitted_packed(north)

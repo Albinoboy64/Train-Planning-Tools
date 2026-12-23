@@ -214,7 +214,7 @@ class DataWindow(QDialog):
             try:
                 found, problems = dataupdates.check(email, password, stop=lambda: q.stopping,
                                                     progress=lambda t: q.put(("state", t)))
-            except Exception as exc:                     # noqa: BLE001 - shown (own words), else in the error log
+            except Exception as exc:                     # shown (own words), else in the error log
                 found, problems = [], [workers.problem(exc)]
             finally:
                 _BUSY.clear()
@@ -252,7 +252,7 @@ class DataWindow(QDialog):
         def work() -> None:
             try:
                 changes, problems = dataupdates.apply(found, progress=lambda t: q.put(("state", t)))
-            except Exception as exc:                     # noqa: BLE001 - shown (own words), else in the error log
+            except Exception as exc:                     # shown (own words), else in the error log
                 changes, problems = [], [workers.problem(exc)]
             finally:
                 _BUSY.clear()
@@ -334,7 +334,7 @@ def startup_check(window) -> None:
                 finally:
                     _BUSY.clear()
             q.put(("found", got))
-        except Exception:                                # noqa: BLE001 - offline / no access: quiet at start-up
+        except Exception:                                # offline / no access: quiet at start-up
             from rstools import errorlog
             errorlog.write("Data updates check at start-up: " + errorlog.format_exc())
         finally:

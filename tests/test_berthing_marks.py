@@ -11,10 +11,10 @@ from openpyxl.cell.rich_text import CellRichText
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_berthing import base_plan, make_chart, row_of, xml  # noqa: E402
+from test_berthing import base_plan, make_chart, row_of, xml
 
-from rstools.berthing import engine, layout  # noqa: E402
-from rstools.berthing.xmlread import BerthingError  # noqa: E402
+from rstools.berthing import engine, layout
+from rstools.berthing.xmlread import BerthingError
 
 GREEN = "92D050"
 

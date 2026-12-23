@@ -8,10 +8,10 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools.berthing import engine, nextday, unitorder as U  # noqa: E402
-from rstools.berthing.xmlread import read_xml  # noqa: E402
-from test_berthing import diagram, train, xml  # noqa: E402
-from test_nextday import NO_MODEL, PLACES, dead_end, split_plan  # noqa: E402
+from rstools.berthing import engine, nextday, unitorder as U
+from rstools.berthing.xmlread import read_xml
+from test_berthing import diagram, train, xml
+from test_nextday import NO_MODEL, PLACES, dead_end, split_plan
 
 ROAD = ("HOVEY36", "S3")
 

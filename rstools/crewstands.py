@@ -286,7 +286,7 @@ def run(xmls: Sequence[str], out_dir: str, name: str = "", weekdays: Sequence[in
     found = stands(parts, reliefs, least)
     try:
         platforms = osm.load().get("platforms", [])
-    except Exception:                       # noqa: BLE001 - the map only helps estimate the walks
+    except Exception:                       # the map only helps estimate the walks
         platforms = []
     walks = Walks(lists["walking"], lists["sign_on"], ST.load(), platforms)
     rows = [stand_row(s, walks) for s in found]

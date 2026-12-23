@@ -161,7 +161,7 @@ def _live_moved(self: MapPage) -> None:
             try:                                     # process: the window only draws them)
                 spots, marks = feed.spots_and_marks(plan_net, when, shown if due else None)
                 self.q.put(("live_spots", spots, plan_net, None, marks))
-            except Exception as exc:      # noqa: BLE001 - in the error log once; the trains stay where they were
+            except Exception as exc:      # in the error log once; the trains stay where they were
                 self.q.put(("live_spots", None, plan_net, exc, None))
         workers.start(place)
 
@@ -319,7 +319,7 @@ def live_on_diagram(self: MapPage, tr) -> None:
             maps = tuple(stored_maps())
             pages = kept[1] if kept is not None and kept[0] == maps else page_signals()
             self.q.put(("live_page", tr, (maps, pages), berth_pages(pages, tr.area, tr.berth, plates)))
-        except Exception as exc:          # noqa: BLE001 - in the error log; said in the status line
+        except Exception as exc:          # in the error log; said in the status line
             from rstools import errorlog
             errorlog.note_once("A train's track diagram could not be found", exc)
             self.q.put(("live_page", tr, None, None))

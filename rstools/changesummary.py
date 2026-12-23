@@ -258,7 +258,7 @@ def _mins(secs: int) -> str:
 def items_of(before_of: Callable[[int], List[TC.Run]], after_of: Callable[[int], List[TC.Run]],
              days: Iterable[int]) -> List[Item]:
     """Every train that changes, on the weekdays it changes the same way (TC.changes, weekday by weekday)."""
-    key = lambda c: (c.headcode, c.run.origin, c.run.dest, _hhmm(c.run.dep), c.kinds)      # noqa: E731
+    key = lambda c: (c.headcode, c.run.origin, c.run.dest, _hhmm(c.run.dep), c.kinds)
     return [Item(c, wds) for _k, c, wds in TC.grouped(before_of, after_of, days, key)]
 
 
@@ -743,7 +743,7 @@ def doc_changes(kind: str, old: Sequence[str], new: Sequence[str], log: Log) -> 
             from rstools.timetable.s4compare import compare_statements
             from rstools.timetable.section4 import read_statement
             cmp = compare_statements(read_statement(old, log), read_statement(new, log))
-    except Exception as exc:                # noqa: BLE001 - evidence only helps: the summary carries on without it
+    except Exception as exc:                # evidence only helps: the summary carries on without it
         log(f"Warning: the {'TPRs' if kind == 'TPR' else 'Section 4 documents'} could not be compared "
             f"({exc}); the summary carries on without them.")
         return []
@@ -825,7 +825,7 @@ def real_running(old_paths: Sequence[str], span, headcodes: Set[str], log: Log,
         picks = ", ".join(sorted({h[:4] for h in headcodes}))
         versions = delays.choose(plan, delays.parse_picks(picks))
         got, _unmatched = delays.live_days(versions, delays.dates_in(first, last, range(7)), records)
-    except Exception as exc:                # noqa: BLE001 - evidence only helps
+    except Exception as exc:                # evidence only helps
         log(f"Note: real running could not be read from Live's records ({exc}).")
         return None
     return Running(got, (first, last)) if got else None
@@ -1009,7 +1009,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
     try:
         from rstools.statspack.fleet import FleetTable
         fleet = FleetTable.load()
-    except Exception as exc:                # noqa: BLE001 - the seats only help
+    except Exception as exc:                # the seats only help
         fleet = None
         log(f"Warning: the fleet data could not be read ({exc}), so seats are not given.")
     runs_old = {wd: TC.runs(old.xmls, old.main, wd) for wd in days}
@@ -1049,7 +1049,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         from rstools.statspack import loadings as LD
         try:
             book, tip_crs = LD.read(list(loadings)), LD.tiploc_crs()
-        except Exception as exc:            # noqa: BLE001 - evidence only helps
+        except Exception as exc:            # evidence only helps
             log(f"Warning: the loading files could not be read ({exc}); the summary carries on without them.")
     running = None
     if real:
@@ -1059,7 +1059,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
     for p in reasons_from:
         try:
             reasons.update(read_reasons(p))
-        except Exception as exc:            # noqa: BLE001 - shown in the log; the summary carries on
+        except Exception as exc:            # shown in the log; the summary carries on
             log(f"Warning: the reasons in {os.path.basename(p)} could not be read ({exc}).")
     if reasons_from:
         try:
@@ -1166,7 +1166,7 @@ def _crew(where):
     try:
         from rstools.berthing.splitcrew import load_crew
         crew = load_crew(where)
-    except Exception:                       # noqa: BLE001 - crew turns only help
+    except Exception:                       # crew turns only help
         return None
     return crew if crew.read else None
 

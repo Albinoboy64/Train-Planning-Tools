@@ -4,12 +4,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QRectF  # noqa: E402
-from PySide6.QtQuick import QQuickView  # noqa: E402
-from PySide6.QtWidgets import QWidget  # noqa: E402
+from PySide6.QtCore import QRectF
+from PySide6.QtQuick import QQuickView
+from PySide6.QtWidgets import QWidget
 
-from tpt_qt import APP_TITLE, __version__, app as qt_app, shell, theme  # noqa: E402
-from tpt_qt.trackmap import sample, scene  # noqa: E402
+from tpt_qt import APP_TITLE, __version__, app as qt_app, shell, theme
+from tpt_qt.trackmap import sample, scene
 
 
 @pytest.fixture
@@ -114,7 +114,7 @@ def test_strokes_that_carry_on_share_mitred_corners():
     ink = (1, 2, 3)
     bend = [(0.0, 0.0, 10.0, 0.0, 2.0, ink), (10.0, 0.0, 10.0, 10.0, 2.0, ink)]
     pts = list(scene.quads(bend)[ink])
-    corners = lambda i: {(round(pts[j], 6), round(pts[j + 1], 6)) for j in range(i * 12, i * 12 + 12, 2)}  # noqa: E731
+    corners = lambda i: {(round(pts[j], 6), round(pts[j + 1], 6)) for j in range(i * 12, i * 12 + 12, 2)}
     first, second = corners(0), corners(1)
     assert {(9.0, 1.0), (11.0, -1.0)} <= first and {(9.0, 1.0), (11.0, -1.0)} <= second   # one band round the bend
     assert (10.0, 1.0) not in first and (10.0, -1.0) not in first                       # no square end sticking out

@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools.statspack import choices  # noqa: E402
+from rstools.statspack import choices
 
 
 # ------------------------------------------------------------------------------------------------ the rules

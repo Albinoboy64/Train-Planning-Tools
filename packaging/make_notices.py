@@ -18,7 +18,7 @@ import tempfile
 from typing import List, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_sbom import ROOT, runtime_pins  # noqa: E402
+from make_sbom import ROOT, runtime_pins
 
 SUMMARY = os.path.join(ROOT, "rstools", "assets", "THIRD_PARTY_NOTICES.txt")
 LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|authors)", re.I)

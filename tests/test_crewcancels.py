@@ -17,9 +17,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import crewcancels as CC  # noqa: E402
-from rstools.livefeed import runrecord  # noqa: E402
-from rstools.livefeed.model import Cancel  # noqa: E402
+from rstools import crewcancels as CC
+from rstools.livefeed import runrecord
+from rstools.livefeed.model import Cancel
 
 MON, TUE = dt.date(2026, 12, 14), dt.date(2026, 12, 15)
 WORK = [{"Print": "SNGX DVR", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "2C11", "Joins at": "06:00"},

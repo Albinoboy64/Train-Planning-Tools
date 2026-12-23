@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.network import credits  # noqa: E402
+from rstools.network import credits
 
 from shared_fixtures import ROOT, read_repo as _read
 

@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 pytest.importorskip("reportlab")
 pytest.importorskip("pypdfium2")
 
-from rstools.timetable import tovr  # noqa: E402
-import vpt_fixture  # noqa: E402
+from rstools.timetable import tovr
+import vpt_fixture
 
 REPORT = [
     "Attune Changes Report",

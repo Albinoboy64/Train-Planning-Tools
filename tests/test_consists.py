@@ -13,8 +13,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.statspack import consists as C  # noqa: E402
-from tests.test_statspack import opts, setup_plan  # noqa: E402
+from rstools.statspack import consists as C
+from tests.test_statspack import opts, setup_plan
 
 MON1, MON2, MON3, MON4, TUE = (dt.date(2026, 10, 19), dt.date(2026, 10, 26), dt.date(2026, 11, 2),
                               dt.date(2026, 11, 9), dt.date(2026, 10, 20))

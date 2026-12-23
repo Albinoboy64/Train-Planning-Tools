@@ -5,8 +5,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.livefeed import tsr  # noqa: E402
-from rstools.network import model  # noqa: E402
+from rstools.livefeed import tsr
+from rstools.network import model
 
 NOW = 1_800_000_000.0
 DAY = 86400.0

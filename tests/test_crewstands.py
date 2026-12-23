@@ -10,9 +10,9 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools import crewstands as CS  # noqa: E402
-from rstools.crew import compendium  # noqa: E402
-import test_robust as R  # noqa: E402
+from rstools import crewstands as CS
+from rstools.crew import compendium
+import test_robust as R
 
 
 @pytest.fixture

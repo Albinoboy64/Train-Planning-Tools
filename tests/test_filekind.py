@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import filekind  # noqa: E402
+from rstools import filekind
 
 
 def test_each_file_goes_to_its_home(tmp_path):

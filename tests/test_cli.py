@@ -520,7 +520,7 @@ def test_the_crowding_command(monkeypatch, tmp_path):
     assert q.source == "none" and q.dates == (dt.date(2026, 10, 18), dt.date(2026, 11, 14))
     assert q.operators == ("SNGX",)
     code, _out, err = _run(base + ["--operators", "GWR"])
-    assert code == 2 and "GWR is not SNGX, TLGN or Other" in err
+    assert code == 2 and "--operators takes SNGX, TLGN, Other, not GWR" in err
     code, _out, err = _run(["crowding", "--xml", f["l1.xlsx"], "--loadings", f["l1.xlsx"]])
     assert code == 2 and "is not an Attune XML (.xml)" in err
 

@@ -217,7 +217,7 @@ def show_train(self: MapPage, xml: str, train: str, day: Optional[int] = None, t
             self.q.put(("train", (pick, when, xml, follow, on, asked), ""))
         except (RouteError, TrackMapError) as exc:
             self.q.put(("train", None, str(exc)))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("train", None, errorlog.describe(exc)))
     workers.start(work)
@@ -347,7 +347,7 @@ def compare_train(self: MapPage, xml_a: str, xml_b: str, train: str, day: Option
             self.q.put(("compare", (cmp, d), ""))
         except (RouteError, TrackMapError) as exc:
             self.q.put(("train", None, str(exc)))
-        except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
             self.q.put(("train", None, errorlog.describe(exc)))
     workers.start(work)

@@ -12,9 +12,9 @@ from openpyxl.styles import Font, PatternFill
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from cwn_compare.engine import run  # noqa: E402
-from cwn_compare.options import Options  # noqa: E402
-from cwn_compare.meta import read_meta_file  # noqa: E402
+from cwn_compare.engine import run
+from cwn_compare.options import Options
+from cwn_compare.meta import read_meta_file
 
 HEAD = ["ID", "DAYS", "TIME", "PL", "DESTINATION", "UNIT", "AM", "PM", "DIAG", None, "FROM",
         None, "INWARDS", "ID", "LOC"]
@@ -1257,7 +1257,7 @@ def test_a_round_on_all_days_after_a_day_filtered_round_finds_no_false_new_train
     u[2][3] = "8"                         # Friday train: platform change
     res, _ = _run_pair(o, u, "fri1", days=[4])
     meta = read_meta_file(res["cwn"])
-    ids = lambda m: {b.base_id for s in m.sheets.values() for b in s.blocks}          # noqa: E731
+    ids = lambda m: {b.base_id for s in m.sheets.values() for b in s.blocks}
     assert "2u08bt" not in {i.lower() for i in ids(model_from_dict(meta["baseline"]))}
     d = os.path.dirname(res["cwn"])
     u2 = os.path.join(d, "u2.xlsx")

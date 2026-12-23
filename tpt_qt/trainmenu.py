@@ -50,7 +50,7 @@ def _crew_read() -> bool:
             _CREW_SEEN.clear()
             _CREW_SEEN[key] = load_crew().read
         return bool(_CREW_SEEN[key])
-    except Exception:                       # noqa: BLE001 - only greys an item
+    except Exception:                       # only greys an item
         return False
 
 
@@ -127,7 +127,7 @@ class _Jobs(QObject):
                 said = (f"{plural(len(rows), 'crew turn')} {'works' if len(rows) == 1 else 'work'} {t.headcode}."
                         if rows else f"No crew turn in the crew prints works {t.headcode}.")
                 self.q.put(("table", task_title, said, M.CREW_HEADS, rows))
-            except Exception as exc:          # noqa: BLE001 - said in the window, and in the error log
+            except Exception as exc:          # said in the window, and in the error log
                 from rstools import errorlog
                 self.q.put(("table", task_title, f"The {what} could not be read: {errorlog.describe(exc)}", (), []))
         workers.start(work)

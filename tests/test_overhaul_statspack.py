@@ -13,9 +13,10 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtWidgets import QAbstractButton, QLabel, QMessageBox  # noqa: E402
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QAbstractButton, QLabel, QMessageBox
 
-from rstools.statspack import choices  # noqa: E402
+from rstools.statspack import choices
 
 
 @pytest.fixture
@@ -72,8 +73,12 @@ def test_the_page_has_no_alt_letter_clashes_and_every_box_starts_on_one_line(tab
 
 def test_every_task_with_days_keeps_two_columns_at_the_default_size(tab, qtbot):
     """Look item 14: the capacity report dropped to one column at the default window size."""
-    if tab.window().width() < 1280:                      # (a screen too small for the default size, as the build
-        pytest.skip("the screen is smaller than the window's default size")     # machine's 1024 x 768)
+    window = tab.window()
+    window.hide()                                        # (kept off the screen, so a small one, as the build
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)               # machine's 1024 x 768, sets no limit)
+    window.resize(1280, 820)
+    window.show()
+    assert window.width() == 1280
     for mode in choices.MODES:
         tab.set_mode(mode)
         if choices.layout(mode).selection:

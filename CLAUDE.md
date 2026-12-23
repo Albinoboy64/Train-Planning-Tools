@@ -28,9 +28,9 @@
   `tests/conftest.py`), never checked against a limit, as a busy PC slows every test. A guard against a runaway
   search (a ReDoS, a quadratic join) may keep a wall-clock limit when it is at least 50 times what the code takes
   and the fault it catches takes minutes.
-- **Run the full suite only when it is useful** (about 3 minutes with `run_tests.py` as of 5.0.0: 2,976 tests,
+- **Run the full suite only when it is useful** (about 3 minutes with `run_tests.py` as of 5.0.26: about 3,230 tests,
   the window tests included, on the owner's 8-core Ryzen 7 7800X3D; 2¼ minutes for 2,323 tests at 4.37.20, and 3.5
-  to 6 minutes before 4.37.18). If the window tests show as skipped (about 320 fewer tests), the `.venv` has no Qt:
+  to 6 minutes before 4.37.18). If the window tests show as skipped (about 600 fewer tests), the `.venv` has no Qt:
   install the pinned packages as in *Working locally* below.
   - No code changed (only notes, the README, `CHANGELOG.md`, `CLAUDE.md`, comments or other prose): no checks are
     needed, apart from `pytest -q tests/test_release.py tests/test_audit.py` when the README's version history,
@@ -67,7 +67,7 @@
   import a changed module, directly or through the app's import-time imports, or name the changed file
   (`packaging/changed_tests.py`); a change to conftest, the requirements, `pyproject.toml` or `run_tests.py` runs
   everything, and prose runs nothing. `prepush.py` uses the same pick when the heavy run lock is taken.
-- **Flaky window tests** (stage 2): `.github/workflows/flaky-weekly.yml` runs the window tests five times in random
+- **Flaky window tests** (stage 2): `.github/workflows/flaky-weekly.yml` runs every file that drives the window five times in random
   order every Wednesday and opens a *Flaky test* issue for any test that fails only sometimes
   (`packaging/flaky_hunt.py run N OUT` / `report OUT`, which also runs locally).
 - **The sample files and Help > Check this PC...** (stage 2): `rstools/checkpc/samples.json.zst` holds made-up

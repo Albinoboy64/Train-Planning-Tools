@@ -11,12 +11,12 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from cwn_compare.stock_specs import BERTH_MODES, STOCK_TASKS  # noqa: E402
-from rstools.live import crosslinks  # noqa: E402
-from rstools.live.adapters import MODE_GROUPS  # noqa: E402
-from rstools.live.specs import FILES  # noqa: E402
-from rstools.statspack import choices as sp  # noqa: E402
-from rstools.timetable import choices as tt  # noqa: E402
+from cwn_compare.stock_specs import BERTH_MODES, STOCK_TASKS
+from rstools.live import crosslinks
+from rstools.live.adapters import MODE_GROUPS
+from rstools.live.specs import FILES
+from rstools.statspack import choices as sp
+from rstools.timetable import choices as tt
 
 LIVE_MODES = [m for _g, tasks in MODE_GROUPS for m, _l in tasks]
 GROUP_TOOL = {"Stock Tools": "stock", "Stats Pack": "stats", "Timing Tools": "timing"}

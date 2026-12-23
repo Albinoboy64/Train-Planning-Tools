@@ -90,7 +90,7 @@ class UpdateWindow(QDialog):
                     q.put(("found", updater.latest_release(token)))
                 except updater.UpdateError as exc:
                     q.put(("error", str(exc)))
-                except Exception:                        # noqa: BLE001 - anything unexpected still ends the check
+                except Exception:                        # anything unexpected still ends the check
                     from rstools import errorlog
                     errorlog.write("Update check: " + errorlog.format_exc())
                     q.put(("error", "Check the internet connection, then try again (Help > Check for updates...). "
@@ -168,7 +168,7 @@ class UpdateWindow(QDialog):
                 q.put(("downloaded", updater.download(rel, target, token, lambda f: q.put(("progress", f)))))
             except updater.UpdateError as exc:
                 q.put(("error", str(exc)))
-            except Exception:                            # noqa: BLE001
+            except Exception:
                 from rstools import errorlog
                 errorlog.write("Update download: " + errorlog.format_exc())
                 q.put(("error", f"{again} Details are in the error log."))
@@ -242,7 +242,7 @@ def startup_check(window) -> None:
     def work() -> None:
         try:
             q.put(("found", updater.latest_release(token)))
-        except Exception:                                # noqa: BLE001 - offline / no access: quiet at start-up
+        except Exception:                                # offline / no access: quiet at start-up
             pass
     workers.start(work, "tpt-update-startup")
 
@@ -264,7 +264,7 @@ def tidy_at_start(window) -> None:
             from rstools.livefeed import download
             remove_stale_temps(*[f for f in folders if f], settings_dir(), download.store_dir(),
                                dataupdates.pending_dir())
-        except Exception:                                # noqa: BLE001
+        except Exception:
             errorlog.write(errorlog.format_exc())
         updater.after_start(stamp)
     threading.Thread(target=work, name="tpt-tidy", daemon=True).start()

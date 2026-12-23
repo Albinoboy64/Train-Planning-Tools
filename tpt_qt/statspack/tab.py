@@ -64,7 +64,7 @@ def _version() -> str:
     try:
         from cwn_compare import __version__
         return __version__
-    except Exception:                                # noqa: BLE001
+    except Exception:
         return ""
 
 
@@ -845,7 +845,7 @@ class StatsTab(RunPage, QWidget):
                 try:
                     result = choices.read_trents(paths) if kind == "trent" else choices.read_xmls(paths)
                     self.q.put(("inputs", kind, token, result, None))
-                except Exception as exc:              # noqa: BLE001 - shown in the log and the note (unexpected
+                except Exception as exc:              # shown in the log and the note (unexpected
                     #                                    ones in the error log, never in Python's words)
                     failed = "The TRENT print could not be read" if kind == "trent" else "The XML could not be read"
                     self.q.put(("inputs", kind, token, None, workers.problem(exc, failed)))
@@ -971,11 +971,11 @@ class StatsTab(RunPage, QWidget):
         for a, b in zip(chain, chain[1:]):
             QWidget.setTabOrder(a, b)
 
-    def showEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         self.refresh_lists()
 
-    def changeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def changeEvent(self, event) -> None:
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and self.isVisible():
             self.refresh_lists()                     # (back from Settings: Fleet data or Corridors may have changed)
@@ -1153,7 +1153,7 @@ class StatsTab(RunPage, QWidget):
                 return                            # (Stop: the queue has said 'stopped' already)
             except StatsPackError as exc:
                 q.put(("error", str(exc)))
-            except Exception as exc:              # noqa: BLE001 - shown, and in the error log
+            except Exception as exc:              # shown, and in the error log
                 q.put(("error", errorlog.describe(exc)))
         workers.start(work)
 

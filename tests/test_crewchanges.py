@@ -15,9 +15,9 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools import crewchanges as CC  # noqa: E402
-from rstools.berthing import splitcrew as SC  # noqa: E402
-import test_changesummary as T  # noqa: E402
+from rstools import crewchanges as CC
+from rstools.berthing import splitcrew as SC
+import test_changesummary as T
 
 WORK = [
     {"Print": "p DVR", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Joins": "BTN",

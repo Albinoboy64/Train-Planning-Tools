@@ -9,10 +9,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QAbstractButton, QLineEdit  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QLineEdit
 
-from rstools.checkpc import check  # noqa: E402
-from tpt_qt import checkpc, workers  # noqa: E402
+from rstools.checkpc import check
+from tpt_qt import checkpc, workers
 
 
 @pytest.fixture

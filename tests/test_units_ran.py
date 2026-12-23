@@ -13,10 +13,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.statspack import units_ran as R  # noqa: E402
-from rstools.statspack.consists import Consists, Ran, Unit  # noqa: E402
-from tests.test_consists import write_archive  # noqa: E402
-from tests.test_statspack import opts, setup_plan  # noqa: E402
+from rstools.statspack import units_ran as R
+from rstools.statspack.consists import Consists, Ran, Unit
+from tests.test_consists import write_archive
+from tests.test_statspack import opts, setup_plan
 
 THU, FRI = dt.date(2026, 12, 3), dt.date(2026, 12, 4)
 

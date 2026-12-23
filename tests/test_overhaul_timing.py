@@ -11,12 +11,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QEvent, Qt  # noqa: E402
-from PySide6.QtWidgets import QDateEdit, QGroupBox, QMessageBox, QPushButton, QWidget  # noqa: E402
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import QDateEdit, QGroupBox, QMessageBox, QPushButton, QWidget
 
-from cwn_compare.options import Options  # noqa: E402
-from rstools.timetable import choices  # noqa: E402
-from tpt_qt import app as qt_app, shell, widgets  # noqa: E402
+from cwn_compare.options import Options
+from rstools.timetable import choices
+from tpt_qt import app as qt_app, shell, widgets
 
 
 @pytest.fixture

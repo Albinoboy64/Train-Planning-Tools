@@ -116,7 +116,7 @@ def shoot(out: str, label: str, theme_name: str, xml: str) -> int:
         on the glyphs already in Qt's glyph atlas (the first picture of a run came out a shade different from the
         same view taken later), so a frame drawn part way, at a time set by the helper threads, could change them."""
 
-        def eventFilter(self, obj: QObject, event: QEvent) -> bool:    # noqa: N802 (Qt's name)
+        def eventFilter(self, obj: QObject, event: QEvent) -> bool:
             return held[0] and event.type() == QEvent.Type.UpdateRequest
 
     hold = Hold()

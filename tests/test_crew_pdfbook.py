@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 pytest.importorskip("reportlab")
 pytest.importorskip("pypdfium2")
 
-from rstools.crew import compendium  # noqa: E402
+from rstools.crew import compendium
 
 COLS = (40, 140, 260, 380, 430, 560)        # column edges: Location, From, To, Mins, Remarks
 ROWS = [  # (location lines, from, to, mins); rules between rows except where noted

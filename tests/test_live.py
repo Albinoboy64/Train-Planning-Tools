@@ -421,7 +421,7 @@ def test_live_prints_status_names_the_kind_of_change_and_header_timing_checks():
         write_attune_pdf(a)
         write_attune_pdf(t, timing)
         write_attune_pdf(o, other)
-        by = lambda res, head: next(i for i in res.items if i.label.startswith(head))          # noqa: E731
+        by = lambda res, head: next(i for i in res.items if i.label.startswith(head))
         res = compute("prints", {"a": [a], "b": [t]})
         assert by(res, "1H05").status == "Timing change" and by(res, "1H05").state == "changed"
         res = compute("prints", {"a": [a], "b": [t]}, timing=False)                 # timing not checked

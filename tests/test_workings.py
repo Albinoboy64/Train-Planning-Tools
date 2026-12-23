@@ -9,9 +9,9 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import workings_fixture as wf  # noqa: E402
-from cwn_compare import engine, model, workings_berthing as wb  # noqa: E402
-from cwn_compare.options import Options  # noqa: E402
+import workings_fixture as wf
+from cwn_compare import engine, model, workings_berthing as wb
+from cwn_compare.options import Options
 
 
 def read(path):
@@ -110,7 +110,7 @@ def test_berthing_section_changes_are_highlighted_and_reported(tmp_path):
 
 
 def test_a_new_round_keeps_earlier_colours_and_berthing_lines(tmp_path):
-    foot = lambda t: {"MO": [("Platform 14", t), ("Platform 15", "EMPTY")]}      # noqa: E731
+    foot = lambda t: {"MO": [("Platform 14", t), ("Platform 15", "EMPTY")]}
     base = wf.make(str(tmp_path / "p1.xlsx"), "brighton", footer=foot("8 387 for 05 05 TO"))
     p2 = wf.make(str(tmp_path / "p2.xlsx"), "brighton", footer=foot("8 387 for 05 06 TO"))
     r1 = engine.run(Options(original=base, updated=p2, output_dir=str(tmp_path), output_name="r1"),
@@ -133,7 +133,7 @@ def test_a_new_round_keeps_earlier_colours_and_berthing_lines(tmp_path):
 
 
 def test_acwn_keeps_the_berthing_section_of_a_changed_tab(tmp_path):
-    foot = lambda t: {"MO": [("Platform 14", t)], "TO": [("Platform 14", "EMPTY")]}   # noqa: E731
+    foot = lambda t: {"MO": [("Platform 14", t)], "TO": [("Platform 14", "EMPTY")]}
     old = wf.make(str(tmp_path / "a.xlsx"), "victoria", footer=foot("8 387 for 05 05 TO"))
     new = wf.make(str(tmp_path / "b.xlsx"), "victoria", footer=foot("8 387 for 05 06 TO"))
     res = engine.run(Options(original=old, updated=new, output_type="acwn", output_dir=str(tmp_path),
@@ -163,7 +163,7 @@ def test_day_filter_and_batch_names_follow_the_day_tabs(tmp_path):
 
 def test_live_view_lists_trains_and_the_berthing_lines(tmp_path):
     from rstools.live import adapters
-    foot = lambda t: {"MO": [("Platform 14", t)]}                                 # noqa: E731
+    foot = lambda t: {"MO": [("Platform 14", t)]}
     old = wf.make(str(tmp_path / "a.xlsx"), "victoria", footer=foot("8 387 for 05 05 TO"))
 
     def edit(tab, rows):

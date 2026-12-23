@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import ttset as T  # noqa: E402
+from rstools import ttset as T
 
 
 def _leaf_fall_xml(monkeypatch, folder):

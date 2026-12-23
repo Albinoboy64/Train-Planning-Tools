@@ -11,8 +11,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.berthing import engine, rules as R  # noqa: E402
-from rstools.berthing.xmlread import Move, UnitDiagram  # noqa: E402
+from rstools.berthing import engine, rules as R
+from rstools.berthing.xmlread import Move, UnitDiagram
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
@@ -180,7 +180,7 @@ def test_a_12_car_700_where_it_must_not_be_planned():
                                        "rules sheet."
 
 
-def test_the_next_day_list_lists_broken_rules_and_every_rule_read(plan, tmp_path):  # noqa: F811
+def test_the_next_day_list_lists_broken_rules_and_every_rule_read(plan, tmp_path):
     """BI1 and BI2 (377/4, 4 cars each) berth together in Hove Yard road S3; the rule book says it holds 6."""
     book = docx(tmp_path / "rules.docx", ["HOVE YARD", "Southern", "Berthing Capacity:", "No 3 Sdg:", "06"])
     r = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths", rule_files=[book])
@@ -194,7 +194,7 @@ def test_the_next_day_list_lists_broken_rules_and_every_rule_read(plan, tmp_path
     assert any("break a berthing rule" in w for w in r.warnings)
 
 
-def test_the_chart_fills_units_that_break_a_rule(plan, tmp_path):  # noqa: F811
+def test_the_chart_fills_units_that_break_a_rule(plan, tmp_path):
     book = docx(tmp_path / "rules.docx", ["HOVE YARD", "Southern", "Berthing Capacity:", "No 3 Sdg:", "06"])
     r = engine.generate([str(plan / "plan.xml")], out_dir=str(plan), next_day="berths", rule_files=[book],
                         rule_colours=dict(R.RULE_COLOURS))

@@ -273,7 +273,7 @@ def part_rows(xmls, main, part, name: Name = lambda t: t, days: Optional[Iterabl
     common = part.shown().weekdays() & main.shown().weekdays()
     if days is not None:
         common &= set(days)
-    key = lambda c: (c.headcode, name(c.run.origin), name(c.run.dest), _hhmm(c.run.dep), c.what(),  # noqa: E731
+    key = lambda c: (c.headcode, name(c.run.origin), name(c.run.dest), _hhmm(c.run.dep), c.what(),
                      c.detail())
     return [Row(k[0], wds, k[1], k[2], k[3], k[4], k[5], c)
             for k, c, wds in grouped(lambda wd: get(main, wd), lambda wd: get(part, wd), common, key, name)]

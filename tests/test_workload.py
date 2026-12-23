@@ -8,8 +8,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import workload as W  # noqa: E402
-from test_berthing import diagram, train  # noqa: E402
+from rstools import workload as W
+from test_berthing import diagram, train
 
 D = datetime.date
 

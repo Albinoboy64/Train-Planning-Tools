@@ -15,10 +15,10 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.statspack.compare import compare_pack_files, read_pack  # noqa: E402
-from rstools.statspack.engine import (PackOptions, PlanInputs, compare_plans, build_pack,  # noqa: E402
+from rstools.statspack.compare import compare_pack_files, read_pack
+from rstools.statspack.engine import (PackOptions, PlanInputs, compare_plans, build_pack,
                                       StatsPackError, day_availability, load_plan, write_pack)
-from rstools.statspack.trent import TrentFormatError, parse_vehicle_layout  # noqa: E402
+from rstools.statspack.trent import TrentFormatError, parse_vehicle_layout
 
 HEADER = "     {dep} {num:<4}{days:<7}LTP    FROM - 13/12/2026   UNTIL - 15/05/2027" + " " * 32 + "FLEET   :{fleet}"
 COLS = "              AP  DP Arr    Dep                    Route                                         Mileage"
@@ -1125,7 +1125,7 @@ def test_missing_next_day_number_is_inferred_only_when_one_diagram_fits():
 def test_a_unit_that_berths_all_day_forms_the_diagram_that_leaves_after_it():
     from rstools.statspack.units import checks_report, follow_units
     with tempfile.TemporaryDirectory() as d:
-        stand = lambda loc: act(loc, "1", "00+00", "STABLD")                      # noqa: E731
+        stand = lambda loc: act(loc, "1", "00+00", "STABLD")
         lines = (diagram("SX", 10, "MO", "377/4", [move("BRGHTN", "", "1", "", "07.00", "1B10SX", "10(1)", 30.0, 30.0),
                                                    act("BRGHTN", "4", "08+00", "STABLD")], 30.0, 0.0)
                  + diagram("SX", 11, "TO", "377/4", [stand("BRGHTN")], 0.0, 0.0)

@@ -13,9 +13,9 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools import crowding as CR  # noqa: E402
-import test_berthing as B  # noqa: E402
-import test_loadings as L  # noqa: E402
+from rstools import crowding as CR
+import test_berthing as B
+import test_loadings as L
 
 WEEKDAYS = "NNYYYYYNN"          # Attune daysRun: Monday to Friday
 DATES = [dt.date(2026, 12, 14), dt.date(2026, 12, 15), dt.date(2026, 12, 16), dt.date(2026, 12, 17)]

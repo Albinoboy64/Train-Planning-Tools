@@ -348,7 +348,7 @@ def round_colour(path: str, token: int, q) -> None:
     try:
         from rstools.berthing.engine import unused_colour
         q.put(("roundcolour", token, path, unused_colour(path)))
-    except Exception:  # noqa: BLE001 - only a default colour
+    except Exception:  # only a default colour
         pass
 
 
@@ -383,7 +383,7 @@ def chart_layout(op: str, xmls: List[str], layout: str, q) -> None:
         q.put(("berth_layout", op, xmls, layout, engine.layout_sheets(layout, op), ""))
     except BerthingError as exc:
         q.put(("berth_layout", op, xmls, layout, None, str(exc)))
-    except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
+    except Exception as exc:              # shown, and the button is usable again
         q.put(("berth_layout", op, xmls, layout, None, errorlog.describe(exc)))
 
 
@@ -397,7 +397,7 @@ def road_ends(xmls: List[str], q) -> None:
         q.put(("road_ends", nextday.road_ends([read_xml(p, i) for i, p in enumerate(xmls)]), ""))
     except BerthingError as exc:
         q.put(("road_ends", None, str(exc)))
-    except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
+    except Exception as exc:              # shown, and the button is usable again
         q.put(("road_ends", None, errorlog.describe(exc)))
 
 
@@ -411,7 +411,7 @@ def date_splits(xmls: List[str], q, operator: str = "", short_weeks: bool = Fals
         q.put(("date_splits", engine.describe_date_splits(xmls, operator, short_weeks, layout_path), ""))
     except BerthingError as exc:
         q.put(("date_splits", None, str(exc)))
-    except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
+    except Exception as exc:              # shown, and the button is usable again
         q.put(("date_splits", None, errorlog.describe(exc)))
 
 

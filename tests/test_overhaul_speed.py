@@ -13,12 +13,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QEvent, Qt  # noqa: E402
-from PySide6.QtGui import QFont, QKeyEvent, QRawFont  # noqa: E402
-from PySide6.QtWidgets import QApplication, QGroupBox, QPushButton  # noqa: E402
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QFont, QKeyEvent, QRawFont
+from PySide6.QtWidgets import QApplication, QGroupBox, QPushButton
 
-from cwn_compare.options import Options  # noqa: E402
-from tpt_qt import app as qt_app, dialogs, shell, theme, widgets, workers  # noqa: E402
+from cwn_compare.options import Options
+from tpt_qt import app as qt_app, dialogs, shell, theme, widgets, workers
 
 from shared_fixtures import ROOT
 

@@ -12,10 +12,10 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from cwn_compare import stock_jobs, stock_state  # noqa: E402
-from cwn_compare.options import Options  # noqa: E402
-from cwn_compare.stock_specs import BERTH_MODES, OTHER_ROW, STOCK_TASKS  # noqa: E402
-from shared_fixtures import result_text  # noqa: E402
+from cwn_compare import stock_jobs, stock_state
+from cwn_compare.options import Options
+from cwn_compare.stock_specs import BERTH_MODES, OTHER_ROW, STOCK_TASKS
+from shared_fixtures import result_text
 
 
 def test_every_task_shows_its_own_cards_and_run_button(tab):

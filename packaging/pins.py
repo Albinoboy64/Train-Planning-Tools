@@ -101,7 +101,7 @@ def select(pins: Sequence[Pin], only: Optional[Iterable[str]] = None, without: I
 def pypi_hashes(name: str, version: str) -> List[str]:
     """The SHA-256 of every file of that release on PyPI (wheels for every platform, and the source), sorted."""
     url = f"https://pypi.org/pypi/{norm(name)}/{version}/json"
-    with urllib.request.urlopen(url, timeout=60) as resp:            # noqa: S310 (a fixed https URL)
+    with urllib.request.urlopen(url, timeout=60) as resp:            # (a fixed https URL)
         data = json.load(resp)
     hashes = sorted({f["digests"]["sha256"] for f in data.get("urls", []) if f.get("digests", {}).get("sha256")})
     if not hashes:

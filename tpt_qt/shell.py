@@ -96,7 +96,7 @@ class _InputWatch(QObject):
         super().__init__(timer)
         self.timer = timer
 
-    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
+    def eventFilter(self, obj, event) -> bool:
         if event.type() in self.INPUT and self.timer.isActive() and self.timer.remainingTime() < PREBUILD_QUIET:
             self.timer.start(PREBUILD_QUIET)
         return False
@@ -580,7 +580,7 @@ class MainWindow(QMainWindow):
         from rstools import errorlog, rules
         try:
             text = rules.new_timetable_reminder(start)
-        except Exception:                                # noqa: BLE001 - only a reminder: logged, never in the way
+        except Exception:                                # only a reminder: logged, never in the way
             errorlog.write(errorlog.format_exc())
             return None
         if not text:
@@ -758,7 +758,7 @@ class MainWindow(QMainWindow):
             return
         try:
             page.set_state(state)                                                     # type: ignore[attr-defined]
-        except Exception:                            # noqa: BLE001 - a damaged entry must not break the app
+        except Exception:                            # a damaged entry must not break the app
             from rstools import errorlog
             errorlog.write(f"Saved settings '{name}' not loaded: " + errorlog.format_exc())
             QMessageBox.critical(self, APP_TITLE, f"The saved settings '{name}' could not be loaded.\n\n"
@@ -797,15 +797,15 @@ class MainWindow(QMainWindow):
         return True
 
     # ------------------------------------------------------------------------------------------------ drops
-    def dragEnterEvent(self, event) -> None:    # noqa: N802
+    def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
 
-    def dragMoveEvent(self, event) -> None:    # noqa: N802
+    def dragMoveEvent(self, event) -> None:
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
 
-    def dropEvent(self, event) -> None:    # noqa: N802
+    def dropEvent(self, event) -> None:
         """Files dropped anywhere on the window go to the page shown (its take_files); the keyboard focus stays
         where it was (Qt moves no focus while dragging)."""
         paths = [os.path.normpath(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
@@ -855,7 +855,7 @@ class MainWindow(QMainWindow):
     def place(self) -> str:
         return bytes(self.saveGeometry().toBase64().data()).decode("ascii")
 
-    def showEvent(self, event) -> None:    # noqa: N802
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         self.host.attach()
         theme.apply_title_bar(self, self.opts.theme)
@@ -911,12 +911,12 @@ class MainWindow(QMainWindow):
             self.prebuild_switch = False
             self.setUpdatesEnabled(True)
 
-    def changeEvent(self, event) -> None:    # noqa: N802
+    def changeEvent(self, event) -> None:
         super().changeEvent(event)
         if event.type() == event.Type.ActivationChange and self.isActiveWindow() and self.host.has_failed():
             self.host.clear()                        # a failure shown on the taskbar button has been seen
 
-    def nativeEvent(self, event_type, message):    # noqa: N802
+    def nativeEvent(self, event_type, message):
         result = self.host.native(event_type, message)
         if result is not None:
             return True, result
@@ -934,7 +934,7 @@ class MainWindow(QMainWindow):
             if alive(win) and getattr(win.page, "window_", None) is self:
                 win.close()
 
-    def closeEvent(self, event) -> None:    # noqa: N802
+    def closeEvent(self, event) -> None:
         if self.running() and QMessageBox.question(self, APP_TITLE, "A run is in progress. Stop it and close?") != \
                 QMessageBox.StandardButton.Yes:
             event.ignore()

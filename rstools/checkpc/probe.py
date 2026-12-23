@@ -33,7 +33,7 @@ def _https(url: str, timeout: float) -> Tuple[bool, str]:
     """Reached when the server answers at all (any HTTP status: a 401 or 404 still came through the network)."""
     req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "TrainPlanningTools-check"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout):        # noqa: S310 - fixed https addresses only
+        with urllib.request.urlopen(req, timeout=timeout):        # fixed https addresses only
             return True, ""
     except urllib.error.HTTPError:
         return True, ""
@@ -124,7 +124,7 @@ def save_seconds(folder: str, source: str) -> Optional[float]:
 # ------------------------------------------------------------------------------------------------ start-up
 def _visible_window(pid: int) -> bool:
     """Whether the process has a visible top-level window (Windows only)."""
-    user32 = ctypes.windll.user32                                     # type: ignore[attr-defined]
+    user32 = ctypes.windll.user32
     found = [False]
     proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
 
@@ -194,7 +194,7 @@ def pc_facts() -> List[Tuple[str, str]]:
                         ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
                         ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
         m = MEM(dwLength=ctypes.sizeof(MEM))
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):          # type: ignore[attr-defined]
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
             facts.append(("Memory", f"{m.ullTotalPhys / 1e9:.0f} GB, {m.dwMemoryLoad}% in use"))
     return facts
 

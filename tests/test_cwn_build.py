@@ -8,10 +8,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from cwn_compare import fromxml as FX  # noqa: E402
-from rstools.berthing.xmlread import read_xml  # noqa: E402
-from test_berthing import WEEKDAYS, diagram, train, xml  # noqa: E402
-import vpt_fixture  # noqa: E402
+from cwn_compare import fromxml as FX
+from rstools.berthing.xmlread import read_xml
+from test_berthing import WEEKDAYS, diagram, train, xml
+import vpt_fixture
 
 MON_TO_THU = "NNYYYYNNN"
 FRI = "NNNNNNYNN"

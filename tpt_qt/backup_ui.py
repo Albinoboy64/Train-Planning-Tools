@@ -51,7 +51,7 @@ class BackupWatch(QObject):
                 self.q.put(("done", backup.make(folder), ""))
             except backup.BackupError as exc:
                 self.q.put(("done", "", str(exc)))
-            except Exception as exc:                  # noqa: BLE001 - else no backup again this session (busy kept)
+            except Exception as exc:                  # else no backup again this session (busy kept)
                 from rstools import errorlog
                 errorlog.note_once("Today's backup", exc)
                 self.q.put(("done", "", "An unexpected problem stopped it. The details are in the error log."))

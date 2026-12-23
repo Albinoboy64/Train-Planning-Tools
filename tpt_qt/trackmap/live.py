@@ -305,7 +305,7 @@ class LiveFeed(QObject):
             ref = model.Reference.read(got["SMART"], got["CORPUS"])
             ref.files = (got["SMART"], got["CORPUS"])     # (read again by Live's helper process)
             self.q.put(("ref", ref, live, "", " ".join(missed)))
-        except Exception as exc:          # noqa: BLE001 - shown (a file check's own words), else logged
+        except Exception as exc:          # shown (a file check's own words), else logged
             self.q.put(("ref", None, live, workers.problem(exc, "Network Rail's reference files could not be "
                                                                 "read")))
 
@@ -348,7 +348,7 @@ class LiveFeed(QObject):
             folder = os.path.dirname(schedule.day_path(day))   # (Live's helper process reads them there itself)
             self.apart.kept_day(day.isoformat(), plans, folder)
             self.q.put(("plans", {p.uid: p for p in plans}, live, "", bad, day, {p.uid: p for p in before}, fresh))
-        except Exception as exc:              # noqa: BLE001 - said (the fetch's own words), else in the error log
+        except Exception as exc:              # said (the fetch's own words), else in the error log
             self.q.put(("plans", {}, live, workers.problem(exc), set(), day, {}, fresh))
 
     def _plans_in(self, plans: dict, live, error: str, bad: set, day=None, before: Optional[dict] = None,
@@ -531,7 +531,7 @@ class LiveFeed(QObject):
             try:                                  # (the two-year record: a day once it has ended)
                 runrecord.add_cancels(cancels)
                 runrecord.add_ended_days()
-            except Exception as exc:              # noqa: BLE001 - audit 5: a damaged record must not stop the
+            except Exception as exc:              # audit 5: a damaged record must not stop the
                 from rstools import errorlog      # signalling and the recording below from being kept
                 errorlog.note_once("The two-year running record could not be added to", exc)
             if signalling is not None:

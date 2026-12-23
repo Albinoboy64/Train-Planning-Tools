@@ -34,7 +34,7 @@ def graphics(quick) -> Dict[str, str]:
             device = rhi.driverInfo().deviceName
             raw = device.data() if hasattr(device, "data") else device         # (a QByteArray)
             said["Graphics"] = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
-        except Exception:    # noqa: BLE001 - a name the report can go without
+        except Exception:    # a name the report can go without
             pass
     if "software" in said["Drawn by"] or "Basic Render" in said.get("Graphics", ""):
         said["Drawn by"] += " – slow"

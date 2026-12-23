@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.trackmap.pdfmap import Label, MapPage, Track  # noqa: E402
+from rstools.trackmap.pdfmap import Label, MapPage, Track
 
 LOCS = {"VICTRIE": "London Victoria", "VICTRIC": "London Victoria (C)", "VICTCS": "Victoria C.H.S.",
         "BTN": "Brighton", "BTNWALL": "Brighton Wall Siding", "LEWES": "Lewes (E)"}

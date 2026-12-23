@@ -133,7 +133,7 @@ class MapCorner(QQuickPaintedItem):
         return dict(self.BUTTONS).get(name, "")
 
     # drawing
-    def paint(self, p: QPainter) -> None:    # noqa: D102 (Qt's)
+    def paint(self, p: QPainter) -> None:
         c = self.colours
         if not c:
             return
@@ -197,7 +197,7 @@ class MapCorner(QQuickPaintedItem):
         y = min(max(pos.y(), o.top()), o.bottom()) - o.top()
         self.centreOn.emit(x / self.k, y / self.k)
 
-    def mousePressEvent(self, event) -> None:    # noqa: N802
+    def mousePressEvent(self, event) -> None:
         pos = event.position()
         name = self._button_at(pos)
         if name:
@@ -207,21 +207,21 @@ class MapCorner(QQuickPaintedItem):
             self._centre(pos)
         event.accept()
 
-    def mouseMoveEvent(self, event) -> None:    # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         if self._dragging:
             self._centre(event.position())
 
-    def mouseReleaseEvent(self, event) -> None:    # noqa: N802
+    def mouseReleaseEvent(self, event) -> None:
         self._dragging = False
 
-    def hoverMoveEvent(self, event) -> None:    # noqa: N802
+    def hoverMoveEvent(self, event) -> None:
         hot = self._button_at(event.position())
         if hot != self._hot:
             self._hot = hot
             self.hint.emit(self.tip(hot))
             self.update()
 
-    def hoverLeaveEvent(self, event) -> None:    # noqa: N802
+    def hoverLeaveEvent(self, event) -> None:
         if self._hot:
             self._hot = ""
             self.hint.emit("")
@@ -281,7 +281,7 @@ class HoverCard(QQuickPaintedItem):
         self.key = None
         self.setVisible(False)
 
-    def paint(self, p: QPainter) -> None:    # noqa: D102 (Qt's)
+    def paint(self, p: QPainter) -> None:
         c = self.colours
         if not c or not self.rows:
             return
@@ -348,7 +348,7 @@ class MapHint(QQuickPaintedItem):
             self.setWidth(parent.width())
             self.setHeight(parent.height())
 
-    def paint(self, p: QPainter) -> None:     # noqa: D401 (Qt's name)
+    def paint(self, p: QPainter) -> None:
         w, h = self.width(), self.height()
         width = min(self.WIDTH, max(w - 2 * MARGIN, 1.0))
         title_font, text_font = self.fonts
@@ -407,7 +407,7 @@ class Credit(QQuickPaintedItem):
         self.setPosition(QPointF(0, parent.height() - h))
         self.setVisible(bool(self.lines))
 
-    def paint(self, p: QPainter) -> None:     # noqa: D401 (Qt's name)
+    def paint(self, p: QPainter) -> None:
         back = QColor(self.colours.get("background", "#FFFFFF"))
         back.setAlpha(190)
         p.fillRect(QRectF(0, 0, self.width(), self.height()), back)

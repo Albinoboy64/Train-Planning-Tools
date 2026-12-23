@@ -14,9 +14,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import stationbook as SB  # noqa: E402
-from rstools.livefeed import delays as D, hsp  # noqa: E402
-from rstools.livefeed.model import Movement  # noqa: E402
+from rstools import stationbook as SB
+from rstools.livefeed import delays as D, hsp
+from rstools.livefeed.model import Movement
 
 DAY = dt.date(2026, 11, 2)                      # a Monday (GMT)
 SUMMER = dt.date(2026, 6, 1)                    # a Monday (BST)
@@ -27,7 +27,7 @@ def _t(hhmm: str) -> int:
 
 
 def call(loc, arr=None, arr_pub=None, dep=None, dep_pub=None, stops=True, passenger=True):
-    s = lambda v: _t(v) if v else None             # noqa: E731
+    s = lambda v: _t(v) if v else None
     return SB.Call(loc, s(arr), s(arr_pub), s(dep), s(dep_pub), "", stops, passenger)
 
 

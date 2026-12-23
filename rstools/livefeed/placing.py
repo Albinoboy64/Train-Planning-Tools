@@ -333,7 +333,7 @@ class Apart:
         try:
             self._pool = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"),
                                              initializer=isolate._below_normal)
-        except Exception:      # noqa: BLE001 - placed in the window's process instead
+        except Exception:      # placed in the window's process instead
             self.fails = FAILS_MOST
             return False
         pools.track(self._pool)                          # (closing the window ends it: pools.stop_all)
@@ -347,7 +347,7 @@ class Apart:
             return False
         try:
             error = first.exception()
-        except BaseException as exc:     # noqa: BLE001 - (cancelled as the helper ended)
+        except BaseException as exc:     # (cancelled as the helper ended)
             error = exc
         if error is None:
             return True
@@ -393,7 +393,7 @@ class Apart:
             raise HelperClosed("Live's helper process has ended")
         try:
             return pool.submit(step, job).result(timeout=TIMEOUT)
-        except BaseException as exc:     # noqa: BLE001 - any failure: what the helper was told is not known now,
+        except BaseException as exc:     # any failure: what the helper was told is not known now,
             if self._closed:             # so a new one is told everything (a closed one stays closed)
                 raise HelperClosed("Live's helper process has ended") from exc
             self._failed()

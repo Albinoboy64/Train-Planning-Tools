@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.livefeed import servicecodes as sc  # noqa: E402
+from rstools.livefeed import servicecodes as sc
 
 HEAD = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<ns2:TSCData xmlns:ns2="http://tempuri.org/XMLSchema.xsd">\n')

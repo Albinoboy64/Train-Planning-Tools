@@ -20,10 +20,10 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools import robust as R  # noqa: E402
-from rstools.livefeed import delays as D  # noqa: E402
-from rstools.livefeed.model import Movement  # noqa: E402
-import test_berthing as B  # noqa: E402
+from rstools import robust as R
+from rstools.livefeed import delays as D
+from rstools.livefeed.model import Movement
+import test_berthing as B
 
 WEEKDAYS = "NNYYYYYNN"
 DAYS = [dt.date(2026, 12, 14) + dt.timedelta(n) for n in range(5)]

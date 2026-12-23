@@ -6,7 +6,7 @@ target-version = "py315"
 extend-exclude = ["build", "dist"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "B"]
+select = ["E", "F", "W", "B", "RUF100"]     # (RUF100: a noqa that does nothing)
 ignore = [
     "B904",   # 'raise ... from err': the app's own error messages replace the library's on purpose
     "B905",   # zip() without strict=: several zips pair lists of deliberately different lengths
@@ -22,12 +22,13 @@ python_version = "3.15"
 platform = "win32"          # the app is built for Windows (ctypes.windll, winreg)
 ignore_missing_imports = true
 warn_unused_configs = true
+warn_unused_ignores = true
 files = ["cwn_compare", "rstools", "tpt_qt", "TrainPlanningTools.py", "packaging"]
 exclude = ['packaging/vulture_whitelist\.py$']   # names only, for vulture: not code to check
 check_untyped_defs = true    # every function's body is checked, the window modules' too (LOW-99)
 
 [tool.coverage.run]
-source = ["cwn_compare", "rstools", "tpt_qt"]
+source = ["cwn_compare", "rstools", "tpt_qt", "TrainPlanningTools"]      # (readers run in helper processes are not seen)
 branch = false
 
 [tool.coverage.report]

@@ -172,7 +172,7 @@ def pdf_pages(path: str, mask) -> Dict[str, Any]:
 
 def text_lines(path: str, mask) -> Dict[str, Any]:
     opener = gzip.open if path.endswith(".gz") else open
-    with opener(path, "rt", encoding="utf-8", errors="replace") as f:       # type: ignore[operator]
+    with opener(path, "rt", encoding="utf-8", errors="replace") as f:
         return {"(text)": [mask(x.rstrip("\n")) for x in f]}
 
 
@@ -187,7 +187,7 @@ def read_output(path: str, mask) -> Dict[str, Any]:
             return pdf_pages(path, mask)
         if ext in ("csv", "txt", "json", "gz"):
             return text_lines(path, mask)
-    except Exception as exc:                # noqa: BLE001 - a file the check cannot read is itself a finding
+    except Exception as exc:                # a file the check cannot read is itself a finding
         return {"(unreadable)": [f"{type(exc).__name__}: {exc}"]}
     return {"(bytes)": [os.path.getsize(path)]}
 

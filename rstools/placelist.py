@@ -356,7 +356,7 @@ def add_real(rows: Sequence[Row], q: Query, key: str, progress: Progress, log: L
         notes += hsp_notes
     stood: Dict[Tuple[object, str], List[float]] = defaultdict(list)
     seen: Set[Tuple[object, str, _dt.date]] = set()
-    for day in sorted(days, key=lambda d: d.source != DL.HSP):                      # type: ignore[attr-defined]
+    for day in sorted(days, key=lambda d: d.source != DL.HSP):
         same = [v for v in vs if v.service == day.service]                          # type: ignore[attr-defined]
         if len(same) > 1:           # (versions alike in headcode, ends and times: the one running that day)
             same = winners(running_on_all(same, day.date)) or same

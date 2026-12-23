@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Sequence
 
 from rstools.days import DAYS
-from .units_model import DayDiagram, UnitWeek  # noqa: F401
+from .units_model import DayDiagram, UnitWeek
 
 
 FUEL_LIMIT = 48 * 60          # minutes: a diesel unit must be fuelled at least this often

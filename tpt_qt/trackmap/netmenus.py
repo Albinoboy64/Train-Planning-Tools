@@ -167,7 +167,7 @@ def _load_national(self: MapPage) -> None:
                 nat = national.load_today()          # read, or each full collection looked through them all,
                 if nat is not None:                  # holding the window for 200 ms; rstools.quietgc)
                     nat.busiest()                    # (worked out once, with the points placed wrongly)
-        except Exception as exc:      # noqa: BLE001 - in the error log; the map shows the routes without it
+        except Exception as exc:      # in the error log; the map shows the routes without it
             from rstools import errorlog
             errorlog.note_once("Network Rail's timetable could not be read", exc)
             nat = None
@@ -327,7 +327,7 @@ def late_running(self: MapPage) -> None:
             from rstools import errorlog
             errorlog.note_once("Late running report", exc)
             self.q.put(("late", "", errorlog.file_problem(exc) or save_failed("The late running report", folder)))
-        except Exception as exc:                # noqa: BLE001 - shown, and in the error log
+        except Exception as exc:                # shown, and in the error log
             from rstools import errorlog
             self.q.put(("late", "", errorlog.describe(exc)))
     workers.start(work)

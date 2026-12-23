@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import changehistory as H  # noqa: E402
+from rstools import changehistory as H
 
 SX = (0, 1, 2, 3, 4)
 

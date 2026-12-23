@@ -136,7 +136,7 @@ class TimingTab(RunPage, QWidget):
         col = self.page_scroll.left_col
         col.setMaximumWidth(max(self.fontMetrics().height() * COLUMN_EMS, col.minimumSizeHint().width()))
 
-    def changeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+    def changeEvent(self, event) -> None:
         super().changeEvent(event)
         kind = event.type()
         if kind == QEvent.Type.FontChange:
@@ -1278,7 +1278,7 @@ class TimingTab(RunPage, QWidget):
                                                      log=lambda m: q.put(("log", m, None)))
                     lines, summary, nwarn = choices.section4_summary(res, st)
                     q.put(("s4done", path, lines, summary, nwarn, start))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc, readers=False)))
         elif mode == choices.RUNNING:
             query = choices.running_inputs(state)
@@ -1295,7 +1295,7 @@ class TimingTab(RunPage, QWidget):
                     q.put(("rndone", path, summary, warning))
                 except HspError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.DELAYS:
             query = choices.delays_query(state)
@@ -1310,7 +1310,7 @@ class TimingTab(RunPage, QWidget):
                     q.put(("dldone", res.path, res.summary, res.warning))
                 except DelayError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.CHANGES:
             for k in ("old", "new"):
@@ -1336,7 +1336,7 @@ class TimingTab(RunPage, QWidget):
                     q.put(("csdone", res.path, said, "; ".join(warns)))
                 except SummaryError as exc:
                     q.put(("error", str(exc)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.CHECK:
             cc, periods, source = choices.check_inputs(state), choices.check_periods(state), state["cc_source"]
@@ -1355,7 +1355,7 @@ class TimingTab(RunPage, QWidget):
                     q.put(("ccdone", res.path, res.summary, ""))
                 except (CheckError, DelayError, HspError) as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.CROWDING:
             crowd = choices.crowding_query(state)
@@ -1374,7 +1374,7 @@ class TimingTab(RunPage, QWidget):
                     q.put(("crdone", res.path, res.workbook, res.summary))
                 except (CrowdingError, DelayError, HspError) as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.ROBUST:
             robust_q = choices.robust_query(state)
@@ -1394,7 +1394,7 @@ class TimingTab(RunPage, QWidget):
                     q.put(("rbdone", res.path, res.workbook, res.summary))
                 except (RobustError, DelayError, HspError) as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.WORK:
             wk = choices.work_inputs(state)
@@ -1412,7 +1412,7 @@ class TimingTab(RunPage, QWidget):
                     q.put(("wkdone", res.path, res.summary, "; ".join(res.warnings)))
                 except WorkError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.RSID:
             rs = choices.rsid_inputs(state)
@@ -1429,7 +1429,7 @@ class TimingTab(RunPage, QWidget):
                     q.put(("rsdone", res.path, res.summary, "; ".join(res.warnings)))
                 except RsidError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.TOVR:
             for key, p in files.items():
@@ -1453,7 +1453,7 @@ class TimingTab(RunPage, QWidget):
                                    edits=edits, leave=leave)
                     q.put(("tvdone", res.path, res.summary,
                            len(res.warnings) + sum(c.startswith("No entry") for c in res.checked)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.ASSOC:
             for key, p in files.items():
@@ -1466,7 +1466,7 @@ class TimingTab(RunPage, QWidget):
                                     log=lambda m: q.put(("log", m, None)),
                                     progress=lambda f, m: q.put(("prog", f, m)))
                     q.put(("asdone", res.path, res.summary, choices.associations_issues(res)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         else:
             first, second = choices.unique(split_paths(state["a"])), choices.unique(split_paths(state["b"]))
@@ -1483,7 +1483,7 @@ class TimingTab(RunPage, QWidget):
                                       log=lambda m: q.put(("log", m, None)),
                                       passenger_only=pax, highlight_pdfs=hl)
                     q.put(("done", res))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                except Exception as exc:          # shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         self.save_settings()
         self.window_.save_app_settings()
@@ -1583,7 +1583,7 @@ class TimingTab(RunPage, QWidget):
                          (r.before[:1].upper() + r.before[1:]) if r.before else "") for r in got.rows]
                 q.put(("tvread", files["report"], rows, load_review(files["report"]),
                        nwarn))
-            except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+            except Exception as exc:          # shown (choices.readable_error)
                 q.put(("error", choices.readable_error(exc)))
         self._ran = (choices.TOVR, self.box_texts())
         self._begin()

@@ -22,7 +22,7 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
 
-from tpt_qt import APP_TITLE, __version__  # noqa: E402
+from tpt_qt import APP_TITLE, __version__
 
 ORG = "TrainPlanningTools"
 
@@ -101,7 +101,7 @@ def _excepthook(kind, value, tb) -> None:
     try:
         from PySide6.QtWidgets import QApplication, QMessageBox
         QMessageBox.critical(QApplication.activeWindow(), APP_TITLE, message)     # over the window in use
-    except Exception:            # noqa: BLE001 - no window to show it in: the log has it
+    except Exception:            # no window to show it in: the log has it
         print(message, file=sys.stderr)
 
 
@@ -178,7 +178,7 @@ def selftest(report=None) -> int:
         from rstools import isolate
         if isolate.run(os.getpid, name="the self-test") == os.getpid():
             problems.append("no helper process was started (track map PDFs would be read in the window's process)")
-    except Exception as exc:                 # noqa: BLE001 - the selftest reports whatever went wrong
+    except Exception as exc:                 # the selftest reports whatever went wrong
         problems.append(f"{type(exc).__name__}: {exc}")
     for p in problems:
         say(f"Error: {p}")

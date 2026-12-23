@@ -289,7 +289,7 @@ def _causes(xmls: Sequence[str], spans, log: Callable[[str], None]) -> Dict[str,
     from rstools import splitcause as SC
     try:
         found = SC.details(SC.from_xml(list(xmls)), spans)
-    except Exception as exc:                # noqa: BLE001 - the parts stand without their causes
+    except Exception as exc:                # the parts stand without their causes
         log(f"Note: the date split parts' likely causes could not be worked out ({exc}).")
         return {}
     out = {}

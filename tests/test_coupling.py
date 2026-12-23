@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools import coupling  # noqa: E402
+from rstools import coupling
 
 
 def diag(key, start, end, train="5B65", days=(1,)):

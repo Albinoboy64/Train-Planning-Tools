@@ -506,7 +506,7 @@ class NetworkView(QWidget):
                 if gone.is_set():
                     return
                 self._bg_queue.put(("background", asked, shapes.render(box, size, scale, colours), box, shapes))
-            except Exception as exc:                     # noqa: BLE001 - logged; the next view is painted again
+            except Exception as exc:                     # logged; the next view is painted again
                 from tpt_qt.trackmap.basemap import Stopped
                 if isinstance(exc, Stopped):
                     return                               # (the view has gone: nothing to paint for)
@@ -674,7 +674,7 @@ class NetworkView(QWidget):
             from rstools.network import overlays
             try:
                 look = overlays.layer(source, north, apart=True)   # (TPS's fit: in a helper process)
-            except Exception as exc:                     # noqa: BLE001 - logged; shown as nothing to draw
+            except Exception as exc:                     # logged; shown as nothing to draw
                 from rstools import errorlog
                 errorlog.note_once("A map overlay could not be read", exc)
                 look = None
@@ -694,7 +694,7 @@ class NetworkView(QWidget):
         def make() -> None:
             try:
                 model.make_detail(net, apart=True)          # (sorted in a helper process)
-            except Exception as exc:                     # noqa: BLE001 - logged; shown as no details
+            except Exception as exc:                     # logged; shown as no details
                 from rstools import errorlog
                 errorlog.note_once("The map's details could not be read", exc)
             self._bg_queue.put(("detail",))
@@ -1751,7 +1751,7 @@ class NetworkView(QWidget):
             if pa is None or pb is None or math.dist(pa, pb) > LONGEST_STRETCH:
                 continue                                 # (a stretch this long is a place put wrongly)
             if box is not None:
-                inside = lambda p: box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]   # noqa: E731
+                inside = lambda p: box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]
                 if not inside(pa) and not inside(pb):
                     continue
                 pts = self.national_leg(a, b)

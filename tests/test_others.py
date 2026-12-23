@@ -9,9 +9,9 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import others_fixture as F  # noqa: E402
-import workings_fixture as wf  # noqa: E402
-from rstools import others as O  # noqa: E402
+import others_fixture as F
+import workings_fixture as wf
+from rstools import others as O
 
 
 @pytest.fixture

@@ -19,7 +19,7 @@ from .compare import carry_colours, colour_name, diff_all, highlight, write_repo
 from .layout import (COVER_DATES, DAY_COLUMNS, ORDER_ONLY_LINE, RED_TAB, DepotSheet, GridSheet,
                      Layout, changed_words, read_chart, red_note)
 from .mapping import load as load_locations
-from .names import default_name  # noqa: F401  (named here too, as before)
+from .names import default_name  # (named here too, as before)
 from .stays import build
 from .xmlread import BerthingError, read_xml
 from rstools.naming import plural
@@ -294,7 +294,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     spans = DS.name_all(shown, split_names or {}) if len(shown) > 1 and split_dates else []
     ends = nextday.load_ends()
     ops = check_operators(operators)
-    mine = (lambda key: key_operator(key) in ops) if ops else (lambda key: True)    # noqa: E731
+    mine = (lambda key: key_operator(key) in ops) if ops else (lambda key: True)
     keeps: List[Tuple[str, Optional[list]]] = [(s.label(), _keep_for(s, spans)) for s in spans] or [("", whole)]
     parts = [(label, nextday.from_xmls(xmls, next_day, keep, ends)) for label, keep in keeps]
     if ops:                     # (worked out with every operator's units at the berths, then listed for these)
@@ -1102,7 +1102,7 @@ def _learn_stabling(berthing, names: dict, operator: str, fleets, source: str, l
         found = auto.places(berthing, names, depots, (), fleets)
         learn([(p.tiploc, p.name, operator) for p in found if not p.depot], lambda t: bool(depots.depot_of(t)),
               source, log)
-    except Exception as exc:                          # noqa: BLE001 - never stops the chart, but is diagnosable
+    except Exception as exc:                          # never stops the chart, but is diagnosable
         from rstools import errorlog
         errorlog.note_once("Learning the stabling locations (berthing chart)", exc)
 
@@ -1441,7 +1441,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     cal = None
     if calendar and split_dates and main_span is not None and len(spans) > 1:
         from . import splitother
-        cal = lambda wb, at: splitother.add_calendar(wb, spans, at, tab_colours or None)   # noqa: E731
+        cal = lambda wb, at: splitother.add_calendar(wb, spans, at, tab_colours or None)
     _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span), legend,
                                _notes(xml_paths, where, warnings, others) + notes_only,
                                counts, _front(summary, _timetable(xmls), xmls, operator, table), mark, cal,
