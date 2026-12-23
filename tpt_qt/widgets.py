@@ -390,6 +390,48 @@ class GroupHeading(QLabel):
         self.setVisible(any(not m.isHidden() for m in self.members))
 
 
+class MoreOptions(QWidget):
+    """The choices a card's tasks rarely change, folded under one quiet button (UI-26 of the audit of 5.0.24). It
+    opens by itself when one of them is not as built in, so nothing that changes an output is hidden; while folded it
+    then says so. The page adds its rows to `lay`, and calls follow() after setting which rows show."""
+
+    def __init__(self, changed: Callable[[], bool], parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.changed = changed
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(theme.GAP)
+        self.button = QPushButton("More options")
+        self.button.setCheckable(True)
+        self.button.setAutoDefault(False)
+        self.button.setProperty("role", "quiet")
+        self.button.setToolTip("Show or hide the choices that are rarely changed.")
+        outer.addWidget(self.button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.body = QWidget()
+        self.lay = QVBoxLayout(self.body)
+        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.setSpacing(theme.GAP)
+        self.body.hide()
+        outer.addWidget(self.body)
+        self.members: List[QWidget] = []
+        self.button.toggled.connect(self._folded)
+
+    def _folded(self, on: bool) -> None:
+        self.body.setVisible(on)
+        self._words()
+
+    def _words(self) -> None:
+        self.button.setText("Fewer options" if self.button.isChecked() else
+                            "More options (some changed)" if self.changed() else "More options")
+
+    def follow(self) -> None:
+        """Shown while the task has any of its rows, and opened if one of them is not as built in."""
+        self.setVisible(any(not m.isHidden() for m in self.members))
+        if not self.isHidden() and self.changed():
+            self.button.setChecked(True)
+        self._words()
+
+
 class CheckGrid(QTableWidget):
     """A table of ticks: a row for each item, a column for each choice. A click on a row's name ticks or clears the
     whole row, on a heading the whole column. Cells listed in fixed_off are greyed."""
@@ -831,14 +873,13 @@ class ResultBar(QFrame):
         lay.addLayout(body, 1)
         lay.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
         self.state = ""
+        self._said = ("", "")
         self.hide()
 
     def say(self, summary: str, details: str = "", warn: bool = False, *, state: str = "",
             actions: Sequence[Action] = ()) -> None:
         """Show what a run made: `state` 'ok', 'warn' or 'error' (else 'warn' with `warn`, 'ok' without), and the
         next-step buttons `actions` ((words, what it does) each)."""
-        from html import escape
-
         from tpt_qt import icons
         state = state if state in RESULT_STATES else ("warn" if warn else "ok")
         self.state = state
@@ -848,11 +889,36 @@ class ResultBar(QFrame):
         colours = theme.colours(theme.current_setting())
         self.mark.setPixmap(icons.icon(state, colours[state], 18).pixmap(18, 18))
         self.mark.setAccessibleName({"ok": "Finished", "warn": "Warning", "error": "Failed"}[state])
-        body = escape(details).replace("\n", "<br>")
-        self.text.setText(f"<b>{escape(summary)}</b>" + (f"<br>{body}" if body else ""))
+        self._said = (summary, details)
+        self._show_words()
         self.setAccessibleDescription(f"{summary} {details}".strip())
         self.set_actions(actions)
         self.show()
+        QTimer.singleShot(0, self, self._show_words)          # (at the width it is shown at)
+
+    def _show_words(self) -> None:
+        """The words said, a word wider than the bar (a long path with no spaces, which cannot wrap) cut short in
+        its middle with '…'; the tooltip then has it whole."""
+        from html import escape
+        summary, details = self._said
+        room = max(self.text.width(), 200) - 8
+        metrics = self.text.fontMetrics()
+
+        def fitted(text: str) -> str:
+            lines = [" ".join(metrics.elidedText(w, Qt.TextElideMode.ElideMiddle, room) for w in line.split(" "))
+                     for line in text.split("\n")]
+            return "\n".join(lines)
+        head, body = fitted(summary), fitted(details)
+        shown = f"<b>{escape(head)}</b>" + ("<br>" + escape(body).replace("\n", "<br>") if body else "")
+        if self.text.text() != shown:
+            self.text.setText(shown)
+        cut = (head, body) != (summary, details)
+        self.text.setToolTip(f"<span>{escape(summary)}<br>{escape(details)}</span>" if cut else "")
+
+    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        if self._said[0]:
+            QTimer.singleShot(0, self, self._show_words)      # (once the label has its new width)
 
     def fail(self, summary: str, details: str = "", actions: Sequence[Action] = ()) -> None:
         """A run that failed, said on the page in red (in place of a message box)."""
@@ -1144,6 +1210,12 @@ def card(title: str, layout: str = "") -> QGroupBox:
     if layout in makers:
         box.lay = card_layout(makers[layout](box))                                    # type: ignore[attr-defined]
     return box
+
+
+def sure(parent: Optional[QWidget], text: str, title: str = "Train Planning Tools") -> bool:
+    """A yes or no question before something is put back or forgotten: No unless Yes is pressed."""
+    yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+    return QMessageBox.question(parent, title, text, yes | no, no) == yes
 
 
 class CappedLabel(QLabel):
@@ -1446,6 +1518,46 @@ def search_box(placeholder: str, name: str, parent: Optional[QWidget] = None) ->
     return box
 
 
+def scrolled(lay: QVBoxLayout, spacing: int = theme.GAP) -> QVBoxLayout:
+    """A part of a small window that scrolls when the window is shorter than it: its layout, in a scroll area with
+    no edge added to `lay` (fit_window then gives the window its size)."""
+    area = QScrollArea()
+    area.setObjectName("settingsScroll")
+    area.setWidgetResizable(True)
+    area.setFrameShape(QScrollArea.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    inner = QWidget()
+    inner.setObjectName("settingsBody")
+    body = QVBoxLayout(inner)
+    body.setContentsMargins(0, 0, theme.GAP, 0)          # (room for the scroll bar)
+    body.setSpacing(spacing)
+    area.setWidget(inner)
+    lay.addWidget(area, 1)
+    return body
+
+
+def fit_window(dialog: QDialog, width: int = 0, height: int = 0) -> None:
+    """A small window at the size its contents want (or `width` and `height`), a scrolled part shown whole, but
+    never larger than the screen: a tall one put its buttons off the foot of a laptop's."""
+    dialog.ensurePolished()
+    want = dialog.sizeHint()
+    w, h = width or want.width(), height or want.height()
+    for area in dialog.findChildren(QScrollArea, "settingsScroll"):
+        inner = area.widget()
+        if inner is not None:
+            inner.ensurePolished()
+            least = inner.minimumSizeHint().width() + 24          # (never scrolled sideways)
+            area.setMinimumWidth(least)
+            w = max(w, least + 2 * theme.PAGE_PAD)
+            if not height:
+                h += max(0, inner.sizeHint().height() - area.sizeHint().height())
+    screen = dialog.screen()
+    if screen is not None:
+        room = screen.availableGeometry()
+        w, h = min(w, room.width() - 40), min(h, room.height() - 60)
+    dialog.resize(w, h)
+
+
 def dialog_layout(dialog: QDialog) -> QVBoxLayout:
     """A dialog's layout with the look's margins (PAGE_PAD) and spacing (GAP)."""
     lay = QVBoxLayout(dialog)
@@ -1546,6 +1658,7 @@ def fit_table(view: QTableView, numbers: Optional[Sequence[int]] = None, least: 
         return
     nums = list(number_columns(view) if numbers is None else numbers)
     view.resizeColumnsToContents()
+    full: Dict[int, int] = {}                            # each column's whole width
     for i in range(model.columnCount()):
         if i in nums:
             if not isinstance(view.itemDelegateForColumn(i), _RightAligned):
@@ -1555,8 +1668,25 @@ def fit_table(view: QTableView, numbers: Optional[Sequence[int]] = None, least: 
                                 Qt.ItemDataRole.TextAlignmentRole)
         head = header.sectionSizeFromContents(i).width() + 12
         low = least[i] if i < len(least) else 60
-        view.setColumnWidth(i, min(max(view.columnWidth(i) + 12, head, low), max(most, head)))
+        full[i] = max(view.columnWidth(i) + 12, head, low)
+        view.setColumnWidth(i, min(full[i], max(most, head)))
     header.setStretchLastSection(stretch_last)
+    if not stretch_last or not full:
+        return
+
+    def widen() -> None:
+        """The columns cut short take the room the last one has no use for."""
+        last = model.columnCount() - 1
+        spare = view.viewport().width() - sum(view.columnWidth(c) for c in range(last)) - full[last]
+        for c in range(last):
+            more = min(full[c] - view.columnWidth(c), spare)
+            if more > 0:
+                view.setColumnWidth(c, view.columnWidth(c) + more)
+                spare -= more
+    if view.isVisible():
+        widen()
+    else:
+        QTimer.singleShot(0, view, widen)                # (its width is known once it is shown)
 
 
 # ------------------------------------------------------------------------------------------------ output and days

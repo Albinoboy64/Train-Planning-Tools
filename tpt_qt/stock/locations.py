@@ -137,8 +137,11 @@ class LocationsDialog(QDialog):
             self._draw()
 
     def _reset(self) -> None:
-        self.rows = auto.back_to_built_in(self.rows)
-        self._draw()
+        from tpt_qt.widgets import sure
+        if sure(self, "Go back to the usual locations?\n\nAny you added or left out are forgotten."):
+            self.rows = auto.back_to_built_in(self.rows)
+            self._draw()
+            self._ok()
 
     def done(self, result: int) -> None:
         """Closed (OK, Cancel, Esc or the title bar's close) while Find reads the XML: the job is stopped too."""

@@ -14,7 +14,7 @@ from rstools.filetypes import dialog_filter
 from rstools.berthing.nextday import CLOSED, RoadEnd
 from rstools.datesplit import Span
 from tpt_qt import APP_TITLE
-from tpt_qt.widgets import ColourPicker, dialog_buttons, dialog_layout, fit_table
+from tpt_qt.widgets import ColourPicker, dialog_buttons, dialog_layout, fit_table, sure
 
 ROAD_ENDS_INTRO = ("Units leave a road in the order they stand, so working out next-day workings from the berths "
                    "needs to know which end of each platform or road is closed. Each is guessed from the berthing "
@@ -86,8 +86,10 @@ class RoadEndsDialog(QDialog):
         lay.addLayout(tools)
 
     def _all_guessed(self) -> None:
-        for combo in self.choices:
-            combo.setCurrentIndex(0)
+        if sure(self, "Use the guessed ends for every road listed?\n\nThe ends you set are forgotten."):
+            for combo in self.choices:
+                combo.setCurrentIndex(0)
+            self.accept()
 
     def accept(self) -> None:
         self.result_ = {(r.loc, r.road): c.currentData() for r, c in zip(self.roads, self.choices)}
@@ -191,8 +193,10 @@ class ActivityColoursDialog(QDialog):
 
     def _built_in(self) -> None:
         from rstools.berthing.activities import COLOURS
-        for kind, pick in self.pickers.items():
-            pick.set(COLOURS[kind])
+        if sure(self, "Put every activity colour back to the built-in one?"):
+            for kind, pick in self.pickers.items():
+                pick.set(COLOURS[kind])
+            self.accept()
 
     def accept(self) -> None:
         self.result_ = {k: p.value for k, p in self.pickers.items()}
@@ -267,8 +271,11 @@ class BerthingRulesDialog(QDialog):
 
     def _built_in(self) -> None:
         from rstools.berthing.rules import RULE_COLOURS
+        if not sure(self, "Put every rule's colour back to the built-in one?\n\nThe files stay as listed."):
+            return
         for kind, pick in self.pickers.items():
             pick.set(RULE_COLOURS[kind])
+        self.accept()
 
     def accept(self) -> None:
         self.result_ = (self.paths(), {k: p.value for k, p in self.pickers.items()})

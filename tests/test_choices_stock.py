@@ -114,7 +114,7 @@ def _tab(qtbot, monkeypatch, opts):
 
 @pytest.fixture
 def tab(qtbot, monkeypatch):
-    return _tab(qtbot, monkeypatch, Options())
+    return _tab(qtbot, monkeypatch, Options(last_tool="stock"))
 
 
 def test_the_output_folder_is_an_override_of_the_default(qtbot, monkeypatch, tmp_path):

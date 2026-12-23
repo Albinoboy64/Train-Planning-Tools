@@ -35,7 +35,7 @@ def main_window(qtbot, monkeypatch):
             for name in ("information", "warning", "critical"):
                 monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
         qt_app.make_app()
-        w = shell.MainWindow(Options(), save_settings=False)
+        w = shell.MainWindow(Options(last_tool="stock"), save_settings=False)      # (a new copy opens on Timetables)
         if recent is not None:
             monkeypatch.setattr(w.host, "recent", (lambda paths: True) if recent is True else recent)
         if notify:

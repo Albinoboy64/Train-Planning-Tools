@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QFont, QFontMetricsF
-from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QSizePolicy, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QWidget
 
 from tpt_qt import APP_TITLE
 
@@ -228,6 +228,52 @@ def _fill(box: QComboBox, items: List[str]) -> None:
     if [box.itemText(i) for i in range(box.count())] != items:
         box.clear()
         box.addItems(items)
+
+
+class _TwoRowBar(QObject):
+    """A bar whose last controls (`moved`) go onto a second row while `holder` is too narrow for them all: below about
+    1,280 px they were squeezed over each other. Looked at again whenever the holder's size or contents change."""
+
+    def __init__(self, holder: QWidget, first: QHBoxLayout, second: QHBoxLayout, moved: Sequence[QWidget]) -> None:
+        super().__init__(holder)
+        self.holder, self.first, self.second, self.moved = holder, first, second, list(moved)
+        self.below = False
+        holder.installEventFilter(self)
+
+    def eventFilter(self, _obj, event) -> bool:    # noqa: N802 (Qt's name)
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            self.fit()
+        return False
+
+    def need(self) -> int:
+        """The width every control shown needs on one row, none cut short."""
+        items = [self.first.itemAt(i) for i in range(self.first.count())]
+        widgets = [w for it in items if it is not None and (w := it.widget()) is not None]
+        widgets += [w for w in self.moved if w not in widgets]
+        shown = [w for w in widgets if not w.isHidden()]
+        gap = max(self.first.spacing(), 0)
+        return sum(min(max(w.minimumSizeHint().width(), w.minimumWidth()), w.maximumWidth()) for w in shown) \
+            + gap * max(len(shown) - 1, 0)
+
+    def fit(self) -> None:
+        lay = self.holder.layout()
+        if lay is None:
+            return
+        margins = lay.contentsMargins()
+        room = self.holder.width() - margins.left() - margins.right()
+        below = self.need() > room
+        if below == self.below:
+            return
+        self.below = below
+        here, there = (self.second, self.first) if below else (self.first, self.second)
+        for w in self.moved:
+            there.removeWidget(w)
+        if below:
+            here.addStretch(1)
+        else:
+            there.takeAt(0)                              # (the stretch that kept them at the right)
+        for w in self.moved:
+            here.addWidget(w)
 
 
 def _narrow(box: QComboBox, chars: int) -> None:

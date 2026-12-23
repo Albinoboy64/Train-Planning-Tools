@@ -13,9 +13,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('What it is for – a timetable set is one period\'s files, chosen once: the Attune XMLs, VPT, TRENT'
              ' unit prints, crew prints, compendiums, CWNs, loadings, Section 4 PDFs and the associations tracker.'
              ' Nothing is copied: the set only remembers where the files are. Ctrl+T opens the page.'),
-            ('Sets – New timetable set... names a set (e.g. May 27 Proof 1); Rename... and Remove change or forget'
-             ' it (Remove leaves its files as they are). Choose the files in each box with Browse..., or drop them'
-             ' on it. A box takes several files, separated by semicolons. Earlier timetable is the set this one is'
+            ('Sets – New timetable set... names a set (e.g. May 27 Proof 1); Rename... and Remove... change or'
+             ' forget it (Remove... asks first, and leaves its files as they are). Choose the files in each box with'
+             ' Add..., or drop them on it. XMLs, VPTs, prints, compendiums and Section 4 PDFs can be dropped'
+             ' anywhere on the page and go to their own box; a workbook is dropped on the box it belongs in. A box'
+             ' takes several files, separated by semicolons. Earlier timetable is the set this one is'
              ' compared with.'),
             ('Date split parts – worked out once when the XML is added, as the date splits report finds them, and'
              ' again only when the XML changes. Likely cause says when a part looks like a summer timetable or leaf'
@@ -40,7 +42,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' its report. A check that fails, or has not got the files it needs, is listed with why, and the'
              ' others still run. The crowding, robustness and change checks are not included: each needs dates'
              ' or real running chosen for it, so they stay on their own pages.'),
-            ('Command line – timetable-set check NAME [--checks CHECK ...] (see the README).'),
         ]),
         ('The timetable line on each page', [
             ('Timetable – the line under a tool page\'s title picks a set. Choosing one fills the page\'s empty'
@@ -64,7 +65,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Stock Tools', [
             ('Task – Choose the task from the Task list at the top. Its groups (Compare, Platform workings, Make'
              ' and arrange CWNs, Berthing charts, Station books) list the tasks in the order the work goes.'
-             ' Only what the chosen task needs is shown below.'),
+             ' Only what the chosen task needs is shown below. More options, where a card has it, opens the choices'
+             ' that are rarely changed; it opens by itself when one of them is not as built in.'),
             ('Input – Choose the files the task needs, with Browse... or by dropping them on the section. To'
              ' compare, choose the Original CWN and the Updated CWN: if you drop both at once, the older file'
              ' becomes the original, and Swap the two files puts them the other way round. To add a new round,'
@@ -94,7 +96,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " whether it is included in the report. Click a change type's name to tick or clear its whole row,"
              ' or a heading to tick or clear its whole column. With the keyboard, Tab to the table, move with the'
              ' arrow keys and press Space to tick. Ignore differences only in spacing or punctuation (on by'
-             ' default) and Highlight only (no previous values) are in the same card, with Back to built-in.'),
+             ' default) and Highlight only (no previous values) are in the same card, with Back to built-in,'
+             ' which asks first.'),
             ('Run – Press Compare (or Compare folders / Add round), then Open: the button opens the output, and'
              ' its arrow has Open output, Open report, Open folder and the tick Open outputs when finished (the'
              ' same setting as in Settings > General). After a task Side by side also has (two CWNs, a new round,'
@@ -2341,8 +2344,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' never in Attune or Office files), in an Attune XML or in any part of an Excel or Word file, is'
              ' refused too, so it cannot expand or pull in other files. If a genuine file is ever refused, raise'
              ' its limit in Settings > File limits (sizes in MB; the usual ones first, then More limits): a new'
-             ' limit applies as soon as you leave its box, with no Save. Back to built-in undoes it. The limits'
-             ' are kept in limits.json in the settings folder.'),
+             ' limit applies as soon as you leave its box, with no Save. Back to built-in asks, then undoes it.'
+             ' The limits are kept in limits.json in the settings folder.'),
             ('• Settings pages apply a change at once, apart from the Network Rail open data account and the keys'
              ' on Settings > Accounts and keys and the list pages (Fleet data, Depots and the like), which keep'
              ' their own Save. If you close Settings with typing not yet saved, it asks first.'),
@@ -3162,7 +3165,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' already has the tables of 96 areas; a table you add stays on this PC and is used in their place'
              " for its area. A table's signals show at once, without learning, their card names any route set"
              " from them, and bits a table does not cover are still learned. Tables can be old: if an area's"
-             ' signals do not match its trains, remove the tables (Remove all tables).'),
+             ' signals do not match its trains, remove the tables (Remove all tables, which asks first).'),
             ("• Where a table's signals and track sections show: a table's signal is placed at the signal of its"
              " own plate (S(TW)103 is TW103) from Network Rail's list of signals, else from OpenStreetMap's"
              " numbered signals, else near its berth's timing point or between the signals numbered either side"
@@ -3198,6 +3201,9 @@ TAB_CHAPTERS = {"Timetables": "Timetables", "Stock Tools": "Stock Tools", "Stats
 # A task not listed opens the chapter's first section; tests/test_overhaul_words.py checks every entry names a real
 # section. The track map has views, not tasks: its keys are TRACKMAP_VIEWS (place_for('Track map', view)).
 TASK_SECTIONS = {
+    **{("Side by side", mode): "Side by side" for mode in (          # (the plain comparisons: one section for them all)
+        "cwn", "cwn_round", "sp_merges", "sp_plans", "sp_packs", "units", "capacity", "sp_summaries", "timetables",
+        "print_tt", "list_tt", "associations", "prints", "lists", "tprcheck", "s4docs", "tprs")},
     ("Stock Tools", "compare"): "Stock Tools",
     ("Stock Tools", "batch"): "Comparing two folders of CWNs (batch)",
     ("Stock Tools", "cumulative"): "Add a new round to an earlier CWN comparison",

@@ -36,7 +36,7 @@ def route(paths: Sequence[str], mode: str, section: Optional[str] = None, on_box
     if on_util and mode == "station":             # the book's own plan: an Attune XML, or a VPT (no stock column)
         own = [p for p in paths if os.path.isfile(p) and p.lower().endswith((".xml", ".vpt"))]
         if own:
-            return Drop("station", own[:1])
+            return Drop("station", own)
     vpts = [p for p in paths if os.path.isfile(p) and (p.lower().endswith(".vpt") or (
         mode == "station" and p.lower().endswith((".pdf", ".docx", ".docm"))))]
     if vpts:                                      # VPTs (and F3 prints): other operators' trains for the book
@@ -51,9 +51,9 @@ def route(paths: Sequence[str], mode: str, section: Optional[str] = None, on_box
         return Drop("warn", [], BERTH_NOTHING)
     if section == "util" or on_util or (section is None and xmls and not files and not folders):
         if xmls:                                  # an Attune XML: the station working book
-            return Drop("station", xmls[:1])
+            return Drop("station", xmls)
         if files:                                 # a CWN (or a comparison CWN): its day variants in order
-            return Drop("reorder", files[:1])
+            return Drop("reorder", files)
         return Drop("warn", [], NOT_UTIL)
     if folders:                                   # folders: compare two folders of CWNs
         return Drop("batch", folders)

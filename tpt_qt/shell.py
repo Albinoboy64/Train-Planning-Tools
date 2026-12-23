@@ -165,9 +165,19 @@ class MainWindow(QMainWindow):
 
     def first_tool(self) -> str:
         """The tool the window opens on: the one shown when the app last closed (opts.last_tool; Options.load
-        reads it from last_tab in settings from before 4.37), else Stock Tools."""
+        reads it from last_tab in settings from before 4.37); Timetables, with its Start here card, in a new copy
+        (nothing run or remembered yet); else Stock Tools."""
         last = getattr(self.opts, "last_tool", "") or ""
-        return last if last in self.page_of else "stock"
+        if last in self.page_of:
+            return last
+        return "stock" if self.opts.recent or self.opts.recent_outputs or last else "timetables"
+
+    def say_settings_problem(self) -> None:
+        """A settings file that could not be read, said across the top of the page once the window is open."""
+        from cwn_compare.options import PROBLEM
+        text, PROBLEM["text"] = PROBLEM["text"], ""
+        if text:
+            self.banner.say(text, "Open settings folder", lambda: self.do("settings_folder"))
 
     # ------------------------------------------------------------------------------------------------ navigation
     def _build_nav(self, parent: QWidget) -> QWidget:
@@ -182,6 +192,7 @@ class MainWindow(QMainWindow):
         column.setSpacing(2)
         head = QHBoxLayout()
         head.setContentsMargins(6, 0, 0, 12)
+        head.setSpacing(theme.GAP + 2)
         self.logo = QLabel(nav)
         self.logo.setAccessibleName("Train Planning Tools logo")
         self.logo.setFixedSize(24, 24)
@@ -293,6 +304,9 @@ class MainWindow(QMainWindow):
                 policy = QSizePolicy.Policy.Preferred if shown else QSizePolicy.Policy.Ignored
                 page.setSizePolicy(policy, policy)
         self.pages.updateGeometry()
+        focused = self.focusWidget()
+        if focused is None or focused in self.buttons.values():      # (the keyboard's ring goes with the page shown)
+            self.buttons[key].setFocus()
         for sc in getattr(self, "shortcuts", []):     # the track map's own Esc (full screen, picking a track)
             if sc.key() == QKeySequence("Escape"):    # would clash with the window's (then neither runs)
                 sc.setEnabled(key != "trackmap")

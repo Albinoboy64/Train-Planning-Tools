@@ -120,6 +120,9 @@ def test_main_styles_the_app_once_in_the_saved_look_before_the_window_is_built(m
             super().__init__()
             calls.append(("window", opts))
             self.opts, self.pending_update = opts, None
+
+        def say_settings_problem(self):
+            pass
     monkeypatch.setattr(settings_file, "load", lambda: saved)
     monkeypatch.setattr(qt_app, "make_app", lambda argv=None, theme_name="system", text_size="normal":
                         calls.append(("app", theme_name, text_size)) or FakeApp())

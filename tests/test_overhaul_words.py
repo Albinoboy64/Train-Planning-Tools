@@ -43,7 +43,8 @@ def test_side_by_side_and_track_map_f1_keys_are_real():
     live = {m for _g, tasks in MODE_GROUPS for m, _t in tasks}
     assert {m for t, m in guide.TASK_SECTIONS if t == "Side by side"} <= live
     assert guide.place_for("Side by side", "s4check") == ("Side by side", "Berthing charts and the Section 4 check")
-    assert guide.place_for("Side by side", "cwn") == ("Side by side", None)      # (the chapter's first section)
+    assert guide.place_for("Side by side", "cwn")[1] == guide.TASK_SECTIONS["Side by side", "cwn"]
+    assert {t for t in live if ("Side by side", t) not in guide.TASK_SECTIONS} == set()       # (every task has one)
     assert guide.place_for("Side by side", "running")[1] == "Running against the plan"
     assert guide.place_for("Side by side", "berth_next")[1] == "Next-day diagram numbers"
     assert guide.place_for("Live View", "cwn") == (None, None)                    # (the chapter's name before 4.37)

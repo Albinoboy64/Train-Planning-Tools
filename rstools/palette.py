@@ -100,6 +100,11 @@ def accent_for(colour: str, p: dict) -> Dict[str, str]:
         if contrast_ratio(acc, p["bg"]) >= 3.0:
             break
         acc = _mix(colour, toward, step / 10)
+    link = acc                           # (words in the accent colour need more than an edge or a tick does)
+    for step in range(1, 11):
+        if min(contrast_ratio(link, p[ground]) for ground in ("bg", "panel", "card", "hover")) >= 4.5:
+            break
+        link = _mix(acc, toward, step / 10)
     fg = "#000000" if contrast_ratio(acc, "#000000") >= contrast_ratio(acc, "#FFFFFF") else "#FFFFFF"
-    return {"accent": acc, "accent_fg": fg, "accent_hover": _mix(acc, p["bg"], 0.1),
+    return {"accent": acc, "link": link, "accent_fg": fg, "accent_hover": _mix(acc, p["bg"], 0.1),
             "accent_press": _mix(acc, p["bg"], 0.2)}

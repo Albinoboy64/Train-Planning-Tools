@@ -220,7 +220,7 @@ def stylesheet(c: Dict[str, str]) -> str:
     pill_on_fg = c.get("select_fg", c["fg"])
     return f"""
 QMainWindow, QDialog {{ background: {c["bg"]}; }}
-QWidget#page, QWidget#pageBody, QScrollArea#pageScroll, QScrollArea#pageScroll > QWidget > QWidget {{
+QWidget#page, QWidget#pageBody, QScrollArea#pageScroll, QScrollArea#pageScroll > QWidget#qt_scrollarea_viewport {{
     background: {c["bg"]}; }}
 QMenuBar {{ background: {c["bg"]}; padding: 2px 6px; }}
 QStatusBar {{ background: {c["bg"]}; color: {c["muted"]}; }}
@@ -241,6 +241,7 @@ QToolButton[role="nav"] {{
 QToolButton[role="nav"]:hover {{ background: {c["hover"]}; }}
 QToolButton[role="nav"]:checked {{ background: {nav_sel}; color: {nav_sel_fg}; font-weight: 600;
     border-left: 3px solid {c["accent"]}; padding-left: 7px; }}
+QToolButton[role="nav"]:focus {{ border: 2px solid {c["accent"]}; padding: 5px 8px; }}
 QFrame#navMark {{ background: {c["accent"]}; border-radius: 2px; }}
 QLabel#appName {{ color: {c["fg"]}; font-weight: 600; }}
 
@@ -279,6 +280,9 @@ QPushButton[role="pill"]:checked:disabled {{ background: {c["control"]}; color: 
 QPushButton[role="quiet"] {{
     background: transparent; border: 1px solid transparent; border-radius: {CONTROL_RADIUS}px;
     color: {c.get("link", c["accent"]) if not contrast else c["accent"]}; padding: 3px 8px; }}
+QPushButton[role="pill"], QPushButton[role="quiet"], QPushButton:checked {{ outline: none; }}
+QPushButton[role="pill"]:focus {{ border: 2px solid {c["accent"]}; padding: 2px 11px; }}
+QPushButton[role="quiet"]:focus {{ border: 1px solid {c["accent"]}; }}
 QPushButton[role="quiet"]:hover {{ background: {c["hover"]}; }}
 QPushButton[role="quiet"]:pressed {{ background: {c["control_press"]}; }}
 QPushButton[role="quiet"]:disabled {{ color: {c["disabled"]}; }}

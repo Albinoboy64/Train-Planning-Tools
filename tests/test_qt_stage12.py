@@ -86,7 +86,7 @@ def test_the_berthing_ticks_sit_under_headings_shown_only_over_their_ticks(windo
     stock.set_mode("berth_make")
     assert _headings(stock) == ["The chart", "Date splits", "Highlights", "Notes on each unit's cell"]
     stock.set_mode("berth_round")
-    assert _headings(stock) == ["The chart", "Highlights", "Notes on each unit's cell"]
+    assert _headings(stock) == ["The chart", "Notes on each unit's cell"]      # (its one highlight is a rare choice)
     assert stock.split_row.isHidden() and stock.acts_row.isHidden() and not stock.only_changed.isHidden()
     stock.set_mode("date_check")
     assert _headings(stock) == ["Date splits"]                       # (over Name the date splits... alone)

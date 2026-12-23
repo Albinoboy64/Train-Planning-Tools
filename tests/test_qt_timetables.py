@@ -64,6 +64,7 @@ def test_a_set_is_made_filled_compared_and_removed(window, qtbot, monkeypatch, x
     sets, parts = ttset.load()
     assert [s.name for s in sets] == ["Dec 26", "May 27 Proof 1"] and "May 27 Proof 1" in parts
     page.list.setCurrentRow(0)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
     page.remove_set()
     assert [s.name for s in ttset.load()[0]] == ["May 27 Proof 1"]
     assert ttset.load()[0][0].earlier == ""                       # (compared with a set that is gone: none)

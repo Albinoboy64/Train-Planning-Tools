@@ -72,6 +72,8 @@ class Sorted:
 
 def sort(paths: Sequence[str], page: str) -> Sorted:
     """Each dropped file to its home: the page shown (key 'stock', 'timing'...) keeps what it takes."""
+    if page == "timetables":                # (its set has a box for every kind: rstools.ttset.place)
+        return Sorted(page=list(paths))
     out = Sorted()
     homes: Dict[str, List[str]] = {CREW_PRINT: out.crew_prints, COMPENDIUM: out.compendiums}
     for p in paths:

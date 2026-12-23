@@ -231,7 +231,9 @@ def shortcuts(parent: QWidget) -> QDialog:
     """Every keyboard shortcut (from tpt_qt.menus, as the window sets them up) and how drag and drop works."""
     if (open_ := _one(parent, "shortcuts_win")) is not None:
         return open_
-    win, lay = _simple(parent, "shortcuts_win", f"{APP_TITLE} - Shortcuts and drag and drop")
+    from tpt_qt.widgets import fit_window, scrolled
+    win, foot = _simple(parent, "shortcuts_win", f"{APP_TITLE} - Shortcuts and drag and drop")
+    lay = scrolled(foot)
     lay.addWidget(heading("Keyboard shortcuts"))
     grid = QGridLayout()
     grid.setHorizontalSpacing(18)
@@ -271,7 +273,9 @@ def shortcuts(parent: QWidget) -> QDialog:
     text.setWordWrap(True)
     text.setMaximumWidth(560)
     lay.addWidget(text)
-    _close_button(win, lay)
+    lay.addStretch(1)
+    _close_button(win, foot)
+    fit_window(win)
     win.show()
     return win
 
@@ -316,9 +320,11 @@ def licences(parent: QWidget) -> QDialog:
     box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)       # (its lines are broken already: wrapping them
     from PySide6.QtGui import QFontMetrics                        #  again left single words on lines of their own)
     longest = min(max((len(line) for line in box.toPlainText().splitlines()), default=80), 120)
-    box.setMinimumSize(QFontMetrics(box.font()).horizontalAdvance("M" * longest) + 40, 480)
-    lay.addWidget(box)
+    box.setMinimumSize(400, 120)
+    lay.addWidget(box, 1)
     _close_button(win, lay)
+    from tpt_qt.widgets import fit_window
+    fit_window(win, QFontMetrics(box.font()).horizontalAdvance("M" * longest) + 40 + 2 * theme.PAGE_PAD, 640)
     win.show()
     return win
 
@@ -373,7 +379,7 @@ class ErrorLogDialog(QDialog):
         self.box.setFont(mono())
         self.box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.box.setAccessibleName("Error log")
-        self.box.setMinimumSize(820, 460)
+        self.box.setMinimumSize(400, 90)
         lay.addWidget(self.box, 1)
         bar = QHBoxLayout()
         self.buttons: Dict[str, QPushButton] = {}
@@ -393,6 +399,12 @@ class ErrorLogDialog(QDialog):
         bar.insertStretch(3, 1)
         lay.addLayout(bar)
         self.show_text()
+        from tpt_qt.widgets import fit_window
+        fit_window(self, 860, 740)
+
+    def showEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().showEvent(event)
+        QTimer.singleShot(0, self, self.fit_summary)          # (its rows' height is known once they are drawn)
 
     def shown(self) -> str:
         return self.errorlog.redact(self.raw, **{k: t.isChecked() for k, t in self.hide_ticks.items()})
@@ -420,13 +432,22 @@ class ErrorLogDialog(QDialog):
             self.summary.setColumnWidth(column, self.summary.columnWidth(column) + theme.GAP * 2)
         self.summary.setColumnWidth(0, max(360, self.summary.width() - sum(self.summary.columnWidth(c)
                                                                           for c in (1, 2, 3)) - 24))
-        lines = max(2, min(len(self.kinds), 6))
-        self.summary.setFixedHeight(self.summary.header().sizeHint().height()
-                                    + lines * self.summary.sizeHintForRow(0) + 6)
+        self.fit_summary()
         self.summary.blockSignals(False)
         chosen = self.summary.topLevelItem(min(row, len(self.kinds) - 1)) if self.kinds else None
         if chosen is not None:
             self.summary.setCurrentItem(chosen)
+
+    def fit_summary(self) -> None:
+        """The kinds list as tall as its rows, up to six (it scrolls past that)."""
+        first = self.summary.topLevelItem(0)
+        row = max(self.summary.visualItemRect(first).height() if first is not None else 0,
+                  self.summary.sizeHintForRow(0))
+        lines = max(2, min(len(self.kinds), 6))
+        round_ = self.summary.header().sizeHint().height() + 2 * self.summary.frameWidth()
+        if self.summary.isVisible():                     # (what the heading, edges and scroll bar take, as drawn)
+            round_ = max(round_, self.summary.height() - self.summary.viewport().height())
+        self.summary.setFixedHeight(round_ + lines * row + 6)
 
     def show_kind(self, item: Optional[QTreeWidgetItem]) -> None:
         """A kind chosen: what it means, and its latest entry shown at the top of the log."""
@@ -532,7 +553,8 @@ class GuideWindow(QDialog):
         self._fill(self.entries)
         # the sections' list as wide as its longest name (indents included), within reason, the rest for the text
         self.list.resizeColumnToContents(0)
-        wide = min(max(self.list.sizeHintForColumn(0) + 32, 300), 480)
+        bar = self.list.verticalScrollBar().sizeHint().width()
+        wide = min(max(self.list.sizeHintForColumn(0) + bar + 40, 300), 560)
         split.setSizes([wide, 1100 - wide])
         self.list.currentItemChanged.connect(self._shown)
         find = QShortcut(QKeySequence("Ctrl+F"), self)
@@ -558,6 +580,7 @@ class GuideWindow(QDialog):
                 self.list.addTopLevelItem(parent)
                 heads[chapter] = parent
             item = QTreeWidgetItem([section])
+            item.setToolTip(0, section)                 # (the whole title, where the list is narrower)
             item.setData(0, Qt.ItemDataRole.UserRole, (chapter, section, paras))
             parent.addChild(item)
         self.list.expandAll()

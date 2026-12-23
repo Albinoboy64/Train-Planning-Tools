@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 
 from rstools.filetypes import dialog_filter
 from rstools.naming import plural
+from rstools.palette import TEXT_SIZES
 from rstools.run_texts import SETTINGS_PAGES
 from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.widgets import (ACCOUNTS_PAGE, Form, JobControls, LabelColumn, Pills, card, fit_table,
@@ -418,11 +419,11 @@ class AccountsPage(QWidget):
         self.days.valueChanged.connect(lambda _v: self.keep_days())
         form.add_row("Keep real times for", self.days, key="days")
         from rstools.livefeed import runrecord
-        self.record = QLabel(runrecord.in_words())
+        from tpt_qt.widgets import CappedLabel
+        self.record = CappedLabel(runrecord.in_words())       # (a plain label's last line was cut off)
         self.record.setWordWrap(True)
         self.record.setAccessibleName("Two-year running record")
-        self.record.setMaximumWidth(NOTE_MOST)
-        form.add_row("Running record", self.record, optional=True)
+        form.add_row("Running record", self.record)      # (across its column: a widest width made it narrow)
         self.tables = QLabel("")
         self.tables.setAccessibleName("Signalling tables added")
         add_tables = QPushButton("Add tables...")
@@ -665,6 +666,10 @@ class AccountsPage(QWidget):
 
     def remove_tables(self) -> None:
         from rstools.livefeed import sclass
+        from tpt_qt.widgets import sure
+        if not sure(self, "Remove every signalling table you have added?\n\nLive trains goes on learning signals "
+                          "itself. To use a table again, add its file again.", TITLE):
+            return
         try:
             sclass.remove_tables()
         except OSError as exc:
@@ -884,6 +889,9 @@ class LimitsPage(QWidget):
     def reset(self) -> None:
         from rstools import limits
         from rstools.limits_edit import _is_mb, _show
+        from tpt_qt.widgets import sure
+        if not sure(self, "Put every file limit back to the built-in one?", TITLE):
+            return
         for name, box in self.boxes.items():
             box.setText(_show(limits.DEFAULTS[name], _is_mb(name)))
         self._keep(dict(limits.DEFAULTS), "Back to the built-in limits.")
@@ -938,8 +946,8 @@ class ListPage(QWidget):
         lay.addWidget(self.status)
         for text, slot, tip in (("Add row", self.add_row, "Add an empty row at the end of the list."),
                                 ("Remove rows", self.remove_rows, "Remove the rows selected."),
-                                ("Back to built-in", self.reset, "Show the app's own list again. Press Save to "
-                                                                 "keep it."),
+                                ("Back to built-in", self.reset, "Put the app's own list back, in place of yours. "
+                                                                 "It asks first."),
                                 ("Open in Excel", self.open_file, "Open your copy of the list in Excel.")):
             b = QPushButton(text)
             b.setToolTip(tip)
@@ -1025,9 +1033,14 @@ class ListPage(QWidget):
         self.filter()
 
     def reset(self) -> None:
+        from tpt_qt.widgets import sure
+        if not sure(self, f"Put {self.name} back to the built-in list?\n\nEvery row you added or changed is lost.",
+                    TITLE):
+            return
         self.load(self._read(self.spec.default))
         self.dirty = True
-        self.status.setText("Back to the built-in list. Press Save to keep it.")
+        if self.save():
+            self.status.setText("Back to the built-in list.")
 
     def open_file(self) -> None:
         self.window_.open_outputs([self.path], force=True)
@@ -1240,11 +1253,19 @@ class BerthingPage(QWidget):
 
     def reset(self) -> None:
         from rstools.berthing import sets
-        if QMessageBox.question(self, TITLE, sets.reset_question(self._shown)) != QMessageBox.StandardButton.Yes:
+        from tpt_qt.widgets import sure
+        if not sure(self, sets.reset_question(self._shown), TITLE):
             return
-        sets.reset(self._shown)
+        try:
+            sets.reset(self._shown)
+        except OSError as exc:
+            from rstools import errorlog
+            errorlog.note_once("Putting the built-in berthing locations back", exc)
+            self.status.setText(f"The built-in {self._shown} locations could not be put back. Close the locations "
+                                "file if it is open in another program, then try again.")
+            return
         self.reload()
-        self.status.setText("")
+        self.status.setText("Back to the built-in locations.")
         self._tell_stock()
 
     def make(self) -> None:
@@ -1485,7 +1506,9 @@ class NotesPage(QWidget):
         self._store(notes.entry(removed=True))
 
     def reset(self) -> None:
-        self._store(None)
+        from tpt_qt.widgets import sure
+        if sure(self, "Put this location's notes back to the built-in ones for this timetable?", TITLE):
+            self._store(None)
 
     def copy(self) -> None:
         """The previous timetable's notes for this location (changed or built-in) into the boxes, to edit."""
@@ -1848,7 +1871,8 @@ class SettingsWindow(QDialog):
         self.help_key = help_key
         # one size for every page (a tall page scrolls inside it), within the screen: 150% on a 1080p screen included
         screen = self.screen().availableGeometry() if self.screen() is not None else None
-        width, height = 980, 660
+        grown = max(1.0, TEXT_SIZES.get(self.window_.opts.text_size, ("", 1.0))[1])     # (larger text: wider, never
+        width, height = round(980 * grown), 660                                  # scrolled sideways)
         if screen is not None:
             width, height = min(width, screen.width() - 40), min(height, screen.height() - 60)
         self.resize(width, height)
@@ -1905,6 +1929,15 @@ class SettingsWindow(QDialog):
                 for name in left:
                     if not self.pages[name].save():              # type: ignore[attr-defined]
                         return
+        from tpt_qt.widgets import sure
+        jobs = [job for job in (getattr(p, "job", None) for p in self.pages.values())
+                if isinstance(job, JobControls) and job.running]
+        if jobs and not sure(self, "Files are still being read. Stop, and close Settings?\n\nStopping changes "
+                                   "nothing.", TITLE):
+            return
+        for job in jobs:
+            if job.running:                              # (it may have ended while the question was open)
+                job._stop()
         super().reject()
 
     def done(self, result: int) -> None:

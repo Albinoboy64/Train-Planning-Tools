@@ -6,14 +6,15 @@ from __future__ import annotations
 
 import os
 from functools import partial
-from typing import Dict, List, Optional, cast
+from typing import Dict, List, Optional, Sequence, cast
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QInputDialog, QListWidget,
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QInputDialog, QListWidget, QMessageBox,
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools import run_texts, ttset
-from rstools.filetypes import dialog_filter
-from tpt_qt import workers
+from rstools.filetypes import dialog_filter, exts
+from tpt_qt import APP_TITLE, workers
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import (ActionBar, FileBox, Form, LabelColumn, LogView, OpenButton, RunBar, StatusLine,
                             TwoColumns, card, fit_table, note, open_actions, open_many, page_header, set_enabled,
@@ -25,6 +26,11 @@ RUN_TEXT = "Check everything for this timetable"         # (all ticked: checkall
 NO_EARLIER = "None"
 NOT_CHECKED = "Not checked yet."
 NO_SET = "Make a timetable set first: New timetable set..."
+START = ("Keep a period's files together, and every tool fills its boxes from them.\n"
+         "1. Press New timetable set... and give it a name (May 27 Proof 1).\n"
+         "2. Add its files: the Attune XML is enough to start with.\n"
+         "3. Press Check everything, or go to a tool: the set's files are in its boxes.\n"
+         "You can also use any tool without a set, by choosing its files on its own page.")
 PARTS_NOTE = ("Worked out once when the XML was added. Rename or recolour a part here and every tool uses the new "
               "name.")
 FILTERS = {"xmls": ("xml",), "stp_xmls": ("xml",), "vpts": ("vpt",), "trent": ("trent",),
@@ -67,7 +73,14 @@ class TimetablesPage(RunPage, QWidget):
         cols = TwoColumns(self)
         outer.addWidget(cols, 1)
         self.labels = LabelColumn()
-        sets = card("Timetable sets", "v")
+        self.start_card = card("Start here", "v")        # (until the first set is made)
+        _lay(self.start_card).addWidget(note(START))
+        self.start_button = QPushButton("New timetable set...")
+        self.start_button.setAccessibleName("Make the first timetable set")
+        self.start_button.clicked.connect(self.new_set)
+        _lay(self.start_card).addWidget(self.start_button, 0, Qt.AlignmentFlag.AlignLeft)
+        cols.left.addWidget(self.start_card)
+        self.sets_card = sets = card("Timetable sets", "v")
         self.list = QListWidget()
         self.list.setAccessibleName("Timetable sets")
         self.list.currentRowChanged.connect(lambda _r: self._show_set())
@@ -77,7 +90,7 @@ class TimetablesPage(RunPage, QWidget):
         self.new_button.clicked.connect(self.new_set)
         self.rename_button = QPushButton("Rename...")
         self.rename_button.clicked.connect(self.rename_set)
-        self.remove_button = QPushButton("Remove")
+        self.remove_button = QPushButton("Remove...")
         self.remove_button.setToolTip("Forget the set. Its files are left where they are.")
         self.remove_button.clicked.connect(self.remove_set)
         for b in (self.new_button, self.rename_button, self.remove_button):
@@ -105,8 +118,8 @@ class TimetablesPage(RunPage, QWidget):
         form = self.form = Form(self.files_card, self.labels)
         self.boxes: Dict[str, FileBox] = {}
         for key, label in ttset.FILES:
-            box = FileBox(label, lambda: [], open_many(f"Choose the {label.lower()}", dialog_filter(*FILTERS[key])),
-                          multi=True)
+            box = FileBox(label, partial(self._recent, key),
+                          open_many(f"Choose the {label.lower()}", dialog_filter(*FILTERS[key])), multi=True)
             box.changed.connect(partial(self._edited, key))
             box.edit.editingFinished.connect(partial(self._edited, key, None, True))
             box.dropped.connect(partial(self._dropped, key))
@@ -130,14 +143,14 @@ class TimetablesPage(RunPage, QWidget):
         _lay(parts).addWidget(self.parts_note)
         self.name_parts = QPushButton("Name the date splits...")
         self.name_parts.clicked.connect(self.name_and_colour)
-        _lay(parts).addWidget(self.name_parts)
+        _lay(parts).addWidget(self.name_parts, 0, Qt.AlignmentFlag.AlignLeft)
         cols.right.addWidget(parts)
         last = card("Last check", "v")
         self.last = note(NOT_CHECKED)
         _lay(last).addWidget(self.last)
         self.open_checklist = QPushButton("Open checklist")
         self.open_checklist.clicked.connect(self._open_checklist)
-        _lay(last).addWidget(self.open_checklist)
+        _lay(last).addWidget(self.open_checklist, 0, Qt.AlignmentFlag.AlignLeft)
         cols.right.addWidget(last)
         cols.right.addStretch(1)
         self.run_bar = RunBar(RUN_TEXT)
@@ -174,30 +187,37 @@ class TimetablesPage(RunPage, QWidget):
         name, ok = QInputDialog.getText(self, title, "Name (e.g. May 27 Proof 1):", text=text)
         return name.strip() if ok else ""
 
+    def _recent(self, key: str) -> List[str]:
+        """The recent files a box offers: its file type's (an Attune XML used on any page) and its own."""
+        return self.window_.recent_files("ttset_" + key, exts(*FILTERS[key]))
+
     def new_set(self) -> None:
         name = self._ask_name("New timetable set")
-        if name:
-            self._put(ttset.TimetableSet(name))
+        while name and not self._put(ttset.TimetableSet(name)):
+            name = self._ask_name("New timetable set", name)          # (that name is taken: said, and asked again)
 
     def rename_set(self) -> None:
         tset = self.current()
         if tset is None:
             return
         name = self._ask_name("Rename the timetable set", tset.name)
-        if name and name != tset.name:
+        while name and name != tset.name:
             from dataclasses import replace
             was = tset.name
             moved = was in self.parts and name not in self.parts
             if moved:                            # (moved first: the set shown again keeps its parts, its XML not
                 self.parts[name] = self.parts.pop(was)      # read again for nothing)
-            if not self._put(replace(tset, name=name), was) and moved:
+            if self._put(replace(tset, name=name), was):
+                return
+            if moved:
                 self.parts[was] = self.parts.pop(name)
+            name = self._ask_name("Rename the timetable set", name)
 
     def _put(self, new: ttset.TimetableSet, was: str = "") -> bool:
         try:
             self.sets = ttset.put(self.sets, new, was)
         except ttset.SetError as exc:
-            self.status.setText(str(exc))
+            QMessageBox.warning(self, APP_TITLE, str(exc))
             return False
         self._save()
         self._fill_list(new.name)
@@ -205,7 +225,11 @@ class TimetablesPage(RunPage, QWidget):
 
     def remove_set(self) -> None:
         tset = self.current()
-        if tset is None:
+        if tset is None or QMessageBox.question(
+                self, APP_TITLE, f"Remove the timetable set {tset.name}?\n\nIts list of files, date split parts and "
+                "last check are forgotten. The files themselves are left where they are.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
         self.sets = ttset.remove(self.sets, tset.name)
         self.parts.pop(tset.name, None)
@@ -216,6 +240,8 @@ class TimetablesPage(RunPage, QWidget):
     def _show_set(self) -> None:
         tset = self.current()
         have = tset is not None
+        self.start_card.setVisible(not self.sets)
+        self.sets_card.setVisible(bool(self.sets))
         for w in (self.files_card, self.checks_card, self.rename_button, self.remove_button, self.name_parts):
             set_enabled(w, have, "" if have else NO_SET)
         self.files_card.setTitle(f"Files – {tset.name}" if tset is not None else "Files")
@@ -275,11 +301,30 @@ class TimetablesPage(RunPage, QWidget):
         files = _paths(self.boxes[key].text())
         if files == tset.files(key):
             return
+        added = [p for p in files if p not in tset.files(key)]
         setattr(tset, key, files)
         self._save()
+        if added:
+            self.window_.add_recent("ttset_" + key, *added)
+            self.window_.save_app_settings()
         self._show_needs()
         if key in ("xmls", "stp_xmls"):
             self._work_out_parts(tset)
+
+    def take_files(self, paths: Sequence[str], target=None) -> None:
+        """Files dropped anywhere on the page: each added to the box it belongs in (ttset.place)."""
+        if self.running:
+            self.status.setText("Files can be dropped once the run has finished.")
+            return
+        if self.current() is None:
+            self.status.setText(NO_SET)
+            return
+        placed, left = ttset.place([os.path.normpath(p) for p in paths])
+        for key, found in placed.items():
+            have = _paths(self.boxes[key].text())
+            self.boxes[key].set_text("; ".join(have + [p for p in found if p not in have]))
+            self._edited(key, None, True)
+        self.status.setText(ttset.placed_words(placed, left))
 
     def _dropped(self, key: str, paths: List[str]) -> None:
         self.boxes[key].set_text("; ".join(paths))

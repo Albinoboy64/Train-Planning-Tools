@@ -43,9 +43,9 @@ def test_the_navigation_lists_every_tool_with_its_shortcut(window, qtbot):
                                                                               "Stock Tools (Ctrl+1)"]
     assert all(window.buttons[k].isEnabled() for k, _n, _r in shell.TOOLS)
     assert window.settings_button.text() == "Settings" and window.help_button.text() == "User guide"
-    assert window.current_tool() == "stock" and window.buttons["stock"].isChecked()
+    assert window.current_tool() == "timetables" and window.buttons["timetables"].isChecked()    # (a new copy)
     window.buttons["trackmap"].click()
-    assert window.current_tool() == "trackmap" and not window.buttons["stock"].isChecked()
+    assert window.current_tool() == "trackmap" and not window.buttons["timetables"].isChecked()
     window.show_tool("nothing")                                # an unknown tool is left alone
     assert window.current_tool() == "trackmap"
 

@@ -323,9 +323,14 @@ def _read_settings(path: str):
         return None
 
 
+PROBLEM = {"text": ""}              # what the window says once when settings.json could not be read
+
+
 def _keep_damaged(path: str, why: str) -> None:
     from rstools import errorlog
     from rstools.fsutil import keep_damaged_copy
     copy = keep_damaged_copy(path)
     kept = f" The file was kept as {os.path.basename(copy)} in the settings folder." if copy else ""
+    PROBLEM["text"] = (f"Your settings could not be read ({why}), so the app has opened with the built-in ones.{kept} "
+                       "Settings > General > Restore from a backup... brings them back if you keep backups.")
     errorlog.write(f"Settings could not be read ({why}); the app started with the built-in settings.{kept}")

@@ -21,7 +21,8 @@ from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header
-from tpt_qt.widgets import DayPicker, FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, StatusLine
+from tpt_qt.widgets import (DayPicker, FileBox, Form, LabelColumn, LogView, MoreOptions, OutputCard, Pills, RunBar,
+                            StatusLine)
 from tpt_qt.widgets import TaskBox, TwoColumns, enter_runs, finish_title, first_lower, folder_ready, form_label_text
 from tpt_qt.widgets import QWIDGETSIZE_MAX, open_actions, open_files, open_many, plain_label, remote, set_enabled
 from tpt_qt.widgets import set_warn, settings_link, subheading
@@ -218,10 +219,12 @@ class StatsTab(RunPage, QWidget):
             ul.addWidget(b)
         self.wash_carry = QCheckBox(choices.WASH_CARRY)
         self.wash_carry.setToolTip(choices.WASH_CARRY_TIP)
-        ul.addWidget(self.wash_carry)
+        self.more_units = MoreOptions(lambda: self.wash_carry.isChecked() or self.depot_acts.isChecked()
+                                      or self.possible.currentIndex() > 0)
+        self.more_units.lay.addWidget(self.wash_carry)
         self.depot_acts = QCheckBox(choices.DEPOT_ACTS)
         self.depot_acts.setToolTip(choices.DEPOT_ACTS_TIP)
-        ul.addWidget(self.depot_acts)
+        self.more_units.lay.addWidget(self.depot_acts)
         self.possible_label = QLabel(form_label_text("Show where a wash, CET or fuel could be added"))
         self.possible = QComboBox()
         self.possible.setAccessibleName("Show where a wash, CET or fuel could be added")
@@ -229,7 +232,9 @@ class StatsTab(RunPage, QWidget):
             self.possible.addItem(text, key)
         self.possible.setToolTip(choices.POSSIBLE_TIP)
         self.possible_label.setBuddy(self.possible)
-        ul.addLayout(_row(self.possible_label, self.possible))
+        self.more_units.lay.addLayout(_row(self.possible_label, self.possible))
+        self.more_units.members = [self.wash_carry]
+        ul.addWidget(self.more_units)
         lay.addWidget(self.units_box)
         # capacity report
         self.seats_box = QWidget()
@@ -339,16 +344,19 @@ class StatsTab(RunPage, QWidget):
         jl.addWidget(QLabel("to"))
         jl.addWidget(self.journey[1], 1)
         grid.addLayout(jl, 6, 1)
-        grid.addWidget(subheading("Report"), 7, 0, 1, 2)
+        self.more_seats = MoreOptions(lambda: not (self.seating.isChecked() and self.standing.isChecked()
+                                                   and self.seat_week.isChecked()))
         show = QLabel(form_label_text("Show"))
         self.seating, self.standing = QCheckBox("Seating capacity"), QCheckBox("Standing room")
-        grid.addLayout(_row(show, self.seating, self.standing), 8, 0, 1, 2)
+        self.more_seats.lay.addLayout(_row(show, self.seating, self.standing))
+        self.more_seats.members = [self.seating]
         self.seat_week_group = QButtonGroup(self)
         self.seat_week = QRadioButton("Whole week (days, total, average)")
         self.seat_each = QRadioButton("Each day separately")
         for b in (self.seat_week, self.seat_each):
             self.seat_week_group.addButton(b)
-        grid.addLayout(_row(self.seat_week, self.seat_each), 9, 0, 1, 2)
+        self.more_seats.lay.addLayout(_row(self.seat_week, self.seat_each))
+        grid.addWidget(self.more_seats, 13, 0, 1, 2)
         self.seat_window = QCheckBox("Only trains between")
         self.seat_window.toggled.connect(lambda _on: self._seat_window_changed())
         self.seat_from, self.seat_to = QLineEdit(), QLineEdit()
@@ -443,13 +451,29 @@ class StatsTab(RunPage, QWidget):
         self.days, self.day_note = self.day_picker.days, self.day_picker.note
         lay.addWidget(self.day_picker)
         lay.addWidget(subheading("Operators and fleets"))
+        self.fleet_edit = QPushButton("Choose fleets...")       # (the unit and capacity reports: folded to one line)
+        self.fleet_edit.setCheckable(True)
+        self.fleet_edit.setProperty("role", "quiet")
+        self.fleet_edit.setAutoDefault(False)
+        self.fleet_edit.setToolTip("Show or hide the operators and fleets to leave out of the report.")
+        self.fleet_edit.toggled.connect(lambda _on: self._fold_fleets())
+        self.fleet_line = _small("")
+        self.fleet_line.setAccessibleName("Fleets chosen")
+        self.fleet_row = QWidget()
+        fold = QHBoxLayout(self.fleet_row)
+        fold.setContentsMargins(0, 0, 0, 0)
+        fold.addWidget(self.fleet_line, 1)
+        fold.addWidget(self.fleet_edit)
+        lay.addWidget(self.fleet_row)
         self.fleet_holder = QWidget()
         self.fleet_grid = QGridLayout(self.fleet_holder)
         self.fleet_grid.setContentsMargins(0, 0, 0, 0)
         self.fleet_holder.setToolTip(choices.FLEET_TIP)
         lay.addWidget(self.fleet_holder)
         self.op_ticks: Dict[str, QCheckBox] = {}
-        bar = QHBoxLayout()
+        self.fleet_bar = QWidget()
+        bar = QHBoxLayout(self.fleet_bar)
+        bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(2)
         for text, name, slot in (("All fleets", "Tick every fleet", lambda: self._set_fleets(True)),
                                  ("None", "Untick every fleet", lambda: self._set_fleets(False))):
@@ -459,10 +483,12 @@ class StatsTab(RunPage, QWidget):
             b.setAutoDefault(False)
             b.clicked.connect(slot)
             bar.addWidget(b)
+            if text == "All fleets":
+                self.all_fleets = b
         self.fleet_link = settings_link("Fleet data...", "Fleet data", self.window_)
         bar.addWidget(self.fleet_link)
         bar.addStretch(1)
-        lay.addLayout(bar)
+        lay.addWidget(self.fleet_bar)
         self.fleet_note = _small("")
         lay.addWidget(self.fleet_note)
         right.addWidget(self.sel_card)
@@ -696,6 +722,9 @@ class StatsTab(RunPage, QWidget):
         self.units_box.setVisible(look.units)
         self.seats_box.setVisible(look.seats)
         self.mileage_box.setVisible(look.mileage)
+        self.more_units.follow()
+        self.more_seats.follow()
+        self._fold_fleets()
         self.opt_card.setVisible(look.options)
         for card, key in ((self.in_card, "input"), (self.opt_card, "options"), (self.out_card, "output"),
                           (self.sel_card, "selection")):
@@ -911,6 +940,36 @@ class StatsTab(RunPage, QWidget):
                 self.fleet_boxes[fr.fleet] = box
                 self.fleet_grid.addWidget(box, row + i // per_row, i % per_row)
             row += (len(rows) + per_row - 1) // per_row
+        self._order_tabs()
+
+        self._fold_fleets()
+
+    def _fold_fleets(self) -> None:
+        """The fleets on one line for the unit and capacity reports (seldom fewer than all, and most of the page's
+        controls), with Choose fleets... to show them; shown outright once any present fleet is not ticked."""
+        folds = choices.report_of(self._mode) in ("units", "seats") if self._mode else False
+        present = [f for f, (_op, here) in self.fleet_info.items() if here and f.upper() != "MAINT"]
+        off = [f for f in present if not self.fleet_boxes[f].isChecked()]
+        if folds and off and not self.fleet_edit.isChecked():
+            self.fleet_edit.setChecked(True)             # (comes back here)
+            return
+        shown = not folds or self.fleet_edit.isChecked()
+        self.fleet_row.setVisible(folds)
+        self.fleet_holder.setVisible(shown)
+        self.fleet_bar.setVisible(shown)
+        self.fleet_line.setText(f"{len(present) - len(off)} of {plural(len(present), 'fleet')}" if off else
+                                "All operators and fleets")
+
+    def _order_tabs(self) -> None:
+        """Tab goes down the fleets where they are, after the days and before All fleets: ticks made later than the
+        page came last, after the run button."""
+        ticks: List[QWidget] = []
+        for op, tick in self.op_ticks.items():
+            ticks += [tick, *(self.fleet_boxes[f] for f, (fop, _p) in self.fleet_info.items()
+                              if fop == op and f in self.fleet_boxes)]
+        chain = [*self.day_picker.findChildren(QPushButton)[-1:], *ticks, self.all_fleets]
+        for a, b in zip(chain, chain[1:]):
+            QWidget.setTabOrder(a, b)
 
     def showEvent(self, event) -> None:    # noqa: N802 (Qt's name)
         super().showEvent(event)

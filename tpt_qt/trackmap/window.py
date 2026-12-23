@@ -36,7 +36,8 @@ from tpt_qt.trackmap.common import (  # noqa: F401 (the parts' and the tests')
     TITLE, ABOUT, MSAA, PLAY_WATCH_MS, SETTLE_MS, XML_SETTLE_MS, WARM_AFTER_MS, WARM_LATEST_MS, EDGE,
     LOAD_LOOK_MS, LOAD_GRACE, KEY_EVERY, LOAD_ORDER, LOAD_NAMES, LAYER_OFF, NET_STEPS, _UPKEEP, _ShortenedLabel,
     _StatusLine, one_paragraph, map_others, save_failed, _keeps_up_down, _keeps_space, _pass_key, REST_AFTER_MS,
-    _stopped_text, _font, _METRICS, _WIDTHS, WIDTHS_KEPT, _metrics, _advance, _legible, _point, _fill, _narrow)
+    _stopped_text, _font, _METRICS, _WIDTHS, WIDTHS_KEPT, _metrics, _advance, _legible, _point, _fill, _narrow,
+    _TwoRowBar)
 from tpt_qt.trackmap import unitdraw as _unitdraw
 from tpt_qt.trackmap import liveview as _liveview
 from tpt_qt.trackmap import netmenus as _netmenus
@@ -303,6 +304,7 @@ class MapPage(QWidget):
             name_label.setBuddy(box.edit)
             files.addWidget(name_label)
             files.addWidget(box, stretch)
+            box.edit.setMinimumWidth(90)               # (the two and the button fit a 1024 px window side by side)
         files.addWidget(self.others_button)
         self.place = QComboBox()
         self.place.setEditable(True)
@@ -428,6 +430,11 @@ class MapPage(QWidget):
         bar_row.addWidget(self.new_window)
         bar_row.addWidget(self.files_button)
         rows.addLayout(bar_row)
+        second = QHBoxLayout()
+        second.setSpacing(theme.GAP)
+        rows.addLayout(second)
+        self._bars = [_TwoRowBar(top, bar_row, second, [self.network_button, self.live_button, self.plans_button,
+                                                        self.maps_button, self.new_window, self.files_button])]
         rows.addWidget(self.files_row)
         lay.addWidget(top)
         self.old_note = QLabel("")
@@ -709,6 +716,10 @@ class MapPage(QWidget):
         self._find_icon.triggered.connect(lambda: self.find_on_map(self.find_box.text()))   # Enter does)
         self._button_icons()
         bl.addLayout(more)
+        under = QHBoxLayout()
+        bl.addLayout(under)
+        self._bars.append(_TwoRowBar(bar, more, under, [self.show_button, self.reports_button, self.export_button,
+                                                        self.print_button, self.side_button, self.full_button]))
         bl.addWidget(self.key)                           # (a row of its own, at most opkey.MAX_LINES lines)
         lay.addWidget(bar)
         arrows = _keeps_up_down()                        # (controls Up, Down and Space are passed on to)

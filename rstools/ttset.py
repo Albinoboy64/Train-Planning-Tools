@@ -74,6 +74,40 @@ class Parts:
         return [_span(d) for d in getattr(self, which)]
 
 
+def place(paths: Sequence[str]) -> Tuple[Dict[str, List[str]], List[str]]:
+    """Files dropped anywhere on the Timetables page: (each box's files by its key, the files with no box of their
+    own). An XML, VPT, Section 4 PDF, compendium, crew print or TRENT print says what it is; a workbook can be a
+    CWN, loadings or a tracker, so it is left for the planner to drop on its box."""
+    from rstools import filekind
+    homes = {filekind.SECTION4: "section4", filekind.COMPENDIUM: "compendiums", filekind.CREW_PRINT: "crew_prints"}
+    by_ext = {".xml": "xmls", ".vpt": "vpts"}
+    out: Dict[str, List[str]] = {}
+    left: List[str] = []
+    for p in paths:
+        ext = os.path.splitext(p)[1].lower()
+        key = by_ext.get(ext) or homes.get(filekind.kind(p) if ext in (".pdf", ".docx") else "")
+        if not key and ext == ".docx":
+            key = "trent"
+        if key and os.path.isfile(p):
+            out.setdefault(key, []).append(p)
+        else:
+            left.append(p)
+    return out, left
+
+
+def placed_words(placed: Dict[str, List[str]], left: Sequence[str]) -> str:
+    """What a drop did, for the status line."""
+    from rstools.naming import plural
+    labels = dict(FILES)
+    said = []
+    if placed:
+        said.append("Added " + ", ".join(f"{plural(len(ps), 'file')} to {labels[k]}" for k, ps in placed.items()) + ".")
+    if left:
+        said.append(f"{plural(len(left), 'file')} {'was' if len(left) == 1 else 'were'} left out: drop a workbook on "
+                    "the box it belongs in (CWNs, Loadings or Associations tracker).")
+    return " ".join(said)
+
+
 def store_path() -> str:
     from rstools.branding import settings_dir
     return os.path.join(settings_dir(), "timetable_sets.json")

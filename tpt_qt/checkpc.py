@@ -30,7 +30,9 @@ class CheckPCDialog(QDialog):
         self.shell, self.output_dir = shell, output_dir
         self.setWindowTitle(f"{APP_TITLE} - Check this PC")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        lay = dialog_layout(self)
+        from tpt_qt.widgets import fit_window, scrolled
+        foot = dialog_layout(self)
+        lay = scrolled(foot)
         lay.addWidget(heading("Check this PC"))
         lay.addWidget(note(
             "Runs the sample files built into the app through every tool and compares each output with its expected "
@@ -69,7 +71,7 @@ class CheckPCDialog(QDialog):
         self.box.setReadOnly(True)
         self.box.setFont(mono())
         self.box.setAccessibleName("PC check report")
-        self.box.setMinimumSize(760, 280)
+        self.box.setMinimumSize(560, 240)
         lay.addWidget(self.box, 1)
         bar = QHBoxLayout()
         self.run_button = QPushButton("Check this PC")
@@ -89,7 +91,8 @@ class CheckPCDialog(QDialog):
             bar.addWidget(b)
         bar.addStretch(1)
         bar.addWidget(close)
-        lay.addLayout(bar)
+        foot.addLayout(bar)
+        fit_window(self, 800)
         self.run_button.clicked.connect(self.start)
         self.stop_button.clicked.connect(self.stop)
         self.open_button.clicked.connect(self.open_report)

@@ -13,7 +13,8 @@ from __future__ import annotations
 import os
 import sys
 import threading
-from typing import List, Optional, Sequence
+import time
+from typing import Dict, List, Optional, Sequence
 
 # a windowed (no console) build has no stdout/stderr: print() would fail
 if sys.stdout is None:
@@ -78,9 +79,24 @@ def make_app(argv: Optional[Sequence[str]] = None, theme_name: str = "system", t
     return app
 
 
+SAME_AGAIN = 120.0                  # seconds a fault already shown is not shown (or written to the log) again
+_faults: Dict[str, float] = {}      # a fault's kind and place -> when it last happened
+
+
 def _excepthook(kind, value, tb) -> None:
-    """An error nothing handled: written to error.log (errorlog.describe does) and shown; the window carries on."""
+    """An error nothing handled: written to error.log (errorlog.describe does) and shown; the window carries on. One
+    that goes on repeating (a timer, a drawing) is shown and logged once, until it has stopped for SAME_AGAIN."""
     from rstools import errorlog
+    last = tb
+    while last is not None and last.tb_next is not None:
+        last = last.tb_next
+    place = f"{kind.__name__} {last.tb_frame.f_code.co_filename}:{last.tb_lineno}" if last is not None else \
+        kind.__name__
+    now = time.monotonic()
+    before = _faults.get(place)
+    _faults[place] = now
+    if before is not None and now - before < SAME_AGAIN:
+        return
     message = errorlog.describe(value, "".join(errorlog._format(value)))
     try:
         from PySide6.QtWidgets import QApplication, QMessageBox
@@ -190,6 +206,7 @@ def main(argv: Sequence[str] = ()) -> int:
     use_renderer()
     window = MainWindow(opts)
     window.show()
+    window.say_settings_problem()
     from PySide6.QtCore import QTimer
 
     from tpt_qt import update_window

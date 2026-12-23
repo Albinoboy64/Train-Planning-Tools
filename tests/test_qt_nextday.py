@@ -18,6 +18,7 @@ from tpt_qt.stock.nextday_dialogs import DateSplitsDialog, RoadEndsDialog  # noq
 
 
 def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
+    tab.more_chart.button.setChecked(True)                  # (the rarely changed ones are folded)
     for mode in ("berth_make", "berth_next", "berth_round", "cwn_split", "berth_blank", "berth_compare",
                  "date_check"):
         tab.set_mode(mode)
@@ -156,7 +157,13 @@ def test_the_date_splits_window(qtbot):
     assert not one.boxes
 
 
-def test_the_activity_colours_window(qtbot):
+@pytest.fixture
+def yes(monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+
+
+def test_the_activity_colours_window(qtbot, yes):
     from rstools.berthing.activities import COLOURS
     from tpt_qt.stock.nextday_dialogs import ActivityColoursDialog
     dlg = ActivityColoursDialog(None, {"cet": "FF7C80"})
@@ -196,7 +203,7 @@ def test_the_berthing_rule_choices_go_into_the_settings(tab):  # noqa: F811
     assert tab.mark_rules.isChecked() and tab.berth_rule_files == ["C:/rules/TPR.pdf", "C:/rules/Book.docx"]
 
 
-def test_the_berthing_rules_window(qtbot):
+def test_the_berthing_rules_window(qtbot, yes):
     from tpt_qt.stock.nextday_dialogs import BerthingRulesDialog
     dlg = BerthingRulesDialog(None, ["C:/rules/TPR.pdf"], {"over": "FF0000"})
     qtbot.addWidget(dlg)

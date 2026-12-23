@@ -24,9 +24,10 @@ from rstools import run_texts
 from tpt_qt import APP_TITLE, theme, workers
 from rstools.filetypes import dialog_filter
 from tpt_qt.runpage import RunPage
-from tpt_qt.widgets import alive, card as _card, first_lower, note as _small, plain_label
+from tpt_qt.widgets import alive, card as _card, first_lower, form_label_text, note as _small, plain_label
 from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, Form, LabelColumn, LogView,
-                            OpenButton, OutputCard, Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs,
+                            MoreOptions, OpenButton, OutputCard,
+                            Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs,
                             finish_title, keep, open_actions, open_files, open_many, page_header, seems_file,
                             set_enabled, settings_link, share_other_files, subheading)
 
@@ -438,7 +439,9 @@ class StockTab(RunPage, QWidget):
         self.box_rows.setToolTip("How tall each berth's box is: as the layout has it, a row for each 4 cars the "
                                  "berth holds, or only the rows its units need. A note with no room goes in a hover "
                                  "note on the berth's name.")
-        self.box_rows_lbl = form.add_row("Rows for each berth", self.box_rows, key="box_rows")
+        self.box_rows_lbl = QLabel(form_label_text("Rows for each berth"))
+        self.box_rows_lbl.setBuddy(self.box_rows)
+        self.box_rows.setAccessibleName("Rows for each berth")
         self.counts = QCheckBox("Show unit counts for each siding location")
         self.notes = QCheckBox("Show location notes on the chart")
         self.summary = QCheckBox("Add a front page with each location's counts")
@@ -553,18 +556,34 @@ class StockTab(RunPage, QWidget):
         # the ticks under four headings (Q-023, stage 12, as drawn), each heading shown while any of its rows is
         from tpt_qt.widgets import GroupHeading
         self.group_headings: List[GroupHeading] = []
-        for title, rows in (("The chart", (self.counts, self.notes, self.links_row, self.summary, self.maint,
-                                           self.colour_key)),
-                            ("Date splits", (self.split_row, self.parts_row, self.extra_row, self.marks_row)),
-                            ("Highlights", (self.acts_row, self.depots_row, self.rules_row, self.only_changed,
-                                            self.split_all_row)),
-                            ("Notes on each unit's cell", (self.cell_notes_row,))):
-            heading = GroupHeading(title, rows)
-            self.group_headings.append(heading)
-            form.add_full(heading)
+        self.box_rows_row = _row(self.box_rows_lbl, self.box_rows)
+        self.more_chart = MoreOptions(self._more_changed)
+        for title, rows, add in (
+                ("The chart", (self.counts, self.notes, self.links_row, self.summary), form.add_full),
+                ("Date splits", (self.split_row, self.extra_row, self.marks_row), form.add_full),
+                ("Highlights", (self.acts_row, self.rules_row), form.add_full),
+                ("", (self.box_rows_row, self.maint, self.colour_key, self.parts_row, self.depots_row,
+                      self.only_changed, self.split_all_row), self.more_chart.lay.addWidget),
+                ("Notes on each unit's cell", (self.cell_notes_row,), self.more_chart.lay.addWidget)):
+            if title:
+                heading = GroupHeading(title, rows)
+                self.group_headings.append(heading)
+                add(heading)
             for row in rows:
-                form.add_full(row)
+                add(row)
+            if add is not form.add_full:
+                self.more_chart.members += rows
+        form.add_full(self.more_chart)
         lay.addWidget(self.chart_options)
+
+    def _more_changed(self) -> bool:
+        """Whether a choice the task shows under More options is not as built in."""
+        ticks = ((self.maint, self.maint), (self.colour_key, self.colour_key), (self.only_changed, self.only_changed),
+                 (self.short_weeks, self.parts_row), (self.split_files, self.parts_row),
+                 (self.depots_done, self.depots_row), (self.split_all, self.split_all_row),
+                 *((tick, self.cell_notes_row) for tick in self.cell_notes.values()))
+        return any(tick.isChecked() and not row.isHidden() for tick, row in ticks) or (
+            not self.box_rows_row.isHidden() and self.box_rows.currentData() != "full")
 
     def _build_output(self) -> None:
         self.out_card = OutputCard("Output", self._recent("output_dir"), column=self.labels, window=self.window_)
@@ -1022,7 +1041,7 @@ class StockTab(RunPage, QWidget):
                         ("use_others", (self.use_others,)),
                         ("operator", (self.op_lbl, self.operator, self.places, self.places_lbl)),
                         ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,)),
-                        ("maint", (self.maint,)), ("box_rows", (self.box_rows_lbl, self.box_rows)),
+                        ("maint", (self.maint,)), ("box_rows", (self.box_rows_row,)),
                         ("next_day", (self.next_lbl, self.next_from, self.road_ends)),
                         ("split", (self.split,)),
                         ("name_splits", (self.name_splits,)), ("parts", (self.short_weeks, self.split_files))):
@@ -1056,6 +1075,7 @@ class StockTab(RunPage, QWidget):
         self.split_all_row.setVisible(mode in BERTH_MODES and card.marks)
         for heading in self.group_headings:
             heading.follow()
+        self.more_chart.follow()
         self.places_lbl.setText(stock_state.places_text(self.berth_leave_out.get(op, []),
                                                         self.berth_add.get(op, [])))
         self.labels.refit()
@@ -1228,6 +1248,9 @@ class StockTab(RunPage, QWidget):
 
     def _reset_cats(self) -> None:
         from cwn_compare.options import default_categories
+        from tpt_qt.widgets import sure
+        if not sure(self, "Put every change type back to the built-in choices?"):
+            return
         for key, values in default_categories().items():
             for what, on in values.items():
                 self.cat_grid.set_value(key, what, on)
@@ -1608,7 +1631,7 @@ class StockTab(RunPage, QWidget):
             return
         set_enabled(self.name_splits, False, "Reading the date splits in the XML...")
         op = (self.operator.value() or "SNGX") if self.mode() == "berth_make" else ""
-        short = self.short_weeks.isChecked() and self.short_weeks.isVisibleTo(self)
+        short = self.short_weeks.isChecked() and not self.parts_row.isHidden()
         files = self._berth_paths("berth_make") if op == "SNGX" else []
         layout = files[2].strip() if len(files) > 2 else ""
         workers.start(lambda: stock_jobs.date_splits(xmls, self.q, op, short, layout))
@@ -1669,7 +1692,7 @@ class StockTab(RunPage, QWidget):
             self._set_list("merge", "; ".join(have + [p for p in drop.paths if p not in have]))
         elif drop.action in ("station", "reorder"):
             self.set_mode(drop.action)
-            self.util.set_text(drop.paths[0])
+            self._use_first(drop.paths)
         elif drop.action == "warn":
             self._problem(drop.message)
         elif drop.action == "batch":
@@ -1678,9 +1701,15 @@ class StockTab(RunPage, QWidget):
             route_drop(drop.paths, slots, next((s for s in slots if s.key is target), None))
             self._fill(slots)
         elif drop.action == "reorder_file":
-            self.util.set_text(drop.paths[0])
+            self._use_first(drop.paths)
         else:
             self._drop_cwns(drop.paths, target)
+
+    def _use_first(self, paths: Sequence[str]) -> None:
+        """The task's one box takes the first file dropped, and the status line says how many were not used."""
+        self.util.set_text(paths[0])
+        if len(paths) > 1:
+            self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(paths) - 1), DROP_NOTE_MS)
 
     @staticmethod
     def _slots(boxes, accepts, prefer=None) -> list:
@@ -1716,8 +1745,10 @@ class StockTab(RunPage, QWidget):
             slots = self._slots([self.orig, self.upd], ok,
                                 [lambda p: cumulative and is_comparison_output(p, quiet=True),
                                  lambda p: not (cumulative and is_comparison_output(p, quiet=True))])
-            route_drop(list(files[:1]) if target is None else list(files), slots,
-                       next((s for s in slots if s.key is target), None))
+            _placed, left = route_drop(list(files[:1]) if target is None else list(files), slots,
+                                       next((s for s in slots if s.key is target), None))
+            if left:
+                self.window_.statusBar().showMessage(stock_drop.more_than_boxes(len(left)), DROP_NOTE_MS)
             self._fill(slots)
         if self.mode() == "cumulative":
             self._read_prev_info()

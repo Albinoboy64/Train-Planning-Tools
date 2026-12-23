@@ -98,6 +98,9 @@ class _BodyLayout(QVBoxLayout):
         return False
 
 
+RESULTS_LEAST = 340         # px: the results never squeezed below this (a short window scrolls the page to them)
+
+
 class _Holder(QWidget):
     """A part of the page body measured by its least and wanted heights, never by height for width: the body's layout
     then took the results' wanted height as their least, squeezed the Files card (sized by _fit_card) below its
@@ -435,6 +438,7 @@ class LiveTab(RunPage, QWidget):
         self.route_pane = RoutePane(self)
         self.route_pane.setVisible(False)
         res.addWidget(self.route_pane, 1)
+        self.results.setMinimumHeight(RESULTS_LEAST)
         lay.addWidget(self.results, 1)
         self.out_note = QWidget()
         out_lay = QVBoxLayout(self.out_note)
@@ -1017,6 +1021,13 @@ class LiveTab(RunPage, QWidget):
         value = self.run_bar.bar.value()
         self.run_bar.bar.setValue(value + (900 - value) // 3)
 
+    def _show_results(self) -> None:
+        """The page scrolled to a run's results, when a short window or large text has them below its foot."""
+        bar = self.page_scroll.verticalScrollBar()
+        foot = self.results.geometry().bottom()
+        if self.window_out is None and foot > bar.value() + self.page_scroll.viewport().height():
+            bar.setValue(min(self.results.y(), bar.maximum()))
+
     def _finished(self, how: str = "done") -> None:
         """The page after a run (runpage.RunPage._finish), the bar emptied, and any run asked for meanwhile."""
         self._finish(how)
@@ -1048,6 +1059,8 @@ class LiveTab(RunPage, QWidget):
         gone = len(set(old) - set(sigs)) if refresh else 0
         self.watching = dict(stamps)
         self._keep_watching()
+        if not refresh and self.window_out is None:
+            QTimer.singleShot(0, self, self._show_results)
         if known is not None:
             self._set_days(set(known))
         diffs = choices.differences(res.items)

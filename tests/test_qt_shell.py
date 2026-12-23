@@ -461,6 +461,7 @@ def test_audit5_changed_berthing_notes_are_asked_about_before_they_go(window, qt
 
 
 def test_berthing_notes_are_changed_removed_and_put_back_per_timetable(window, qtbot, monkeypatch):
+    _no_questions(monkeypatch)
     from rstools.berthing import notes
     from tpt_qt.settings_window import open_settings
     win = open_settings(window, "Berthing notes")
@@ -727,6 +728,7 @@ def test_live_data_errors_are_plain_and_an_earlier_test_cannot_end_a_later_one(w
     from rstools import errorlog
     from rstools.livefeed import account, sclass
     from tpt_qt.settings_window import open_settings
+    _no_questions(monkeypatch)
     win = open_settings(window, "Accounts and keys")
     qtbot.waitExposed(win)
     page = win.pages["Accounts and keys"]
@@ -782,7 +784,8 @@ def test_the_track_map_reads_its_xml_only_when_first_shown(qtbot, tmp_path, monk
     w.close()
 
 
-def test_signalling_tables_are_added_and_removed_in_live_data(window, qtbot, tmp_path):
+def test_signalling_tables_are_added_and_removed_in_live_data(window, qtbot, tmp_path, monkeypatch):
+    _no_questions(monkeypatch)
     from tpt_qt.settings_window import open_settings
     win = open_settings(window, "Accounts and keys")
     qtbot.waitExposed(win)
@@ -799,7 +802,7 @@ def test_signalling_tables_are_added_and_removed_in_live_data(window, qtbot, tmp
     win.close()
 
 
-def test_many_signalling_tables_keep_live_data_its_width(window, qtbot, tmp_path):
+def test_many_signalling_tables_keep_live_data_its_width(window, qtbot, tmp_path, monkeypatch):
     """Tables for 75 areas: the line counts them (the names in its tooltip), the message after adding is one
     sentence, and the page is no wider than with none added."""
     from tpt_qt.settings_window import open_settings
@@ -817,6 +820,7 @@ def test_many_signalling_tables_keep_live_data_its_width(window, qtbot, tmp_path
     assert page.tables.text() == "75 bits for 75 areas" and "H4" in page.tables.toolTip()
     assert page.status.text() == "Added 75 bits for 75 areas. Live trains uses them the next time it is switched on."
     assert page.sizeHint().width() <= wide
+    _no_questions(monkeypatch)
     page.remove_tables()
     win.close()
 

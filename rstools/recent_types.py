@@ -18,7 +18,8 @@ TYPES: Dict[str, tuple] = {
 }
 # a box's list that holds one type: its files of that type's extensions belong to it (other boxes go by extension,
 # for the types whose extension says what the file is: an .xml is an Attune XML, a .vpt a VPT)
-KIND_TYPES: Dict[str, str] = {"cwn": "cwn", "util": "cwn", "trent": "trent", "xml": "xml"}
+KIND_TYPES: Dict[str, str] = {"cwn": "cwn", "util": "cwn", "trent": "trent", "xml": "xml",
+                              "ttset_cwns": "cwn", "ttset_trent": "trent"}
 BY_EXTENSION = ("xml", "vpt")
 
 

@@ -135,7 +135,8 @@ def test_the_days_to_keep_apply_at_once_and_a_typed_account_is_asked_about(windo
     win.close()
 
 
-def test_a_file_limit_applies_when_its_box_is_left(window):
+def test_a_file_limit_applies_when_its_box_is_left(window, monkeypatch):
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
     from rstools import limits
     from rstools.limits_edit import _is_mb, _show
     from tpt_qt.settings_window import open_settings
