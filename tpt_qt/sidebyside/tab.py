@@ -204,6 +204,16 @@ class SideTab(RunPage, QWidget):
         lay.setContentsMargins(theme.PAGE_PAD, theme.GAP, theme.PAGE_PAD, theme.GAP)
         lay.setSpacing(theme.GAP)
         page.addWidget(self.page_scroll, 1)
+        self._build_files(lay)
+        self._build_results(lay)
+        self._build_out_note(lay)
+        self._build_foot(page)
+        self._build_keys()
+        self.setAcceptDrops(True)
+        self._paint_icons()
+
+    def _build_files(self, lay: QVBoxLayout) -> None:
+        """The Files card: the task's boxes, the days, the option ticks and the note on another page's choices."""
         # ---- the Files card: the task's boxes (in its own order), the days, the options
         files = self.files_card = card("Files")
         self.label_column = LabelColumn()
@@ -225,6 +235,17 @@ class SideTab(RunPage, QWidget):
         grid.setAlignment(self.days_label, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.days_note = self.days.note
         self.days_note.setText(choices.DAYS_LATER)
+        self._build_option_ticks()
+        self._build_uses_row()
+        files.installEventFilter(self)       # (as tall as its rows need at its width: _fit_card)
+        holder = _Holder()
+        hl = QVBoxLayout(holder)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.addWidget(files)
+        lay.addWidget(holder)
+
+    def _build_option_ticks(self) -> None:
+        """The Files card's option ticks, in a grid of their own (placed by _place_options)."""
         self.opts_box = QWidget()
         self.opts_grid = ol = QGridLayout(self.opts_box)
         ol.setContentsMargins(0, 0, 0, 0)
@@ -249,6 +270,9 @@ class SideTab(RunPage, QWidget):
         self.tim.toggled.connect(lambda on: self._option_changed("live_check_timing", on))
         self._place_options(False)
         self.form.add_full(self.opts_box, under_label=True)
+
+    def _build_uses_row(self) -> None:
+        """The Files card's note saying which other page's choices the task follows, with its button."""
         uses = QWidget()                     # which other page's choices the task follows, and a way to that page
         ul = QHBoxLayout(uses)
         ul.setContentsMargins(0, 0, 0, 0)
@@ -263,18 +287,40 @@ class SideTab(RunPage, QWidget):
         ul.addWidget(self.uses_link, 0, Qt.AlignmentFlag.AlignTop)
         self.uses_row = self.form.add_full(uses, under_label=True)
         self._uses_page = ""
-        files.installEventFilter(self)       # (as tall as its rows need at its width: _fit_card)
-        holder = _Holder()
-        hl = QVBoxLayout(holder)
-        hl.setContentsMargins(0, 0, 0, 0)
-        hl.addWidget(files)
-        lay.addWidget(holder)
+
+    def _build_results(self, lay: QVBoxLayout) -> None:
+        """The results in their holder: the toolbar rows, the comparison's notes, the list and details, the colour
+        key and the route."""
         # ---- the results: their toolbar, the list, the details and the route, in one holder that can go out into a
         # window of its own (Pop out) and come back
         self.results = _Holder()
         res = QVBoxLayout(self.results)
         res.setContentsMargins(0, 0, 0, 0)
         res.setSpacing(theme.GAP)
+        tools = self._build_find_row()
+        self._build_actions()
+        res.addLayout(tools)
+        res.addLayout(self.acts_row)
+        res.addLayout(self.more_row)
+        self.results.installEventFilter(self)            # (a change of width moves the groups: _reflow)
+        self.warn_note = _small("", warn=True)            # the comparison's own notes (result.warnings)
+        self.warn_note.setAccessibleName("Notes on this comparison")
+        res.addWidget(self.warn_note)
+        split = self._build_panes()
+        res.addWidget(split, 1)
+        legend = _small(LEGEND)                          # the key, on its own line under the results
+        legend.setAccessibleName("Colour key")
+        legend.setToolTip(TIPS["legend"])
+        res.addWidget(legend)
+        from tpt_qt.sidebyside.route import RoutePane
+        self.route_pane = RoutePane(self)
+        self.route_pane.setVisible(False)
+        res.addWidget(self.route_pane, 1)
+        self.results.setMinimumHeight(RESULTS_LEAST)
+        lay.addWidget(self.results, 1)
+
+    def _build_find_row(self) -> QHBoxLayout:
+        """The results' first row (Show, Find, and how many are shown and confirmed), not yet added."""
         tools = QHBoxLayout()                 # what is listed: Show, Find, and how many
         tools.setSpacing(theme.GAP)
         self.find_group = QWidget()           # (Show and Find: one group, kept together)
@@ -300,12 +346,26 @@ class SideTab(RunPage, QWidget):
             label.setWordWrap(False)                     # ('4 shown of 5' never split over two lines)
         tools.addWidget(self.count_label)
         tools.addWidget(self.progress_label)
+        return tools
+
+    def _build_actions(self) -> None:
+        """The results' two rows of buttons and their two groups (stepping, confirming and keeping; the views)."""
         # what can be done with them, in two groups that share a row when the width allows (else the second goes on
         # a row of its own: _reflow): stepping, confirming and keeping; and the views elsewhere
         self.acts_row = QHBoxLayout()
         self.acts_row.setSpacing(theme.GAP)
         self.more_row = QHBoxLayout()
         self.more_row.setSpacing(theme.GAP)
+        self._build_step_group()
+        self._build_view_group()
+        self.acts_row.addWidget(self.step_group)
+        self.acts_row.addStretch(1)
+        self.acts_row.addWidget(self.view_group)
+        self.more_row.addStretch(1)
+        self._views_below = False
+
+    def _build_step_group(self) -> None:
+        """The first group of the results' buttons: Previous, Next, confirming, Progress and Export."""
         self.step_group = QWidget()
         acts = self._group_layout(self.step_group)
         self.prev_button, self.next_button = QPushButton("Previous"), QPushButton("Next")
@@ -332,6 +392,9 @@ class SideTab(RunPage, QWidget):
         self.export_button.setToolTip(TIPS["export"])
         self.export_button.clicked.connect(lambda: self.export())
         acts.addWidget(self.export_button)
+
+    def _build_view_group(self) -> None:
+        """The second group of the results' buttons: Train route, Track map, Pop out and its window's choices."""
         self.view_group = QWidget()
         views = self._group_layout(self.view_group)
         self.route_tick = QCheckBox("Train route")
@@ -358,20 +421,20 @@ class SideTab(RunPage, QWidget):
         self.on_top.toggled.connect(self._on_top_toggled)
         self.on_top.setVisible(False)
         views.addWidget(self.on_top)
-        self.acts_row.addWidget(self.step_group)
-        self.acts_row.addStretch(1)
-        self.acts_row.addWidget(self.view_group)
-        self.more_row.addStretch(1)
-        self._views_below = False
-        res.addLayout(tools)
-        res.addLayout(self.acts_row)
-        res.addLayout(self.more_row)
-        self.results.installEventFilter(self)            # (a change of width moves the groups: _reflow)
-        self.warn_note = _small("", warn=True)            # the comparison's own notes (result.warnings)
-        self.warn_note.setAccessibleName("Notes on this comparison")
-        res.addWidget(self.warn_note)
+
+    def _build_panes(self) -> QSplitter:
+        """The list of trains and the picked train's details side by side, in a splitter not yet added."""
         split = QSplitter(Qt.Orientation.Horizontal)
-        from tpt_qt.sidebyside.trains import HintTree, HintTreeWidget, TrainList
+        self._build_train_list(split)
+        self._build_details(split)
+        split.setSizes([420, 900])
+        for pane in (self.listv, self.detail):
+            pane.setMinimumHeight(52)
+        return split
+
+    def _build_train_list(self, split: QSplitter) -> None:
+        """The list of trains, on the splitter's left."""
+        from tpt_qt.sidebyside.trains import HintTree, TrainList
         self._brushes: Dict[str, Optional[QBrush]] = {}               # a list state -> its shading (this theme)
         self.trains = TrainList(self._brush, self)
         self.listv = HintTree()
@@ -387,6 +450,10 @@ class SideTab(RunPage, QWidget):
         self.listv.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.listv.customContextMenuRequested.connect(self._list_menu)
         split.addWidget(self.listv)
+
+    def _build_details(self, split: QSplitter) -> None:
+        """The picked train's heading, details and notes, on the splitter's right."""
+        from tpt_qt.sidebyside.trains import HintTreeWidget
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
@@ -426,20 +493,9 @@ class SideTab(RunPage, QWidget):
         self.notes.setMinimumHeight(40)                  # (a short window takes room from the panes, not the card)
         rl.addWidget(self.notes, 1)
         split.addWidget(right)
-        split.setSizes([420, 900])
-        for pane in (self.listv, self.detail):
-            pane.setMinimumHeight(52)
-        res.addWidget(split, 1)
-        legend = _small(LEGEND)                          # the key, on its own line under the results
-        legend.setAccessibleName("Colour key")
-        legend.setToolTip(TIPS["legend"])
-        res.addWidget(legend)
-        from tpt_qt.sidebyside.route import RoutePane
-        self.route_pane = RoutePane(self)
-        self.route_pane.setVisible(False)
-        res.addWidget(self.route_pane, 1)
-        self.results.setMinimumHeight(RESULTS_LEAST)
-        lay.addWidget(self.results, 1)
+
+    def _build_out_note(self, lay: QVBoxLayout) -> None:
+        """What the page shows in the results' place while they are in a window of their own."""
         self.out_note = QWidget()
         out_lay = QVBoxLayout(self.out_note)
         out_lay.addStretch(1)
@@ -453,6 +509,9 @@ class SideTab(RunPage, QWidget):
         out_lay.addStretch(1)
         self.out_note.setVisible(False)
         lay.addWidget(self.out_note, 1)
+
+    def _build_foot(self, page: QVBoxLayout) -> None:
+        """The action bar at the page's foot (run, Stop, status, the refresh tick, the result bar)."""
         # ---- the action bar at the page's foot, as on the other tools
         self.run_bar = RunBar("Compare")
         self.run_bar.stop.clicked.connect(self.stop_run)
@@ -468,6 +527,9 @@ class SideTab(RunPage, QWidget):
         page.addWidget(self.action_bar)
         enter_runs(lambda: self.run(), *self.boxes.values())
         self.file_keys()
+
+    def _build_keys(self) -> None:
+        """The results' own keys (F3, Shift+F3, Ctrl+F, Space) and the page's Ctrl+Shift+P."""
         self.window_out: Optional["OwnWindow"] = None
         for keys, fn in (("F3", lambda: self.step(1)), ("Shift+F3", lambda: self.step(-1)),
                          ("Ctrl+F", self._find_key), ("Space", lambda: self.toggle_confirmed())):
@@ -477,8 +539,6 @@ class SideTab(RunPage, QWidget):
         pop = QShortcut(QKeySequence("Ctrl+Shift+P"), self)        # (the page's own key: menus.PAGE_SHORTCUTS)
         pop.setContext(Qt.ShortcutContext.WindowShortcut)
         pop.activated.connect(self.toggle_window)
-        self.setAcceptDrops(True)
-        self._paint_icons()
 
     @staticmethod
     def _group_layout(holder: QWidget) -> QHBoxLayout:

@@ -1261,236 +1261,311 @@ class TimingTab(RunPage, QWidget):
         from rstools.fsutil import output_folder
         from rstools.naming import output_stem
         out_dir, name, fmt = output_folder(folder), output_stem(state["output_name"]), state["fmt"]
-        q = self.q
         if mode == choices.S4:
-            self.window_.add_recent("s4_xml", xml)
-            if pdfs:
-                self.window_.add_recent("s4_pdf", pdfs[0])
-            if vpt:
-                self.window_.add_recent("s4_vpt", vpt)
-            if others:
-                self.window_.add_recent("s4_others", *others)
-
-            def work() -> None:
-                from rstools.timetable.section4 import run_check
-                try:
-                    path, res, st, start = run_check(xml, pdfs, out_dir, name, fmt, vpt=vpt, others=others,
-                                                     progress=lambda f, m: q.put(("prog", f, m)),
-                                                     log=lambda m: q.put(("log", m, None)))
-                    lines, summary, nwarn = choices.section4_summary(res, st)
-                    q.put(("s4done", path, lines, summary, nwarn, start))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc, readers=False)))
+            work = self._job_section4(xml, pdfs, vpt, others, out_dir, name, fmt)
         elif mode == choices.RUNNING:
-            query = choices.running_inputs(state)
-
-            def work() -> None:
-                from rstools.livefeed.hsp import HspError
-                from rstools.livefeed.running import run as run_running
-                try:
-                    path, summary, warning = run_running(key, query["frm"], query["to"], query["t1"], query["t2"],
-                                                         query["d1"], query["d2"], query["days"], out_dir, name,
-                                                         query["tocs"], progress=lambda f, m: q.put(("prog", f, m)),
-                                                         log=lambda m: q.put(("log", m, None)),
-                                                         stop=lambda: q.stopping)
-                    q.put(("rndone", path, summary, warning))
-                except HspError as exc:
-                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_running(state, key, out_dir, name)
         elif mode == choices.DELAYS:
-            query = choices.delays_query(state)
-            self.window_.add_recent("dl_xml", query.xml)
-
-            def work() -> None:
-                from rstools.livefeed.delays import DelayError, run as run_delays
-                try:
-                    res = run_delays(query, out_dir, name, key, progress=lambda f, m: q.put(("prog", f, m)),
-                                     log=lambda m: q.put(("log", m, None)),
-                                     stop=lambda: q.stopping)
-                    q.put(("dldone", res.path, res.summary, res.warning))
-                except DelayError as exc:
-                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_delays(state, key, out_dir, name)
         elif mode == choices.CHANGES:
-            for k in ("old", "new"):
-                self.window_.add_recent(f"cs_{k}", *cs[k][:1])
-            real, for_crew = bool(state["cs_real"]), bool(state.get("cs_crew"))
-            view = choices.cs_view(state)
-
-            def work() -> None:
-                from rstools.changesummary import SummaryError, run as run_summary
-                try:
-                    res = run_summary(cs["old"], cs["new"], out_dir, name, (), (cs["old_tprs"], cs["new_tprs"]),
-                                      (cs["old_s4"], cs["new_s4"]), cs["loadings"], cs["reasons"], real,
-                                      log=lambda m: q.put(("log", m, None)),
-                                      progress=lambda f, m: q.put(("prog", f, m)), view=view)
-                    said, warns = res.summary, [w.removeprefix("Warning: ") for w in res.warnings]
-                    if for_crew:
-                        from rstools.crewchanges import CrewChangesError, run as run_crew
-                        try:
-                            got = run_crew(cs["old"], cs["new"], out_dir, log=lambda m: q.put(("log", m, None)))
-                            said += f" Crew: {got.summary}"
-                        except CrewChangesError as exc:
-                            warns.append(f"The changes for crew were not saved: {exc}")
-                    q.put(("csdone", res.path, said, "; ".join(warns)))
-                except SummaryError as exc:
-                    q.put(("error", str(exc)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_changes(state, cs, out_dir, name)
         elif mode == choices.CHECK:
-            cc, periods, source = choices.check_inputs(state), choices.check_periods(state), state["cc_source"]
-            for k in ("summary", "old", "new"):
-                self.window_.add_recent(f"cc_{k}", *cc[k][:1])
-
-            def work() -> None:
-                from rstools.changecheck import CheckError, run as run_check
-                from rstools.livefeed.delays import DelayError
-                from rstools.livefeed.hsp import HspError
-                try:
-                    res = run_check(cc["summary"][0], cc["old"], cc["new"], periods, out_dir, name, source, key,
-                                    loadings=(cc["old_load"], cc["new_load"]),
-                                    log=lambda m: q.put(("log", m, None)),
-                                    progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
-                    q.put(("ccdone", res.path, res.summary, ""))
-                except (CheckError, DelayError, HspError) as exc:
-                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_check(state, key, out_dir, name)
         elif mode == choices.CROWDING:
-            crowd = choices.crowding_query(state)
-            for k, paths in (("xml", crowd.xmls), ("loads", crowd.loadings)):
-                self.window_.add_recent(f"cr_{k}", *paths[:1])
-
-            def work() -> None:
-                from rstools.crowding import CrowdingError
-                from rstools.crowdreport import run as run_crowding
-                from rstools.livefeed.delays import DelayError
-                from rstools.livefeed.hsp import HspError
-                try:
-                    res = run_crowding(crowd, out_dir, name, key,
-                                       log=lambda m: q.put(("log", m, None)),
-                                       progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
-                    q.put(("crdone", res.path, res.workbook, res.summary))
-                except (CrowdingError, DelayError, HspError) as exc:
-                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_crowding(state, key, out_dir, name)
         elif mode == choices.ROBUST:
-            robust_q = choices.robust_query(state)
-            for k, paths in (("xml", robust_q.xmls), ("new", robust_q.new_xmls)):
-                if paths:
-                    self.window_.add_recent(f"rb_{k}", *paths[:1])
-
-            def work() -> None:
-                from rstools.livefeed.delays import DelayError
-                from rstools.livefeed.hsp import HspError
-                from rstools.robust import RobustError
-                from rstools.robustreport import run as run_robust
-                try:
-                    res = run_robust(robust_q, out_dir, name, key,
-                                     log=lambda m: q.put(("log", m, None)),
-                                     progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
-                    q.put(("rbdone", res.path, res.workbook, res.summary))
-                except (RobustError, DelayError, HspError) as exc:
-                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_robust(state, key, out_dir, name)
         elif mode == choices.WORK:
-            wk = choices.work_inputs(state)
-            for k, paths in wk.items():
-                if paths:
-                    self.window_.add_recent(f"wk_{k}", *paths[:1])
-            periods, weights = state["wk_periods"], state["wk_weights"]
-
-            def work() -> None:
-                from rstools.workload import WorkError, run as run_work
-                try:
-                    res = run_work(wk["xml"], out_dir, name, wk["prints"], [periods], weights,
-                                   log=lambda m: q.put(("log", m, None)),
-                                   progress=lambda f, m: q.put(("prog", f, m)))
-                    q.put(("wkdone", res.path, res.summary, "; ".join(res.warnings)))
-                except WorkError as exc:
-                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_work(state, out_dir, name)
         elif mode == choices.RSID:
-            rs = choices.rsid_inputs(state)
-            for k, p in rs.items():
-                if p:
-                    self.window_.add_recent(f"rs_{k}", p)
-
-            def work() -> None:
-                from rstools.rsid import RsidError, run as run_rsids
-                try:
-                    res = run_rsids(rs["file"], rs["earlier"], out_dir, name,
-                                    log=lambda m: q.put(("log", m, None)),
-                                    progress=lambda f, m: q.put(("prog", f, m)))
-                    q.put(("rsdone", res.path, res.summary, "; ".join(res.warnings)))
-                except RsidError as exc:
-                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_rsids(state, out_dir, name)
         elif mode == choices.TOVR:
-            for key, p in files.items():
-                if p:
-                    self.window_.add_recent(f"tv_{key}", *split_paths(p)[:1])
-            merge, other, opcol = bool(state["tv_merge"]), state["tv_other"], bool(state["tv_opcol"])
-            ops, previous = choices.operators_chosen(state["tv_ops"]), split_paths(files["previous"])
-            same = self._tv_report == files["report"]                 # (the table is this report's)
-            notes, edits, leave = (self.notes(), self.edits(), self.leave()) if same else ({}, {}, [])
-            if same:
-                self._keep_review()
-
-            def work() -> None:
-                from rstools.timetable.tovr import run as run_tovr
-                try:
-                    res = run_tovr(files["report"], files["vpt"], out_dir, name,
-                                   log=lambda m: q.put(("log", m, None)),
-                                   progress=lambda f, m: q.put(("prog", f, m)), tracker=files["tracker"],
-                                   merge=merge, other=other, xml=files["xml"], operators=ops, notes=notes,
-                                   trains=files["trains"], previous=previous, operator_column=opcol,
-                                   edits=edits, leave=leave)
-                    q.put(("tvdone", res.path, res.summary,
-                           len(res.warnings) + sum(c.startswith("No entry") for c in res.checked)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_tovr(state, files, out_dir, name)
         elif mode == choices.ASSOC:
-            for key, p in files.items():
-                self.window_.add_recent(f"as_{key}", p)
-
-            def work() -> None:
-                from rstools.associations.engine import run as run_assoc
-                try:
-                    res = run_assoc(files["base"], files["xml"], files["vpt"], out_dir, name,
-                                    log=lambda m: q.put(("log", m, None)),
-                                    progress=lambda f, m: q.put(("prog", f, m)))
-                    q.put(("asdone", res.path, res.summary, choices.associations_issues(res)))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_associations(files, out_dir, name)
         else:
-            first, second = choices.unique(split_paths(state["a"])), choices.unique(split_paths(state["b"]))
-            for key, side in (("a", first), ("b", second)):
-                self.window_.add_recent(f"tt_{key}", *side[:1])
-            pax = mode == "prints" and state["passenger_only"]
-            hl = mode in ("s4docs", "tprs") and state["highlight_pdfs"]
-
-            def work() -> None:
-                from rstools.timetable.engine import run as run_compare
-                try:
-                    res = run_compare(mode, first, second, out_dir, name, fmt,
-                                      progress=lambda f, m: q.put(("prog", f, m)),
-                                      log=lambda m: q.put(("log", m, None)),
-                                      passenger_only=pax, highlight_pdfs=hl)
-                    q.put(("done", res))
-                except Exception as exc:          # shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
+            work = self._job_compare(mode, state, out_dir, name, fmt)
         self.save_settings()
         self.window_.save_app_settings()
         self._ran = (mode, self.box_texts())       # (for Side by side's button after the run: the files it used)
         self._begin()
         workers.start(work)
+
+    def _job_section4(self, xml: str, pdfs: List[str], vpt: str, others: List[str], out_dir: str, name: str,
+                      fmt: str) -> Callable[[], None]:
+        """The Section 4 check's files remembered, and its work for the helper thread."""
+        q = self.q
+        self.window_.add_recent("s4_xml", xml)
+        if pdfs:
+            self.window_.add_recent("s4_pdf", pdfs[0])
+        if vpt:
+            self.window_.add_recent("s4_vpt", vpt)
+        if others:
+            self.window_.add_recent("s4_others", *others)
+
+        def work() -> None:
+            from rstools.timetable.section4 import run_check
+            try:
+                path, res, st, start = run_check(xml, pdfs, out_dir, name, fmt, vpt=vpt, others=others,
+                                                 progress=lambda f, m: q.put(("prog", f, m)),
+                                                 log=lambda m: q.put(("log", m, None)))
+                lines, summary, nwarn = choices.section4_summary(res, st)
+                q.put(("s4done", path, lines, summary, nwarn, start))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc, readers=False)))
+        return work
+
+    def _job_running(self, state: Dict[str, Any], key: str, out_dir: str, name: str) -> Callable[[], None]:
+        """The running check's work for the helper thread."""
+        q = self.q
+        query = choices.running_inputs(state)
+
+        def work() -> None:
+            from rstools.livefeed.hsp import HspError
+            from rstools.livefeed.running import run as run_running
+            try:
+                path, summary, warning = run_running(key, query["frm"], query["to"], query["t1"], query["t2"],
+                                                     query["d1"], query["d2"], query["days"], out_dir, name,
+                                                     query["tocs"], progress=lambda f, m: q.put(("prog", f, m)),
+                                                     log=lambda m: q.put(("log", m, None)),
+                                                     stop=lambda: q.stopping)
+                q.put(("rndone", path, summary, warning))
+            except HspError as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_delays(self, state: Dict[str, Any], key: str, out_dir: str, name: str) -> Callable[[], None]:
+        """The delay check's XML remembered, and its work for the helper thread."""
+        q = self.q
+        query = choices.delays_query(state)
+        self.window_.add_recent("dl_xml", query.xml)
+
+        def work() -> None:
+            from rstools.livefeed.delays import DelayError, run as run_delays
+            try:
+                res = run_delays(query, out_dir, name, key, progress=lambda f, m: q.put(("prog", f, m)),
+                                 log=lambda m: q.put(("log", m, None)),
+                                 stop=lambda: q.stopping)
+                q.put(("dldone", res.path, res.summary, res.warning))
+            except DelayError as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_changes(self, state: Dict[str, Any], cs: Dict[str, List[str]], out_dir: str,
+                     name: str) -> Callable[[], None]:
+        """The change summary's files remembered, and its work for the helper thread (the changes for crew after it,
+        when asked for)."""
+        q = self.q
+        for k in ("old", "new"):
+            self.window_.add_recent(f"cs_{k}", *cs[k][:1])
+        real, for_crew = bool(state["cs_real"]), bool(state.get("cs_crew"))
+        view = choices.cs_view(state)
+
+        def work() -> None:
+            from rstools.changesummary import SummaryError, run as run_summary
+            try:
+                res = run_summary(cs["old"], cs["new"], out_dir, name, (), (cs["old_tprs"], cs["new_tprs"]),
+                                  (cs["old_s4"], cs["new_s4"]), cs["loadings"], cs["reasons"], real,
+                                  log=lambda m: q.put(("log", m, None)),
+                                  progress=lambda f, m: q.put(("prog", f, m)), view=view)
+                said, warns = res.summary, [w.removeprefix("Warning: ") for w in res.warnings]
+                if for_crew:
+                    from rstools.crewchanges import CrewChangesError, run as run_crew
+                    try:
+                        got = run_crew(cs["old"], cs["new"], out_dir, log=lambda m: q.put(("log", m, None)))
+                        said += f" Crew: {got.summary}"
+                    except CrewChangesError as exc:
+                        warns.append(f"The changes for crew were not saved: {exc}")
+                q.put(("csdone", res.path, said, "; ".join(warns)))
+            except SummaryError as exc:
+                q.put(("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_check(self, state: Dict[str, Any], key: str, out_dir: str, name: str) -> Callable[[], None]:
+        """The change check's files remembered, and its work for the helper thread."""
+        q = self.q
+        cc, periods, source = choices.check_inputs(state), choices.check_periods(state), state["cc_source"]
+        for k in ("summary", "old", "new"):
+            self.window_.add_recent(f"cc_{k}", *cc[k][:1])
+
+        def work() -> None:
+            from rstools.changecheck import CheckError, run as run_check
+            from rstools.livefeed.delays import DelayError
+            from rstools.livefeed.hsp import HspError
+            try:
+                res = run_check(cc["summary"][0], cc["old"], cc["new"], periods, out_dir, name, source, key,
+                                loadings=(cc["old_load"], cc["new_load"]),
+                                log=lambda m: q.put(("log", m, None)),
+                                progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
+                q.put(("ccdone", res.path, res.summary, ""))
+            except (CheckError, DelayError, HspError) as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_crowding(self, state: Dict[str, Any], key: str, out_dir: str, name: str) -> Callable[[], None]:
+        """The crowding check's files remembered, and its work for the helper thread."""
+        q = self.q
+        crowd = choices.crowding_query(state)
+        for k, paths in (("xml", crowd.xmls), ("loads", crowd.loadings)):
+            self.window_.add_recent(f"cr_{k}", *paths[:1])
+
+        def work() -> None:
+            from rstools.crowding import CrowdingError
+            from rstools.crowdreport import run as run_crowding
+            from rstools.livefeed.delays import DelayError
+            from rstools.livefeed.hsp import HspError
+            try:
+                res = run_crowding(crowd, out_dir, name, key,
+                                   log=lambda m: q.put(("log", m, None)),
+                                   progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
+                q.put(("crdone", res.path, res.workbook, res.summary))
+            except (CrowdingError, DelayError, HspError) as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_robust(self, state: Dict[str, Any], key: str, out_dir: str, name: str) -> Callable[[], None]:
+        """The robustness check's files remembered, and its work for the helper thread."""
+        q = self.q
+        robust_q = choices.robust_query(state)
+        for k, paths in (("xml", robust_q.xmls), ("new", robust_q.new_xmls)):
+            if paths:
+                self.window_.add_recent(f"rb_{k}", *paths[:1])
+
+        def work() -> None:
+            from rstools.livefeed.delays import DelayError
+            from rstools.livefeed.hsp import HspError
+            from rstools.robust import RobustError
+            from rstools.robustreport import run as run_robust
+            try:
+                res = run_robust(robust_q, out_dir, name, key,
+                                 log=lambda m: q.put(("log", m, None)),
+                                 progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
+                q.put(("rbdone", res.path, res.workbook, res.summary))
+            except (RobustError, DelayError, HspError) as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_work(self, state: Dict[str, Any], out_dir: str, name: str) -> Callable[[], None]:
+        """The work measure's files remembered, and its work for the helper thread."""
+        q = self.q
+        wk = choices.work_inputs(state)
+        for k, paths in wk.items():
+            if paths:
+                self.window_.add_recent(f"wk_{k}", *paths[:1])
+        periods, weights = state["wk_periods"], state["wk_weights"]
+
+        def work() -> None:
+            from rstools.workload import WorkError, run as run_work
+            try:
+                res = run_work(wk["xml"], out_dir, name, wk["prints"], [periods], weights,
+                               log=lambda m: q.put(("log", m, None)),
+                               progress=lambda f, m: q.put(("prog", f, m)))
+                q.put(("wkdone", res.path, res.summary, "; ".join(res.warnings)))
+            except WorkError as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_rsids(self, state: Dict[str, Any], out_dir: str, name: str) -> Callable[[], None]:
+        """The RSID check's files remembered, and its work for the helper thread."""
+        q = self.q
+        rs = choices.rsid_inputs(state)
+        for k, p in rs.items():
+            if p:
+                self.window_.add_recent(f"rs_{k}", p)
+
+        def work() -> None:
+            from rstools.rsid import RsidError, run as run_rsids
+            try:
+                res = run_rsids(rs["file"], rs["earlier"], out_dir, name,
+                                log=lambda m: q.put(("log", m, None)),
+                                progress=lambda f, m: q.put(("prog", f, m)))
+                q.put(("rsdone", res.path, res.summary, "; ".join(res.warnings)))
+            except RsidError as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_tovr(self, state: Dict[str, Any], files: Dict[str, str], out_dir: str, name: str) -> Callable[[], None]:
+        """The changes sheet's files remembered, the review's notes and edits taken while the table is this report's,
+        and its work for the helper thread."""
+        q = self.q
+        for key, p in files.items():
+            if p:
+                self.window_.add_recent(f"tv_{key}", *split_paths(p)[:1])
+        merge, other, opcol = bool(state["tv_merge"]), state["tv_other"], bool(state["tv_opcol"])
+        ops, previous = choices.operators_chosen(state["tv_ops"]), split_paths(files["previous"])
+        same = self._tv_report == files["report"]                 # (the table is this report's)
+        notes, edits, leave = (self.notes(), self.edits(), self.leave()) if same else ({}, {}, [])
+        if same:
+            self._keep_review()
+
+        def work() -> None:
+            from rstools.timetable.tovr import run as run_tovr
+            try:
+                res = run_tovr(files["report"], files["vpt"], out_dir, name,
+                               log=lambda m: q.put(("log", m, None)),
+                               progress=lambda f, m: q.put(("prog", f, m)), tracker=files["tracker"],
+                               merge=merge, other=other, xml=files["xml"], operators=ops, notes=notes,
+                               trains=files["trains"], previous=previous, operator_column=opcol,
+                               edits=edits, leave=leave)
+                q.put(("tvdone", res.path, res.summary,
+                       len(res.warnings) + sum(c.startswith("No entry") for c in res.checked)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_associations(self, files: Dict[str, str], out_dir: str, name: str) -> Callable[[], None]:
+        """The associations check's files remembered, and its work for the helper thread."""
+        q = self.q
+        for key, p in files.items():
+            self.window_.add_recent(f"as_{key}", p)
+
+        def work() -> None:
+            from rstools.associations.engine import run as run_assoc
+            try:
+                res = run_assoc(files["base"], files["xml"], files["vpt"], out_dir, name,
+                                log=lambda m: q.put(("log", m, None)),
+                                progress=lambda f, m: q.put(("prog", f, m)))
+                q.put(("asdone", res.path, res.summary, choices.associations_issues(res)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_compare(self, mode: str, state: Dict[str, Any], out_dir: str, name: str, fmt: str) -> Callable[[], None]:
+        """A comparison's files remembered, and its work for the helper thread."""
+        q = self.q
+        first, second = choices.unique(split_paths(state["a"])), choices.unique(split_paths(state["b"]))
+        for key, side in (("a", first), ("b", second)):
+            self.window_.add_recent(f"tt_{key}", *side[:1])
+        pax = mode == "prints" and state["passenger_only"]
+        hl = mode in ("s4docs", "tprs") and state["highlight_pdfs"]
+
+        def work() -> None:
+            from rstools.timetable.engine import run as run_compare
+            try:
+                res = run_compare(mode, first, second, out_dir, name, fmt,
+                                  progress=lambda f, m: q.put(("prog", f, m)),
+                                  log=lambda m: q.put(("log", m, None)),
+                                  passenger_only=pax, highlight_pdfs=hl)
+                q.put(("done", res))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
 
     def _begin(self) -> None:
         self.outputs = []

@@ -392,9 +392,23 @@ class StockTab(RunPage, QWidget):
 
     def _build_chart_options(self, lay: QVBoxLayout) -> None:
         """A berthing task's choices (each shown for the tasks that use it: stock_state.berth_card)."""
-        from cwn_compare.stock_specs import NEXT_DAY_FROM
-        from rstools.berthing.issues import ISSUES
         self.chart_options, form = self._sub_form()
+        self._build_chart_cover(form)
+        self._build_chart_nights(form)
+        self._build_chart_ticks(form)
+        self._build_split_ticks()
+        self._build_cwn_tools(form)
+        self._build_split_report(form)
+        self._build_places(form)
+        self._build_chart_marks(form)
+        self._build_chart_notes()
+        self._build_chart_groups(form)
+        lay.addWidget(self.chart_options)
+
+    def _build_chart_cover(self, form: Form) -> None:
+        """What the chart is for and what its cover says: the issue, the operator and its locations, the timetable
+        and the dates."""
+        from rstools.berthing.issues import ISSUES
         self.issue = QComboBox()
         self.issue.setEditable(True)
         self.issue.addItems(["", *ISSUES])
@@ -420,6 +434,9 @@ class StockTab(RunPage, QWidget):
         self.cover_dates.setToolTip("The first and last dates on the cover, for a chart made without an Attune XML "
                                     "(an XML gives its own).")
         self.dates_lbl = form.add_row("Dates on cover", self.cover_dates, optional=True, key="cover_dates")
+
+    def _build_chart_nights(self, form: Form) -> None:
+        """The nights a chart for a period shows with its sheets, and the rows for each berth."""
         from cwn_compare.stock_specs import PERIOD_SHEETS
         self.period = QLineEdit()
         self.period.setPlaceholderText("e.g. 04/06/2027 to 17/06/2027")
@@ -443,6 +460,10 @@ class StockTab(RunPage, QWidget):
         self.box_rows_lbl = QLabel(form_label_text("Rows for each berth"))
         self.box_rows_lbl.setBuddy(self.box_rows)
         self.box_rows.setAccessibleName("Rows for each berth")
+
+    def _build_chart_ticks(self, form: Form) -> None:
+        """The chart's own ticks (counts, notes, front page, MAINT units) and where next-day workings come from."""
+        from cwn_compare.stock_specs import NEXT_DAY_FROM
         self.counts = QCheckBox("Show unit counts for each siding location")
         self.notes = QCheckBox("Show location notes on the chart")
         self.summary = QCheckBox("Add a front page with each location's counts")
@@ -464,6 +485,9 @@ class StockTab(RunPage, QWidget):
                                   "it.")
         self.road_ends.clicked.connect(self._choose_road_ends)
         self.next_lbl = form.add_row("Next-day workings from", self.next_from, self.road_ends, key="next_day")
+
+    def _build_split_ticks(self) -> None:
+        """A chart's date split choices, the calendar and the operators, in their rows."""
         self.split = QCheckBox("Split tabs by date where the diagrams differ")
         self.split.setToolTip("Where the timetable has date splits, a tab that changes gets a tab for each part "
                               "beside it, named with the part's dates or the name you give it.")
@@ -489,7 +513,9 @@ class StockTab(RunPage, QWidget):
                                  "berths. None chosen: all of them.")
         self.next_ops_lbl = _small("Operators")
         self.extra_row = _row(self.calendar, self.next_ops_lbl, self.next_ops)
-        self._build_cwn_tools(form)
+
+    def _build_split_report(self, form: Form) -> None:
+        """The date splits report's staggers and operators, and the merge check's day groups."""
         self.split_staggers = QCheckBox("Show staggered changes as their own part")
         self.split_staggers.setToolTip("A change that starts on different weekdays is shown as part of the part it "
                                        "belongs to, as in a chart. Tick to show it as a part of its own.")
@@ -499,7 +525,10 @@ class StockTab(RunPage, QWidget):
         self.merge_days = Pills(list(stock_specs.MERGE_DAYS), exclusive=True, label="Day groups")
         self.merge_days.setToolTip(stock_specs.MERGE_DAYS_TIP)
         self.merge_row = form.add_full(_row(_small("Day groups"), self.merge_days))
-        self._build_places(form)
+
+    def _build_chart_marks(self, form: Form) -> None:
+        """The report's tabs to add, and what a chart highlights: missing activities, broken berthing rules and what
+        each date split changes."""
         self.split_tabs = Pills(list(stock_state.SPLIT_TABS.items()), label="Add tabs")
         self.split_tabs.setToolTip("Tabs to add to the report: each train that changes, what the parts mean for "
                                    "crews, stations, stock, a calendar and service groups.")
@@ -536,6 +565,9 @@ class StockTab(RunPage, QWidget):
         self.marks_row = _row(self.mark_splits)
         self.split_all_row = _row(self.split_all)
         self.berth_act_colours: Dict[str, str] = {}
+
+    def _build_chart_notes(self) -> None:
+        """The notes on each unit's cells, the last two ticks and the links to the Settings pages."""
         from cwn_compare.stock_specs import CELL_NOTES
         self.cell_notes = {key: QCheckBox(words) for key, words in CELL_NOTES}
         self.cell_notes["units"].setToolTip("A note on each unit's cells naming its units, coupled ones together.")
@@ -554,6 +586,9 @@ class StockTab(RunPage, QWidget):
         self.edit_sets = settings_link("Berthing locations...", "Berthing locations", self.window_)
         self.edit_notes = settings_link("Berthing notes...", "Berthing notes", self.window_)
         self.links_row = _row(self.edit_sets, self.edit_notes)
+
+    def _build_chart_groups(self, form: Form) -> None:
+        """The ticks put in the form under their headings, the rest under More options."""
         # the ticks under four headings (Q-023, stage 12, as drawn), each heading shown while any of its rows is
         from tpt_qt.widgets import GroupHeading
         self.group_headings: List[GroupHeading] = []
@@ -575,7 +610,6 @@ class StockTab(RunPage, QWidget):
             if add is not form.add_full:
                 self.more_chart.members += rows
         form.add_full(self.more_chart)
-        lay.addWidget(self.chart_options)
 
     def _more_changed(self) -> bool:
         """Whether a choice the task shows under More options is not as built in."""
