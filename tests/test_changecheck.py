@@ -7,6 +7,8 @@ import random
 import sys
 from types import SimpleNamespace
 
+import pytest
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from rstools import changecheck as CC  # noqa: E402
@@ -387,3 +389,34 @@ def test_changed_trains_are_read_on_a_weekday_they_run():
     assert reading_day("weekdays", (4,), [NS(days=(0, 4))]) == 4                    # within the chosen periods
     assert reading_day("saturdays", (5,), [NS(days=(5,))]) == 5
     assert reading_day("weekdays", (1,), [NS(days=(0,))]) == 2                      # none in the periods: as before
+
+
+def test_audit5_a_friday_trains_change_needs_four_fridays():
+    """TIM-3: a train that runs on Fridays only needed 20 of them for a verdict."""
+    def gain(head, d):
+        return (1.0 if after_change(d) else 4.0) if head in ("1A01", "1A03") else 1.5
+    fridays = [version(h, dep) for h, dep in (("1A01", 25200), ("1A03", 27000), ("1A11", 28800), ("1A13", 30600))]
+    for v in fridays:
+        v.train.days = {4}
+    runs = made_up_runs(gain)
+    r = CC.judge(CC.Aim(CC.DESTINATION), "weekdays", (0, 1, 2, 3, 4), PERIODS, fridays[:2], fridays[:2], fridays[2:],
+                 fridays[2:], [], [], lambda versions, dates: runs(versions, [d for d in dates if d.weekday() == 4]))
+    assert "a verdict needs at least" not in r.headline.why
+
+
+def test_audit5_the_median_arrival_of_runs_either_side_of_midnight_is_midnight():
+    """TIM-7: 23:59, 23:59:30, 00:00:30 and 00:01 gave a median of 12:00."""
+    runs = [(dt.date(2026, 11, 2), CC.RunFigures(arrival_clock=c)) for c in (1439.0, 1439.5, 0.5, 1.0)]
+    assert CC._median_clock(runs) == 0.0 and CC._median_clock([]) is None
+    assert CC._median_clock([(runs[0][0], CC.RunFigures(arrival_clock=c)) for c in (480.0, 482.0)]) == 481.0
+
+
+def test_audit5_stop_during_the_check_saves_no_report(tmp_path):
+    """TIM-4: a check stopped part way saved a report of the reasons it had reached, as if they were all."""
+    filled, old, new = filled_summary(str(tmp_path))
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(CC.CheckError, match="Stopped"):
+        CC.run(filled, [old], [new], PERIODS, str(out), source="hsp", read=made_up_runs(lambda h, d: 1.0),
+               stop=lambda: True)
+    assert not os.listdir(out)

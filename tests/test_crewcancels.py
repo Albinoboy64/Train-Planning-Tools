@@ -135,3 +135,11 @@ def test_audit5_a_turn_s_times_past_30_00_still_match_on_the_clock(record):
     c11.start = 18 * 3600
     CC.trace(c11, work)
     assert c11.turns == ["BTN 205 SX (DVR)"]
+
+
+def test_audit5_a_turn_joining_a_minute_before_the_booked_start_works_it(record):
+    """TIM-10: the minute's allowance never applied."""
+    found = CC.read((MON, TUE), range(7), WORK, record)[1]
+    found.start = 6 * 3600 + 60
+    CC.trace(found, WORK)
+    assert found.turns == ["BTN 101 SX (DVR)"] and found.matched == "Headcode, day and time"

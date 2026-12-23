@@ -66,7 +66,7 @@ def trace(found: Found, work: Sequence[dict]) -> None:
         timed = []
         for r in rows:
             at = work_secs(r.get("Joins at", ""))
-            if at is not None and -60 <= (at - found.start) % 86400 <= RUN_LONGEST:
+            if at is not None and (at - found.start + 60) % 86400 <= RUN_LONGEST + 60:
                 timed.append(r)
         if timed or not rows:
             rows, found.matched = timed, "Headcode, day and time"

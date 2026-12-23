@@ -309,6 +309,8 @@ def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Op
     def chosen(m) -> bool:
         return m.headcode in heads and m.planned is not None and m.planned < last
     moves = kept(folder, since=first, stop=stop, wanted=chosen)
+    if stop():                          # (part of the records would read as trains that did not run)
+        raise DelayError("Stopped.")
     from . import model, runrecord
     live_days_kept = {model._kept_day(os.path.basename(p)) for p in model._kept_files(folder, first)}
     # (the record is filed by UTC day: in summer a day starts at 23:00 UTC the day before)
@@ -322,7 +324,7 @@ def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Op
     places: Dict[str, Set[str]] = defaultdict(set)
     for v in versions:
         places[v.service.headcode].update(place(c.loc) for c in v.train.calls)
-    out: List[Day] = []
+    ran: Dict[Tuple[Service, _dt.date], List[Tuple[int, Version, list]]] = defaultdict(list)
     unmatched = 0
     for reports in by_id.values():
         head = reports[0].headcode
@@ -337,9 +339,14 @@ def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Op
         if best is None:
             unmatched += sum(1 for m in reports if place(m.tiploc) in places[head]) > len(reports) // 2
             continue
-        _n, d, v = best
+        n, d, v = best
         if d.isoformat() in wanted:
-            out.append(_live_day(v, d, reports))
+            ran[(v.service, d)].append((n, v, reports))
+    out: List[Day] = []
+    for (_service, d), got in ran.items():
+        # (TRUST can give one train a second ID part way: one run, the reports that agree most counting last)
+        got.sort(key=lambda g: g[0])
+        out.append(_live_day(got[-1][1], d, [m for _n, _v, reports in got for m in reports]))
     return out, unmatched
 
 
@@ -601,6 +608,13 @@ def _over(base: int, t: Optional[int]) -> Optional[int]:
     return None if t is None else roll_on(t, base)
 
 
+def _actual(booked: Optional[int], t: Optional[int], base: int) -> Optional[int]:
+    """An HSP actual time on the right day: after `base` as `_over` puts it, unless that is most of a day after its
+    booked time (booked at 00:01, left at 23:59 the evening before)."""
+    got = _over(base, t)
+    return got - 86400 if got is not None and booked is not None and got - booked > 43200 else got
+
+
 def _hsp_day(v: Version, d: _dt.date, run, crs_of: Dict[str, str]) -> Day:
     """A run from HSP: its calls from the service's first station on, each late against the public time (to the
     minute: the arrival, or the departure at the first), carried over midnight from the departure."""
@@ -615,7 +629,7 @@ def _hsp_day(v: Version, d: _dt.date, run, crs_of: Dict[str, str]) -> Day:
     for i, c in enumerate(run.calls[start:]):
         is_arr = i > 0 and bool(c.pta)
         booked = _over(base, _hsp_secs(c.pta if is_arr else c.ptd))
-        actual = _over(base, _hsp_secs(c.ata if is_arr else c.atd))
+        actual = _actual(booked, _hsp_secs(c.ata if is_arr else c.atd), base)
         if c.reason:
             reasons.append(c.reason)
         if booked is None:

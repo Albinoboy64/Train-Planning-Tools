@@ -574,6 +574,16 @@ def _median(runs: Sequence[Tuple[_dt.date, RunFigures]], measure: str) -> Option
     return round(statistics.median(vals), 1) if vals else None
 
 
+def _median_clock(runs: Sequence[Tuple[_dt.date, RunFigures]]) -> Optional[float]:
+    """The median arrival, minutes after midnight, of runs that can arrive either side of midnight (23:59 and 00:01
+    are two minutes apart, not a day less two)."""
+    vals = [f.arrival_clock for _d, f in runs if f.arrival_clock is not None]
+    if not vals:
+        return None
+    near = [(v - vals[0] + 720) % 1440 + vals[0] - 720 for v in vals]
+    return round(statistics.median(near) % 1440, 1)
+
+
 def _mean(runs: Sequence[Tuple[_dt.date, RunFigures]], measure: str) -> Optional[float]:
     vals = [v for _d, f in runs for v in [f.value(measure)] if v is not None]
     return round(statistics.fmean(vals), 2) if vals else None
@@ -611,7 +621,8 @@ def judge(aim: Aim, day_type: str, weekdays: Sequence[int], periods: Periods, ol
         if f.t15_ok is not None:
             t15[d].append(f.t15_ok)
     bad = [] if aim.kind == RESILIENCE else disrupted({d: 100.0 * sum(v) / len(v) for d, v in t15.items()})
-    min_days = MIN_WEEKS * (5 if day_type == "weekdays" else 1)
+    # (four weeks of the days the changed trains run on: a Friday train's are four Fridays)
+    min_days = MIN_WEEKS * max(1, len({d.weekday() for d in after if DL.running_on(list(new_versions), d)}))
 
     def est(drop: List[_dt.date]) -> Estimate:
         keep = (lambda runs: [(d, f) for d, f in runs if d not in drop])
@@ -626,7 +637,7 @@ def judge(aim: Aim, day_type: str, weekdays: Sequence[int], periods: Periods, ol
         result.t3 = {"changed before": t3_share(ch_b), "changed after": t3_share(ch_a),
                      "comparison before": t3_share(cp_b), "comparison after": t3_share(cp_a)}
     result.padding = {"journey before": _median(ch_b, "journey"), "journey after": _median(ch_a, "journey"),
-                      "arrival before": _median(ch_b, "arrival_clock"), "arrival after": _median(ch_a, "arrival_clock")}
+                      "arrival before": _median_clock(ch_b), "arrival after": _median_clock(ch_a)}
     result.spill = {"before": _mean(sp_b, measure), "after": _mean(sp_a, measure)}
     first = periods.after[0] + _dt.timedelta(days=BEDDING_IN)
     gaps = _gaps(daily(ch_a, measure), daily(cp_a, measure))
@@ -773,8 +784,8 @@ def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[s
     wanted = [(ref, reason) for ref, reason in reasons.items()]
     runs_on: Dict[int, Tuple[List[TC.Run], List[TC.Run]]] = {}
     for k, (ref, reason) in enumerate(wanted):
-        if stop():
-            break
+        if stop():                      # (a part-finished report would read as a whole one)
+            raise CheckError("Stopped.")
         g = groups.get(ref)
         if g is None:
             report.missing.append((ref, reason))

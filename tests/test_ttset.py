@@ -179,3 +179,13 @@ def test_audit5_fuzz_a_damaged_sets_file_gives_no_sets_and_parts_that_read(tmp_p
             "Dec 26": {"report": [good], "shown": [good], "hidden": [], "stamp": []}}})
         assert [s.name for s in sets] == ["May 27"] and list(parts) == ["Dec 26"], bad
         assert T.parts_text(parts["Dec 26"]) == "no date splits"
+
+
+def test_audit5_a_set_is_said_to_be_made_only_once_it_is_saved(tmp_path, monkeypatch, capsys):
+    """TIM-8: 'Made the timetable set' was printed, and then the save failed."""
+    from TrainPlanningTools import timetable_set_cli
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(T, "save", lambda *a, **k: False)
+    with pytest.raises(OSError):
+        timetable_set_cli(["save", "May 27"])
+    assert "Made" not in capsys.readouterr().out

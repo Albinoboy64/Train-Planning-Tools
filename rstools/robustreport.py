@@ -402,8 +402,8 @@ def route_rows(results, name: Callable[[str], str]) -> Dict[Tuple[str, str], lis
 
 
 def passed_rows(results, links: Sequence[Link], name: Callable[[str], str]) -> List[list]:
-    by_key = {x.key: x for x in links}
-    total: Dict[Tuple[str, str, str], float] = defaultdict(float)
+    by_key = {x.timed: x for x in links}
+    total: Dict[Tuple[str, str, str, int, int], float] = defaultdict(float)
     for res in results:
         for k, v in res.passed.items():
             total[k] += v

@@ -220,3 +220,21 @@ def test_choices_kept_on_timing_tools_before_the_move_come_across_once(monkeypat
     assert f.berth_files["places"] == ["C:/plans/a.xml", ""]
     own = fields_from(Options(places={"places": "Hove"}))                  # (its own, once saved, win)
     assert own.places["places"] == "Hove" and own.berth_files["places"] == ["", ""]
+
+
+def test_audit5_real_dwells_are_hsps_where_both_sources_hold_the_run(tmp_path, one, monkeypatch):
+    """TIM-15: Live's was taken, though the delay check and this list's own rule say HSP's."""
+    from rstools.livefeed import delays as DL
+
+    def day(source, left):
+        def read(*a, **k):
+            versions = a[0] if source == DL.LIVE else a[1]
+            s = next(v.service for v in versions if v.service.headcode == "1F23")
+            return [DL.Day(s, DAY, source, [DL.Point("GTWK", True, 0, 0, 27060, 0, left=left)], 0)], 0 if (
+                source == DL.LIVE) else []
+        return read
+    monkeypatch.setattr(DL, "live_days", day(DL.LIVE, 27090))
+    monkeypatch.setattr(DL, "hsp_days", day(DL.HSP, 27240))
+    q = PL.Query(("x.xml",), ("Gatwick Airport",), DAY, DAY, real="both")
+    found = PL.listing(q, key="k", records=str(tmp_path))
+    assert next(r for r in found.tabs[0][2] if r.headcode == "1F23").real == (3.0, 3.0, 1)

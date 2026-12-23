@@ -170,7 +170,7 @@ class Walks:
 
     def between(self, loc: str, a: str, b: str) -> Tuple[Optional[float], str]:
         """The walk (minutes) from platform a to platform b at a station, and where it comes from."""
-        if _platform_key(a) == _platform_key(b):
+        if (_platform_key(a) or a.strip().lower()) == (_platform_key(b) or b.strip().lower()) != "":
             return 0.0, SAME_PLACE
         for x, y, mins in self.rows:
             if (self._at(x, loc, a) and self._at(y, loc, b)) or (self._at(x, loc, b) and self._at(y, loc, a)):

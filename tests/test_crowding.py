@@ -334,3 +334,27 @@ def test_audit5_fuzz_a_share_below_nought_or_not_a_number_has_no_colour():
     assert CR.load_colour("1A01", 360 * 60, {"1A01|360": -1.0}) is None
     assert CR.load_colour("1A01", 360 * 60, {"1A01|360": float("nan")}) is None
     assert CR.load_colour("1A01", 360 * 60, {"1A01|360": 0.0}) == "#5DAA45"
+
+
+def test_audit5_a_count_timed_at_the_arrival_of_a_long_dwell_is_the_trains():
+    """TIM-2: counts were matched to the departure only, so a stop with a dwell over two minutes had none."""
+    import datetime as dt
+    from types import SimpleNamespace as NS
+    day = dt.date(2026, 12, 14)
+    t = CR.Train("p", "0:1", "1A01", (0,), day, day, [CR.Stop("HYWRDSH", "HHE", 26100, 26400, "1", True),
+                                                      CR.Stop("VICTRIC", "VIC", 28800, None, "15", True)], {}, {})
+    book = NS(at=lambda head, wd, crs: [(26100, NS(date=day, load=390, formation="377/4", capacity=0))])
+    assert [c.loads for c in CR.counts_of(t, [book])] == [{0: 390}]
+
+
+def test_audit5_a_unit_attached_is_checked_on_every_train_it_works_till_it_is_back(data):
+    """TIM-5: only the crowded train's platforms were checked, not those of its unit's trains home."""
+    from rstools import csvfile
+    where = str(data / "data")
+    _confirm(where)
+    csvfile.write(os.path.join(CR.rules_folder(where), CR.PLATFORMS + ".csv"), CR.RULE_LISTS[CR.PLATFORMS],
+                  [{"Station": s, "Platform": p, "Usable metres": "250", "Source": "Owner", "Confirmed": "Yes"}
+                   for s, p in (("BTN", "4"), ("HHE", "1"), ("VIC", "15"))])
+    rep = CR.run_check(_query(data), where=where)
+    ln = next(f for f in rep.fixes if f.kind == CR.LENGTHEN and f.train.train.headcode == "1A01")
+    assert ln.proposed and any(text.startswith("1B01: every platform it stops at takes ") for text in ln.checked)

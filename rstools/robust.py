@@ -377,6 +377,11 @@ class Link:
         return (place(self.loc), self.inbound.headcode, self.outbound.headcode)
 
     @property
+    def timed(self) -> Tuple[str, str, str, int, int]:
+        """The link with its times: two parts of a timetable can have one at different times."""
+        return (*self.key, self.arr, self.dep)
+
+    @property
     def fails(self) -> int:
         return sum(1 for s in self.samples if s[2] >= FAIL)
 
@@ -490,14 +495,23 @@ def _status(old_gap: Optional[int], new_gap: Optional[int]) -> str:
     return "Tighter" if new_gap < old_gap - 30 else "Looser" if new_gap > old_gap + 30 else "Same"
 
 
+def _alike(old: Sequence[Any], new: Any) -> Any:
+    """Of the plan that ran's links (or connections) between the same two headcodes at a place, the one most like the
+    new plan's: on its weekdays, then nearest in time. Two parts of a timetable can each have one."""
+    return min(old, key=lambda x: (not x.weekdays & new.weekdays, abs(x.arr - new.arr) + abs(x.dep - new.dep)),
+               default=None)
+
+
 def compare_links(old: Sequence[Link], new: Sequence[Link], matched: Dict[str, Any], runs: Runs) -> List[Compared]:
     """Each new plan link with the failure share it would have had on the plan that ran's days: its inbound's
     arrival lateness there (the same link's where the plan that ran had it, else its matched inbound train's)."""
-    by_key = {x.key: x for x in old}
+    by_key: Dict[Tuple[str, str, str], List[Link]] = defaultdict(list)
+    for x in old:
+        by_key[x.key].append(x)
     out: List[Compared] = []
     used: Set[Tuple[str, str, str]] = set()
     for link in new:
-        was = by_key.get(link.key)
+        was = _alike(by_key.get(link.key, ()), link)
         if was is not None:
             used.add(was.key)
             lates = [s[1] for s in was.samples]
@@ -544,8 +558,8 @@ class Connection:
         return self.dep - self.arr
 
     @property
-    def key(self) -> Tuple[str, str, str, int]:
-        return (self.station.crs, self.a.headcode, self.b.headcode, self.arr // 600)
+    def pair(self) -> Tuple[str, str, str]:
+        return (self.station.crs, self.a.headcode, self.b.headcode)
 
     def outcome(self, s) -> str:
         spare = (self.dep + s[2]) - (self.arr + s[1] + self.station.mct)
@@ -698,15 +712,16 @@ def compare_connections(old: Sequence[Connection], new: Sequence[Connection], ma
     """Each new plan connection with the share it would have missed on the plan that ran's days (the same
     connection's lateness where it ran, else the matched trains' lateness at the station); and the connections
     the new plan breaks."""
-    by_key = {c.key: c for c in old}
-    by_pair: Dict[Tuple[str, str, str], Connection] = {(c.station.crs, c.a.headcode, c.b.headcode): c for c in old}
+    by_pair: Dict[Tuple[str, str, str], List[Connection]] = defaultdict(list)
+    for c in old:
+        by_pair[c.pair].append(c)
     out: List[Compared] = []
     used: Set[Any] = set()
     for c in new:
-        was = by_key.get(c.key) or by_pair.get((c.station.crs, c.a.headcode, c.b.headcode))
+        was = _alike(by_pair.get(c.pair, ()), c)
         pairs: List[Tuple[int, int]] = []
         if was is not None:
-            used.add(id(was))
+            used.add(was.pair)
             pairs = [(s[1], s[2]) for s in was.samples]
         else:
             sa, sb = matched.get(c.a.key), matched.get(c.b.key)
@@ -722,7 +737,7 @@ def compare_connections(old: Sequence[Connection], new: Sequence[Connection], ma
         out.append(Compared(_status(was.gap if was else None, c.gap), was.gap if was else None, c.gap,
                             was.share("missed") if was else None, miss, len(pairs), c))
     for was in old:
-        if id(was) not in used and len(was.samples) >= LEAST_DAYS:
+        if was.pair not in used and len(was.samples) >= LEAST_DAYS:
             out.append(Compared("Gone", was.gap, None, was.share("missed"), None, len(was.samples), was))
     return out
 
@@ -1118,7 +1133,7 @@ class Replayed:
 class ReplayResult:
     label: str                  # the plan's part
     runs: List[Replayed] = field(default_factory=list)
-    passed: Dict[Tuple[str, str, str], float] = field(default_factory=dict)     # link key -> minutes passed on
+    passed: Dict[Tuple[str, str, str, int, int], float] = field(default_factory=dict)   # link -> minutes passed on
     crew_passed: Dict[str, float] = field(default_factory=dict)                 # 'turn: a > b' -> minutes
     unmatched: int = 0
     days: int = 0
@@ -1162,8 +1177,8 @@ def replay(parts: Sequence[Any], links: Sequence[Link], crews: Sequence[CrewLink
         res.unmatched = sum(1 for t in part.trains if t.key not in source)
         routes = {t.key: _route(t, timing) for t in part.trains}
         for d in runs.ordinary:
-            if stop():
-                break
+            if stop():                  # (a part-finished replay would read as a whole one)
+                raise RobustError("Stopped.")
             wd = d.weekday()
             todays = [t for t in part.trains if wd in t.weekdays and (not own or t.runs_on(d))]
             if not todays:
@@ -1191,7 +1206,7 @@ def replay(parts: Sequence[Any], links: Sequence[Link], crews: Sequence[CrewLink
                     if knock > from_unit:
                         from_unit = knock
                     if knock:
-                        res.passed[x.key] = res.passed.get(x.key, 0.0) + knock / 60.0
+                        res.passed[x.timed] = res.passed.get(x.timed, 0.0) + knock / 60.0
                 for c in crew_out.get(t.key, ()):
                     if wd not in c.weekdays or c.a.key not in at_end:
                         continue

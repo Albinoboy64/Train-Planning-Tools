@@ -62,3 +62,10 @@ def test_walks_are_estimated_from_the_map_and_marked():
     assert w.between("XTN", "2", "2") == (0.0, CS.SAME_PLACE)
     assert w.to_sign_on("XTN", "1") == (10.0, "Ytown Depot", CS.FROM_MAP)
     assert w.to_sign_on("YTN", "1") == (None, "Ytown Depot", CS.IN_ALLOWANCE)
+
+
+def test_audit5_two_platforms_not_known_are_not_the_same_platform():
+    """TIM-11: a stand with no platform in the plan was given a walk of nothing."""
+    w = CS.Walks([], [], {}, [])
+    assert w.between("XTN", "", "") == (None, CS.UNKNOWN)
+    assert w.between("XTN", "DM", "DM") == (0.0, CS.SAME_PLACE)

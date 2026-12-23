@@ -375,7 +375,8 @@ def _near(a: int, b: int) -> bool:
 
 def counts_of(train: Train, books: Sequence[Any], by_date: bool = True) -> List[Counted]:
     """The train's counts in each loading file, on the dates it runs in its part (`by_date`), else on any date
-    (counts from another timetable, matched by headcode, day and time as the capacity report matches them)."""
+    (counts from another timetable, matched by headcode, day and time as the capacity report matches them: a
+    count's time is near the train's arrival or its departure there)."""
     found: Dict[Tuple[int, _dt.date], Counted] = {}
     for n, book in enumerate(books):
         for i, s in enumerate(train.stops[:-1]):
@@ -384,7 +385,9 @@ def counts_of(train: Train, books: Sequence[Any], by_date: bool = True) -> List[
             for wd in train.weekdays:
                 run_day = (wd + train.dep // DAY) % 7
                 for secs, c in book.at(train.headcode, run_day, s.crs):
-                    if not _near(secs, s.dep) or (by_date and not train.start <= c.date <= train.end):
+                    if not (_near(secs, s.dep) or (s.arr is not None and _near(secs, s.arr))):
+                        continue
+                    if by_date and not train.start <= c.date <= train.end:
                         continue
                     got = found.setdefault((n, c.date), Counted(c.date, {}, c.formation, c.capacity, n))
                     if c.load > max(got.loads.values(), default=-1):
@@ -1006,6 +1009,21 @@ def _diagram_of(part: Part, t: Train, wd: int) -> List[Unit]:
     return [u for u in part.units.get(wd, {}).values() if any(m.key == key for m in u.moves)]
 
 
+def _until_back(part: Part, own: Sequence[Unit], t: Train, back: int, fleet) -> List[Tuple[Train, float]]:
+    """The other passenger trains a train's units work before they are `back` at its origin, with each one's
+    planned length in metres."""
+    trains = {o.key: o for o in part.trains}
+    out: Dict[str, Tuple[Train, float]] = {}
+    for u in own:
+        for m in u.moves:
+            o = trains.get(f"{u.source}:{m.key}")
+            if o is not None and o.key != t.key and t.dep < m.dep and m.arr <= back:
+                units = tuple(m.coupled) or (u.key,)
+                metres = capacity_of([o.diagram_classes.get(k, u.cls) for k in units], fleet).metres
+                out[o.key] = (o, max(metres, out[o.key][1] if o.key in out else 0.0))
+    return list(out.values())
+
+
 def lengthen(c: Checked, part: Part, plan: Plan) -> Optional[Fix]:
     """A unit standing at the train's origin when it leaves, back there before the unit's next work, of a class
     the confirmed formations allow with the train's own."""
@@ -1046,6 +1064,10 @@ def lengthen(c: Checked, part: Part, plan: Plan) -> Optional[Fix]:
                 problems.append(bad)
             checked, plat = _platform_lines(plan, t, c.cap.metres + added.metres)
             problems += plat
+            for o, metres in _until_back(part, own, t, back, plan.fleet):       # (the unit stays on till then)
+                more = _platform_lines(plan, o, metres + added.metres)
+                checked += [f"{o.headcode}: {text}" for text in more[0]]
+                problems += [f"{o.headcode}: {text}" for text in more[1]]
             checked.insert(0, f"unit {u.key} ({u.cls}) stands at {plan.name(t.origin)} from {clock(a.arr)} to "
                               f"{clock(b.dep)} and is back before its next work at {clock(b.dep)} (the train's "
                               f"units are back at {clock(back)})")

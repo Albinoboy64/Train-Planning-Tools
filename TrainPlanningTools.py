@@ -81,6 +81,20 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
     TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX]
                           [--source both|hsp|live] [--late-daily] [--sections] [--compare FIRST:LAST]
+    TrainPlanningTools-cli trains-at PLAN.xml [STP.xml ...] --places "Brighton; HHE" --dates FIRST[:LAST] [--days SX]
+                           [--compare NEW.xml ...] [--compare-date DATE] [--real both|hsp|live]
+                           (the trains at each location on a date or dates)
+    TrainPlanningTools-cli crowding --xml PLAN.xml --loadings LOADINGS.xlsx [...] [--days SX]
+                           [--source live|hsp|both|none] [--running FIRST:LAST] [--tpr TPR.pdf ...]
+                           (the worst trains for crowding and delays, with fixes to consider)
+    TrainPlanningTools-cli robustness --check turnarounds|connections|platforms|replay|crew --xml PLAN.xml
+                           [--new NEW.xml ...] [--source live|hsp|both] [--running FIRST:LAST] [--tpr TPR.pdf ...]
+                           (where the plan is fragile, from real running)
+    TrainPlanningTools-cli crew-rules COMPENDIUM.docx [...] | --prints PRINT.docx [...] [--xml PLAN.xml]
+                           (read crew diagram compendiums or crew prints into this PC's crew rules)
+    TrainPlanningTools-cli stp-macro [--out DIR] [--name NAME] [--check]    (the STP macro workbook; needs Excel)
+    TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--earlier SET] ...
+    TrainPlanningTools-cli timetable-set list | show NAME | remove NAME | check NAME [--checks CHECK ...] [--out DIR]
     TrainPlanningTools-cli live-learn --hours HOURS [--no-record]       (learn Live trains' signalling data)
     TrainPlanningTools-cli live-learn --work-out [--areas TB,XA] [--no-keep]
     TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe)
@@ -1488,10 +1502,7 @@ def crowding_cli(argv):
                 ap.error(f"this file could not be found: {path}")
     if a.records and not os.path.isdir(a.records):
         ap.error(f"--records: this folder could not be found: {a.records}")
-    operators = tuple(o.strip() for o in a.operators.split(",") if o.strip())
-    bad = [o for o in operators if o not in ("SNGX", "TLGN", "Other")]
-    if bad:
-        ap.error(f"--operators: {', '.join(bad)} is not SNGX, TLGN or Other")
+    operators = tuple(_operators(ap, a.operators))
     key = ""
     if a.source in ("hsp", "both"):
         from rstools.livefeed import account
@@ -1553,10 +1564,7 @@ def robustness_cli(argv):
                 ap.error(f"this file could not be found: {path}")
     if a.records and not os.path.isdir(a.records):
         ap.error(f"--records: this folder could not be found: {a.records}")
-    operators = tuple(o.strip() for o in a.operators.split(",") if o.strip())
-    bad = [o for o in operators if o not in ("SNGX", "TLGN", "Other")]
-    if bad:
-        ap.error(f"--operators: {', '.join(bad)} is not SNGX, TLGN or Other")
+    operators = tuple(_operators(ap, a.operators))
     q = robust.Query(tuple(a.xml), a.check, tuple(a.new), weekdays, a.source, dates, operators, a.records or None,
                      tuple(a.tpr))
     problem = robust.check_query(q)
@@ -1668,15 +1676,14 @@ def timetable_set_cli(argv):
         a = _local_out(every, a)
     sets, parts = ttset.load()
 
-    def say_parts(tset) -> None:
+    def parts_line(tset) -> str:
         if not tset.xmls and not tset.stp_xmls:
-            print("Date split parts: none (no Attune XML).")
-            return
+            return "Date split parts: none (no Attune XML)."
         got = ttset.parts_for(tset, parts.get(tset.name))
         parts[tset.name] = got
         from rstools.datesplit import load_names
         text = ttset.parts_text(got, load_names())
-        print(("Date split parts: " if text[0].isdigit() else "") + text[0].upper() + text[1:] + ".")
+        return ("Date split parts: " if text[0].isdigit() else "") + text[0].upper() + text[1:] + "."
 
     try:
         if a.action == "list":
@@ -1688,6 +1695,7 @@ def timetable_set_cli(argv):
             if not sets:
                 print("No timetable sets yet: make one with timetable-set save NAME --xml ...")
             return
+        said = ""
         if a.action == "check":
             tset = ttset.find(sets, a.name)
             done = checkall.run(tset, ttset.find(sets, tset.earlier) if tset.earlier else None, a.out, log=print,
@@ -1700,7 +1708,7 @@ def timetable_set_cli(argv):
             return
         if a.action == "remove":
             sets = ttset.remove(sets, a.name)
-            print(f"Removed the timetable set {a.name}: its files are left as they are.")
+            said = f"Removed the timetable set {a.name}: its files are left as they are."
         elif a.action == "save":
             try:
                 old = ttset.find(sets, a.name)
@@ -1723,8 +1731,7 @@ def timetable_set_cli(argv):
             sets = ttset.put(sets, new, was=old.name if old else "")
             if old is not None and old.name != new.name:
                 parts.pop(old.name, None)
-            print(("Saved" if old else "Made") + f" the timetable set {new.name}.")
-            say_parts(new)
+            said = ("Saved" if old else "Made") + f" the timetable set {new.name}.\n{parts_line(new)}"
         else:
             tset = ttset.find(sets, a.name)
             for key, label in ttset.FILES:
@@ -1734,9 +1741,11 @@ def timetable_set_cli(argv):
                 print(f"Compared with: {tset.earlier}")
             names = dict((c.key, c.name) for c in checkall.CHECKS)
             print("Checks: " + (", ".join(names[k] for k in checkall.chosen(tset)) or "none"))
-            say_parts(tset)
+            print(parts_line(tset))
         if not ttset.save(sets, parts):
             raise OSError(f"The timetable sets could not be saved in {ttset.store_path()}.")
+        if said:                        # (only once it is so)
+            print(said)
     except ttset.SetError as exc:
         _fail(exc)
 

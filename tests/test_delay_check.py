@@ -350,3 +350,24 @@ def test_audit5_summer_days_from_the_record_keep_their_first_hour(monkeypatch):
     days, unmatched = D.live_days(versions, [day])
     assert unmatched == 0 and [(p.loc, p.late) for p in days[0].points] == [
         ("BRGHTN", 60), ("GTWK", 60), ("VICTRIC", 60)]
+
+
+def test_audit5_a_train_given_a_second_trust_id_is_one_run(tmp_path):
+    """TIM-6: a train whose TRUST ID changed part way was counted as two runs."""
+    rows = live_rows()
+    keep(str(tmp_path), DAY, rows[:3] + [("871F23MC02", *r[1:]) for r in rows[3:5]])
+    days, _unmatched = D.live_days(D.choose(base(), D.parse_picks("1F23")), [DAY], str(tmp_path))
+    assert len(days) == 1 and [p.loc for p in days[0].points] == ["BRGHTN", "THBDGS", "GTWK", "CLPHMJN", "VICTRIC"]
+    assert days[0].arrived == 240
+
+
+def test_audit5_a_first_departure_before_midnight_booked_after_it_is_early():
+    """TIM-12: booked at 00:01 and away at 23:59, it counted as a day late in HSP's runs."""
+    p = plan([train("1F99AA", [call("BRGHTN", dep="0001", dep_pub="0001"),
+                               call("VICTRIC", arr="0100", arr_pub="0100")])])
+    from rstools.livefeed import hsp
+    v = D.choose(p, D.parse_picks("1F99"))[0]
+    got = D._hsp_day(v, DAY, hsp.Run("202611020009", DAY, "SN", [hsp.Call("BTN", "", "0001", "", "2359", ""),
+                                                                hsp.Call("VIC", "0100", "", "0058", "", "")]),
+                     {"BRGHTN": "BTN", "VICTRIC": "VIC"})
+    assert [q.late for q in got.points] == [-120, -120]

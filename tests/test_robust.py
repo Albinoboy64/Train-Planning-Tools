@@ -189,7 +189,7 @@ def test_the_replay_is_checked_against_real_running_first(data):
     assert rep.fit is not None and rep.fit.pairs > 0
     one = next(r for res in rep.own for r in res.runs if r.train.headcode == "1B01" and r.date == DAYS[0])
     assert one.from_unit == 120                          # 1A01's 3 minutes, less the minute to spare
-    passed = {k[1:]: v for res in rep.own for k, v in res.passed.items()}
+    passed = {k[1:3]: v for res in rep.own for k, v in res.passed.items()}
     assert passed[("1A01", "1B01")] == 8.0               # 2 minutes on each of four days
 
 
@@ -337,3 +337,25 @@ def test_timing_tools_choices_make_the_query_and_place_dropped_files(tmp_path):
     assert "wrong way round" in C.check_robust({**state, "rb_d1": "19/12/2026"})
     assert C.name_hint(C.ROBUST, "", "", "", "", state) == "Replay of last period's delays – plan"
     assert C.from_settings({"timing": state}) is not None
+
+
+def test_audit5_two_parts_links_between_the_same_headcodes_are_each_compared_with_their_own():
+    """TIM-14: links were matched by place and headcodes alone, so a part's link could take another part's times."""
+    from types import SimpleNamespace as NS
+
+    def link(part, arr, dep, late):
+        t = [NS(key=f"{part}{h}", headcode=h, stops=[]) for h in ("1A01", "1B01")]
+        return R.Link(part, "VICTRIC", *t, arr, dep, "Turnaround", ("BI1",), ("377/4",), {0}, 240, "Assumed",
+                      samples=[(D, late, 0, None) for D in DAYS])
+    old = [link("May", 28800, 29400, 0), link("Dec", 36000, 36300, 600)]
+    got = R.compare_links(old, [link("New", 28800, 29400, 0)], {}, NS(ordinary=[], day=None))
+    assert [(c.status, c.old_gap, c.new_fail) for c in got] == [("Same", 600, 0.0)]
+    assert old[0].key == old[1].key and old[0].timed != old[1].timed
+
+
+def test_audit5_stop_during_the_replay_saves_no_report(data):
+    """TIM-4: a replay stopped part way saved a report that read as complete."""
+    from rstools import robustreport
+    with pytest.raises(Exception, match="Stopped"):
+        robustreport.run(_query(data, "replay", dates=(DAYS[0], DAYS[-1])), str(data), "r", stop=lambda: True)
+    assert not [f for f in os.listdir(data) if f.startswith("r.")]
