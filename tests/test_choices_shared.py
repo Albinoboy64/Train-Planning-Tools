@@ -192,7 +192,8 @@ def test_live_view_is_named_side_by_side_in_the_window(window):
     assert window.buttons["live"].text() == "Side by side" and shell.tool_name("live") == "Side by side"
     assert menus.TAB_NAMES[3] == "Side by side"
     assert ("Ctrl+4", "tool", "live", "Side by side") in menus.SHORTCUTS
-    assert [name for name, _keys in menus.PAGE_SHORTCUTS] == ["Side by side", "Track map"]
+    assert [name for name, _keys in menus.PAGE_SHORTCUTS] == [
+        "Stock Tools, Stats Pack and Timing Tools", "Side by side", "Track map"]
     from rstools import guide
     assert shell.guide_chapter("live") in {chapter for chapter, _sections in guide.GUIDE}
     assert window.pages.widget(window.page_of["live"]).accessibleName() == "Side by side"

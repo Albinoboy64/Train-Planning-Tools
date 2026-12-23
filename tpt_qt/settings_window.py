@@ -607,7 +607,10 @@ class AccountsPage(QWidget):
         if self.ex_key.text().strip():
             setup.token = self.ex_key.text().strip()
         if self.ex_pass.text():
-            setup.passphrase = self.ex_pass.text()
+            try:
+                setup.passphrase = exchange.check_passphrase(self.ex_pass.text(), setup.passphrase)
+            except exchange.ExchangeError as exc:
+                return str(exc)
         exchange.save(setup)
         for field, filled in ((self.ex_key, setup.token), (self.ex_pass, setup.passphrase),
                               (self.learn_key, setup.learn_token)):

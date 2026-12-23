@@ -7,8 +7,8 @@ from __future__ import annotations
 from typing import Tuple
 
 
-class LiveError(ValueError):
-    """A Side by side comparison that cannot be shown, with the reason (raised by rstools.live.adapters)."""
+class SideError(ValueError):
+    """A Side by side comparison that cannot be shown, with the reason (raised by rstools.sidebyside.adapters)."""
 
 
 def user_errors() -> Tuple[type, ...]:
@@ -66,7 +66,7 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.trackmap.route import RouteError
     from rstools.ttset import SetError
     return (RunError, LoadError, TimetableError, TimetableRunError, PrintError, TrainListError, StatsPackError,
-            PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError,
+            PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, SideError,
             HspError, ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError, AssociationsError,
             TrackerError, SignallingError, SplitError, BuildError, PeriodsError,
             WorkingsError, FloodError, KbError, WeatherError,

@@ -1,5 +1,5 @@
 """Side by side's tasks and boxes, filters and list settings, and small helpers (no window code; the page is
-`tpt_qt.live.tab.LiveTab`: Side by side, `live` inside the app)."""
+`tpt_qt.sidebyside.tab.SideTab`: Side by side, still `live` in the settings)."""
 from __future__ import annotations
 
 from typing import Dict, List, Sequence, Tuple

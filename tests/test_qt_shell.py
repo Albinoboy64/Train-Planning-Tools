@@ -687,7 +687,9 @@ def test_the_shortcuts_window_lists_every_key_the_live_view_and_track_map_pages_
     import re
     from PySide6.QtGui import QShortcut
     listed = {tool: " ".join(k for k, _w in rows) for tool, rows in menus.PAGE_SHORTCUTS}
-    for tool, key in (("Track map", "trackmap"), ("Side by side", "live")):
+    run_pages = "Stock Tools, Stats Pack and Timing Tools"
+    for tool, key in (("Track map", "trackmap"), ("Side by side", "live"), (run_pages, "stock"), (run_pages, "stats"),
+                      (run_pages, "timing")):
         page = window.page(key)
         keys = {sc.key().toString() for sc in page.findChildren(QShortcut)}
         words = set(re.split(r"[ ,]+", listed[tool].replace(" or ", " ")))

@@ -1837,7 +1837,7 @@ class TwoColumns(QScrollArea):
         body.setObjectName("pageBody")
         self.setWidget(body)
         self.cols = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
-        self.cols.setContentsMargins(theme.PAGE_PAD, theme.GAP, theme.PAGE_PAD, theme.PAGE_PAD)
+        self.cols.setContentsMargins(theme.PAGE_PAD, theme.GAP, theme.PAGE_PAD, theme.CARD_GAP)
         self.cols.setSpacing(theme.CARD_GAP)
         self.left_col, self.right_col = QWidget(), QWidget()
         self.left, self.right = QVBoxLayout(self.left_col), QVBoxLayout(self.right_col)

@@ -158,10 +158,10 @@ def every_output(d: str) -> list:
     outputs += [r.chart, r.report]
 
     # Live View export (with confirmations)
-    from rstools.live.adapters import compute
-    from rstools.live.export import export
+    from rstools.sidebyside.adapters import compute
+    from rstools.sidebyside.export import export
     live = compute("s4docs", {"a": [f["s4_old"]], "b": [f["s4_new"]]})
-    from rstools.live.export import export_path
+    from rstools.sidebyside.export import export_path
     lx = export_path(os.path.join(d, "live.xlsx"))           # as the window does: never over an earlier export
     export(lx, live, live.items, "All", "", {live.items[0].key})
     outputs.append(lx)

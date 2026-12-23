@@ -217,8 +217,8 @@ def test_two_real_xmls_give_a_word_summary(tmp_path):
 
 def test_side_by_side_lists_the_same_groups(tmp_path):
     """Side by side's read-only list: one item per group, with its trains, as the document has them."""
-    from rstools.live import adapters
-    from rstools.live.model import ADDED
+    from rstools.sidebyside import adapters
+    from rstools.sidebyside.model import ADDED
     old, new = write_pair(str(tmp_path))
     res = adapters.compute("changesum", {"xa": [old], "xb": [new]})
     s = CS.summarise([old], [new], real=False)
@@ -434,7 +434,7 @@ def test_the_simple_view_gives_a_line_a_service_group(tmp_path):
 def test_polish_after_5_0_13_history_side_by_side_vpts_and_blank_unit_types(tmp_path, monkeypatch):
     """The review after 5.0.13: a narrowed summary keeps no history; Side by side follows Timing Tools' Show and
     Service groups; a VPT for one timetable only is refused everywhere; a diagram with no unit type adds none."""
-    from rstools.live import adapters, choices as live
+    from rstools.sidebyside import adapters, choices as live
     old, new = write_pair(str(tmp_path / "in"))
     kept = []
     monkeypatch.setattr(CS, "keep_history", lambda s, log=None: kept.append(s))

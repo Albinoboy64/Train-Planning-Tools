@@ -276,11 +276,14 @@ def options_shown(mode: str, operator: str = "SNGX") -> bool:
 def columns(mode: str, operator: str = "SNGX"):
     """(left, right): the cards in each column, top to bottom. Every task has its input, then its options, then the
     output on the left, and its lists and tables (a comparison's change types, a station book's stations) on the
-    right. A task with no list or table has its options on the right, so neither column is left empty; a task with
-    neither shows one column (right empty)."""
+    right. A comparison's output is above its change types (one line until they are opened), so the whole task shows
+    without scrolling at the default window size (UI-25). A task with no list or table has its options on the right,
+    so neither column is left empty; a task with neither shows one column (right empty)."""
     look = layout(mode)
     right = [c for c in ("book", "categories") if c in look.cards]
     options = ["options"] if options_shown(mode, operator) else []
+    if "categories" in right:
+        return ("input", *options), ("output", *right)
     if right:
         return ("input", *options, "output"), tuple(right)
     return ("input", "output"), tuple(options)

@@ -1358,7 +1358,7 @@ def test_audit5_a_train_with_no_day_code_split_by_day_is_compared_with_each_part
     parts, compared with it; they were left out of the comparison and nothing was reported. The same the other way."""
     from cwn_compare.compare import compare_models
     from cwn_compare.engine import load_model
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
 
     def row(days, time="05.23", pl="7"):
         r = T("1A01BT", time, pl, "Victoria", "377/4", "XBI", "166", "04+48", "Lovers Walk Depot", "05+07", "5A01BT")

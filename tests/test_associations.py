@@ -338,8 +338,8 @@ def test_a_vpt_from_another_timetable_is_refused(tmp_path):
 
 def test_live_view_shows_the_same_check(tmp_path):
     """The Side by side task runs the same check: the new attach, the split dwell and nothing else."""
-    from rstools.live.adapters import compute
-    from rstools.live.model import ADDED, ISSUE
+    from rstools.sidebyside.adapters import compute
+    from rstools.sidebyside.model import ADDED, ISSUE
     base, x, v = files(tmp_path, WORLD_ROWS[2:])
     res = compute("associations", {"a": [base], "xa": [x], "xb": [v]})
     assert [(i.group, i.state, i.label) for i in res.items] == [

@@ -531,17 +531,17 @@ def test_other_tools_results_marked_on_the_network():
     """Side by side items that say where they are are marked at their places (by TIPLOC or name) in the worst state
     there; units stabled overnight are counted where their last train ends; a unit's day is its trains in order,
     and the one it is on at a time."""
-    from rstools.live.model import ADDED, CHANGED, ISSUE, SAME, LiveItem
+    from rstools.sidebyside.model import ADDED, CHANGED, ISSUE, SAME, SideItem
     from rstools.mapdata import marks
     net = model.build(_routes(), STATIONS)
     assert marks.place_of(net, "bbb") == "BBB" and marks.place_of(net, "Gamma") == "CCC"
     assert marks.place_of(net, "Nowhere") is None and marks.place_of(net, "") is None
-    items = [LiveItem("a", "Beta", "1A01", CHANGED, "Platform changed", where=("Beta",)),
-             LiveItem("b", "Beta", "1A02", ISSUE, "Too long", where=("BBB",)),
-             LiveItem("c", "Gamma", "2B01", ADDED, "Added", where=("CCC", "Gamma")),
-             LiveItem("d", "Alpha", "2B02", SAME, "No change", where=("AAA",)),
-             LiveItem("e", "Elsewhere", "2B03", CHANGED, "Moved", where=("Nowhere",)),
-             LiveItem("f", "None", "2B04", CHANGED, "No place given")]
+    items = [SideItem("a", "Beta", "1A01", CHANGED, "Platform changed", where=("Beta",)),
+             SideItem("b", "Beta", "1A02", ISSUE, "Too long", where=("BBB",)),
+             SideItem("c", "Gamma", "2B01", ADDED, "Added", where=("CCC", "Gamma")),
+             SideItem("d", "Alpha", "2B02", SAME, "No change", where=("AAA",)),
+             SideItem("e", "Elsewhere", "2B03", CHANGED, "Moved", where=("Nowhere",)),
+             SideItem("f", "None", "2B04", CHANGED, "No place given")]
     got, lost = marks.live_marks(items, net)
     assert [(m.tip, m.state, m.count) for m in got] == [("BBB", ISSUE, 2), ("CCC", ADDED, 1)] and lost == 1
     assert got[0].colour == marks.COLOURS[ISSUE]

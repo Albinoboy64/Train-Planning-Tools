@@ -1,5 +1,5 @@
 """Which of a tool page's boxes a timetable set fills (stage 11 of the plan to 5.0, Q-022 as drawn: the line under
-each page's title). Each task's boxes by key, as the page's fill_boxes names them (rstools.live.crosslinks' keys),
+each page's title). Each task's boxes by key, as the page's fill_boxes names them (rstools.sidebyside.crosslinks' keys),
 to the set it takes files from ('this' set, or its 'earlier' one), the kind of file (rstools.ttset.FILES, or
 'xmls+stp': the XMLs and their STP XMLs) and whether the box takes several files. A box not listed is left alone."""
 from __future__ import annotations

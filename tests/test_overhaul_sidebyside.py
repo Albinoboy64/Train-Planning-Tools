@@ -16,11 +16,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractButton, QMessageBox, QWidget
 
-from rstools.live import choices, routeview
-from rstools.live.adapters import MODE_GROUPS
-from rstools.live.specs import FILES
+from rstools.sidebyside import choices, routeview
+from rstools.sidebyside.adapters import MODE_GROUPS
+from rstools.sidebyside.specs import FILES
 from tpt_qt import widgets
-from tpt_qt.live import trains
+from tpt_qt.sidebyside import trains
 
 
 @pytest.fixture
@@ -180,7 +180,7 @@ def test_the_pages_texts_follow_the_words_rules(tab):
 def test_result_titles_use_a_colon():
     import inspect
 
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
     src = inspect.getsource(adapters)
     for start in ("Section 4 check", "Associations and RSIDs", "Merge check"):
         assert f'{start}: {{' in src or f"{start}: " in src, start

@@ -368,7 +368,7 @@ def test_audit5_rarely_changed_options_fold_and_open_when_changed(window):
 
 def test_audit5_every_side_by_side_task_has_its_guide_section():
     from rstools import guide
-    from rstools.live.adapters import MODE_GROUPS
+    from rstools.sidebyside.adapters import MODE_GROUPS
     names = {name for name, _p in guide.sections("Side by side")}
     for _group, modes in MODE_GROUPS:
         for mode, _label in modes:

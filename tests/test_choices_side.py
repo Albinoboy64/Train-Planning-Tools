@@ -10,9 +10,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools.live import choices, crosslinks, routeview
-from rstools.live.adapters import MODE_GROUPS
-from rstools.live.specs import FILES, NAME, TITLE
+from rstools.sidebyside import choices, crosslinks, routeview
+from rstools.sidebyside.adapters import MODE_GROUPS
+from rstools.sidebyside.specs import FILES, NAME, TITLE
 
 TASKS = {m: label for _g, ms in MODE_GROUPS for m, label in ms}
 
@@ -84,7 +84,7 @@ def test_the_new_name_in_the_rules_and_files():
     assert crosslinks.browse_words("cwn") == crosslinks.browse_words("units") == "Browse side by side"
     import inspect
 
-    from rstools.live import export, progress
+    from rstools.sidebyside import export, progress
     for module in (choices, crosslinks, export, progress, routeview):
         strings = [line for line in inspect.getsource(module).splitlines() if '"' in line and "Live View" in line
                    and not line.strip().startswith(("#", '"""'))]
@@ -94,7 +94,7 @@ def test_the_new_name_in_the_rules_and_files():
 def test_an_export_on_paper_is_headed_with_the_new_name(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from rstools.live import export
+    from rstools.sidebyside import export
     from rstools.timetable import xlstyle
     titles = []
     monkeypatch.setattr(xlstyle, "save", lambda wb, path, title, sections=None: titles.append(title))
@@ -104,7 +104,7 @@ def test_an_export_on_paper_is_headed_with_the_new_name(tmp_path, monkeypatch):
 
 
 def test_a_progress_file_of_another_kind_is_refused_in_the_new_words(tmp_path):
-    from rstools.live import progress
+    from rstools.sidebyside import progress
     p = tmp_path / "x.json"
     p.write_text('{"kind": "other"}', encoding="utf-8")
     with pytest.raises(ValueError, match="not a Side by side progress file"):
@@ -213,8 +213,8 @@ def test_running_against_the_plan_train_by_train_agrees_with_the_report():
     """Each train is the report's (running.analyse, the same HSP reading): its figures in the status, and every run's
     calls with booked and actual times under it (tests/test_hsp_running.py's made-up HSP)."""
     import test_hsp_running as tr
-    from rstools.live.adapters import running_check
-    from rstools.live.model import CHANGED, ISSUE, SAME
+    from rstools.sidebyside.adapters import running_check
+    from rstools.sidebyside.model import CHANGED, ISSUE, SAME
     from rstools.livefeed import hsp, running
     res = running_check(_query(), lambda m: None, opener=tr.fake([]))
     svcs = hsp.services("k", "BTN", "VIC", "0700", "0800", tr.D1, tr.D2, "WEEKDAY", opener=tr.fake([]))
@@ -270,8 +270,8 @@ def test_next_day_diagram_numbers_unit_by_unit_are_the_lists_own_rows(tmp_path, 
     import openpyxl
 
     from rstools.berthing import engine, nextday
-    from rstools.live.adapters import compute
-    from rstools.live.model import CHANGED
+    from rstools.sidebyside.adapters import compute
+    from rstools.sidebyside.model import CHANGED
     plan = _next_day_plan(tmp_path, monkeypatch)
     res = compute("berth_next", {"xa": [plan]}, next_day="berths")
     out = engine.next_day_list([plan], str(tmp_path), next_day="berths")
@@ -307,7 +307,7 @@ def test_the_new_tasks_are_linked_to_their_tool_tasks():
 def test_side_by_side_checks_running_with_timing_tools_choices(tab, qtbot, monkeypatch):
     import test_hsp_running as tr
     import test_qt_timing
-    from rstools.live.adapters import running_check
+    from rstools.sidebyside.adapters import running_check
     from rstools.livefeed import account, running
     timing = tab.window_.page("timing")
     timing.set_mode("running")
@@ -331,7 +331,7 @@ def test_side_by_side_checks_running_with_timing_tools_choices(tab, qtbot, monke
 
 
 def test_side_by_side_lists_next_day_numbers_with_stock_tools_choice(tab, qtbot, tmp_path, monkeypatch):
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     plan = _next_day_plan(tmp_path, monkeypatch)
     stock = tab.window_.page("stock")                              # (its 'Next-day workings from' as shown)
     stock.next_from.setCurrentIndex(stock.next_from.findData("berths"))
@@ -353,9 +353,9 @@ def test_side_by_side_checks_the_date_splits_as_the_report_does(tmp_path, monkey
 
     import test_nextday as tn
     from rstools.berthing import splitcheck
-    from rstools.live import crosslinks
-    from rstools.live.adapters import MODE_GROUPS, compute
-    from rstools.live.model import CHANGED, ISSUE, REMOVED, SAME
+    from rstools.sidebyside import crosslinks
+    from rstools.sidebyside.adapters import MODE_GROUPS, compute
+    from rstools.sidebyside.model import CHANGED, ISSUE, REMOVED, SAME
     monkeypatch.setenv("APPDATA", str(tmp_path))
     xml = tmp_path / "x.xml"
     xml.write_text(tn.later_plan(arrive="23:30:00"))

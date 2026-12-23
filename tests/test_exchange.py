@@ -410,3 +410,12 @@ def test_audit5_fuzz_a_stored_name_windows_refuses_is_left_once_and_the_rest_arr
         else:
             assert got == [] and problems == []                         # (not tried again)
     assert os.listdir(folder) == ["b.txt"]
+
+
+def test_a_new_passphrase_has_a_least_length_and_one_already_kept_still_works():
+    with pytest.raises(X.ExchangeError, match="at least 12 characters"):
+        X.check_passphrase("eleven char")
+    with pytest.raises(X.ExchangeError):
+        X.check_passphrase("short     " + " " * 10)           # (spaces round it do not make it longer)
+    assert X.check_passphrase("twelve chars") == "twelve chars"
+    assert X.check_passphrase("p", kept="p") == "p"

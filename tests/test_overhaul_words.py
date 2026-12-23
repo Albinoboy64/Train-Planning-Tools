@@ -39,7 +39,7 @@ def test_every_task_of_every_tool_has_its_own_f1_section():
 
 def test_side_by_side_and_track_map_f1_keys_are_real():
     from rstools import guide
-    from rstools.live.adapters import MODE_GROUPS
+    from rstools.sidebyside.adapters import MODE_GROUPS
     live = {m for _g, tasks in MODE_GROUPS for m, _t in tasks}
     assert {m for t, m in guide.TASK_SECTIONS if t == "Side by side"} <= live
     assert guide.place_for("Side by side", "s4check") == ("Side by side", "Berthing charts and the Section 4 check")
@@ -64,7 +64,7 @@ def test_the_track_map_chapter_is_in_sections():
 
 def test_status_line_words_use_no_hyphen_as_a_dash():
     from rstools import run_texts
-    from rstools.live import specs
+    from rstools.sidebyside import specs
     assert run_texts.READY == specs.READY == "Ready. Press F5 to run."
     assert run_texts.FAILED == "Failed: see the message"
     labels = [label for boxes in specs.FILES.values() for _k, label, _t, _m in boxes]
@@ -72,10 +72,10 @@ def test_status_line_words_use_no_hyphen_as_a_dash():
 
 
 def test_live_view_notes_name_the_controls():
-    from rstools.live.model import ADDED, CHANGED, PAIRED, LiveItem, LiveResult, LiveRow, view
-    items = [LiveItem("1", "", "1A23", CHANGED, "Timing", [LiveRow(["a"], CHANGED)], []),
-             LiveItem("2", "", "1A24", ADDED, "Added", [LiveRow(["b"], ADDED)], [])]
-    got = view(LiveResult("t", ["c"], items, []), ignore_source_only=True, check=False)
+    from rstools.sidebyside.model import ADDED, CHANGED, PAIRED, SideItem, SideResult, SideRow, view
+    items = [SideItem("1", "", "1A23", CHANGED, "Timing", [SideRow(["a"], CHANGED)], []),
+             SideItem("2", "", "1A24", ADDED, "Added", [SideRow(["b"], ADDED)], [])]
+    got = view(SideResult("t", ["c"], items, []), ignore_source_only=True, check=False)
     assert got.items[0].state == PAIRED and got.items[0].status == "Paired (check by eye)"
     assert any(n.startswith("Check for differences is off:") for n in got.warnings)
     assert not any("Error checking" in n or "source (first)" in n for n in got.warnings)

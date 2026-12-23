@@ -54,6 +54,18 @@ class ExchangeError(Exception):
 
 
 # ---------------------------------------------------------------------------------------------------- settings
+PASSPHRASE_LEAST = 12                 # characters in a new passphrase (one kept before 5.0.28 still works)
+
+
+def check_passphrase(typed: str, kept: str = "") -> str:
+    """The passphrase typed in Settings, or ExchangeError when it is new and too short to keep a file safe. The one
+    already kept may be typed again, however short."""
+    if typed != kept and len(typed.strip()) < PASSPHRASE_LEAST:
+        raise ExchangeError(f"The passphrase is too short: use at least {PASSPHRASE_LEAST} characters (a few unrelated "
+                            "words are best), the same on both PCs.")
+    return typed
+
+
 @dataclass
 class Setup:
     repo: str = ""                    # 'owner/name' of the private exchange repository

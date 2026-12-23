@@ -122,7 +122,7 @@
   `tpt_qt/winhost.py`. A window procedure must never call back into Qt from inside Windows' message handling; it
   makes Windows calls only and hands work to the window through a queue. Tests change APPDATA and USERPROFILE: a jump
   list needs their Recent folder made first. Menus are tested as they are made (a function that returns the QMenu,
-  as `LiveTab.list_menu_for`), never shown: a shown menu waits for a click.
+  as `SideTab.list_menu_for`), never shown: a shown menu waits for a click.
 - **Updates** put the new folder in place by renaming (`rstools/install.py`); where Windows refuses, a script does
   it after the app ends (`updater._install_with_script`): each part remembers what it did, so a try again never
   moves one twice, and giving up puts the old version back. `tests/test_robustness.py` runs the real script with a
@@ -156,7 +156,7 @@
   (`test_the_command_line_loads_qt_only_to_open_the_window`). When the window needs a decision (what a task shows,
   its checks, its words), put it in a backend module and call it from the window: the shared rules modules are
   `cwn_compare/stock_state.py`, `stock_checks.py`, `stock_drop.py`, `rstools/statspack/choices.py`,
-  `rstools/timetable/choices.py`, `rstools/live/choices.py` and `routeview.py`, and the track map's
+  `rstools/timetable/choices.py`, `rstools/sidebyside/choices.py` and `routeview.py`, and the track map's
   `rstools/trackmap/spacing.py` (trains kept apart), `signs.py` (signals, points, crossings), and its
   `rstools/trackmap/style.py`, `playclock.py`, `panel.py` (the hover card too), `session.py`, `picking.py`,
   `follow.py`, `find.py`, and the network view's `rstools/network/model.py` and `paths.py` (the way along the
@@ -251,8 +251,9 @@
     one, now about 25 s on the runner): a run waits for the runs whose files it reads, so name each input path
     exactly as the run that saves it does.
   - Document new subcommands and flags in `README.md`.
-- **Side by side parity** (the page planners call *Side by side*; its code is still `live`): expose any new comparison
-  mode in `rstools/live/adapters.py` and `tpt_qt/live/tab.py`, using the same underlying matching engine as the
+- **Side by side parity** (the page planners call *Side by side*; its code is `sidebyside`, but its
+  settings, its key in Saved settings and menus are still `live`, so nobody's settings are lost): expose any new comparison
+  mode in `rstools/sidebyside/adapters.py` and `tpt_qt/sidebyside/tab.py`, using the same underlying matching engine as the
   reports, and give it a guide section and a `("Side by side", mode)` entry in `guide.TASK_SECTIONS`.
 - **One output folder:** every save (tool runs, the track map's reports and exports, Side by side's export and
   progress, the error log's export) starts from `opts.save_folder(own)`: the page's own folder, else Settings >
@@ -275,7 +276,7 @@ them in new text; `CHANGELOG.md` has the detail.
   everywhere, the guide and the README included.
 - A task starts with what it does (*Compare...*, *Check...*, *Create...*, *Add...*), and its run button says the
   same. The task name is the same on its own tab and in Side by side, and Side by side's run button uses the tool
-  page's own words (`rstools.live.choices.run_text`).
+  page's own words (`rstools.sidebyside.choices.run_text`).
 - *Side by side* is the tool once called Live View (renamed in 4.37); *Live trains* (the track map's real trains)
   keeps its name. Settings' *Accounts and keys* page was *Live data*. Log lines start *Warning:*, *Error:* or *Note:*.
 - Counts in words with the right plural (`naming.plural`: *1 train*, *2 trains*, never *train(s)*); a run summary

@@ -29,6 +29,7 @@ Private dfMarks As String                ' what was marked, for DifferencesLastM
 Private dfChanges As String              ' what was found, for DifferencesLastChanges
 Private dfShowOldOn As Boolean, dfTabsOn As Boolean   ' the choices, read once a comparison
 Private dfReport As Workbook                            ' the change report while it is written
+Private Const DF_WORK As String = "~tpt-compare-"       ' the working folder's name, before its number
 Private dfLocked As String                              ' tabs left unmarked: protected with a password
 Private dfRecord As Boolean                             ' list the marks (DifferencesLastMarks), for the check
 
@@ -203,9 +204,10 @@ Private Function DfIsComparison(wb As Workbook) As Boolean
 End Function
 
 Private Function DfWorkPath(ByVal newPath As String, ByVal saved As String) As String
-    ' A working file of the macro's own in the temporary folder (beside the output where there is none), with a
-    ' random name no file has: copying to it or deleting it can never touch a planner's file.
-    Dim folder As String, ext As String, nm As String, p As String, sep As String
+    ' A working file in a new folder of the macro's own, in the temporary folder (beside the output where there is
+    ' none). Making a folder fails when its name is taken, so nothing can be there before the copy: copying to the
+    ' file or deleting it can never touch a planner's file.
+    Dim folder As String, ext As String, nm As String, p As String, sep As String, i As Long
     sep = Application.PathSeparator
     folder = Environ$("TEMP")
     If folder = "" Then folder = Environ$("TMP")
@@ -215,10 +217,21 @@ Private Function DfWorkPath(ByVal newPath As String, ByVal saved As String) As S
     ext = ".xlsx"
     If InStrRev(nm, ".") > 0 Then ext = Mid$(nm, InStrRev(nm, "."))
     Randomize
-    Do
-        p = folder & "~tpt-compare-" & Format$(Int(Rnd * 1000000000#), "000000000") & ext
-    Loop While Exists(p)
-    DfWorkPath = p
+    For i = 1 To 20
+        p = folder & DF_WORK & Format$(Int(Rnd * 1000000000#), "000000000")
+        If DfNewFolder(p) Then DfWorkPath = p & sep & "copy" & ext: Exit Function
+    Next i
+    Err.Raise vbObjectError + 513, "DfWorkPath", "no working folder could be made in " & folder
+End Function
+
+Private Function DfNewFolder(ByVal p As String) As Boolean
+    ' Whether the folder was made now (not when it was there already).
+    On Error Resume Next
+    Err.Clear
+    MkDir p
+    DfNewFolder = (Err.Number = 0)
+    Err.Clear
+    On Error GoTo 0
 End Function
 
 Private Sub DfCopyTo(ByVal newPath As String, ByVal work As String)
@@ -242,10 +255,13 @@ Failed:
 End Sub
 
 Private Sub DfDropWork(ByVal work As String)
-    ' The working file deleted, if it was made.
+    ' The working file and its folder deleted, if they were made.
+    Dim folder As String
     If work = "" Then Exit Sub
     On Error Resume Next
     If Exists(work) Then Kill work
+    folder = Left$(work, InStrRev(work, Application.PathSeparator) - 1)
+    If InStr(folder, DF_WORK) > 0 Then RmDir folder          ' (only the macro's own, and only when empty)
     On Error GoTo 0
 End Sub
 

@@ -2308,9 +2308,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' token: Only select repositories, choose the exchange repository, and under Repository permissions give'
              ' Contents Read and write and nothing else; set an expiry (a year is sensible) and note the date. (3) In'
              ' Settings > Accounts and keys on each PC, enter the repository as owner/name, choose whether this PC is'
-             ' Home or Work, paste the token and type the same passphrase on both, then Save. A long passphrase of a'
-             ' few unrelated words is best; if it is lost, files already sent cannot be opened. (4) Send a check'
-             ' report to try it. When the token expires, make a new one the same way and paste it in.'),
+             ' Home or Work, paste the token and type the same passphrase on both, then Save. Use at least 12'
+             ' characters, a few unrelated words being best; if it is lost, files already sent cannot be opened. (4)'
+             ' Send a check report to try it. When the token expires, make a new one the same way and paste it in.'),
             ('• Share what Live learns (Settings > Accounts and keys, off until you tick it): once a day while the'
              ' app is open, what Live has learned on this PC of the signalling (what each signalling bit means, where'
              ' track sections are, and the signalling tables you added) goes to a public GitHub repository of yours,'

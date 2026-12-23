@@ -1,7 +1,7 @@
 """Marks on the network for other tools' results: each a place (TIPLOC), a state (its colour), a count and a few
 lines of words for its card.
 
-* Side by side: every item that says where it is (LiveItem.where: TIPLOCs or place names, such as a CWN location tab's
+* Side by side: every item that says where it is (SideItem.where: TIPLOCs or place names, such as a CWN location tab's
   name, a Section 4 clash's ends, an association's station or a TPR breach's section), marked in the worst state of
   the items there (an issue, then removed, changed, added).
 * Stabling: the units each place has overnight, from the day's trains (where each unit diagram's last train ends).
@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME
+from rstools.sidebyside.model import ADDED, CHANGED, ISSUE, REMOVED, SAME
 
 STABLED = "stabled"                 # a mark's state for overnight stabling counts
 ORDER = {ISSUE: 4, REMOVED: 3, CHANGED: 2, ADDED: 1, SAME: 0, STABLED: 0}

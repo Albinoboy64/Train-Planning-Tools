@@ -199,8 +199,8 @@ def test_the_word_report_and_workbook_are_written(data):
 
 
 def test_side_by_side_lists_the_worst_trains(data):
-    from rstools.live import adapters
-    from rstools.live.model import ISSUE
+    from rstools.sidebyside import adapters
+    from rstools.sidebyside.model import ISSUE
     q = _query(data)
     res = adapters.crowding({"query": q}, lambda m: None)
     first = res.items[0]

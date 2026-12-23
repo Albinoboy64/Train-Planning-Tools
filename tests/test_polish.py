@@ -315,7 +315,7 @@ def test_a_dropped_folder_gives_the_files_in_it(tmp_path):
 def test_live_detail_rows_carry_a_mark_as_well_as_a_colour():
     """IMP-15: each detail row says what kind of difference it is with a mark (~ + - ?), kept as the last value
     so the row's own first cell is still values[0]."""
-    from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, STATE_MARK, marked
+    from rstools.sidebyside.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, STATE_MARK, marked
     assert marked(["Time", "0500", "0510"], 3, CHANGED) == ["Time", "0500", "0510", "~"]
     assert marked(["Dest"], 3, ADDED) == ["Dest", "", "", "+"]
     assert marked(["a", "b", "c", "d"], 3, REMOVED) == ["a", "b", "c", "-"]

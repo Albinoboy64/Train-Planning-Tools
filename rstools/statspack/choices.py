@@ -876,7 +876,7 @@ def recent_files(state: Dict[str, Any]) -> List[Tuple[str, str]]:
 
 def pack_state(state: Dict[str, Any], fleets: Optional[set]) -> Dict[str, Any]:
     """The days, operators, fleets, unit reports and mileage flag chosen, for Side by side to compare what the tab's
-    reports would (rstools.live.adapters._pack_options)."""
+    reports would (rstools.sidebyside.adapters._pack_options)."""
     return {"days": list(state["days"]), "operators": sorted(op for op, on in state["operators"].items() if on),
             "fleets": sorted(fleets) if fleets is not None else None,
             "which": [k for k, on in state["unit_reports"].items() if on and k != "ran"],

@@ -13,9 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PySide6.QtWidgets import QMessageBox
 
-from rstools.live import choices
-from rstools.live.adapters import MODE_GROUPS
-from rstools.live.specs import FILES
+from rstools.sidebyside import choices
+from rstools.sidebyside.adapters import MODE_GROUPS
+from rstools.sidebyside.specs import FILES
 
 
 @pytest.fixture
@@ -70,8 +70,8 @@ def _compared(tab, qtbot, d):
 
 
 def test_a_comparison_lists_what_the_engine_finds_and_can_be_browsed(tab, qtbot, tmp_path):
-    from rstools.live.adapters import compute
-    from rstools.live.model import DIFF_STATES, view
+    from rstools.sidebyside.adapters import compute
+    from rstools.sidebyside.model import DIFF_STATES, view
     d = str(tmp_path / "in")
     os.makedirs(d)
     g_path, n_path = _compared(tab, qtbot, d)
@@ -102,7 +102,7 @@ def test_confirmations_are_saved_and_come_back(tab, qtbot, tmp_path):
     assert key in tab.confirmed and tab.confirm_button.text() == choices.confirm_text(True)
     tab._autosave()                                          # (the timer's save, at once)
     tab._saver.close()
-    from rstools.live.progress import Saver
+    from rstools.sidebyside.progress import Saver
     tab._saver = Saver()
     tab._clear()
     assert not tab.confirmed
@@ -116,7 +116,7 @@ def test_progress_saved_and_loaded_and_the_list_exported(tab, qtbot, tmp_path):
     os.makedirs(d)
     _compared(tab, qtbot, d)
     tab.toggle_confirmed()
-    from rstools.live.progress import save
+    from rstools.sidebyside.progress import save
     path = str(tmp_path / "progress.json")
     assert save(path, tab.mode(), choices.files_now(tab.mode(), tab._boxes()), tab.confirmed, tab.get_state(),
                 tab.reopened)
@@ -193,7 +193,7 @@ def test_the_list_menu_offers_the_route_map_and_copying(tab, qtbot, tmp_path, mo
     labels = [a.text() for a in menu.actions()]
     assert any("planned route" in t for t in labels) and "Copy the differences" in labels
     it = tab.selected_item()
-    from rstools.live import routeview
+    from rstools.sidebyside import routeview
     tab._copy(routeview.differences_text(it))
     assert QApplication.clipboard().text().startswith(it.label)
 
@@ -231,7 +231,7 @@ def test_saving_a_compared_file_refreshes_the_comparison(tab, qtbot, tmp_path, m
     """Windows says when a compared file is saved (QFileSystemWatcher), and the comparison runs again once the file
     has stopped changing; the files are also looked at every FALLBACK_MS for a folder that sends no notice."""
     import time
-    from tpt_qt.live import tab as live_tab
+    from tpt_qt.sidebyside import tab as live_tab
     d = str(tmp_path / "in")
     os.makedirs(d)
     g_path, _n = _compared(tab, qtbot, d)
@@ -269,7 +269,7 @@ def test_user_run_notes_shown_and_new_choices_mark_nothing_as_refreshed(tab, qtb
     """User run L1, L2, L3, L4: the comparison's notes are shown over the list; a changed option compares again
     without marking every item as updated by a refresh; a refresh says how many items went from the list; the
     status never widens the window."""
-    from rstools.live.model import LiveResult
+    from rstools.sidebyside.model import SideResult
     d = str(tmp_path / "in")
     os.makedirs(d)
     _compared(tab, qtbot, d)
@@ -284,7 +284,7 @@ def test_user_run_notes_shown_and_new_choices_mark_nothing_as_refreshed(tab, qtb
     assert tab.fresh == set()
     raw = tab.raw
     files = choices.files_now(tab.mode(), tab._boxes())
-    fewer = LiveResult(raw.title, raw.columns, raw.items[1:], list(raw.warnings))
+    fewer = SideResult(raw.title, raw.columns, raw.items[1:], list(raw.warnings))
     tab._started = 0.0
     tab._loaded(tab.mode(), fewer, choices.REFRESHED, {}, None, files)
     assert "1 train no longer listed" in tab.status.text() and tab.fresh == set()    # (the list's own word)
@@ -365,7 +365,7 @@ def test_the_merge_check_takes_the_vpt_and_lists_the_near_misses(tab, qtbot, tmp
     """The day merge check's VPT and near misses moved into the merge check (stage 1 of the plan to 5.0): Side by
     side's merge check takes the plan's VPT in its own box and lists the same items as adapters.compute."""
     import test_daymerge as td
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     from rstools.statspack import merges as M
     monkeypatch.setattr(M, "_crew_turns", lambda: [])
     xml, vpt = td.write_xml(tmp_path / "p.xml"), td.write_vpt(tmp_path / "p.vpt")

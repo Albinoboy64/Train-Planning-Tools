@@ -129,8 +129,8 @@ def test_a_date_outside_the_files_is_warned_of(tmp_path, monkeypatch):
 
 
 def test_side_by_side_lists_each_train_and_the_comparison(one):
-    from rstools.live import adapters
-    from rstools.live.model import CHANGED, SAME
+    from rstools.sidebyside import adapters
+    from rstools.sidebyside.model import CHANGED, SAME
     q = PL.Query(("x.xml",), ("Three Bridges",), DAY, DAY)
     res = adapters.trains_at({"query": q, "key": ""}, lambda m: None)
     assert [(it.group, it.label, it.state, it.status) for it in res.items] == [

@@ -10,14 +10,14 @@ sys.path.insert(0, ROOT)
 
 
 def test_live_listing_and_watching_need_no_window():
-    code = ("import sys; import rstools.live.specs, rstools.live.listing, rstools.live.watch; "
+    code = ("import sys; import rstools.sidebyside.specs, rstools.sidebyside.listing, rstools.sidebyside.watch; "
             "bad = [m for m in sys.modules if m.split('.')[0] in ('tkinter', 'PySide6', 'shiboken6', 'tpt_qt')]; "
             "assert not bad, bad")
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
 
 
 def _items():
-    from rstools.live.model import ADDED, CHANGED, PAIRED, SAME
+    from rstools.sidebyside.model import ADDED, CHANGED, PAIRED, SAME
     return [NS(key="1", state=CHANGED, group="Weekday", label="1A01 Brighton", status="Time changed"),
             NS(key="2", state=SAME, group="Weekday", label="1A02 Victoria", status=""),
             NS(key="3", state=ADDED, group="Saturday", label="2B03 Horsham", status="New train"),
@@ -25,7 +25,7 @@ def _items():
 
 
 def test_which_trains_are_listed():
-    from rstools.live.listing import visible
+    from rstools.sidebyside.listing import visible
     items = _items()
 
     def keys(name, search="", fresh=(), confirmed=(), reopened=()):
@@ -43,8 +43,8 @@ def test_which_trains_are_listed():
 
 
 def test_confirmation_marks_and_progress():
-    from rstools.live.listing import progress_text, tick
-    from rstools.live.specs import TICK
+    from rstools.sidebyside.listing import progress_text, tick
+    from rstools.sidebyside.specs import TICK
     assert tick("1", {"1": "f"}, set()) == TICK and tick("2", {}, {"2"}) == "!" and tick("3", {}, set()) == ""
     assert progress_text([], {"1": "f"}, set()) == ""
     assert progress_text(["1", "2", "3"], {"1": "f", "9": "f"}, set()) == "1 of 3 confirmed"   # only those shown
@@ -52,7 +52,7 @@ def test_confirmation_marks_and_progress():
 
 
 def test_a_saved_file_is_compared_again_once_it_stops_changing(tmp_path):
-    from rstools.live.watch import read_stamps, settled, stamp
+    from rstools.sidebyside.watch import read_stamps, settled, stamp
     f = tmp_path / "plan.xlsx"
     f.write_bytes(b"one")
     before = {str(f): stamp(str(f))}

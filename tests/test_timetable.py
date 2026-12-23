@@ -1272,7 +1272,7 @@ def test_vpt_against_print_and_print_against_vpt():
 
 
 def test_live_vpt_against_vpt_and_print():
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     with tempfile.TemporaryDirectory() as d:
         pdf, a, b = os.path.join(d, "p.pdf"), os.path.join(d, "a.vpt"), os.path.join(d, "b.vpt")
         _print_1h05(pdf)
@@ -1752,7 +1752,7 @@ def test_timetable_lists_take_one_file_each_side(tmp_path):
 def test_symbol_font_glyphs_are_left_out_of_what_the_window_shows():
     """Section 4 headings carry Wingdings glyphs (private-use U+F08C) and control characters; Side by side shows the
     text without them (the reports keep the text as read: planners compare them)."""
-    from rstools.live.adapters import documents
+    from rstools.sidebyside.adapters import documents
     from rstools.timetable.doccompare import DocComparison, DocItem, shown
     assert shown("Slow Lines BLOCKED \uf08c") == "Slow Lines BLOCKED"
     assert shown("Slow Lines BLOCKED \x01 (2)") == "Slow Lines BLOCKED (2)"

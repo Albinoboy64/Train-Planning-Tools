@@ -137,8 +137,10 @@ SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
 # the keys a tool's page sets up itself (only while it is shown), for the Shortcuts window; each page's own list of
 # keys is checked against these (tests/test_qt_shell.py)
 PAGE_SHORTCUTS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
+    ("Stock Tools, Stats Pack and Timing Tools", (("Alt+F", "The task's first file box"),
+                                                  ("Alt+O", "The output folder"))),
     ("Side by side", (("F3 or Shift+F3", "The next or previous train"), ("Ctrl+F", "Find a train"),
-                   ("Space", "Confirm the train selected (in the list)"),
+                   ("Alt+F", "The task's first file box"), ("Space", "Confirm the train selected (in the list)"),
                    ("F11", "Full screen (pop-out window)"),
                    ("Ctrl+Shift+P", "Pop out the results, or bring them back"))),
     ("Track map", (("Space", "Play or pause"), ("Left or Right", "The previous or next time something happens"),

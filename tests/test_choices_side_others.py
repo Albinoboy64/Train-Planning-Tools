@@ -10,8 +10,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rstools.live import choices
-from rstools.live.specs import FILES
+from rstools.sidebyside import choices
+from rstools.sidebyside.specs import FILES
 
 
 def _exts(mode: str, key: str):
@@ -62,7 +62,7 @@ def test_a_file_of_the_task_also_in_the_shared_list_is_no_problem(tmp_path):
 
 def test_the_section4_check_leaves_the_gtr_vpt_out_of_the_others_as_timing_tools_does(monkeypatch):
     from rstools import stationbook
-    from rstools.live.adapters import section4_check
+    from rstools.sidebyside.adapters import section4_check
     from rstools.timetable import engine, section4
     seen = {}
 
@@ -188,7 +188,7 @@ def test_the_report_in_the_tool_carries_the_shared_files_and_back(win, tmp_path)
 
 
 def test_a_saved_setting_or_progress_with_other_files_puts_them_in_the_list(win, tmp_path):
-    from rstools.live import progress
+    from rstools.sidebyside import progress
     a, b = str(tmp_path / "a.vpt"), str(tmp_path / "b.xml")
     live = win.page("live")
     live.set_mode("s4check")
@@ -227,6 +227,6 @@ def test_the_shared_list_leaves_out_blanks_and_a_file_named_twice_on_every_page(
 
 
 def test_a_boxs_file_types_read_as_words_once_each():
-    from rstools.live.specs import type_words
+    from rstools.sidebyside.specs import type_words
     assert type_words((".xlsx", ".xlsm", ".pdf")) == "Excel or PDF"
     assert type_words((".xml", ".vpt", ".cif")) == "Attune XML or Attune VPT export or .cif"

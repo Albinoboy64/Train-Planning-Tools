@@ -122,10 +122,10 @@ def test_old_menu_names_are_not_shown():
 
 def test_side_by_sides_run_button_says_what_the_task_does_as_on_its_own_tab():
     """Audit 3 (DOC-1), and the owner's choice in 4.37: the run button says what the task does, in the same words on
-    its own tab and in Side by side (rstools.live.choices.run_text): Add round / Add changes to chart for the two
+    its own tab and in Side by side (rstools.sidebyside.choices.run_text): Add round / Add changes to chart for the two
     tasks that add a round, and the tool page's own button for a task a tool page also runs."""
-    from rstools.live.adapters import MODE_GROUPS
-    from rstools.live.choices import run_text
+    from rstools.sidebyside.adapters import MODE_GROUPS
+    from rstools.sidebyside.choices import run_text
     from rstools.statspack.choices import MODES as STATS_MODES
     tasks = dict(t for _g, group in MODE_GROUPS for t in group)
     words = {m: run_text(m, t) for m, t in tasks.items()}

@@ -123,6 +123,7 @@ class TimingTab(RunPage, QWidget):
         self.page_scroll.right.addStretch(1)
         outer.addWidget(self._build_run())
         self._fit_column()
+        self.file_keys(self.out_dir)
         enter_runs(self.run, *self.cmp_boxes.values(), *self.s4_boxes.values(), *self.as_boxes.values(),
                    *self.tv_boxes.values(), self.tv_other, *self.rn_boxes.values(),
                    self.dl_xml, self.dl_trains, *self.cs_boxes.values(), *self.cc_boxes.values(),
@@ -760,7 +761,7 @@ class TimingTab(RunPage, QWidget):
 
     def _file_boxes(self) -> Dict[str, FileBox]:
         """Every file box by key: 'a' and 'b' (the two files compared), then 's4_xml', 'as_base', 'tv_report',
-        'dl_xml'... as the state names them (rstools.live.crosslinks uses the same keys)."""
+        'dl_xml'... as the state names them (rstools.sidebyside.crosslinks uses the same keys)."""
         return {**self.cmp_boxes, **{f"s4_{k}": b for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
                 "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()},

@@ -737,7 +737,7 @@ def test_the_rules_take_several_previous_plan_files(tmp_path):
 
 # ------------------------------------------------------------------ 4.37.7: Side by side
 def test_side_by_side_shows_the_same_rows_with_the_previous_plan_beside_them(report, tmp_path):
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
     now, old = write_vpt(tmp_path / "now.vpt"), write_vpt(tmp_path / "old.vpt")
     res = adapters.compute("changes", {"a": [report], "xb": [now], "tb": [old]}, {})
     rows = tovr.prepare(report, now, previous=[old]).rows

@@ -1,11 +1,11 @@
-"""Side by side (`live` inside the app) and the tool pages tied together (no window code): which
+"""Side by side (still `live` in the settings) and the tool pages tied together (no window code): which
 Side by side task browses the comparison each Stock Tools, Stats Pack and Timing Tools task writes as a report, and
 which box of one takes the files of which box of the other. The window uses it for the result bar's next steps:
 *Browse side by side* after a tool's run, and *Make the report in Stock Tools...* (or Stats Pack, Timing Tools) after
 a Side by side run; and for Side by side's run button, which says the tool's own run words. The files go box to box
 (the original to the original, the reference to the reference), never guessed from their dates.
 
-Box keys: Side by side's are rstools.live.specs.FILES'. Stock Tools': 'original', 'updated' (the comparison's two
+Box keys: Side by side's are rstools.sidebyside.specs.FILES'. Stock Tools': 'original', 'updated' (the comparison's two
 boxes) and 'berth:0', 'berth:1'... (a berthing task's boxes, in the order stock_specs.BERTH_MODES lists them, as
 StockTab.box_for names them). Stats Pack's: rstools.statspack.choices.BOXES. Timing Tools': 'a' and 'b' (the two
 files compared), then 's4_', 'as_' and 'tv_' and the box's own key (the Section 4 check's, associations check's
@@ -22,7 +22,7 @@ BROWSE = "Browse side by side"
 @dataclass(frozen=True)
 class Link:
     """A Side by side task and the tool task that writes the same comparison as a report."""
-    live: str                                  # the Side by side task (rstools.live.adapters.MODE_GROUPS)
+    live: str                                  # the Side by side task (rstools.sidebyside.adapters.MODE_GROUPS)
     tool: str                                  # 'stock', 'stats' or 'timing'
     mode: str                                  # the tool's task
     boxes: Tuple[Tuple[str, str], ...]         # (Side by side's box, the tool's box), each file to the same box

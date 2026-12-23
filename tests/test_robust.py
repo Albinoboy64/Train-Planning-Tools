@@ -298,8 +298,8 @@ def test_each_check_writes_a_word_report_and_a_workbook(data, check):
 def test_side_by_side_lists_each_checks_rows(data, check):
     """Side by side's robustness task runs the same check as the report and lists its main table's rows, the
     worst first: the turnaround too late four days in five red, the connection missed two days in five amber."""
-    from rstools.live import adapters
-    from rstools.live.specs import UNPAIRED_MODES
+    from rstools.sidebyside import adapters
+    from rstools.sidebyside.specs import UNPAIRED_MODES
     assert "robustness" in UNPAIRED_MODES
     _crew_prints(data)
     res = adapters.robustness({"query": _query(data, check)}, lambda m: None)

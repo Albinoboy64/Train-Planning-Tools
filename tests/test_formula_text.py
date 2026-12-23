@@ -383,8 +383,8 @@ def test_other_operators_cif_names(tmp_path):
 
 def test_live_view_export_of_prints(tmp_path):
     """Side by side's comparison of two prints with formula-like names, exported to Excel."""
-    from rstools.live.adapters import compute
-    from rstools.live.export import export, export_path
+    from rstools.sidebyside.adapters import compute
+    from rstools.sidebyside.export import export, export_path
     d = str(tmp_path)
     a, b = _evil_prints(d)
     live = compute("prints", {"a": [a], "b": [b]})

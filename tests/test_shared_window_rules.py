@@ -489,7 +489,7 @@ def test_timing_tools_settings_checks_and_summaries(tmp_path):
 
 # ---------------------------------------------------------------------------------------- Side by side (3.42.158)
 def test_live_view_boxes_drops_and_files_for_a_run(tmp_path):
-    from rstools.live import choices
+    from rstools.sidebyside import choices
     assert choices.layout("cwn").days and choices.layout("cwn").passenger
     assert not choices.layout("s4check").paired and choices.layout("prints").checks
     assert choices.filter_after_check(False, "Differences only") == "All"
@@ -515,7 +515,7 @@ def test_live_view_boxes_drops_and_files_for_a_run(tmp_path):
 def test_live_view_settings_days_options_and_texts():
     from types import SimpleNamespace
 
-    from rstools.live import choices
+    from rstools.sidebyside import choices
     opts = {"auto": False, "ignore_source_only": True, "check": False, "passenger_only": True, "check_header": False,
             "check_timing": True}
     state = choices.saved_state("prints", {"a": "a.pdf", "b": "b.pdf", "xa": "not shown"}, opts)
@@ -564,7 +564,7 @@ def test_live_view_route_table_states_strip_and_steps(tmp_path):
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import test_route
-    from rstools.live import routeview
+    from rstools.sidebyside import routeview
     from rstools.trackmap import route as R
     r = R.routes_for(test_route._plan(tmp_path), "1A23", 0)[0]
     rows = routeview.table_rows(r)
@@ -588,7 +588,7 @@ def test_live_view_route_table_states_strip_and_steps(tmp_path):
 def test_live_view_menu_xml_choice_and_window_place(tmp_path):
     from types import SimpleNamespace
 
-    from rstools.live import routeview
+    from rstools.sidebyside import routeview
     item = SimpleNamespace(label="1A23 SX", key="1A23|SX", versions=(None, None), names=(), status="Changed",
                            group="OUT", notes=["Time"])
     menu = routeview.list_menu(item, False, "", False)
@@ -626,7 +626,7 @@ def test_a_dropped_print_or_list_goes_in_the_box_the_task_switch_leaves_empty(tm
 
 
 def test_a_file_dropped_again_is_given_to_its_box_again():
-    from rstools.live import choices as live
+    from rstools.sidebyside import choices as live
     from rstools.statspack import choices as sp
     boxes = {k: "" for k in sp.BOXES}
     boxes["trent_a"] = "x.docx"

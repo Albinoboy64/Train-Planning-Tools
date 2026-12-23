@@ -20,20 +20,20 @@ def marked(cells: List[str], width: int, state: str) -> List[str]:
 
 
 @dataclass
-class LiveRow:
+class SideRow:
     cells: List[str]                    # what is shown in each detail column
     state: str = SAME                   # SAME / CHANGED / ADDED / REMOVED / ISSUE, or 'muted' (not compared)
     group: str = ""                     # 'details': a train-detail row (shown under a heading that folds)
 
 
 @dataclass
-class LiveItem:
+class SideItem:
     key: str                            # stable across refreshes (keeps the selection)
     group: str                          # section / location tab / stats tab
     label: str                          # train or row name
     state: str                          # SAME / CHANGED / ADDED / REMOVED / ISSUE
     status: str                         # short text for the list ('Platform changed', 'Missing from GTR'...)
-    rows: List[LiveRow] = field(default_factory=list)
+    rows: List[SideRow] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)      # the differences in words (as in the report)
     order: int = 0
     versions: tuple = field(default=(), compare=False, repr=False)  # the two trains compared (original, updated),
@@ -47,10 +47,10 @@ class LiveItem:
 
 
 @dataclass
-class LiveResult:
+class SideResult:
     title: str
     columns: List[str]                  # detail table headings
-    items: List[LiveItem]
+    items: List[SideItem]
     warnings: List[str] = field(default_factory=list)
     counts: Dict[str, int] = field(default_factory=dict)
 
@@ -71,8 +71,8 @@ class LiveResult:
 PAIRED = "paired"                       # Check for differences off: put side by side, not judged
 
 
-def view(result: LiveResult, ignore_source_only: bool = False, check: bool = True,
-         word: str = "trains") -> LiveResult:
+def view(result: SideResult, ignore_source_only: bool = False, check: bool = True,
+         word: str = "trains") -> SideResult:
     """The result as Side by side should show it.
 
     ignore_source_only: leave out trains / rows that are only in the source (the first file: the
@@ -88,8 +88,8 @@ def view(result: LiveResult, ignore_source_only: bool = False, check: bool = Tru
         if ignore_source_only and it.state == REMOVED:
             continue
         if not check and it.state in (SAME, CHANGED, ISSUE):
-            it = LiveItem(it.key, it.group, it.label, PAIRED, "Paired (check by eye)",
-                          [LiveRow(r.cells, SAME if r.state != "muted" else r.state, r.group) for r in it.rows], [],
+            it = SideItem(it.key, it.group, it.label, PAIRED, "Paired (check by eye)",
+                          [SideRow(r.cells, SAME if r.state != "muted" else r.state, r.group) for r in it.rows], [],
                           it.order, it.versions, it.names, it.where)
         items.append(it)
     notes = list(result.warnings)
@@ -98,7 +98,7 @@ def view(result: LiveResult, ignore_source_only: bool = False, check: bool = Tru
     if not check:
         notes.append(f"Check for differences is off: {word} are paired for checking by eye, and differences are not "
                      "marked.")
-    return LiveResult(result.title, result.columns, items, notes)
+    return SideResult(result.title, result.columns, items, notes)
 
 
 def step_target(keys: List[str], states: Dict[str, str], current: str, direction: int,

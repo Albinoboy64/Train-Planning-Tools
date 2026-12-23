@@ -12,17 +12,17 @@ def test_live_view_uses_only_public_engine_functions():
     """IMP-09: Side by side reaches the engines through their public functions only, so renaming a private helper in
     an engine cannot silently break it."""
     import ast
-    src = Path(__file__).resolve().parents[1] / "rstools" / "live" / "adapters.py"
+    src = Path(__file__).resolve().parents[1] / "rstools" / "sidebyside" / "adapters.py"
     private = [f"{node.module}.{a.name} (line {node.lineno})" for node in ast.walk(ast.parse(src.read_text("utf-8")))
                if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in (
-                   "rstools", "cwn_compare") and not node.module.startswith("rstools.live")
+                   "rstools", "cwn_compare") and not node.module.startswith("rstools.sidebyside")
                for a in node.names if a.name.startswith("_") and not a.name.endswith("__")]   # (not __version__)
     assert not private, private
 
 
 def test_live_cwn_matches_report_and_days(tmp_path):
     import test_compare as t
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     t.make(os.path.join(d, "a.xlsx"), t.BTN_ORIG, t.VIC_ORIG)
     b, v = t._upd_rows()
@@ -44,7 +44,7 @@ def test_live_cwn_highlights_extra_lines_as_the_comparison_judges_them(tmp_path)
     """Next-day working lines are compared as a set (order and units swapped between lines are not changes):
     Side by side highlights only the line that really differs, never lines that merely moved."""
     import test_compare as t
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     old = [list(r) for r in t.BTN_ORIG] + t._berth_rows([("Berth BI150 06+10MO (2)", "146"),
                                                          ("Berth BI149 06+10MO (1)", "147")])
@@ -70,7 +70,7 @@ def test_live_cwn_highlights_extra_lines_as_the_comparison_judges_them(tmp_path)
 
 def test_live_comparison_cwn_without_stored_data_is_explained(monkeypatch):
     from cwn_compare import engine, meta  # noqa: F401  (engine binds meta's names when first imported: imported
-    from rstools.live import adapters     # before they are patched, so a later test's engine sees the real ones)
+    from rstools.sidebyside import adapters     # before they are patched, so a later test's engine sees the real ones)
     monkeypatch.setattr(meta, "is_comparison_output", lambda path: True)
     monkeypatch.setattr(meta, "read_meta_file", lambda path: {"changes": []})
     try:
@@ -84,7 +84,7 @@ def test_live_comparison_cwn_without_stored_data_is_explained(monkeypatch):
 def test_live_timetables_and_lists(tmp_path):
     import openpyxl
     import test_timetable as tt
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     g, n = tt._books(d)
     res = compute("timetables", {"a": [g], "b": [n]})
@@ -107,7 +107,7 @@ def test_live_timetables_and_lists(tmp_path):
 
 def test_live_prints(tmp_path):
     import test_timetable as tt
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     p = os.path.join(d, "p.pdf")
     tt.write_attune_pdf(p)
@@ -118,8 +118,8 @@ def test_live_prints(tmp_path):
 def test_live_export_all_formats(tmp_path):
     import openpyxl
     import test_timetable as tt
-    from rstools.live.adapters import compute
-    from rstools.live.export import export
+    from rstools.sidebyside.adapters import compute
+    from rstools.sidebyside.export import export
     d = str(tmp_path)
     g, n = tt._books(d)
     res = compute("timetables", {"a": [g], "b": [n]})
@@ -138,7 +138,7 @@ def test_live_parallel_reading(tmp_path):
     inside a function cannot be sent to a helper - this once broke the CWN Side by side)."""
     import test_compare as t
     import test_timetable as tt
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
     from rstools.timetable import engine
     readers = [adapters.model_of, engine.read_attune_print]
     import pickle
@@ -162,12 +162,12 @@ def test_live_parallel_reading(tmp_path):
 
 
 def test_view_toggles_ignore_source_only_and_pair_without_checking():
-    from rstools.live.model import ADDED, CHANGED, PAIRED, REMOVED, SAME, LiveItem, LiveResult, LiveRow, view
-    items = [LiveItem("1", "g", "1A01", SAME, "No change", [LiveRow(["x", "x"])]),
-             LiveItem("2", "g", "1A02", CHANGED, "Time changed", [LiveRow(["0700", "0705"], CHANGED)], ["Time"]),
-             LiveItem("3", "g", "1A03", REMOVED, "Missing", [LiveRow(["a", ""], REMOVED)]),
-             LiveItem("4", "g", "1A04", ADDED, "Added", [LiveRow(["", "b"], ADDED)])]
-    res = LiveResult("t", ["A", "B"], items)
+    from rstools.sidebyside.model import ADDED, CHANGED, PAIRED, REMOVED, SAME, SideItem, SideResult, SideRow, view
+    items = [SideItem("1", "g", "1A01", SAME, "No change", [SideRow(["x", "x"])]),
+             SideItem("2", "g", "1A02", CHANGED, "Time changed", [SideRow(["0700", "0705"], CHANGED)], ["Time"]),
+             SideItem("3", "g", "1A03", REMOVED, "Missing", [SideRow(["a", ""], REMOVED)]),
+             SideItem("4", "g", "1A04", ADDED, "Added", [SideRow(["", "b"], ADDED)])]
+    res = SideResult("t", ["A", "B"], items)
     assert view(res) is res
     assert [i.label for i in view(res, ignore_source_only=True).items] == ["1A01", "1A02", "1A04"]
     paired = view(res, check=False)
@@ -176,7 +176,7 @@ def test_view_toggles_ignore_source_only_and_pair_without_checking():
     changed = next(i for i in paired.items if i.label == "1A02")
     assert changed.notes == [] and all(r.state == SAME for r in changed.rows)
     assert [i.label for i in view(res, True, False).items] == ["1A01", "1A02", "1A04"]
-    placed = LiveResult("t", ["A", "B"], [LiveItem("5", "g", "c", CHANGED, "Clash", [], where=("BRGHTN",))])
+    placed = SideResult("t", ["A", "B"], [SideItem("5", "g", "c", CHANGED, "Clash", [], where=("BRGHTN",))])
     assert view(placed, check=False).items[0].where == ("BRGHTN",)   # user run L9: still marked on the map
     assert "items are paired" in view(placed, check=False, word="items").warnings[-1]
 
@@ -188,7 +188,7 @@ def test_live_f3_prints_side_by_side():
     import openpyxl
     sys.path.insert(0, os.path.dirname(__file__))
     from test_timetable import ATTUNE, write_attune_pdf
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     from rstools.timetable.engine import run
     new = copy.deepcopy(ATTUNE)
     rows = new[0]["rows"]
@@ -222,7 +222,7 @@ def test_live_f3_prints_side_by_side():
 def test_live_cwn_without_location_tabs_names_the_file(tmp_path):
     import openpyxl
     import test_compare as t
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     t.make(os.path.join(d, "a.xlsx"), t.BTN_ORIG, t.VIC_ORIG)
     wb = openpyxl.Workbook()
@@ -242,7 +242,7 @@ def test_live_passenger_times_only():
     import copy
     import openpyxl
     from test_timetable import ATTUNE, _books, write_attune_pdf
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     from rstools.timetable.engine import run
     new = copy.deepcopy(ATTUNE)
     new[0]["rows"] = [r for r in new[0]["rows"] if r[0] != "KEYMERJ"]          # no timing point on this print
@@ -268,7 +268,7 @@ def test_live_new_modes(tmp_path):
     """Section 4 and TPR documents, the Section 4 check, berthing charts and unit reports in Side by side, using
     the same engines as their tabs."""
     import test_timetable as tt
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     f = tt.write_rule_docs(d)
     s4 = compute("s4docs", {"a": [f["s4_old"]], "b": [f["s4_new"]]})
@@ -303,7 +303,7 @@ def test_live_berthing_and_units(tmp_path):
     import openpyxl
     import test_berthing as tb
     import test_statspack as ts
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
     tb.make_chart(old)
     tb.make_chart(new)
@@ -328,19 +328,19 @@ def test_live_berthing_and_units(tmp_path):
 def test_live_progress_confirmations(tmp_path, monkeypatch):
     """Confirmations are kept against each train's fingerprint: saved and loaded, and a train that changes after it
     was confirmed loses its tick."""
-    from rstools.live import progress as P
-    from rstools.live.export import export
-    from rstools.live.model import LiveItem, LiveResult, LiveRow
+    from rstools.sidebyside import progress as P
+    from rstools.sidebyside.export import export
+    from rstools.sidebyside.model import SideItem, SideResult, SideRow
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    a = LiveItem("k1", "G", "1A01", "same", "No change", [LiveRow(["Time", "0500", "0500"])])
-    b = LiveItem("k2", "G", "1A02", "changed", "Time changed", [LiveRow(["Time", "0600", "0610"], "changed")])
+    a = SideItem("k1", "G", "1A01", "same", "No change", [SideRow(["Time", "0500", "0500"])])
+    b = SideItem("k2", "G", "1A02", "changed", "Time changed", [SideRow(["Time", "0600", "0610"], "changed")])
     files = {"a": [str(tmp_path / "x.xlsx")], "b": [str(tmp_path / "y.xlsx")]}
     confirmed = {"k1": P.fingerprint(a), "k2": P.fingerprint(b)}
     path = P.autosave_path("cwn", files)
     assert P.save(path, "cwn", files, confirmed, {"check": True})
     back = P.load_auto("cwn", files)
     assert back is not None and back["confirmed"] == confirmed and back["mode"] == "cwn"
-    b2 = LiveItem("k2", "G", "1A02", "changed", "Time changed", [LiveRow(["Time", "0600", "0615"], "changed")])
+    b2 = SideItem("k2", "G", "1A02", "changed", "Time changed", [SideRow(["Time", "0600", "0615"], "changed")])
     kept, changed = P.reconcile(confirmed, [a, b2])
     assert kept == {"k1": confirmed["k1"]} and changed == {"k2"}
     assert P.comparison_id("cwn", files) != P.comparison_id("prints", files)
@@ -354,7 +354,7 @@ def test_live_progress_confirmations(tmp_path, monkeypatch):
     else:
         raise AssertionError("an unrelated file was loaded")
     out = str(tmp_path / "e.xlsx")
-    export(out, LiveResult("t", ["Field", "Original", "Updated"], [a, b]), [a, b], "All", "", {"k1"})
+    export(out, SideResult("t", ["Field", "Original", "Updated"], [a, b]), [a, b], "All", "", {"k1"})
     import openpyxl
     ws = openpyxl.load_workbook(out)["Trains Listed"]
     assert [ws.cell(r, 6).value for r in (2, 3)] == ["Yes", None]
@@ -365,7 +365,7 @@ def test_progress_files_unused_for_a_year_are_removed_but_never_the_open_one(tmp
     or opened for a year goes, the comparison being opened never does, and opening one counts as using it."""
     import time
 
-    from rstools.live import progress as P
+    from rstools.sidebyside import progress as P
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     year_ago = time.time() - (P.KEEP_DAYS + 1) * 86400
     files = {"a": [str(tmp_path / "x.xlsx")], "b": [str(tmp_path / "y.xlsx")]}
@@ -394,7 +394,7 @@ def test_live_cwn_ignores_spacing_like_the_report(tmp_path):
     """Live CWN compares free text ignoring spacing, as Stock Tools does by default, and shows a changed
     Start/Call/Pass value as a row."""
     import test_compare as t
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     t.make(os.path.join(d, "a.xlsx"), t.BTN_ORIG, t.VIC_ORIG)
     rows = [list(r) for r in t.BTN_ORIG]
@@ -411,7 +411,7 @@ def test_live_prints_status_names_the_kind_of_change_and_header_timing_checks():
     import copy
     sys.path.insert(0, os.path.dirname(__file__))
     from test_timetable import ATTUNE, write_attune_pdf
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     timing, other = copy.deepcopy(ATTUNE), copy.deepcopy(ATTUNE)
     timing[0]["rows"][2] = ("HYWRDSH", "Haywards Heath", "05a52½", "05p54½", "05.53", "05.54", "1:00", "T", "4")
     other[1]["days"] = "SX"                                                     # the header: days run
@@ -441,8 +441,8 @@ def test_live_berthing_cells_side_by_side(tmp_path):
     column order between them; berths with no difference are not listed. The export carries the rows."""
     import openpyxl
     import test_berthing as tb
-    from rstools.live.adapters import compute
-    from rstools.live.export import export
+    from rstools.sidebyside.adapters import compute
+    from rstools.sidebyside.export import export
     old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
     tb.make_chart(old)
     tb.make_chart(new)
@@ -476,7 +476,7 @@ def test_live_berthing_rows_stay_in_chart_column_order(tmp_path):
     """An added cell goes in its own column's place, between the unchanged cells either side of it."""
     import openpyxl
     import test_berthing as tb
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
     tb.make_chart(old)
     tb.make_chart(new)
@@ -497,7 +497,7 @@ def test_live_new_round_on_a_comparison_cwn(tmp_path):
     import test_compare as t
     from cwn_compare.engine import run
     from cwn_compare.options import Options
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     a, b, c = (os.path.join(d, n) for n in ("a.xlsx", "b.xlsx", "c.xlsx"))
     t.make(a, t.BTN_ORIG, t.VIC_ORIG)
@@ -511,11 +511,11 @@ def test_live_new_round_on_a_comparison_cwn(tmp_path):
     changed = {i.label for i in res.items if i.state != "same"}
     assert changed == {"1A01BT"}, changed                # round 1's changes are not shown again
     import pytest
-    from rstools.errors import LiveError
-    with pytest.raises(LiveError, match="not a comparison CWN"):
+    from rstools.errors import SideError
+    with pytest.raises(SideError, match="not a comparison CWN"):
         compute("cwn_round", {"a": [a], "b": [c]})
     for mode in ("cwn", "cwn_round"):                    # user run L17: refused as the updated CWN, as Stock Tools
-        with pytest.raises(LiveError, match="is a comparison CWN made by this app"):
+        with pytest.raises(SideError, match="is a comparison CWN made by this app"):
             compute(mode, {"a": [first["cwn"] if mode == "cwn_round" else a], "b": [first["cwn"]]})
 
 
@@ -524,7 +524,7 @@ def test_live_berthing_round_and_capacity(tmp_path, monkeypatch):
     import test_berthing as tb
     import test_statspack as ts
     from rstools.berthing import engine
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     trains, diagrams = tb.base_plan()
     (tmp_path / "plan.xml").write_text(tb.xml(trains, diagrams))
@@ -556,21 +556,21 @@ def test_live_berthing_round_and_capacity(tmp_path, monkeypatch):
 
 def _show(tab, files, keys=("k1", "k2")):
     """A CWN comparison of `files` shown in the tab, as when a run ends."""
-    from rstools.live.model import LiveItem, LiveResult, LiveRow
+    from rstools.sidebyside.model import SideItem, SideResult, SideRow
     tab.mode_box.show("cwn")
     tab._mode_changed()
     for k, v in files.items():
         tab.vars[k].set(v[0])
-    items = [LiveItem(k, "G", k.upper(), "changed", "Time changed", [LiveRow(["Time", "0500", "0510"], "changed")])
+    items = [SideItem(k, "G", k.upper(), "changed", "Time changed", [SideRow(["Time", "0500", "0510"], "changed")])
              for k in keys]
-    tab._loaded("cwn", LiveResult("t", ["Field", "Original", "Updated"], items), False, {}, None, files)
+    tab._loaded("cwn", SideResult("t", ["Field", "Original", "Updated"], items), False, {}, None, files)
 
 
 def test_progress_saves_are_written_in_order_and_bad_files_refused(tmp_path):
     """LOW-43: saves made one after another are written in that order; LOW-44: a progress file with the wrong
     types is refused (or its bad parts left out), not a TypeError."""
     import json
-    from rstools.live import progress as P
+    from rstools.sidebyside import progress as P
     path = str(tmp_path / "p.json")
     s = P.Saver()
     for n in range(20):
@@ -588,8 +588,8 @@ def test_live_parity_counts(tmp_path):
     mileage flag, matching rows as the report does: it marks as many cells as the report lists differences, and
     the mileage rises the report flags are issues."""
     import test_statspack as ts
-    from rstools.live.adapters import compute
-    from rstools.live.model import ISSUE
+    from rstools.sidebyside.adapters import compute
+    from rstools.sidebyside.model import ISSUE
     from rstools.statspack.compare import CompareOptions
     from rstools.statspack.engine import PackOptions, compare_plans
     d = str(tmp_path)
@@ -620,7 +620,7 @@ def test_unticked_timing_rows_are_greyed_in_timetables(tmp_path):
     """LOW-39: with timing differences unticked, a timetable train's time rows are greyed (as on train prints),
     not coloured as changes."""
     import test_timetable as tt
-    from rstools.live.adapters import compute
+    from rstools.sidebyside.adapters import compute
     d = str(tmp_path)
     g, n = tt._books(d)
     res = compute("timetables", {"a": [g], "b": [n]}, timing=False)
@@ -633,7 +633,7 @@ def test_unticked_timing_rows_are_greyed_in_timetables(tmp_path):
 def test_live_step_in_check_by_eye_mode():
     """MED-17 / TEST-32: Next and Previous visit every listed train when differences are not checked (PAIRED) or
     the list shows trains with no differences; with differences checked they skip to the next difference."""
-    from rstools.live.model import step_target
+    from rstools.sidebyside.model import step_target
     keys = ["a", "b", "c", "d"]
     diff = {"a": "same", "b": "changed", "c": "same", "d": "added"}
     assert step_target(keys, diff, "b", 1) == "d" and step_target(keys, diff, "d", 1) == "b"
@@ -649,17 +649,17 @@ def test_live_export_type_name_and_labels_and_repeated_keys(tmp_path):
     """LOW-50: an export is Excel, PDF or Word whatever ending is typed, and never written over an existing file;
     LOW-51: a paired train shows 'Paired (check by eye)'; LOW-53: two items with one key are both listed."""
     import openpyxl
-    from rstools.live.export import export, export_path
-    from rstools.live.model import LiveItem, LiveResult, LiveRow, PAIRED
+    from rstools.sidebyside.export import export, export_path
+    from rstools.sidebyside.model import SideItem, SideResult, SideRow, PAIRED
     (tmp_path / "x.xlsx").write_bytes(b"keep")
     assert export_path(str(tmp_path / "x.xlsx")) == str(tmp_path / "x (2).xlsx")
     assert export_path(str(tmp_path / "x.csv")) == str(tmp_path / "x.csv.xlsx")
     assert export_path(str(tmp_path / "y.PDF")) == str(tmp_path / "y.pdf")
     assert (tmp_path / "x.xlsx").read_bytes() == b"keep"
-    rows = [LiveRow(["Time", "0500", "0500"])]
-    res = LiveResult("t", ["Field", "Original", "Updated"],
-                     [LiveItem("k", "G", "1A01", PAIRED, "Paired", rows),
-                      LiveItem("k", "G", "1A01", "same", "x", rows)])
+    rows = [SideRow(["Time", "0500", "0500"])]
+    res = SideResult("t", ["Field", "Original", "Updated"],
+                     [SideItem("k", "G", "1A01", PAIRED, "Paired", rows),
+                      SideItem("k", "G", "1A01", "same", "x", rows)])
     assert [i.key for i in res.items] == ["k", "k#2"]
     out = export_path(str(tmp_path / "e.xlsx"))
     export(out, res, res.items, "All", "")
@@ -671,7 +671,7 @@ def test_detail_columns_sized_for_most_values_not_the_longest():
     """UI audit C5: one long value no longer widens its column (and pushes the next one across the pane); the
     last column, which takes the spare width anyway, still fits its longest value. The window measures the texts
     chosen in its own font (characters differ in width)."""
-    from rstools.live.listing import typical_texts
+    from rstools.sidebyside.listing import typical_texts
     texts = ["8 chars."] * 28 + ["x" * 60, "y" * 70]
     assert typical_texts("Timetable", texts) == ["Timetable", "8 chars."]
     assert typical_texts("Detail", texts, last=True)[:2] == ["Detail", "y" * 70]
@@ -683,7 +683,7 @@ def test_detail_columns_sized_for_most_values_not_the_longest():
 def test_live_tpr_check_shows_the_checks_notes(monkeypatch):
     """The TPR check's notes (headways not checked, PDFs read) are Side by side's notes too, as Timing Tools logs them;
     the report's 'Not checked' sheet is not named, as Side by side has none."""
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
     from rstools.timetable import engine, tprcheck
     res = tprcheck.TPRResult([], [], ["A-B"], [], 3, 0, ["Read 1 PDF."])
     monkeypatch.setattr(engine, "compare_files", lambda *a, **k: res)
@@ -696,8 +696,8 @@ def test_the_merge_check_in_side_by_side_takes_the_vpt_and_lists_the_near_misses
     """The day merge check's VPT and near misses moved into the merge check (stage 1 of the plan to 5.0): Side by
     side's merge check takes the same plan's VPT and has a Nearly the same item for each pair one thing apart."""
     import test_daymerge as td
-    from rstools.live import choices
-    from rstools.live.adapters import MODE_GROUPS, compute
+    from rstools.sidebyside import choices
+    from rstools.sidebyside.adapters import MODE_GROUPS, compute
     from rstools.statspack import merges as M
     monkeypatch.setattr(M, "_crew_turns", lambda: [])
     live = dict(t for _g, group in MODE_GROUPS for t in group)
@@ -718,7 +718,7 @@ def test_audit5_fuzz_a_progress_file_nested_too_deeply_is_refused_plainly(tmp_pa
     """Audit 5 fuzz, live progress: JSON nested past Python's decoder (RecursionError) gives load's own ValueError."""
     import pytest
 
-    from rstools.live import progress as P
+    from rstools.sidebyside import progress as P
     path = tmp_path / "progress.json"
     path.write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
     with pytest.raises(ValueError) as got:

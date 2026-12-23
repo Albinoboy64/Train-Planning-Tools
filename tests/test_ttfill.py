@@ -32,7 +32,7 @@ def test_a_box_for_one_file_gets_the_first_and_one_for_several_gets_all():
 
 def test_every_task_and_box_named_is_one_the_page_has():
     from cwn_compare import stock_specs
-    from rstools.live import specs
+    from rstools.sidebyside import specs
     from rstools.statspack import choices as sp
     from rstools.timetable import choices as tt
     stock_modes = {m for m, _t in stock_specs.STOCK_TASKS}

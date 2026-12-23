@@ -1,4 +1,4 @@
-"""Side by side's rules (`live` inside the app), used by the window (tpt_qt.live): where dropped
+"""Side by side's rules (its settings are still named `live`), used by the window (tpt_qt.sidebyside): where dropped
 files go, the files a run needs, saved settings, the days of a CWN comparison, a run's options, the run button's and
 the status and note texts, the detail columns' widths, the train-details heading and which tasks offer a train's
 route.
@@ -542,7 +542,8 @@ def route_shown(mode: str) -> bool:
 
 def run_text(mode: str, task: str) -> str:
     """The run button's words: those of the tool page whose task makes the same comparison as a report (Stock
-    Tools, Stats Pack, Timing Tools: rstools.live.crosslinks), else said from the task's own words (specs.run_label)."""
+    Tools, Stats Pack, Timing Tools: rstools.sidebyside.crosslinks), else said from the task's own words
+    (specs.run_label)."""
     from .crosslinks import for_live, run_words
     from .specs import run_label
     link = for_live(mode)

@@ -22,7 +22,7 @@ TITLE_NAMES = {"APP_TITLE", "APP_NAME"}          # f"{APP_TITLE} - Settings": a 
 ALLOWED = {
     "rstools/statspack/trent.py": ("FROM - \\d",),                       # the TRENT print's own heading (a regex)
     "rstools/rules.py": ("  - Section 4 rule set in use", "  - Section 4: no rule set", "  - {} (built in)"),  # bullets
-    "tpt_qt/live/tab.py": ("   - removed or missing",),                  # the legend's minus sign (a row's mark)
+    "tpt_qt/sidebyside/tab.py": ("   - removed or missing",),                  # the legend's minus sign (a row's mark)
     "rstools/guide.py": (
         "Checks K - OUT SX",                                             # a sheet name in GTR's workbook
         "S4 - EC.pdf", "S4 - KS.pdf", "S4 - KS, - EC, - EMR",            # Network Rail's Section 4 file names
@@ -93,7 +93,7 @@ def test_every_allowed_hyphen_is_still_there():
 
 
 def test_window_titles_keep_the_hyphen():
-    from rstools.live import specs
+    from rstools.sidebyside import specs
     assert specs.TITLE.endswith(" - Side by side")
 
 

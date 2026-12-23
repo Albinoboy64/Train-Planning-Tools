@@ -35,6 +35,9 @@ def test_settings_keep_the_exchange_and_start_it(window, qtbot, monkeypatch):
     assert started and page.ex_key.text() == "" and page.ex_pass.text() == ""
     page.ex_repo.setText("not a repository")
     assert "owner/name" in page.save_exchange()
+    page.ex_repo.setText("someone/tpt-exchange")
+    page.ex_pass.setText("too short")                       # (a new one: refused, and nothing is changed)
+    assert "at least 12 characters" in page.save_exchange() and exchange.load().passphrase == "correct horse"
     for name in ("ex_repo", "ex_side", "ex_key", "ex_pass", "ex_work"):
         assert getattr(page, name).accessibleName() or getattr(page, name).text()
     page.deleteLater()

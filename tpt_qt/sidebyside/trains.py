@@ -1,7 +1,7 @@
 """Side by side's list of trains as a model (Qt asks for only the rows in view, so a long list shows at once): its
 confirmed mark, group, train and result columns, each row shaded by its state, a train updated by the last refresh in
-bold and starred. The rows and their texts are the shared ones (rstools.live.listing). The list and the details pane
-say in words why they are empty (HintTree, HintTreeWidget)."""
+bold and starred. The rows and their texts are the shared ones (rstools.sidebyside.listing). The list and the details
+pane say in words why they are empty (HintTree, HintTreeWidget)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,7 +11,7 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelInd
 from PySide6.QtGui import QBrush, QFont, QPainter, QPalette
 from PySide6.QtWidgets import QTreeView, QTreeWidget, QWidget
 
-from rstools.live.specs import TICK
+from rstools.sidebyside.specs import TICK
 
 HEADINGS = (TICK, "Group", "Train", "Result")          # the first: the confirmed mark (look item 40: it had no name)
 MARK_TIP = "Confirmed. Click a train's mark (or press Space) to confirm it or take the confirmed mark off."

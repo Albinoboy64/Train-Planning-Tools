@@ -25,8 +25,8 @@ DEFAULTS: Dict[str, int] = {
     "CSV_MAX_BYTES": 256 * MB,          # a train list exported as CSV (a full timetable's list is ~20 MB)
     "ZIP_PART_LIMIT": 512 * MB,         # one part of an Office file, unpacked (the largest real CWN part ~100 MB)
     "ZIP_TOTAL_LIMIT": 2 * GB,          # a whole Office file, unpacked
-    "ZIP_RATIO_LIMIT": 200,             # unpacked / packed size of a part over 50 MB: real workbooks are under ~30
-    "ZIP_RATIO_FROM": 50 * MB,          # the part size from which ZIP_RATIO_LIMIT is checked
+    "ZIP_RATIO_LIMIT": 200,             # unpacked / packed size of a part, or a whole file, over 50 MB (real: ~41)
+    "ZIP_RATIO_FROM": 50 * MB,          # the size (a part's or the whole's) from which it is checked
     "ZIP_MAX_ENTRIES": 50000,           # parts in one Office file (a 300-tab CWN has ~1,000)
     "OFFICE_MAX_BYTES": 1 * GB,         # an Office file on disk, packed (the largest real CWN is ~60 MB)
     "META_MAX_BYTES": 256 * MB,         # the comparison data hidden in an output, unpacked (real ones are a few MB)
@@ -137,8 +137,8 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "TRACKMAP_MAX_BYTES": "Saved track map (unpacked)", "XLS_MAX_BYTES": "Older Excel (.xls) CWN",
           "CSV_MAX_BYTES": "Train list (CSV)", "ZIP_PART_LIMIT": "One part of an Excel or Word file (unpacked)",
           "ZIP_TOTAL_LIMIT": "Whole Excel or Word file (unpacked)",
-          "ZIP_RATIO_LIMIT": "Times a part may grow when unpacked",
-          "ZIP_RATIO_FROM": "Smallest part checked for growth", "META_MAX_BYTES": "Comparison data kept in an output",
+          "ZIP_RATIO_LIMIT": "Times a part or file may grow when unpacked",
+          "ZIP_RATIO_FROM": "Smallest size checked for growth", "META_MAX_BYTES": "Comparison data kept in an output",
           "SETTINGS_MAX_BYTES": "Settings file",
           "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Side by side progress",
           "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",

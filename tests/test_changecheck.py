@@ -317,8 +317,8 @@ def test_the_word_report_says_the_verdict_and_what_it_rests_on(tmp_path):
 
 
 def test_side_by_side_lists_each_reasons_verdict(tmp_path):
-    from rstools.live import adapters
-    from rstools.live.model import ADDED, CHANGED
+    from rstools.sidebyside import adapters
+    from rstools.sidebyside.model import ADDED, CHANGED
     filled, old, new = filled_summary(str(tmp_path), ("To improve punctuality at Haywards Heath", "Driver request"))
 
     def gain(head, d):

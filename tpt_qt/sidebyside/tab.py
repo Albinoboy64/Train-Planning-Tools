@@ -1,12 +1,12 @@
-"""The Side by side page (once called Live View; `live` inside the app): any comparison in the app, browsed train by
+"""The Side by side page (once called Live View; `live` in the settings): any comparison in the app, browsed train by
 train. Pick a task and its files and press the run button (F5; it says the tool page's own words for the task):
 every train (or row) is listed, and the one picked is shown side by side with its differences coloured
 and described. With 'Refresh when a file is saved' ticked, saving a compared file runs the comparison again, keeps
 the train picked and marks what changed. The results can go out into a window of their own (Pop out), and the
 picked train's planned route is shown under them (Train route, for a task whose items are trains).
 
-The comparisons are rstools.live.adapters.compute and every rule is the shared one (rstools.live.choices, listing,
-progress, export, watch)."""
+The comparisons are rstools.sidebyside.adapters.compute and every rule is the shared one (rstools.sidebyside.choices,
+listing, progress, export, watch)."""
 from __future__ import annotations
 
 import os
@@ -20,10 +20,10 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QGridL
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.filetypes import dialog_filter
-from rstools.live import choices, listing, watch
-from rstools.live.adapters import MODE_GROUPS
-from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
-from rstools.live.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, NAME, OTHERS, OTHERS_TIP, POLL_MS, READY,
+from rstools.sidebyside import choices, listing, watch
+from rstools.sidebyside.adapters import MODE_GROUPS
+from rstools.sidebyside.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
+from rstools.sidebyside.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, NAME, OTHERS, OTHERS_TIP, POLL_MS, READY,
                                 SEP, STATS_MODES, TITLE, type_words)
 from rstools.naming import file_label
 from tpt_qt import workers
@@ -110,7 +110,7 @@ class _Holder(QWidget):
         return False
 
 
-class LiveTab(RunPage, QWidget):
+class SideTab(RunPage, QWidget):
     LOCKS_TASK = False      # (its list refreshes by itself when a file is saved: the task stays free to change)
 
     def __init__(self, window) -> None:
@@ -136,7 +136,7 @@ class LiveTab(RunPage, QWidget):
         self._started = 0.0
         self._item_notes: List[str] = []
         self._sigs: Dict[str, tuple] = {}              # each item's signature in the last run (made on its thread)
-        from rstools.live.progress import Saver
+        from rstools.sidebyside.progress import Saver
         self._saver = Saver()
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
@@ -371,7 +371,7 @@ class LiveTab(RunPage, QWidget):
         self.warn_note.setAccessibleName("Notes on this comparison")
         res.addWidget(self.warn_note)
         split = QSplitter(Qt.Orientation.Horizontal)
-        from tpt_qt.live.trains import HintTree, HintTreeWidget, TrainList
+        from tpt_qt.sidebyside.trains import HintTree, HintTreeWidget, TrainList
         self._brushes: Dict[str, Optional[QBrush]] = {}               # a list state -> its shading (this theme)
         self.trains = TrainList(self._brush, self)
         self.listv = HintTree()
@@ -434,7 +434,7 @@ class LiveTab(RunPage, QWidget):
         legend.setAccessibleName("Colour key")
         legend.setToolTip(TIPS["legend"])
         res.addWidget(legend)
-        from tpt_qt.live.route import RoutePane
+        from tpt_qt.sidebyside.route import RoutePane
         self.route_pane = RoutePane(self)
         self.route_pane.setVisible(False)
         res.addWidget(self.route_pane, 1)
@@ -467,6 +467,7 @@ class LiveTab(RunPage, QWidget):
         self.run_bar.run.clicked.connect(lambda: self.run())     # (after the bar's own: its last result goes first)
         page.addWidget(self.action_bar)
         enter_runs(lambda: self.run(), *self.boxes.values())
+        self.file_keys()
         self.window_out: Optional["OwnWindow"] = None
         for keys, fn in (("F3", lambda: self.step(1)), ("Shift+F3", lambda: self.step(-1)),
                          ("Ctrl+F", self._find_key), ("Space", lambda: self.toggle_confirmed())):
@@ -689,7 +690,7 @@ class LiveTab(RunPage, QWidget):
                                       self._split_choices(), self._change_choices())
         self.uses_note.setText(text)
         self._uses_page = key
-        from rstools.live.crosslinks import TOOL_NAMES
+        from rstools.sidebyside.crosslinks import TOOL_NAMES
         name = TOOL_NAMES.get(key, "")
         self.uses_link.setText(f"Show {name}" if name else "")
         self.uses_link.setAccessibleName(f"Show {name}" if name else "Show the page")
@@ -702,9 +703,10 @@ class LiveTab(RunPage, QWidget):
 
     def _files_elsewhere(self, mode: str) -> Dict[str, str]:
         """The files of the same check on the Stock Tools or Timing Tools tab, if built (nothing is built for it),
-        each in its own box (rstools.live.crosslinks): a CWN comparison's while Stock Tools shows it, a Timing Tools
-        comparison's while that tab shows it, and the Section 4, associations checks' and changes sheet's always."""
-        from rstools.live import crosslinks
+        each in its own box (rstools.sidebyside.crosslinks): a CWN comparison's while Stock Tools shows it, a Timing
+        Tools comparison's while that tab shows it, and the Section 4, associations checks' and changes
+        sheet's always."""
+        from rstools.sidebyside import crosslinks
         link = crosslinks.for_live(mode)
         page = getattr(self.window_, "made", {}).get(link.tool) if link is not None else None
         if link is None or page is None or link.tool == "stats":
@@ -955,7 +957,7 @@ class LiveTab(RunPage, QWidget):
         def work() -> None:
             from rstools import errorlog
             from rstools.errors import user_errors
-            from rstools.live.adapters import compute
+            from rstools.sidebyside.adapters import compute
             try:
                 res = compute(mode, files, days, log=lambda m: q.put(("step", m)), stop=lambda: q.stopping, **extra)
                 sigs = {it.key: it.signature() for it in res.items}      # (here: slow for a big comparison)
@@ -1143,7 +1145,7 @@ class LiveTab(RunPage, QWidget):
                 rows.append(it)
         self.count_label.setText(choices.count_text(total, len(self.items), len(rows)))
         self.progress_label.setText(listing.progress_text(self.items, self.confirmed, self.reopened))
-        from tpt_qt.live.trains import Row
+        from tpt_qt.sidebyside.trains import Row
         self.trains.set_rows([Row(it.key, listing.tick(it.key, self.confirmed, self.reopened), it.group, it.label,
                                   it.status, it.state, it.key in self.fresh) for it in rows])
         self._show_hints()
@@ -1201,7 +1203,7 @@ class LiveTab(RunPage, QWidget):
         return self.trains.keys()
 
     def step(self, direction: int) -> None:
-        from rstools.live.model import step_target
+        from rstools.sidebyside.model import step_target
         keys = self.keys_listed()
         every = not self.check.isChecked() or self.filter_box.currentText() not in DIFF_FILTERS
         k = step_target(keys, {k: self.items[k].state for k in keys if k in self.items}, self._selected_key(),
@@ -1291,7 +1293,7 @@ class LiveTab(RunPage, QWidget):
             self.toggle_confirmed(self.trains.key_at(at.row()))
 
     def toggle_confirmed(self, key: str = "") -> None:
-        from rstools.live.progress import fingerprint
+        from rstools.sidebyside.progress import fingerprint
         key = key or self._selected_key()
         it = self.items.get(key)
         if it is None:
@@ -1313,7 +1315,7 @@ class LiveTab(RunPage, QWidget):
         set_enabled(self.confirm_button, key in self.items, why)
 
     def _restore_progress(self, mode: str, files: Dict[str, List[str]]) -> None:
-        from rstools.live.progress import comparison_id, load_auto, reconcile
+        from rstools.sidebyside.progress import comparison_id, load_auto, reconcile
         ident = comparison_id(mode, files) if files else ""
         self._ticks_for = (mode, dict(files))
         if self._save_loaded and ident == self._progress_for:
@@ -1331,7 +1333,7 @@ class LiveTab(RunPage, QWidget):
             self.autosave_timer.start(800)
 
     def _autosave(self, background: bool = False) -> None:
-        from rstools.live.progress import autosave_path
+        from rstools.sidebyside.progress import autosave_path
         mode, files = self._ticks_for
         if files and self.items:
             self._saver.save(autosave_path(mode, files), mode, files, dict(self.confirmed), self.get_state(),
@@ -1339,7 +1341,7 @@ class LiveTab(RunPage, QWidget):
 
     def save_progress(self) -> None:
         from rstools.fsutil import NETWORK_REFUSED, is_network_path
-        from rstools.live.progress import save
+        from rstools.sidebyside.progress import save
         if not self.items:
             self.result_bar.say("No progress to save yet.", choices.before_run_why(self.mode()), state="warn")
             return
@@ -1360,7 +1362,7 @@ class LiveTab(RunPage, QWidget):
                                                                       "save there, or choose another folder.")
 
     def load_progress(self, path: str = "") -> None:
-        from rstools.live.progress import comparison_id, load
+        from rstools.sidebyside.progress import comparison_id, load
         if self.running:
             self.result_bar.say("A run is in progress. Wait for it to finish (or stop it), then load the progress.",
                                 state="warn")
@@ -1391,7 +1393,7 @@ class LiveTab(RunPage, QWidget):
         if not self.items or self.result is None:
             return
         from rstools.fsutil import NETWORK_REFUSED, is_network_path, output_folder
-        from rstools.live.export import export_path
+        from rstools.sidebyside.export import export_path
         if not path:
             start = os.path.join(output_folder(self.window_.opts.save_folder("")),     # (Settings > General's)
                                  f"{NAME} {time.strftime('%d-%m-%Y %H%M')}.xlsx")
@@ -1412,7 +1414,7 @@ class LiveTab(RunPage, QWidget):
 
         def work() -> None:
             from rstools import errorlog
-            from rstools.live.export import export as write
+            from rstools.sidebyside.export import export as write
             try:
                 write(path, res, items, filt, find, confirmed)
                 q.put(("exported", path, ""))
@@ -1511,11 +1513,11 @@ class LiveTab(RunPage, QWidget):
         return self.items.get(self._selected_key())
 
     def task_xml_files(self) -> Dict[str, str]:
-        from rstools.live import routeview
+        from rstools.sidebyside import routeview
         return routeview.task_xml_files(self.mode(), self._boxes())
 
     def task_xmls(self):
-        from rstools.live import routeview
+        from rstools.sidebyside import routeview
         return routeview.task_xmls(self.mode(), self._boxes())
 
     def _route_on(self) -> bool:
@@ -1545,7 +1547,7 @@ class LiveTab(RunPage, QWidget):
 
     def track_map(self) -> None:
         """The track map, showing the Attune XML compared here (the newer one) when there is one."""
-        from rstools.live import routeview
+        from rstools.sidebyside import routeview
         from tpt_qt.trackmap.window import open_view
         open_view(self.window_, routeview.map_xml(choices.files_now(self.mode(), self._boxes())))
 
@@ -1564,7 +1566,7 @@ class LiveTab(RunPage, QWidget):
         """The right-click menu for a train (made, not shown: tests read it)."""
         from PySide6.QtWidgets import QMenu
 
-        from rstools.live import routeview
+        from rstools.sidebyside import routeview
         it = self.items.get(key)
         if it is None:
             return None
@@ -1656,7 +1658,7 @@ class LiveTab(RunPage, QWidget):
 
     def _compare_on_map(self, it, choose: bool = False) -> None:
         """The train's original and updated versions together on the track map (the original as a ghost)."""
-        from rstools.live import routeview
+        from rstools.sidebyside import routeview
         from rstools.trackmap.route import item_hint
         from tpt_qt.trackmap.window import open_view
         code, days, near = item_hint(it.label, it.key)
@@ -1683,7 +1685,7 @@ class LiveTab(RunPage, QWidget):
         """The results (list, details and route) in a window of their own, where they were last (on a screen)."""
         from PySide6.QtGui import QGuiApplication
 
-        from rstools.live import routeview
+        from rstools.sidebyside import routeview
         # a window of its own (not hidden with the main one)
         win = OwnWindow(None, self._own_window_closing, self._full_text)
         win.setWindowTitle(TITLE)
@@ -1828,4 +1830,4 @@ class LiveTab(RunPage, QWidget):
         self.bring_back()
 
 
-__all__ = ["LiveTab"]
+__all__ = ["SideTab"]

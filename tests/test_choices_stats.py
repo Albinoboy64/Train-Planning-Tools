@@ -16,7 +16,7 @@ from rstools.statspack import choices
 
 # ------------------------------------------------------------------------------------------------ the rules
 def test_the_two_compare_tasks_are_named_as_side_by_side_names_them():
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
     names = {k: v for _g, tasks in adapters.MODE_GROUPS for k, v in tasks}
     assert choices.MODES["units_compare"] == ("Compare the unit reports of two plans", "Compare unit reports")
     assert choices.MODES["seats_compare"] == ("Compare the capacity reports of two plans", "Compare capacity reports")

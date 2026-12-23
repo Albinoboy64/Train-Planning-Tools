@@ -1,4 +1,4 @@
-"""The UI overhaul's links between Side by side and the tool pages (rstools.live.crosslinks):
+"""The UI overhaul's links between Side by side and the tool pages (rstools.sidebyside.crosslinks):
 every Side by side task has the tool task that writes its report (or a reason it has none), each Side by side box
 goes to the tool's box of the same name and back, and in the window a tool's run offers *Browse side by side* and a
 Side by side run *Make the report in ...*, each showing the other page with the task chosen and the same files in the
@@ -12,9 +12,9 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from cwn_compare.stock_specs import BERTH_MODES, STOCK_TASKS
-from rstools.live import crosslinks
-from rstools.live.adapters import MODE_GROUPS
-from rstools.live.specs import FILES
+from rstools.sidebyside import crosslinks
+from rstools.sidebyside.adapters import MODE_GROUPS
+from rstools.sidebyside.specs import FILES
 from rstools.statspack import choices as sp
 from rstools.timetable import choices as tt
 
@@ -102,7 +102,7 @@ def test_tasks_with_nothing_to_browse_have_no_link():
 
 
 def test_the_buttons_words():
-    from rstools.live import choices
+    from rstools.sidebyside import choices
     for mode in LIVE_MODES:
         assert crosslinks.browse_words(mode) == crosslinks.BROWSE == "Browse side by side"      # (choice 1)
         link = crosslinks.for_live(mode)

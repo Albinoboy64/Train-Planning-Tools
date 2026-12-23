@@ -16,9 +16,9 @@ _.book_box  # attribute: tpt_qt/stock/tab.py
 _.compress_type  # attribute: packaging/make_portable.py
 _.creator  # attribute: cwn_compare/report.py, rstools/berthing/writer.py, rstools/stationbook.py, rstools/timetable/xlstyle.py
 _.data_dispatcher  # attribute: tpt_qt/data_window.py
-_.days_dispatcher  # attribute: tpt_qt/live/tab.py
+_.days_dispatcher  # attribute: tpt_qt/sidebyside/tab.py
 _.delays_dispatcher  # attribute: tpt_qt/trackmap/window.py
-_.dispatcher  # attribute: tpt_qt/data_window.py, tpt_qt/live/route.py, tpt_qt/live/tab.py, tpt_qt/settings_window.py, tpt_qt/statspack/tab.py, tpt_qt/stock/locations.py, tpt_qt/stock/tab.py, tpt_qt/timing/tab.py, tpt_qt/trackmap/live.py, tpt_qt/trackmap/window.py, tpt_qt/update_window.py
+_.dispatcher  # attribute: tpt_qt/data_window.py, tpt_qt/sidebyside/route.py, tpt_qt/sidebyside/tab.py, tpt_qt/settings_window.py, tpt_qt/statspack/tab.py, tpt_qt/stock/locations.py, tpt_qt/stock/tab.py, tpt_qt/timing/tab.py, tpt_qt/trackmap/live.py, tpt_qt/trackmap/window.py, tpt_qt/update_window.py
 _.displayAlignment  # attribute: tpt_qt/widgets.py
 _.dwSize  # attribute: rstools/console.py, rstools/install.py
 _.LimitFlags  # attribute: packaging/cli_launcher.py
@@ -45,7 +45,7 @@ _evidence  # function: rstools/timetable/base.py
 data_files  # function: packaging/app_data.py, called by packaging/TrainPlanningTools.spec (not a .py file)
 is_dark  # function: tpt_qt/theme.py
 mnemonic_clashes  # function: tpt_qt/widgets.py
-QPersistentModelIndex  # import: tpt_qt/live/trains.py
+QPersistentModelIndex  # import: tpt_qt/sidebyside/trains.py
 _.clear_floods  # method: tpt_qt/trackmap/window.py
 _.clear_works  # method: tpt_qt/trackmap/window.py
 _.dragMoveEvent  # method: tpt_qt/shell.py, tpt_qt/trackmap/scene.py, tpt_qt/trackmap/window.py, tpt_qt/widgets.py
@@ -55,7 +55,7 @@ _.expandingDirections  # method: tpt_qt/trackmap/opkey.py
 _.handle_data  # method: rstools/livefeed/sclass.py
 _.handle_endtag  # method: rstools/livefeed/sclass.py
 _.handle_starttag  # method: rstools/livefeed/sclass.py
-_.headerData  # method: tpt_qt/live/trains.py
+_.headerData  # method: tpt_qt/sidebyside/trains.py
 _.hoverLeaveEvent  # method: tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py
 _.hoverMoveEvent  # method: tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py
 _.https_open  # method: rstools/livefeed/hsp.py
@@ -63,7 +63,7 @@ _.last_outputs  # method: tpt_qt/shell.py
 _.lessThan  # method: tpt_qt/widgets.py
 _.mouseDoubleClickEvent  # method: tpt_qt/trackmap/scene.py
 _.mouseMoveEvent  # method: tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py
-_.mousePressEvent  # method: tpt_qt/live/route.py, tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py
+_.mousePressEvent  # method: tpt_qt/sidebyside/route.py, tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py
 _.mouseReleaseEvent  # method: tpt_qt/trackmap/hud.py, tpt_qt/trackmap/scene.py
 _.redirect_request  # method: rstools/updater.py
 _.releaseResources  # method: tpt_qt/trackmap/scene.py
@@ -87,4 +87,4 @@ STOCK_TASKS  # variable: cwn_compare/stock_specs.py
 STYLE_RULES  # variable: rstools/trackmap/pdfmap.py
 trackmap_others  # variable: cwn_compare/options.py
 TRACKMAP_VIEWS  # variable: rstools/guide.py
-UNLINKED  # variable: rstools/live/crosslinks.py
+UNLINKED  # variable: rstools/sidebyside/crosslinks.py

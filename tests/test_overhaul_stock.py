@@ -88,7 +88,14 @@ def test_the_options_card_sits_in_the_column_its_task_puts_it_in(tab):
             assert cols.right.indexOf(tab.opts_card) >= 0, mode
         else:
             assert cols.left.indexOf(tab.opts_card) >= 0, mode
-            assert cols.left.indexOf(tab.opts_card) < cols.left.indexOf(tab.out_card), mode
+            if "output" in left:
+                assert cols.left.indexOf(tab.opts_card) < cols.left.indexOf(tab.out_card), mode
+        if "output" in right:                                    # (UI-25: above a comparison's change types)
+            assert cols.left.indexOf(tab.out_card) < 0, mode
+            assert 0 <= cols.right.indexOf(tab.out_card) < cols.right.indexOf(tab.cats_card), mode
+        else:
+            assert cols.right.indexOf(tab.out_card) < 0 <= cols.left.indexOf(tab.out_card), mode
+        assert ("output" in right) == ("categories" in stock_state.layout(mode).cards), mode
         assert tab.right_col.isVisibleTo(tab) == bool(right), mode
         assert tab.opts_card.isVisibleTo(tab) == stock_state.options_shown(mode, tab.operator.value() or "SNGX")
 
@@ -147,3 +154,38 @@ def test_other_operators_dropped_on_their_box_join_those_in_it(tab, tmp_path):
     tab._merge_dropped([a])
     tab._merge_dropped([b, a])
     assert stock_state.entries(tab.book_lists["merge"]) == [os.path.normpath(a), os.path.normpath(b)]
+
+
+@pytest.mark.parametrize("size", [(1280, 820)])
+def test_a_comparison_shows_without_scrolling_at_the_default_size(tab, qtbot, size):
+    """UI-25: the Output card is beside the input, above the change types, so the whole task fits the window."""
+    if tab.screen().availableSize().width() < size[0]:
+        pytest.skip("the screen is narrower than the window's default size")
+    tab.window_.resize(*size)
+    for mode in ("compare", "batch", "cumulative"):
+        tab.set_mode(mode)
+        qtbot.waitUntil(lambda: tab.page_scroll.side_by_side() and not tab.page_scroll.verticalScrollBar().maximum())
+
+
+@pytest.mark.parametrize("tool", ["stock", "stats", "timing", "live"])
+def test_alt_f_goes_to_the_first_file_box_and_alt_o_to_the_output_folder(tab, qtbot, tool):
+    """UI-27. The first box is the highest one the task shows; no label on the page uses the same letters."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QShortcut
+    from tpt_qt.widgets import FileBox, mnemonics
+    win = tab.window_
+    win.show_tool(tool)
+    page = win.page(tool)
+    keys = {s.key().toString(): s for s in page.findChildren(QShortcut)}
+    assert not {"F", "O"} & set(mnemonics(page))
+    out = getattr(getattr(page, "out_card", None), "folder", None)
+    keys["Alt+F"].activated.emit()
+    box = win.focusWidget().parentWidget()
+    assert isinstance(box, FileBox) and box is not out
+    shown = [b for b in page.findChildren(FileBox) if b.isVisibleTo(page) and b is not out]
+    assert box.mapTo(page, QPoint(0, 0)).y() == min(b.mapTo(page, QPoint(0, 0)).y() for b in shown)
+    if tool == "live":
+        assert "Alt+O" not in keys                           # (Side by side saves nothing by itself)
+    else:
+        keys["Alt+O"].activated.emit()
+        assert win.focusWidget() is out.edit

@@ -233,8 +233,8 @@ def test_the_run_saves_a_workbook_and_says_what_it_found(tmp_path, monkeypatch):
 
 
 def test_side_by_side_lists_each_train_with_its_runs(tmp_path, monkeypatch):
-    from rstools.live import adapters
-    from rstools.live.model import ISSUE, SAME
+    from rstools.sidebyside import adapters
+    from rstools.sidebyside.model import ISSUE, SAME
     keep(str(tmp_path), DAY, live_rows())
     keep(str(tmp_path), DAY + dt.timedelta(1), live_rows("871F23MB03", late_end=31 * 60))
     monkeypatch.setattr(SB, "read_plan", lambda path: base())

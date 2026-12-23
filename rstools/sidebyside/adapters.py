@@ -10,8 +10,8 @@ import os
 from collections import Counter, defaultdict
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, cast
 
-from .model import ADDED, CHANGED, ISSUE, REMOVED, SAME, LiveItem, LiveResult, LiveRow
-from rstools.errors import LiveError
+from .model import ADDED, CHANGED, ISSUE, REMOVED, SAME, SideItem, SideResult, SideRow
+from rstools.errors import SideError
 from rstools.naming import plural
 
 MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the order of that tab's own list
@@ -54,7 +54,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
             pack: Optional[dict] = None, running: Optional[dict] = None, next_day: str = "attune",
             stop: Callable[[], bool] = lambda: False, split: Optional[dict] = None,
-            maint: bool = False, changes: Optional[dict] = None) -> LiveResult:
+            maint: bool = False, changes: Optional[dict] = None) -> SideResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
@@ -123,7 +123,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     return timetables(cmp, passenger_only, header, timing)
 
 
-def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> LiveResult:
+def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> SideResult:
     """Check running against the plan, train by train: HSP's trains between the two stations (the report's reading,
     rstools.livefeed.running.fetch), each with the report's own figures (running.analyse: on time, up to 5 and more
     than 5 minutes late, no arrival recorded) and, under it, every run's calls with their booked and actual times.
@@ -137,7 +137,7 @@ def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: Fals
         got = R.fetch(str(query.get("key", "")), frm, to, query["t1"], query["t2"], query["d1"], query["d2"],
                       query["days"], query.get("tocs", ()), log=log, stop=stop, opener=opener)
     except HspError as exc:
-        raise LiveError(str(exc)) from None
+        raise SideError(str(exc)) from None
     names = R.station_names()
     res = R.analyse(got.services, got.details.runs, frm, to, names)
     by_rid = {run.rid: run for run in got.details.runs}
@@ -149,22 +149,22 @@ def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: Fals
         if late is None:
             return ISSUE if booked else SAME            # (booked, but no time recorded)
         return SAME if late <= 0 else CHANGED if late <= 5 else ISSUE   # (on time: in the booked minute or earlier)
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for svc, figures in zip(got.services, res.by_train):
         days, known, on_time, late_5, late_more, avg, most, none = figures[7:]
-        rows: List[LiveRow] = []
+        rows: List[SideRow] = []
         for rid in svc.rids:
             run = by_rid.get(rid)
             when = f"{run.date:%d/%m/%Y}" if run is not None and run.date else rid
             calls = R.calls_between(run, frm, to) if run is not None else []
             if not calls:
-                rows.append(LiveRow([when, names(to), hh(svc.pta), "", "", "", "",
+                rows.append(SideRow([when, names(to), hh(svc.pta), "", "", "", "",
                                      "No arrival recorded (cancelled, or not recorded)"], ISSUE))
                 continue
             for c in calls:
                 arr, dep = R.minutes_late(c.pta, c.ata), R.minutes_late(c.ptd, c.atd)
                 late, booked = (arr, c.pta) if c.pta else (dep, c.ptd)
-                rows.append(LiveRow([when, names(c.crs), hh(c.pta), hh(c.ata), hh(c.ptd), hh(c.atd),
+                rows.append(SideRow([when, names(c.crs), hh(c.pta), hh(c.ata), hh(c.ptd), hh(c.atd),
                                      "" if late is None else str(late), reason(c.reason) if c.reason else ""],
                                     call_state(late, booked)))
         state = ISSUE if late_more or none else CHANGED if late_5 else SAME
@@ -175,7 +175,7 @@ def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: Fals
         if avg is not None:
             notes.append(f"Average {avg} min late at {names(to)}.")
         label = f"{hh(svc.ptd)} {names(svc.origin)} to {names(svc.destination)}"
-        items.append(LiveItem(f"{svc.ptd}|{svc.origin}|{svc.destination}|{svc.toc}", svc.toc or "Trains", label,
+        items.append(SideItem(f"{svc.ptd}|{svc.origin}|{svc.destination}|{svc.toc}", svc.toc or "Trains", label,
                               state, status, rows, notes, len(items)))
     warnings = []
     if got.details.missing:
@@ -185,12 +185,12 @@ def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: Fals
         warnings.append(f"{R.cut_short(len(got.details.unread))} {got.details.ended}".strip())
     title = (f"Running against the plan: {names(frm)} to {names(to)}, {DAY_TYPES[query['days']].lower()} "
              f"{query['d1']:%d/%m/%Y} to {query['d2']:%d/%m/%Y}")
-    return LiveResult(title, ["Date", "Station", "Booked arr", "Actual arr", "Booked dep", "Actual dep", "Late (min)",
+    return SideResult(title, ["Date", "Station", "Booked arr", "Actual arr", "Booked dep", "Actual dep", "Late (min)",
                               "Reason"], items, warnings)
 
 
 def delay_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None,
-                records: Optional[str] = None) -> LiveResult:
+                records: Optional[str] = None) -> SideResult:
     """Check delays for chosen services, train by train: the report's reading (rstools.livefeed.delays.read_days)
     and its By Train figures, with each run under its train. `query`: {'query': delays.Query, 'key': the HSP key}
     (choices.running_query)."""
@@ -200,17 +200,17 @@ def delay_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False,
         found = DL.read_days(q, q.d1, q.d2, str(query.get("key", "")), log=log, stop=stop, opener=opener,
                              records=records)
     except DL.DelayError as exc:
-        raise LiveError(str(exc)) from None
+        raise SideError(str(exc)) from None
     runs: Dict[object, list] = {}
     for d in found.days:
         runs.setdefault(d.service, []).append(d)
     measured = {(d.service, d.date, d.source) for d in DL.measured(found.days)}
     rows_of = {(r[0], r[1], r[2], r[3]): r for r in DL.by_train(found)}
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for s in sorted(found.planned, key=DL.Service.sort_key):
         figures = rows_of[(s.headcode, DL._hm(s.dep), found.names(s.origin), found.names(s.dest))]
         on, t3, t15, ppm, casl, avg, most = figures[9:16]
-        rows: List[LiveRow] = []
+        rows: List[SideRow] = []
         for d in sorted(runs.get(s, []), key=lambda d: (d.date, d.source)):
             stops = d.stops
             on_time = sum(1 for p in stops if (p.late or 0) < 60)
@@ -218,7 +218,7 @@ def delay_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False,
             state = ISSUE if d.arrived is None or d.arrived >= DL.CASL_SECONDS else \
                 SAME if d.arrived < DL.PPM_SECONDS else CHANGED
             used = "" if (d.service, d.date, d.source) in measured else "not counted: HSP has this run"
-            rows.append(LiveRow([f"{d.date:%d/%m/%Y}", d.source, str(len(stops)), str(on_time),
+            rows.append(SideRow([f"{d.date:%d/%m/%Y}", d.source, str(len(stops)), str(on_time),
                                  late if late else "No arrival recorded", ", ".join(dict.fromkeys(d.reasons)), used],
                                 state))
         bad = [r for r in rows if r.state == ISSUE]
@@ -227,14 +227,14 @@ def delay_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False,
             f"; PPM {ppm}%" if ppm is not None else "") + (f"; most {most} min late" if most else "")
         notes = [f"{m}: {v}" for m, v in zip(DL.MEASURES, (on, t3, t15, ppm, casl, avg, most)) if v is not None]
         label = f"{s.headcode} {DL._hm(s.dep)} {found.names(s.origin)} to {found.names(s.dest)}"
-        items.append(LiveItem(f"{s.headcode}|{s.dep}|{s.origin}|{s.dest}", s.headcode[:2], label, state, status,
+        items.append(SideItem(f"{s.headcode}|{s.dep}|{s.origin}|{s.dest}", s.headcode[:2], label, state, status,
                               rows, notes, len(items)))
     title = f"Delays: {q.picks}, {q.d1:%d/%m/%Y} to {q.d2:%d/%m/%Y}"
-    return LiveResult(title, ["Date", "Source", "Station stops", "On time", "Min late at destination", "Reasons",
+    return SideResult(title, ["Date", "Source", "Station stops", "On time", "Min late at destination", "Reasons",
                               "Note"], items, list(found.notes))
 
 
-def change_summary(old: Sequence[str], new: Sequence[str], log: Log, changes: Optional[dict] = None) -> LiveResult:
+def change_summary(old: Sequence[str], new: Sequence[str], log: Log, changes: Optional[dict] = None) -> SideResult:
     """The change summary's groups, read only (rstools.changesummary: no evidence files, no real running): each
     group with its trains, what it leads to in the unit diagrams and its reason when an earlier summary gave one;
     then the smaller changes, one train each."""
@@ -243,25 +243,25 @@ def change_summary(old: Sequence[str], new: Sequence[str], log: Log, changes: Op
     try:
         s = CS.summarise(old, new, real=False, log=log, view=cs_view(changes or {}))
     except CS.SummaryError as exc:
-        raise LiveError(str(exc)) from None
-    items: List[LiveItem] = []
+        raise SideError(str(exc)) from None
+    items: List[SideItem] = []
     kinds = {CS.ADDED: ADDED, CS.REMOVED: REMOVED}
     for g in s.groups:
-        rows = [LiveRow([str(c) for c in r[:7]], kinds.get(g.kind, CHANGED))
+        rows = [SideRow([str(c) for c in r[:7]], kinds.get(g.kind, CHANGED))
                 for r in CS.train_rows(g.items, s.names, None, s.fleet)]
         notes = [g.text] + list(g.knock_on) + ([f"{CS.REASON_LABEL} {g.reason}"] if g.reason else [])
-        items.append(LiveItem(g.ref, "Groups", g.heading, ISSUE if g.leads_on else kinds.get(g.kind, CHANGED),
+        items.append(SideItem(g.ref, "Groups", g.heading, ISSUE if g.leads_on else kinds.get(g.kind, CHANGED),
                               plural(len({i.headcode for i in g.items}), "train"), rows, notes, len(items)))
     for r, it in zip(CS.train_rows(s.smaller, s.names, None, s.fleet), s.smaller):
-        items.append(LiveItem(f"small|{it.headcode}|{it.days}", "Smaller changes", f"{r[0]} {r[4]} {r[2]} to {r[3]}",
-                              CHANGED, r[5], [LiveRow([str(c) for c in r[:7]], CHANGED)], [r[6]] if r[6] else [],
+        items.append(SideItem(f"small|{it.headcode}|{it.days}", "Smaller changes", f"{r[0]} {r[4]} {r[2]} to {r[3]}",
+                              CHANGED, r[5], [SideRow([str(c) for c in r[:7]], CHANGED)], [r[6]] if r[6] else [],
                               len(items)))
-    return LiveResult(f"Changes: {', '.join(os.path.basename(p) for p in old)} to "
+    return SideResult(f"Changes: {', '.join(os.path.basename(p) for p in old)} to "
                       f"{', '.join(os.path.basename(p) for p in new)}",
                       ["Train", "Days", "From", "To", "Departs", "What changed", "Detail"], items, list(s.notes))
 
 
-def change_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, read=None) -> LiveResult:
+def change_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, read=None) -> SideResult:
     """Check whether timetable changes worked: one item a reason and day type, its verdict as the list's colour
     (improved green, worse red, no clear change plain, not enough data yet amber) and the report's words as its
     notes, with the trains used as its rows. `query`: Timing Tools' change check choices (choices.running_query)."""
@@ -271,34 +271,34 @@ def change_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False
                            str(query.get("key", "")), loadings=query.get("loadings", ((), ())), log=log,
                            stop=stop, read=read)
     except CC.CheckError as exc:
-        raise LiveError(str(exc)) from None
+        raise SideError(str(exc)) from None
     state_of = {CC.IMPROVED: ADDED, CC.WORSE: ISSUE, CC.NO_CLEAR: SAME, CC.NOT_ENOUGH: CHANGED,
                 CC.NO_VERDICT: CHANGED}
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for j in rep.judged:
         if j.aim is None:                         # (a judged reason always has one)
             continue
         for r in j.results:
             ch = j.chosen.get(r.day_type)
-            rows = [] if ch is None else [LiveRow([what, k.label(rep.names)], SAME) for what, keys in (
+            rows = [] if ch is None else [SideRow([what, k.label(rep.names)], SAME) for what, keys in (
                 ("Changed", ch.changed_new), ("Comparison", ch.comparison), ("Just ahead or behind", ch.spill))
                 for k in keys]
             notes = [f"Reason: {j.reason}", f"Understood as: {j.understood}."] + CC.result_lines(r, rep.names, j.aim)
-            items.append(LiveItem(f"{j.ref}|{r.day_type}", CC.DAY_WORDS[r.day_type], j.heading,
+            items.append(SideItem(f"{j.ref}|{r.day_type}", CC.DAY_WORDS[r.day_type], j.heading,
                                   state_of[r.headline.verdict], CC.VERDICT_WORDS[r.headline.verdict], rows, notes,
                                   len(items)))
         if j.aim.kind == CC.CROWDING:
-            items.append(LiveItem(f"{j.ref}|crowding", "Crowding", j.heading, SAME, "Loads before and after",
+            items.append(SideItem(f"{j.ref}|crowding", "Crowding", j.heading, SAME, "Loads before and after",
                                   [], [f"Reason: {j.reason}"] + j.crowding, len(items)))
     for heading, reason in rep.unread:
-        items.append(LiveItem(f"unread|{heading}", "Not understood", heading, CHANGED, "Reason not understood", [],
+        items.append(SideItem(f"unread|{heading}", "Not understood", heading, CHANGED, "Reason not understood", [],
                               [f"Reason: {reason}", "Write it in one of these forms: " + "; ".join(CC.FORMS) + "."],
                               len(items)))
-    return LiveResult(f"Change check: {os.path.basename(rep.summary)}", ["Used as", "Train"], items,
+    return SideResult(f"Change check: {os.path.basename(rep.summary)}", ["Used as", "Train"], items,
                       list(rep.notes))
 
 
-def crowding(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> LiveResult:
+def crowding(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> SideResult:
     """Check crowding and performance: one item a train, the worst first (rstools.crowding's score), crowded trains
     an issue (red) and those 75% full or more changed (amber); its figures, suspected reasons and fixes as its notes.
     `query`: Timing Tools' choices (choices.running_query)."""
@@ -306,13 +306,13 @@ def crowding(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, op
     try:
         rep = CR.run_check(query["query"], str(query.get("key", "")), log, stop=stop, opener=opener)
     except CR.CrowdingError as exc:
-        raise LiveError(str(exc)) from None
+        raise SideError(str(exc)) from None
     fixes: Dict[int, List[str]] = {}
     for fx in rep.fixes:
         fixes.setdefault(id(fx.train), []).append(
             f"{'Proposed' if fx.proposed else 'Waiting'}: {fx.what} (about {round(fx.relieved)} fewer standing)"
             + ("" if fx.proposed else f"; {'; '.join(fx.problems)}"))
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for c in rep.found:
         if c.score is None:
             continue
@@ -320,16 +320,16 @@ def crowding(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, op
         state = ISSUE if (f.used or 0) >= CR.CROWDED else CHANGED if (f.used or 0) >= 75 else SAME
         cells = RP.worst_row(c, rep.names)
         figures = [f"{h}: {v}" for h, v in zip(RP.WORST_HEAD[6:], cells[6:]) if v != ""]
-        items.append(LiveItem(c.train.key + "|" + c.train.part, c.train.part,
+        items.append(SideItem(c.train.key + "|" + c.train.part, c.train.part,
                               f"{c.train.headcode} {CR.clock(c.train.dep)} {rep.names(c.train.origin)} to "
                               f"{rep.names(c.train.dest)}",
                               state, f"Score {c.score:g}", [],
                               ["; ".join(figures)] + c.evidence + fixes.get(id(c), []), len(items)))
-    return LiveResult(f"Crowding and performance: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
+    return SideResult(f"Crowding and performance: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
                       items, list(rep.notes))
 
 
-def trains_at(query: dict, log: Log, stop: Callable[[], bool] = lambda: False) -> LiveResult:
+def trains_at(query: dict, log: Log, stop: Callable[[], bool] = lambda: False) -> SideResult:
     """List the trains at chosen locations (rstools.placelist): a group a location, an item a train there (each
     date's own in a range); comparing, each train paired with its version on the other side, added, removed or
     changed as the report says. `query`: Timing Tools' choices (choices.running_query)."""
@@ -337,9 +337,9 @@ def trains_at(query: dict, log: Log, stop: Callable[[], bool] = lambda: False) -
     try:
         found = PL.listing(query["query"], str(query.get("key", "")), log=log, stop=stop)
     except PL.PlaceListError as exc:
-        raise LiveError(str(exc)) from None
+        raise SideError(str(exc)) from None
     name = found.name_of
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     states = {"Added": ADDED, "Removed": REMOVED, "Changed": CHANGED, "Same": SAME}
     for label, tips, rows, theirs in found.tabs:
         if found.compare:
@@ -347,31 +347,31 @@ def trains_at(query: dict, log: Log, stop: Callable[[], bool] = lambda: False) -
                 cells, status = PL.compare_cells(a, b, name)
                 r = b or a
                 assert r is not None
-                items.append(LiveItem(f"{label}|{r.headcode}|{r.at}", label,
+                items.append(SideItem(f"{label}|{r.headcode}|{r.at}", label,
                                       f"{r.headcode} {PL.hhmm(r.arr if r.arr is not None else r.dep)} "
                                       f"{name(r.origin)} to {name(r.dest)}", states[status],
-                                      cells[-1] or status, [LiveRow([str(c) if c is not None else "" for c in
+                                      cells[-1] or status, [SideRow([str(c) if c is not None else "" for c in
                                                                      cells[2:12]], states[status])],
                                       [n for n in cells[-1].split("; ") if n], len(items), where=tuple(tips)))
         else:
             for r in rows:
                 cells = PL.list_cells(r, name, bool(found.q.real))
-                items.append(LiveItem(f"{label}|{r.date}|{r.headcode}|{r.at}", label,
+                items.append(SideItem(f"{label}|{r.date}|{r.headcode}|{r.at}", label,
                                       f"{r.date:%d/%m} {r.headcode} {PL.hhmm(r.arr if r.arr is not None else r.dep)} "
                                       f"{name(r.origin)} to {name(r.dest)}", SAME, r.kind,
-                                      [LiveRow([str(c) if c is not None else "" for c in cells[2:]], SAME)], [],
+                                      [SideRow([str(c) if c is not None else "" for c in cells[2:]], SAME)], [],
                                       len(items), where=tuple(tips)))
     q = found.q
     when = f"{q.d1:%d/%m/%Y}" + (f" to {q.d2:%d/%m/%Y}" if q.d2 != q.d1 else "")
     if found.compare:
-        return LiveResult(f"Trains at {', '.join(t[0] for t in found.tabs)}: {when} compared with "
+        return SideResult(f"Trains at {', '.join(t[0] for t in found.tabs)}: {when} compared with "
                           f"{found.when_b:%d/%m/%Y}", PL.COMPARE_HEADERS[2:12], items, found.warnings + found.notes)
     heads = PL.LIST_HEADERS[2:] + (PL.REAL_HEADERS if q.real else [])
-    return LiveResult(f"Trains at {', '.join(t[0] for t in found.tabs)}: {when}", heads, items,
+    return SideResult(f"Trains at {', '.join(t[0] for t in found.tabs)}: {when}", heads, items,
                       found.warnings + found.notes)
 
 
-def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> LiveResult:
+def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> SideResult:
     """Check how robust the plan is (rstools.robust): one item a row of the check's main table, the worst first;
     an issue (red) where it fails half its days or more (a turnaround too late, a connection missed, a replayed train
     5 minutes late on average) and changed (amber) from a fifth (3 minutes for the replay). `query`: Timing Tools'
@@ -380,10 +380,10 @@ def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, 
     try:
         rep = RB.run_check(query["query"], str(query.get("key", "")), log, stop=stop, opener=opener)
     except RB.RobustError as exc:
-        raise LiveError(str(exc)) from None
+        raise SideError(str(exc)) from None
     name = rep.names
     check = rep.query.check
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
 
     def state_of(share: Optional[float], amber: float = 0.2, red: float = 0.5) -> str:
         return ISSUE if (share or 0) >= red else CHANGED if (share or 0) >= amber else SAME
@@ -393,21 +393,21 @@ def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, 
     if check == "crew":
         for x in RB.ranked_links(rep.links):
             row = RP.crew_row(x, name)
-            items.append(LiveItem(f"{x.inbound.key}|{x.outbound.key}|{x.loc}", ", ".join(x.units),
+            items.append(SideItem(f"{x.inbound.key}|{x.outbound.key}|{x.loc}", ", ".join(x.units),
                                   f"{name(x.loc)}: {x.inbound.headcode} {RB.clock(x.arr)} to {x.outbound.headcode} "
                                   f"{RB.clock(x.dep)}", state_of(x.fail_share),
                                   f"Too late {row[11]:g}%", [], [figures(RP.CREW_HEAD, row, 7)], len(items)))
     elif check == "turnarounds":
         for x in RB.ranked_links(rep.links):
             row = RP.link_row(x, name)
-            items.append(LiveItem(f"{x.part}|{x.inbound.key}|{x.outbound.key}", x.part,
+            items.append(SideItem(f"{x.part}|{x.inbound.key}|{x.outbound.key}", x.part,
                                   f"{name(x.loc)}: {x.inbound.headcode} {RB.clock(x.arr)} to {x.outbound.headcode} "
                                   f"{RB.clock(x.dep)}", state_of(x.fail_share),
                                   f"Too late {row[14]:g}%", [], [figures(RP.LINK_HEAD, row, 8)], len(items)))
     elif check == "connections":
         for c in RB.ranked_connections(rep.connections):
             row = RP.conn_row(c, name)
-            items.append(LiveItem(f"{c.part}|{c.a.key}|{c.b.key}|{c.station.crs}", c.part,
+            items.append(SideItem(f"{c.part}|{c.a.key}|{c.b.key}|{c.station.crs}", c.part,
                                   f"{c.station.name}: {c.a.headcode} {RB.clock(c.arr)} to {c.b.headcode} "
                                   f"{RB.clock(c.dep)} ({name(c.b.dest)})", state_of(c.share("missed")),
                                   f"Missed {row[15]:g}%", [], [figures(RP.CONN_HEAD, row, 9)], len(items)))
@@ -416,24 +416,24 @@ def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, 
             if not r.held and not r.overstays:
                 continue
             row = RP.platform_row(rep, r)
-            items.append(LiveItem(f"{r.crs}|{r.hour}", row[0], f"{row[0]} {row[1]}",
+            items.append(SideItem(f"{r.crs}|{r.hour}", row[0], f"{row[0]} {row[1]}",
                                   ISSUE if r.held_minutes >= 10 else CHANGED if r.held else SAME,
                                   f"Held {row[6]:g} min", [], [figures(RP.PLATFORM_HEAD, row, 2)], len(items)))
     else:
         results = rep.new or rep.own
         for row in RP.train_rows([r for r in results if r.runs], name):
             late = row[7] if isinstance(row[7], float) else 0.0
-            items.append(LiveItem(f"{row[1]}|{row[0]}|{row[3]}", row[1], f"{row[0]} {row[3]} {row[4]} to {row[5]}",
+            items.append(SideItem(f"{row[1]}|{row[0]}|{row[3]}", row[1], f"{row[0]} {row[3]} {row[4]} to {row[5]}",
                                   ISSUE if late >= 5 else CHANGED if late >= 3 else SAME,
                                   f"{late:g} min late", [], [figures(RP.TRAIN_HEAD, row, 6)], len(items)))
     notes = list(rep.notes)
     if check == "replay":
         notes = RP.accuracy_paras(rep) + notes
-    return LiveResult(f"{RB.CHECK_TITLES[check]}: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
+    return SideResult(f"{RB.CHECK_TITLES[check]}: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
                       items, notes)
 
 
-def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveResult:
+def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> SideResult:
     """The next-day diagram numbers of an Attune XML (and its STP XML), unit by unit: the same working out and the
     same rows as Stock Tools' list (rstools.berthing.nextday: from_xmls, list_rows), over the whole timetable (no
     date splits). A red row there (it does not work at the berth) is an issue here, an amber one (Attune's notes
@@ -453,14 +453,14 @@ def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveR
     heads = nextday.LIST_HEADERS
     at = {h: i for i, h in enumerate(heads)}
     marked_rows = {"review": ("Next-day diagram", "Attune's notes give", "Same as Attune"), "bad": ("Check",)}
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for n, row in enumerate(rows):
         fill = fills.get(n, "")
         state = ISSUE if fill == "bad" else CHANGED if fill == "review" else SAME
         check = str(row[at["Check"]] or "")
         if not row[at["Diagram in"]]:                   # (a working nothing could be found for, and where)
-            items.append(LiveItem(f"flag|{check}", "To check", check.split(":")[0][:60] or "Working", ISSUE, check,
-                                  [LiveRow(["Check", check], ISSUE)], [check], len(items)))
+            items.append(SideItem(f"flag|{check}", "To check", check.split(":")[0][:60] or "Working", ISSUE, check,
+                                  [SideRow(["Check", check], ISSUE)], [check], len(items)))
             continue
         nxt, day, attune = row[at["Next-day diagram"]], row[at["Day"]], row[at["Attune's notes give"]]
         if fill == "bad":
@@ -469,14 +469,14 @@ def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveR
             status = f"Attune's notes give {attune}"
         else:
             status = f"Next: {nxt} ({day})" if nxt else "No next-day working found"
-        details = [LiveRow([h, "" if v is None else str(v)], state if h in marked_rows.get(fill, ()) else SAME)
+        details = [SideRow([h, "" if v is None else str(v)], state if h in marked_rows.get(fill, ()) else SAME)
                    for h, v in zip(heads, row)]
         night, tip, diagram, fleet = row[at["Night"]], row[at["TIPLOC"]], row[at["Diagram in"]], row[at["Unit type"]]
-        items.append(LiveItem(f"{night}|{tip}|{diagram}|{fleet}", f"{row[at['Location']]}, "
+        items.append(SideItem(f"{night}|{tip}|{diagram}|{fleet}", f"{row[at['Location']]}, "
                               f"{row[at['Platform or road']]}", f"{diagram} ({night})", state, status, details,
                               [check] if check else [], len(items)))
     c = worked.counts()
-    return LiveResult(f"Next-day diagram numbers: {', '.join(os.path.basename(p) for p in (xml, stp) if p)}",
+    return SideResult(f"Next-day diagram numbers: {', '.join(os.path.basename(p) for p in (xml, stp) if p)}",
                       ["Detail", "Value"], items, [next_day_summary(c["links"], c["differ"], c["flagged"])])
 
 
@@ -484,7 +484,7 @@ PART_STATES = {"Main part": SAME, "Same": SAME, "Changed": CHANGED, "Not running
 
 
 def date_splits(xml: str, stp: str, log: Log, show_staggers: bool = False, operators: Sequence[str] = ()
-                ) -> LiveResult:
+                ) -> SideResult:
     """The date splits of an Attune XML (and its STP XML), as Stock Tools' Check the date splits reports them
     (rstools.berthing.splitcheck.survey, with the planner's names for parts): each part with what it changes, what
     needs checking, and each diagram that changes with what it does in each part."""
@@ -494,9 +494,9 @@ def date_splits(xml: str, stp: str, log: Log, show_staggers: bool = False, opera
                      operators=operators)
     made = ", ".join(os.path.basename(p) for p in (xml, stp) if p)
     if len(got.spans) < 2:
-        return LiveResult(f"Date splits: {made}", ["Item", "Detail"], [],
+        return SideResult(f"Date splits: {made}", ["Item", "Detail"], [],
                           ["The XML has no date splits: its diagrams are the same throughout."])
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for s in got.spans:
         si = got.info.get(s.dates())
         kind = got.kind(s)
@@ -512,30 +512,30 @@ def date_splits(xml: str, stp: str, log: Log, show_staggers: bool = False, opera
             rows += [["Operators", ", ".join(si.operators)], ["Service groups", ", ".join(si.groups)]]
         status = ("Main part" if main else
                   f"{SPC.KINDS[kind]}: {plural(si.diagrams, 'diagram')} differ" if si is not None else SPC.KINDS[kind])
-        items.append(LiveItem(f"part|{s.dates()}", "Parts", s.label(), SAME if main else CHANGED, status,
-                              [LiveRow(r, SAME if main or r[0] in ("Dates", "Days", "Kind", "A run") else CHANGED)
+        items.append(SideItem(f"part|{s.dates()}", "Parts", s.label(), SAME if main else CHANGED, status,
+                              [SideRow(r, SAME if main or r[0] in ("Dates", "Days", "Kind", "A run") else CHANGED)
                                for r in rows if r[1]], [], len(items)))
     for n, text in enumerate(got.found):
-        items.append(LiveItem(f"check|{n}", "To check", text.split(":")[0][:60], ISSUE, text,
-                              [LiveRow(["To check", text], ISSUE)], [text], len(items)))
+        items.append(SideItem(f"check|{n}", "To check", text.split(":")[0][:60], ISSUE, text,
+                              [SideRow(["To check", text], ISSUE)], [text], len(items)))
     names = [s.label() for s in got.spans]
     for cells in SPC.diagram_rows(got.xmls, got.spans):
         key, operator, fleet, states = cells[0], cells[1], cells[2], cells[3:]
         said = [f"{state.lower()} in {name}" for name, state in zip(names, states) if state in ("Changed",
                                                                                               "Not running")]
-        each = [LiveRow([name, state], PART_STATES.get(state, SAME)) for name, state in zip(names, states)]
-        items.append(LiveItem(f"diagram|{key}", f"Diagrams ({operator})" if operator else "Diagrams",
+        each = [SideRow([name, state], PART_STATES.get(state, SAME)) for name, state in zip(names, states)]
+        items.append(SideItem(f"diagram|{key}", f"Diagrams ({operator})" if operator else "Diagrams",
                               f"{key} ({fleet})" if fleet else key,
                               REMOVED if all("not running" in t for t in said) else CHANGED,
                               "; ".join(said)[:1].upper() + "; ".join(said)[1:], each, [], len(items)))
     changed = sum(1 for it in items if it.key.startswith("diagram|"))
-    return LiveResult(f"Date splits: {made}", ["Item", "Detail"], items,
+    return SideResult(f"Date splits: {made}", ["Item", "Detail"], items,
                       [f"{plural(len(got.spans), 'date split')}: {', '.join(names)}; {plural(changed, 'diagram')} "
                        f"{'changes' if changed == 1 else 'change'}" + (f"; {plural(len(got.found), 'thing')} to check."
                                                                        if got.found else ".")])
 
 
-def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
+def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> SideResult:
     """The Timetable Planning Rules check (the same as Timing Tools'), one item per train breaking a rule."""
     from rstools.timetable.engine import compare_files
     from rstools.trackmap.engine import clock
@@ -543,23 +543,23 @@ def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
     by_train: Dict[str, List] = {}
     for b in res.breaches:
         by_train.setdefault(b.train, []).append(b)
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for train, bs in sorted(by_train.items()):
-        rows = [LiveRow([b.kind, b.days_text(), b.place, clock(b.at), f"{b.required:g}", f"{b.given:g}",
+        rows = [SideRow([b.kind, b.days_text(), b.place, clock(b.at), f"{b.required:g}", f"{b.given:g}",
                          b.other or b.rule], ISSUE) for b in bs]
         status = ", ".join(f"{plural(n, k.lower())}" for k, n in
                            sorted({b.kind: sum(1 for x in bs if x.kind == b.kind) for b in bs}.items()))
-        items.append(LiveItem(train, "TPR", f"{train[:4]} ({train})", ISSUE, status, rows,
+        items.append(SideItem(train, "TPR", f"{train[:4]} ({train})", ISSUE, status, rows,
                               where=tuple(dict.fromkeys(b.tips[0] for b in bs))))
     title = (f"Timetable Planning Rules: {plural(res.trains, 'train')} checked, "
              f"{plural(len(res.breaches), 'breach', 'breaches')}")
     from rstools.timetable.tprcheck import notes
     said = [n.replace(" (see 'Not checked').", ".") for n in notes(res)]     # (the report's sheet: not listed here)
-    return LiveResult(title, ["Rule", "Days", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items,
+    return SideResult(title, ["Rule", "Days", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items,
                       said)
 
 
-def changes_sheet(report: str, xml: str, vpt: str, previous: Sequence[str], log: Log) -> LiveResult:
+def changes_sheet(report: str, xml: str, vpt: str, previous: Sequence[str], log: Log) -> SideResult:
     """The changes sheet (the same rows as Timing Tools makes): each row one item, its alteration and, with the plan
     now and the previous one, the train call by call in both, so a change can be checked against what NR have."""
     import difflib
@@ -576,19 +576,19 @@ def changes_sheet(report: str, xml: str, vpt: str, previous: Sequence[str], log:
         times = " ".join(f"{w} {tovr.hhmm(t)}" for w, t in (("arr", c.arr), ("dep", c.dep)) if t is not None)
         kind = "" if c.stops else " pass"
         return f"{times}{kind}" + (f" P{c.plat}" if c.plat else "")
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for r in got.rows:
         kinds = {e.kind for e in r.entries}
         group, state = ("Day splits", CHANGED) if r.alteration.startswith("Day split") else \
             ("Day merges", CHANGED) if r.alteration.startswith("Day merge") else \
             ("Cancelled", REMOVED) if kinds == {"Cancelled"} else \
             ("Additional", ADDED) if kinds == {"Additional"} else ("Amended", CHANGED)
-        rows = [LiveRow(["Alteration", "", r.alteration], state), LiveRow(["Days run", "", r.days], SAME),
-                LiveRow(["From", "", r.origin], SAME), LiveRow(["To", "", r.dest], SAME)]
+        rows = [SideRow(["Alteration", "", r.alteration], state), SideRow(["Days run", "", r.days], SAME),
+                SideRow(["From", "", r.origin], SAME), SideRow(["To", "", r.dest], SAME)]
         if r.operator:
-            rows.append(LiveRow(["Operator", "", r.operator], SAME))
+            rows.append(SideRow(["Operator", "", r.operator], SAME))
         if r.before:
-            rows.append(LiveRow(["Against the previous plan", "", r.before], ISSUE if r.as_before else SAME))
+            rows.append(SideRow(["Against the previous plan", "", r.before], ISSUE if r.as_before else SAME))
         e = next((x for x in r.entries if x.kind != "Cancelled"), r.entries[0])
         t = tovr.find_train(now, e.tid, tovr.daycodes.days_of_code(r.days) or e.dayset, e.time) \
             if e.kind != "Cancelled" else None
@@ -602,15 +602,15 @@ def changes_sheet(report: str, xml: str, vpt: str, previous: Sequence[str], log:
                 d = b[j1 + k] if j1 + k < j2 else None
                 before, after = (call_text(c) if c else ""), (call_text(d) if d else "")
                 loc = d.loc if d is not None else c.loc if c is not None else ""
-                rows.append(LiveRow([place(loc), before, after],
+                rows.append(SideRow([place(loc), before, after],
                                     SAME if op == "equal" and before == after or not (a and b) else CHANGED,
                                     "details"))
         status = ("Back as NR have it: can come off the tracker" if r.as_before else r.alteration)[:120]
         where = tuple(x for x in ((b or a)[0].loc, (b or a)[-1].loc) if x) if (a or b) else ()
-        items.append(LiveItem(f"Row|{tovr.row_key(r)}", group, f"{r.tid} {r.days} {tovr.hhmm(r.time)}",
+        items.append(SideItem(f"Row|{tovr.row_key(r)}", group, f"{r.tid} {r.days} {tovr.hhmm(r.time)}",
                               ISSUE if r.as_before else state, status, rows,
                               [w for w in got.warnings if w.startswith(r.tid)], len(items), where=where))
-    return LiveResult(f"Changes sheet: {os.path.basename(report)}", ["Detail", "Previous plan", "Now"], items,
+    return SideResult(f"Changes sheet: {os.path.basename(report)}", ["Detail", "Previous plan", "Now"], items,
                       got.warnings + got.trains + got.before)
 
 
@@ -624,7 +624,7 @@ def model_of(path: str):
     if is_comparison_output(path):
         meta = read_meta_file(path) or {}
         if "baseline" not in meta:
-            raise LiveError(f"'{os.path.basename(path)}' is a comparison CWN without its stored data, so it cannot "
+            raise SideError(f"'{os.path.basename(path)}' is a comparison CWN without its stored data, so it cannot "
                              "be compared here. Compare the original CWNs instead.")
         return model_from_dict(meta["baseline"])
     return load_model(path)
@@ -670,16 +670,16 @@ def baseline_of(path: str):
     from cwn_compare.meta import read_meta_file
     meta = read_meta_file(path)
     if not meta:
-        raise LiveError(f"'{os.path.basename(path)}' is not a comparison CWN made by this app: choose the output of "
+        raise SideError(f"'{os.path.basename(path)}' is not a comparison CWN made by this app: choose the output of "
                         "an earlier comparison (Stock Tools).")
     try:
         return baseline_model(meta, path)
     except RunError as exc:
-        raise LiveError(str(exc))
+        raise SideError(str(exc))
 
 
 def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_only: bool = False,
-        loose: bool = True, previous: bool = False) -> LiveResult:
+        loose: bool = True, previous: bool = False) -> SideResult:
     """Two CWNs train by train; with `previous`, `orig` is an earlier comparison CWN and the new round's changes
     (against the clean CWN kept inside it) are shown, as 'Add a new round' highlights them."""
     from cwn_compare.compare import compare_models, match_blocks
@@ -689,7 +689,7 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
 
     from cwn_compare.meta import is_comparison_output
     if is_comparison_output(upd, quiet=True):      # (as Stock Tools refuses it: its marks are not the plan)
-        raise LiveError(f"'{os.path.basename(upd)}' is a comparison CWN made by this app. Choose the clean updated "
+        raise SideError(f"'{os.path.basename(upd)}' is a comparison CWN made by this app. Choose the clean updated "
                         "CWN instead.")
     log(f"Reading {os.path.basename(orig)} and {os.path.basename(upd)}")
     m_old, m_new = read_jobs([(baseline_of if previous else model_of, orig), (model_of, upd)])
@@ -697,13 +697,13 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
     warnings = list(m_old.warnings) + list(m_new.warnings)
     for label, m, path in (("original", m_old, orig), ("updated", m_new, upd)):
         if not m.sheets:
-            raise LiveError(f"No CWN location tabs (with an ID / TIME heading row) were found in the {label} CWN, "
+            raise SideError(f"No CWN location tabs (with an ID / TIME heading row) were found in the {label} CWN, "
                              f"{os.path.basename(path)}.")
     m_old, m_new, unread = leave_out_unread(m_old, m_new)
     warnings += unread
     if not m_old.sheets or not m_new.sheets:
         from cwn_compare.engine import NOTHING_LEFT
-        raise LiveError(NOTHING_LEFT)
+        raise SideError(NOTHING_LEFT)
     full_old = full_new = None
     if days:
         b_old, b_new = coverage(m_old, orig)[0], coverage(m_new, upd)[0]
@@ -717,7 +717,7 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
     by_block = defaultdict(list)
     for c in changes:
         by_block[(c.sheet, c.block_key, c.kind in ("remove_block",))].append(c)
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     cover_o, cover_n = coverage(full_old or m_old)[0], coverage(full_new or m_new)[0]
     keys = list(m_new.sheets) + [k for k in m_old.sheets if k not in m_new.sheets]
     for sk in keys:
@@ -736,14 +736,14 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
             mine = by_block.get((sk, blk.key, n is None), [])
             fields_changed = {c.field for c in mine if c.target == "main"}
             other_changed = any(c.target != "main" for c in mine)
-            rows: List[LiveRow] = []
+            rows: List[SideRow] = []
             for f in cols:
                 a = o.raw.get(f, "") if o else ""
                 b = n.raw.get(f, "") if n else ""
                 if not a and not b:
                     continue
                 state = ADDED if o is None else REMOVED if n is None else (CHANGED if f in fields_changed else SAME)
-                rows.append(LiveRow([FIELD_LABELS.get(f, f), str(a), str(b)], state))
+                rows.append(SideRow([FIELD_LABELS.get(f, f), str(a), str(b)], state))
             # extra rows, highlighted as the comparison judged them: notes and next-day workings are compared
             # as sets (order and day codes are not changes), so a line is marked only when that kind of change
             # was reported for the train and the line has no match on the other side
@@ -765,7 +765,7 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
                     b = right[i][0] if i < len(right) else ""
                     state = (ADDED if o is None else REMOVED if n is None else
                              CHANGED if i in odd_left or i in odd_right else SAME)
-                    rows.append(LiveRow([f"{kind} {i + 1}" if max(len(left), len(right)) > 1 else kind, a, b], state))
+                    rows.append(SideRow([f"{kind} {i + 1}" if max(len(left), len(right)) > 1 else kind, a, b], state))
             if o is None:
                 state, status = ADDED, (mine[0].description if mine else "Added")
             elif n is None:
@@ -775,15 +775,15 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
                 status = ", ".join(dict.fromkeys(c.category.title().replace("_", " ") for c in mine)) + " change"
             else:
                 state, status = SAME, "No change"
-            items.append(LiveItem(f"{sk}|{blk.key}|{'o' if n is None else 'n'}", title, blk.label(), state, status,
+            items.append(SideItem(f"{sk}|{blk.key}|{'o' if n is None else 'n'}", title, blk.label(), state, status,
                                   rows, [c.description for c in mine], len(items), where=(title,)))
         if (so and so.footer) or (sn and sn.footer):         # also when only one file has the day's tab
             _footer_item(items, sk, title, so, sn, by_block)
-    return LiveResult(f"{os.path.basename(orig)} vs {os.path.basename(upd)}",
+    return SideResult(f"{os.path.basename(orig)} vs {os.path.basename(upd)}",
                       ["Field", "Original", "Updated"], items, warnings)
 
 
-def _footer_item(items: List[LiveItem], sk: str, title: str, so, sn, by_block):
+def _footer_item(items: List[SideItem], sk: str, title: str, so, sn, by_block):
     """Platform workings: a day's berthing arrangements as one entry, a row per platform or siding."""
     old = {e["label"].casefold(): e for e in (so.footer if so else [])}
     new = {e["label"].casefold(): e for e in (sn.footer if sn else [])}
@@ -795,11 +795,11 @@ def _footer_item(items: List[LiveItem], sk: str, title: str, so, sn, by_block):
         o, e = old.get(k), new.get(k)
         state = REMOVED if e is None else ADDED if o is None else CHANGED if k in changed else SAME
         label = (e or o or {}).get("label", "")
-        rows.append(LiveRow([label, o["text"] if o else "", e["text"] if e else ""], state))
+        rows.append(SideRow([label, o["text"] if o else "", e["text"] if e else ""], state))
     differs = bool(changed) or any(r.state != SAME for r in rows)
     head = next((e["label"] for e in list(new.values()) + list(old.values())
                  if "berthing arrangements" in e["label"].casefold()), f"{title} berthing arrangements")
-    items.append(LiveItem(f"{sk}|footer|n", title, head.rstrip(":- "), CHANGED if differs else SAME,
+    items.append(SideItem(f"{sk}|footer|n", title, head.rstrip(":- "), CHANGED if differs else SAME,
                           "Berthing arrangements changed" if differs else "No change", rows,
                           [c.description for c in changed.values()], len(items)))
 
@@ -809,10 +809,10 @@ def _footer_changes(by_block, sk):
 
 
 # --------------------------------------------------------------------------- timetables (all three kinds)
-def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: bool = True) -> LiveResult:
+def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: bool = True) -> SideResult:
     from rstools.timetable.compare import ISSUE_MISSING, ISSUE_TIME
     B, O = cmp.base_label, cmp.other_label
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for res in cmp.sections:
         gtr_locs = {(e.loc, e.role) for g in res.gtr_trains for e in g.events}
         for m in res.matches:
@@ -821,7 +821,7 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
             issues = {(i.location, i.role): i for i in m.issues}
             rows, seen = [], set()
             if g is not None:                           # the trains' days at the top, as in the prints view
-                rows.append(LiveRow(["Days run", "", n.days, g.days, "Same" if n.days == g.days else "Different"],
+                rows.append(SideRow(["Days run", "", n.days, g.days, "Same" if n.days == g.days else "Different"],
                                     "muted" if n.days == g.days or not header else CHANGED))   # unticked: greyed
             for e in n.events:
                 seen.add((e.loc, e.role))
@@ -838,12 +838,12 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
                     state, result = "muted", f"Not in the {O} table (not compared)"
                     if passenger_only:
                         continue
-                rows.append(LiveRow([e.name, "Arr" if e.role == "arr" else "Dep", e.time,
+                rows.append(SideRow([e.name, "Arr" if e.role == "arr" else "Dep", e.time,
                                      (issue.gtr_time if issue and issue.gtr_time else other.time if other else ""),
                                      result], state))
             for e in (g.events if g else []) if not passenger_only else []:
                 if (e.loc, e.role) not in seen:
-                    rows.append(LiveRow([e.name, "Arr" if e.role == "arr" else "Dep", "", e.time,
+                    rows.append(SideRow([e.name, "Arr" if e.role == "arr" else "Dep", "", e.time,
                                          f"{O} only (not compared)"], "muted"))
             checked = [i for i in m.issues if timing or i.summary != ISSUE_TIME]
             if g is None:
@@ -864,14 +864,14 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
             else:
                 notes.append(f"No {O} train in {res.section} matches this {B} train (times, headcode, calling "
                              f"pattern and days were all checked). It is listed on the Missing Trains sheet.")
-            items.append(LiveItem(f"{res.section}|{n.raw_id or n.headcode}|{n.days}|{n.column}", res.section,
+            items.append(SideItem(f"{res.section}|{n.raw_id or n.headcode}|{n.days}|{n.column}", res.section,
                                   f"{n.headcode or n.raw_id} {n.days}".strip(), state, status, rows, notes, len(items),
                                   (n, g), (B, O)))
         for gap in res.gaps:
             g = gap.gtr
-            rows = [LiveRow([e.name, "Arr" if e.role == "arr" else "Dep", "", e.time, f"Only in {O}"], ADDED)
+            rows = [SideRow([e.name, "Arr" if e.role == "arr" else "Dep", "", e.time, f"Only in {O}"], ADDED)
                     for e in g.events if (e.loc, e.role) in gtr_locs]
-            items.append(LiveItem(f"{res.section}|gap|{g.raw_id}|{g.column}", res.section, f"{g.headcode} {g.days}",
+            items.append(SideItem(f"{res.section}|gap|{g.raw_id}|{g.column}", res.section, f"{g.headcode} {g.days}",
                                   ADDED, f"Isolated {O} gap in {B}", rows,
                                   [f"Not in the {B} timetable, but sits in a gap of a regular {gap.group} pattern"],
                                   len(items)))
@@ -881,11 +881,11 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
     if not header or not timing:
         notes.append("Not checked: " + " and ".join(w for w, on in (("header differences (TID)", header),
                                                                   ("timing differences", timing)) if not on) + ".")
-    return LiveResult(f"{B} against {O}", ["Location", "Arr/Dep", B, O, "Result"], items, notes)
+    return SideResult(f"{B} against {O}", ["Location", "Arr/Dep", B, O, "Result"], items, notes)
 
 
 # --------------------------------------------------------------------------- train prints
-def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
+def prints(cmp, header: bool = True, timing: bool = True) -> SideResult:
     """Each pair of trains laid out like the timetable comparison (a row per location and time, both
     prints side by side) with the prints' own details: public times, platform, line, activity codes,
     dwell and allowances; the train's days run, IDs and dates at the top."""
@@ -907,20 +907,20 @@ def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
 
     def live_rows(a, b):
         n = len(train_details(a, b))                    # the train-detail rows come first
-        return [LiveRow(cells, shown(i, n, cells, state), "details" if i < n else "") for i, (cells, state) in
+        return [SideRow(cells, shown(i, n, cells, state), "details" if i < n else "") for i, (cells, state) in
                 enumerate(side_by_side(a, b, pax, dates))]
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for a, b, how, _n in cmp.pairs:
         rows = live_rows(a, b)
         changes = compare_pair(a, b, pax, header, timing, dates)
-        items.append(LiveItem(f"pair|{a.label()}|{a.days}|{a.first_time}", a.source, f"{a.label()} {a.days}".strip(),
+        items.append(SideItem(f"pair|{a.label()}|{a.days}|{a.first_time}", a.source, f"{a.label()} {a.days}".strip(),
                               CHANGED if changes else SAME, kinds_text(changes),
                               rows, [f"{c.location}: {c.change} ({c.original} -> {c.updated})" for c in changes]
                               + [f"Paired by {how}"], len(items), (a, b), ("Original", "Updated")))
     for t, state, word in [(t, REMOVED, "Removed") for t in cmp.removed] + [(t, ADDED, "Added") for t in cmp.added]:
         a, b = (t, None) if state == REMOVED else (None, t)
         rows = live_rows(a, b)
-        items.append(LiveItem(f"{word}|{t.label()}|{t.days}|{t.first_time}", t.source, f"{t.label()} {t.days}".strip(),
+        items.append(SideItem(f"{word}|{t.label()}|{t.days}|{t.first_time}", t.source, f"{t.label()} {t.days}".strip(),
                               state, f"Train {word.lower()}", rows, [], len(items), (a, b), ("Original", "Updated")))
     notes = list(cmp.warnings)
     if pax:
@@ -929,17 +929,17 @@ def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
         notes.append("Not checked: " + " and ".join(w for w, on in (("header differences", header),
                                                                   ("timing differences", timing)) if not on)
                      + " (shown in grey).")
-    return LiveResult("Train prints", list(SIDE_COLUMNS), items, notes)
+    return SideResult("Train prints", list(SIDE_COLUMNS), items, notes)
 
 
 # --------------------------------------------------------------------------- Attune train lists
-def lists(cmp) -> LiveResult:
+def lists(cmp) -> SideResult:
     from rstools.timetable.trainlist import train_ident
     a, b = cmp.original, cmp.updated
     changed: Dict[tuple, dict] = defaultdict(dict)
     for i, j, h, old, new in cmp.changes:
         changed[(i, j)][h] = (old, new)
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     seen: Dict[str, int] = {}
 
     def key(base: str) -> str:
@@ -951,23 +951,23 @@ def lists(cmp) -> LiveResult:
     for i, j in cmp.pairs:
         diff = changed.get((i, j), {})
         ra, rb = a.rows[i], b.rows[j]
-        rows = [LiveRow([h, ra[ca], rb[cb]], CHANGED if h in diff else SAME) for h, ca, cb in cols]
+        rows = [SideRow([h, ra[ca], rb[cb]], CHANGED if h in diff else SAME) for h, ca, cb in cols]
         label = " ".join(x for x in train_ident(a, i)[:3] if x)
-        items.append(LiveItem(key(f"pair|{'|'.join(train_ident(a, i))}"), "Paired", label, CHANGED if diff else SAME,
+        items.append(SideItem(key(f"pair|{'|'.join(train_ident(a, i))}"), "Paired", label, CHANGED if diff else SAME,
                               ", ".join(diff) + " changed" if diff else "No change", rows,
                               [f"{h}: {o or '-'} -> {n or '-'}" for h, (o, n) in diff.items()], len(items)))
     for lst, idxs, state, word in ((a, cmp.removed, REMOVED, "Removed"), (b, cmp.added, ADDED, "Added")):
         for r in idxs:
-            rows = [LiveRow([h, v if state == REMOVED else "", v if state == ADDED else ""], state)
+            rows = [SideRow([h, v if state == REMOVED else "", v if state == ADDED else ""], state)
                     for h, v in zip(lst.headers, lst.rows[r]) if v]
             ident = train_ident(lst, r)
-            items.append(LiveItem(key(f"{word}|{'|'.join(ident)}"), word, " ".join(x for x in ident[:3] if x), state,
+            items.append(SideItem(key(f"{word}|{'|'.join(ident)}"), word, " ".join(x for x in ident[:3] if x), state,
                                   f"Train {word.lower()}", rows, [], len(items)))
-    return LiveResult("Attune train lists", ["Column", "Original", "Updated"], items, list(cmp.warnings))
+    return SideResult("Attune train lists", ["Column", "Original", "Updated"], items, list(cmp.warnings))
 
 
 # --------------------------------------------------------------------------- stats packs
-def _table_items(group: str, old, new, items: List[LiveItem], flag_over: Optional[float] = None):
+def _table_items(group: str, old, new, items: List[SideItem], flag_over: Optional[float] = None):
     """Rows of one stats table matched by their key columns (rstools.statspack.compare.match_rows, as the stats
     pack comparison does). A mileage rise the comparison flags (over `flag_over` miles) is an issue."""
     from rstools.statspack.compare import key_columns, norm_value, show_value, diff_table, headers_of, match_rows
@@ -1008,7 +1008,7 @@ def _table_items(group: str, old, new, items: List[LiveItem], flag_over: Optiona
                 issue.append(name)
             elif st == CHANGED:
                 diff.append(name)
-            rows.append(LiveRow([name, str(show_value(a)), str(show_value(b))], st))
+            rows.append(SideRow([name, str(show_value(a)), str(show_value(b))], st))
         state = (ISSUE if issue else ADDED if ro is None else REMOVED if rn is None else
                  (CHANGED if diff else SAME))
         status = ({ADDED: "Row added", REMOVED: "Row removed", SAME: "No change"}.get(state)
@@ -1016,7 +1016,7 @@ def _table_items(group: str, old, new, items: List[LiveItem], flag_over: Optiona
         if issue:
             status = ", ".join(issue) + f" up by more than {flag_over:g} miles" + (
                 "; " + ", ".join(diff) + " changed" if diff else "")
-        items.append(LiveItem(f"{group}|{k}", group, label(rn or ro), state, status, rows, [], len(items)))
+        items.append(SideItem(f"{group}|{k}", group, label(rn or ro), state, status, rows, [], len(items)))
 
 
 def _pack_options(pack: Optional[dict], common: Iterable[int]):
@@ -1028,14 +1028,14 @@ def _pack_options(pack: Optional[dict], common: Iterable[int]):
     chosen = pack.get("days")
     days = sorted(set(common) & set(chosen)) if chosen else sorted(common)
     if not days:
-        raise LiveError("The days ticked in Stats Pack are not diagram days of both TRENT prints."
+        raise SideError("The days ticked in Stats Pack are not diagram days of both TRENT prints."
                         if chosen else "The two TRENT prints have no diagram days in common.")
     ops = set(pack["operators"]) if pack.get("operators") else set(OPERATORS)
     fleets = set(pack["fleets"]) if pack.get("fleets") is not None else None
     return PackOptions(days=days, operators=ops, fleets=fleets, possible=pack.get("possible", "every"))
 
 
-def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt: str = "") -> LiveResult:
+def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt: str = "") -> SideResult:
     """The merge check (rstools.statspack.merges), with Stock Tools' day groups and operators: each
     diagram, train and crew turn that could be one version as an item, its versions now and what it could be, then
     each pair nearly the same; and, with the XML after the merges, each date that differs. `vpt`: the same plan's
@@ -1053,45 +1053,45 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
         x = read_xml(xml)
         y = read_xml(after, 1) if after else None
     except BerthingError as exc:
-        raise LiveError(str(exc))
+        raise SideError(str(exc))
     try:
         got = M.find(x, how, ops, M._crew_turns(), vpt)
     except M.MergeError as exc:
-        raise LiveError(str(exc))
-    items: List[LiveItem] = []
+        raise SideError(str(exc))
+    items: List[SideItem] = []
     for m in got.diagrams + got.after_renumber:
         group = "Next-day merges" if m.kind == "Next-day number only" else "Diagram merges"
-        rows = [LiveRow(["Unit type", m.fleet, ""], SAME), LiveRow(["Plan and dates", M._dates(m.period), ""], SAME),
-                LiveRow(["Versions", ", ".join(M.days_code(d) for d in m.days), M.days_code(m.merged)], CHANGED),
-                LiveRow(["How alike", m.kind, ""], SAME)]
-        items.append(LiveItem(f"D|{m.key}|{m.period}|{sorted(m.merged)}|{m.kind}", group, m.key, CHANGED,
+        rows = [SideRow(["Unit type", m.fleet, ""], SAME), SideRow(["Plan and dates", M._dates(m.period), ""], SAME),
+                SideRow(["Versions", ", ".join(M.days_code(d) for d in m.days), M.days_code(m.merged)], CHANGED),
+                SideRow(["How alike", m.kind, ""], SAME)]
+        items.append(SideItem(f"D|{m.key}|{m.period}|{sorted(m.merged)}|{m.kind}", group, m.key, CHANGED,
                               f"Could be one {M.days_code(m.merged)} version ({m.kind.lower()})", rows, [],
                               len(items)))
     for t in got.trains:
         merged = set().union(*t.days)
-        rows = [LiveRow(["Plan and dates", M._dates(t.period), ""], SAME),
-                LiveRow(["From", x.locations.get(t.origin, t.origin), ""], SAME),
-                LiveRow(["Departs", M._hhmm(t.dep), ""], SAME),
-                LiveRow(["Versions", ", ".join(M.days_code(d) for d in t.days), M.days_code(merged)], CHANGED)]
-        items.append(LiveItem(f"T|{t.headcode}|{t.period}|{sorted(merged)}", "Train merges", t.headcode, CHANGED,
+        rows = [SideRow(["Plan and dates", M._dates(t.period), ""], SAME),
+                SideRow(["From", x.locations.get(t.origin, t.origin), ""], SAME),
+                SideRow(["Departs", M._hhmm(t.dep), ""], SAME),
+                SideRow(["Versions", ", ".join(M.days_code(d) for d in t.days), M.days_code(merged)], CHANGED)]
+        items.append(SideItem(f"T|{t.headcode}|{t.period}|{sorted(merged)}", "Train merges", t.headcode, CHANGED,
                               f"Could be one {M.days_code(merged)} version", rows, [], len(items)))
     for c in got.turns:
-        rows = [LiveRow(["Versions", ", ".join(c.days), M.days_code(c.merged)], CHANGED),
-                LiveRow(["Trains worked", " ".join(c.trains), ""], SAME),
-                LiveRow(["A train merge too", "Yes" if c.trains_merge else "", ""], SAME)]
-        items.append(LiveItem(f"C|{c.turn}|{sorted(c.merged)}", "Crew turn merges", c.turn, CHANGED,
+        rows = [SideRow(["Versions", ", ".join(c.days), M.days_code(c.merged)], CHANGED),
+                SideRow(["Trains worked", " ".join(c.trains), ""], SAME),
+                SideRow(["A train merge too", "Yes" if c.trains_merge else "", ""], SAME)]
+        items.append(SideItem(f"C|{c.turn}|{sorted(c.merged)}", "Crew turn merges", c.turn, CHANGED,
                               f"Could be one {M.days_code(c.merged)} version", rows, [], len(items)))
     for r in got.renumber:
-        items.append(LiveItem(f"R|{r.day}|{r.old}", "Suggested numbering", f"{DAY_NAMES[r.day]} {r.old}", CHANGED,
-                              f"Renumber to {r.new}", [LiveRow(["Number", r.old, r.new], CHANGED),
-                                                       LiveRow(["Depot and unit type", f"{r.depot} {r.fleet}", ""],
+        items.append(SideItem(f"R|{r.day}|{r.old}", "Suggested numbering", f"{DAY_NAMES[r.day]} {r.old}", CHANGED,
+                              f"Renumber to {r.new}", [SideRow(["Number", r.old, r.new], CHANGED),
+                                                       SideRow(["Depot and unit type", f"{r.depot} {r.fleet}", ""],
                                                                SAME)], [], len(items)))
     for n in sorted(got.near, key=lambda n: (n.kind != "Diagram", n.a.name, sorted(n.a.days), sorted(n.b.days))):
         why = "; ".join(n.differs)
-        rows = [LiveRow(["Kind", n.kind, ""], SAME), LiveRow(["Plan", n.a.plan, ""], SAME),
-                LiveRow(["Days", M.days_code(n.a.days), ""], SAME),
-                LiveRow(["Other days", M.days_code(n.b.days), ""], SAME), LiveRow(["What differs", why, ""], ISSUE)]
-        items.append(LiveItem(f"N|{n.kind}|{n.a.name}|{sorted(n.a.days)}|{sorted(n.b.days)}", "Nearly the same",
+        rows = [SideRow(["Kind", n.kind, ""], SAME), SideRow(["Plan", n.a.plan, ""], SAME),
+                SideRow(["Days", M.days_code(n.a.days), ""], SAME),
+                SideRow(["Other days", M.days_code(n.b.days), ""], SAME), SideRow(["What differs", why, ""], ISSUE)]
+        items.append(SideItem(f"N|{n.kind}|{n.a.name}|{sorted(n.a.days)}|{sorted(n.b.days)}", "Nearly the same",
                               f"{n.a.name} ({n.kind.lower()})", ISSUE, f"Differs only in {why}", rows, [why],
                               len(items)))
     notes = []
@@ -1099,18 +1099,18 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
         log(f"Checking {os.path.basename(after)} against it")
         rows_after, _counts = M.check_after(x, y, ops)
         for first, last, day, n, what, which, gone, new in rows_after:
-            items.append(LiveItem(f"A|{what}|{which}|{day}|{first}", "Check after the merges", f"{what} {which}",
+            items.append(SideItem(f"A|{what}|{which}|{day}|{first}", "Check after the merges", f"{what} {which}",
                                   ISSUE, f"{day}s {first:%d/%m/%y} to {last:%d/%m/%y} ({n} dates)",
-                                  [LiveRow(["Before", gone, ""], ISSUE), LiveRow(["After", "", new], ISSUE)], [],
+                                  [SideRow(["Before", gone, ""], ISSUE), SideRow(["After", "", new], ISSUE)], [],
                                   len(items)))
         notes.append("After the merges: " + ("every train and diagram runs the same on every date." if not rows_after
                                              else f"{plural(len(rows_after), 'difference')} listed."))
     if not got.crew_read:
         notes.append("No crew prints read (Settings > Crew rules > Read crew prints...): no crew turn merges.")
-    return LiveResult(f"Merge check: {os.path.basename(xml)}", ["Detail", "Now", "Could be"], items, notes)
+    return SideResult(f"Merge check: {os.path.basename(xml)}", ["Detail", "Now", "Could be"], items, notes)
 
 
-def timetable_summaries(xml_a: str, xml_b: str, log: Log, pack: Optional[dict] = None) -> LiveResult:
+def timetable_summaries(xml_a: str, xml_b: str, log: Log, pack: Optional[dict] = None) -> SideResult:
     """Both plans' timetable summaries for the days, operators and fleets chosen on the Stats Pack tab: each
     service group, route and fleet as an item with its figures side by side (the Stats Pack's 'Compare two
     timetable summaries' lists what changed; here every row can be browsed)."""
@@ -1131,29 +1131,29 @@ def timetable_summaries(xml_a: str, xml_b: str, log: Log, pack: Optional[dict] =
                 into += summary.summary_reports(summary.summarise(summary_trains(trains_on(path, day), opts), day,
                                                                   descriptions, cars_of, available))
     except RouteError as exc:
-        raise LiveError(str(exc))
+        raise SideError(str(exc))
     items = _report_items(old_reps, new_reps, lambda name: 2 if name.startswith("Routes") else 1)
-    return LiveResult(f"Timetable summary: {os.path.basename(xml_a)} vs {os.path.basename(xml_b)}",
+    return SideResult(f"Timetable summary: {os.path.basename(xml_a)} vs {os.path.basename(xml_b)}",
                       ["Figure", "Original", "Updated"], items)
 
 
-def stats_packs(old_path: str, new_path: str, log: Log, pack: Optional[dict] = None) -> LiveResult:
+def stats_packs(old_path: str, new_path: str, log: Log, pack: Optional[dict] = None) -> SideResult:
     from rstools.statspack.compare import read_pack
     from rstools.timetable.engine import read_jobs
     log(f"Reading {os.path.basename(old_path)} and {os.path.basename(new_path)}")
     old_list, new_list = read_jobs([(read_pack, old_path), (read_pack, new_path)])
     old, new = dict(old_list), dict(new_list)
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for name in list(new) + [n for n in old if n not in new]:
         if name == "Glossary":
             continue
         _table_items(name, old.get(name), new.get(name), items, (pack or {}).get("flag_miles"))
-    return LiveResult(f"{os.path.basename(old_path)} vs {os.path.basename(new_path)}",
+    return SideResult(f"{os.path.basename(old_path)} vs {os.path.basename(new_path)}",
                       ["Column", "Original", "Updated"], items)
 
 
 def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
-                pack: Optional[dict] = None) -> LiveResult:
+                pack: Optional[dict] = None) -> SideResult:
     """Both plans' stats packs, built with the days, operators and fleets chosen on the Stats Pack tab."""
     from cwn_compare import __version__
     from rstools.days import DAYS
@@ -1168,7 +1168,7 @@ def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
     week = len(days) > 1                      # one day: no week totals, as in the report (its single-day layout)
     old_t = tables_by_key(old_pd, plan_info(old, __version__), week)
     new_t = tables_by_key(new_pd, plan_info(new, __version__), week)
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     keys: List[object] = (["week"] if week else []) + list(days)
     for key in keys:
         label = "Week" if key == "week" else DAYS[cast(int, key)]
@@ -1177,17 +1177,17 @@ def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
             if name != "Glossary":
                 _table_items(f"{label} – {name}", old_t.get(key, {}).get(name), new_t.get(key, {}).get(name), items,
                              (pack or {}).get("flag_miles"))
-    return LiveResult(f"{os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
+    return SideResult(f"{os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
                       ["Column", "Original", "Updated"], items, list(old.warnings) + list(new.warnings)
                       + [f"Original plan – {w}" for w in w_old] + [f"Updated plan – {w}" for w in w_new])
 
 
 # --------------------------------------------------------------------------- Section 4 and TPR documents
-def documents(cmp) -> LiveResult:
+def documents(cmp) -> SideResult:
     """Two sets of Section 4 or TPR documents: each possession row / table row / paragraph, field by field."""
     from rstools.timetable.doccompare import shown         # (symbol-font glyphs and control characters left out)
     state_of = {"changed": CHANGED, "added": ADDED, "removed": REMOVED, "same": SAME}
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for it in cmp.items:
         state = state_of.get(it.status, SAME)
         real = {f[0] for f in it.changes}
@@ -1196,15 +1196,15 @@ def documents(cmp) -> LiveResult:
             if not old and not new:
                 continue
             rs = ADDED if state == ADDED else REMOVED if state == REMOVED else (CHANGED if name in real else SAME)
-            rows.append(LiveRow([name, shown(old), shown(new)], rs))
+            rows.append(SideRow([name, shown(old), shown(new)], rs))
         if it.where:
-            rows.append(LiveRow(["Pages", it.where, ""], "muted"))
+            rows.append(SideRow(["Pages", it.where, ""], "muted"))
         diff = [n for n, o, u in it.changes]
         status = {ADDED: "Added", REMOVED: "Removed", SAME: "No change"}.get(state, ", ".join(diff) + " changed")
-        items.append(LiveItem(it.key, shown(f"{it.book} – {it.group}" if it.book else it.group), shown(it.label),
+        items.append(SideItem(it.key, shown(f"{it.book} – {it.group}" if it.book else it.group), shown(it.label),
                               state, status, rows,
                               [f"{n}: {shown(o) or '-'} -> {shown(u) or '-'}" for n, o, u in it.changes], len(items)))
-    return LiveResult(f"{cmp.kind}: original vs updated", ["Field", "Original", "Updated"], items,
+    return SideResult(f"{cmp.kind}: original vs updated", ["Field", "Original", "Updated"], items,
                       list(cmp.warnings))
 
 
@@ -1228,7 +1228,7 @@ def _chart(read_chart, path: str, locations):
 
 # --------------------------------------------------------------------------- Section 4 check
 def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
-                   others: Sequence[str] = ()) -> LiveResult:
+                   others: Sequence[str] = ()) -> SideResult:
     """The trains running in a Section 4 possession window (the same check as Timing Tools), one item per train,
     day and possession; lifted clashes and trains not checked are listed too."""
     from rstools import rules
@@ -1242,7 +1242,7 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
     else:
         stored = rules.load_set() if rules.active_set_info() else None
         if stored is None:
-            raise LiveError("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Section 4 rules.")
+            raise SideError("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Section 4 rules.")
         statement = stored
     log(f"Reading {os.path.basename(xml)}")
     from rstools.stationbook import plan_of
@@ -1253,19 +1253,19 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
               if not vpt or len(unique([o, vpt])) == 2]
     res = check(plan, statement, own, theirs)
     stale = rules.coverage_warning(statement, plan.start, plan.end)    # (as Timing Tools warns)
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
 
-    def rows_of(c) -> List[LiveRow]:
+    def rows_of(c) -> List[SideRow]:
         p = c.possession
-        return [LiveRow(["Section", f"{p.number} {p.section}", ""], SAME),
-                LiveRow(["Line of route", p.route, ""], "muted"),
-                LiveRow(["Period / night", f"{c.period.name} – {p.night}", ""], SAME),
-                LiveRow(["Possession", c.window.text, f"Runs {DAY_SHORT[c.day]}"], ISSUE if c.all_lines else CHANGED),
-                LiveRow([p.ends[0], "", c.at_a], SAME), LiveRow([p.ends[-1], "", c.at_b], SAME),
-                LiveRow(["Blocked", p.blocked or "-", c.direction or "-"], SAME),
-                *([LiveRow(["Line used (VPT)", c.line, c.line_why], SAME)] if c.line else []),
-                *([LiveRow(["Operator", c.operator, ""], SAME)] if c.operator else []),
-                LiveRow(["Remarks", p.remarks or "-", c.remark or "-"],
+        return [SideRow(["Section", f"{p.number} {p.section}", ""], SAME),
+                SideRow(["Line of route", p.route, ""], "muted"),
+                SideRow(["Period / night", f"{c.period.name} – {p.night}", ""], SAME),
+                SideRow(["Possession", c.window.text, f"Runs {DAY_SHORT[c.day]}"], ISSUE if c.all_lines else CHANGED),
+                SideRow([p.ends[0], "", c.at_a], SAME), SideRow([p.ends[-1], "", c.at_b], SAME),
+                SideRow(["Blocked", p.blocked or "-", c.direction or "-"], SAME),
+                *([SideRow(["Line used (VPT)", c.line, c.line_why], SAME)] if c.line else []),
+                *([SideRow(["Operator", c.operator, ""], SAME)] if c.operator else []),
+                SideRow(["Remarks", p.remarks or "-", c.remark or "-"],
                         CHANGED if c.outcome == CHECK else SAME)]
     for group, clashes, exempt in (("Clashes", res.clashes, False), ("Exempt", res.exempt, True)):
         for c in clashes:
@@ -1278,20 +1278,20 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
                 state, status = CHANGED, "Some lines: check the line used"
             if not exempt and c.outcome == CHECK:
                 status += " (check remark)"
-            items.append(LiveItem(f"{group}|{p.number}|{p.night}|{c.period.name}|{c.operator}|{c.train}|{c.day}", group,
+            items.append(SideItem(f"{group}|{p.number}|{p.night}|{c.period.name}|{c.operator}|{c.train}|{c.day}", group,
                                   f"{c.train}{' [' + c.operator + ']' if c.operator else ''} "
                                   f"{DAY_SHORT[c.day]} – {p.number}", state, status, rows_of(c),
                                   [x for x in (c.remark,) if x], len(items),
                                   where=tuple(dict.fromkeys(t for t in (*c.tips_a[:1], *c.tips_b[:1]) if t))))
     for train, why in res.skipped:
-        items.append(LiveItem(f"Skipped|{train}", "Not checked", train, SAME, why,
-                              [LiveRow(["Not checked", why, ""], "muted")], [], len(items)))
-    return LiveResult(f"Section 4 check: {os.path.basename(xml)}", ["Item", "Section 4", "Train"], items,
+        items.append(SideItem(f"Skipped|{train}", "Not checked", train, SAME, why,
+                              [SideRow(["Not checked", why, ""], "muted")], [], len(items)))
+    return SideResult(f"Section 4 check: {os.path.basename(xml)}", ["Item", "Section 4", "Train"], items,
                       ([stale] if stale else []) + list(statement.warnings) + list(res.warnings))
 
 
 # --------------------------------------------------------------------------- associations
-def associations(base: str, xml: str, vpt: str, log: Log) -> LiveResult:
+def associations(base: str, xml: str, vpt: str, log: Log) -> SideResult:
     """The associations check of Timing Tools (rstools.associations.engine.analyse): each change in TPS, RSID
     issue and split that needs a longer dwell is one item, with the association's trains, station and times."""
     from rstools.associations import engine
@@ -1300,53 +1300,53 @@ def associations(base: str, xml: str, vpt: str, log: Log) -> LiveResult:
     try:
         trk, _ents, changes, _matched, rsid, dwells, got = engine.analyse(base, xml, vpt, log)
     except AssociationsError as exc:
-        raise LiveError(str(exc))
+        raise SideError(str(exc))
     states = {"New": ADDED, "Back": ADDED, "Removed": REMOVED, "Changed": CHANGED, "Renumbered": CHANGED,
               "Timing": CHANGED}
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
 
-    def rows_of(e, base_row=None) -> List[LiveRow]:
+    def rows_of(e, base_row=None) -> List[SideRow]:
         if e is None:
             b = base_row
-            return [LiveRow(["Kind", b.kind, ""], SAME), LiveRow(["Station", b.loc, ""], SAME),
-                    LiveRow(["Through train", b.through, ""], SAME), LiveRow(["Portion", b.portion, ""], SAME),
-                    LiveRow(["Days", b.part.days, ""], SAME), LiveRow(["Tracker row", f"{b.tab} {b.part.row}", ""],
+            return [SideRow(["Kind", b.kind, ""], SAME), SideRow(["Station", b.loc, ""], SAME),
+                    SideRow(["Through train", b.through, ""], SAME), SideRow(["Portion", b.portion, ""], SAME),
+                    SideRow(["Days", b.part.days, ""], SAME), SideRow(["Tracker row", f"{b.tab} {b.part.row}", ""],
                                                                     "muted")]
         a = e.a
-        return [LiveRow(["Kind", a.kind, ""], SAME), LiveRow(["Station", e.loc, got.names.get(a.tiploc, "")], SAME),
-                LiveRow(["Through train", a.through, clock(a.through_time)], SAME),
-                LiveRow(["Portion", a.portion, clock(a.portion_time)], SAME),
-                LiveRow(["Days", e.days_text, f"date indicator {a.date_ind}"], SAME),
-                LiveRow(["RSID", (e.ph.rsid if e.ph else "") or "-",
+        return [SideRow(["Kind", a.kind, ""], SAME), SideRow(["Station", e.loc, got.names.get(a.tiploc, "")], SAME),
+                SideRow(["Through train", a.through, clock(a.through_time)], SAME),
+                SideRow(["Portion", a.portion, clock(a.portion_time)], SAME),
+                SideRow(["Days", e.days_text, f"date indicator {a.date_ind}"], SAME),
+                SideRow(["RSID", (e.ph.rsid if e.ph else "") or "-",
                          f"portions {e.th.portion if e.th else '-'} / {e.ph.portion if e.ph else '-'}"], SAME)]
 
     def label(e, b) -> str:
         return (f"{e.a.portion[:4]} / {e.a.through[:4]} at {e.loc}" if e is not None
                 else f"{b.portion} / {b.through} at {b.loc}")
     for c in changes:
-        items.append(LiveItem(f"Change|{c.kind}|{c.tab}|{label(c.entry, c.base)}|{c.text}", f"Changes – {c.tab}",
+        items.append(SideItem(f"Change|{c.kind}|{c.tab}|{label(c.entry, c.base)}|{c.text}", f"Changes – {c.tab}",
                               label(c.entry, c.base), states[c.kind], c.kind + (f": {c.text}" if c.text else ""),
                               rows_of(c.entry, c.base), [c.text] if c.text else [], len(items),
                               where=(c.entry.a.tiploc,) if c.entry is not None else (c.base.loc,)))
     for i in rsid:
         name = i.text.split(":", 1)[0] if i.entry is not None else i.text
-        items.append(LiveItem(f"RSID|{i.tab}|{i.kind}|{i.text}", f"RSID issues – {i.tab}", name, ISSUE,
+        items.append(SideItem(f"RSID|{i.tab}|{i.kind}|{i.text}", f"RSID issues – {i.tab}", name, ISSUE,
                               f"{i.kind}: {i.text.split(': ', 1)[-1]}", rows_of(i.entry) if i.entry else
-                              [LiveRow(["Issue", i.text, ""], SAME)], [i.text], len(items),
+                              [SideRow(["Issue", i.text, ""], SAME)], [i.text], len(items),
                               where=(i.entry.a.tiploc,) if i.entry is not None else ()))
     for e, need in dwells:
-        items.append(LiveItem(f"Dwell|{e.tab}|{label(e, None)}", f"Short dwells – {e.tab}", label(e, None), ISSUE,
+        items.append(SideItem(f"Dwell|{e.tab}|{label(e, None)}", f"Short dwells – {e.tab}", label(e, None), ISSUE,
                               f"{e.a.portion[:4]} needs a {need / 60:g} min dwell (TPS gives 1)", rows_of(e),
                               [], len(items), where=(e.a.tiploc,)))
     for n, line in enumerate(got.cross_check + trk.issues):
         group = "Cross-check" if n < len(got.cross_check) else "Tracker issues"
-        items.append(LiveItem(f"{group}|{line}", group, line.split(":", 1)[0], ISSUE, line.split(": ", 1)[-1],
-                              [LiveRow([group, line, ""], SAME)], [line], len(items)))
-    return LiveResult(f"Associations and RSIDs: {os.path.basename(xml)}", ["Item", "Timetable", "Detail"], items)
+        items.append(SideItem(f"{group}|{line}", group, line.split(":", 1)[0], ISSUE, line.split(": ", 1)[-1],
+                              [SideRow([group, line, ""], SAME)], [line], len(items)))
+    return SideResult(f"Associations and RSIDs: {os.path.basename(xml)}", ["Item", "Timetable", "Detail"], items)
 
 
 # --------------------------------------------------------------------------- berthing charts
-def berthing_charts(old_path: str, new_path: str, log: Log) -> LiveResult:
+def berthing_charts(old_path: str, new_path: str, log: Log) -> SideResult:
     """Two berthing charts, berth by berth (rstools.berthing.compare.diff, as the change report). Each berth with a
     difference is one item; its rows are its cells side by side - [column, older chart, newer chart] - with the
     changed, added and removed cells marked, and the berth's unchanged cells (state 'same') between them in column
@@ -1355,7 +1355,7 @@ def berthing_charts(old_path: str, new_path: str, log: Log) -> LiveResult:
     from rstools.berthing.mapping import load as load_locations
     from rstools.fsutil import same_file
     if same_file(old_path, new_path):
-        raise LiveError("The two charts selected are the same file.")
+        raise SideError("The two charts selected are the same file.")
     locations = load_locations()
     log(f"Reading {os.path.basename(old_path)} and {os.path.basename(new_path)}")
     old, new = _chart(read_chart, old_path, locations), _chart(read_chart, new_path, locations)
@@ -1364,7 +1364,7 @@ def berthing_charts(old_path: str, new_path: str, log: Log) -> LiveResult:
 
 
 def berthing_round(chart: str, original: Sequence[str], updated: Sequence[str], others: Sequence[str],
-                   log: Log, maint: bool = False) -> LiveResult:
+                   log: Log, maint: bool = False) -> SideResult:
     """'Add changes to a berthing chart' berth by berth: the chart filled from the original XML(s) against the
     chart filled from the updated XML(s) - the same filling and comparison as the chart that task saves."""
     from rstools.berthing.engine import round_layouts
@@ -1372,7 +1372,7 @@ def berthing_round(chart: str, original: Sequence[str], updated: Sequence[str], 
     try:
         _c, _x, before, after, warnings = round_layouts(chart, original, updated, others, log, maint=maint)
     except BerthingError as exc:
-        raise LiveError(str(exc))
+        raise SideError(str(exc))
     res = _berth_result(before, after, f"{os.path.basename(chart)}: "
                         f"{', '.join(map(os.path.basename, original))} vs {', '.join(map(os.path.basename, updated))}",
                         ["Column", "Original XML", "Updated XML"], "No differences between the two timetables.")
@@ -1380,7 +1380,7 @@ def berthing_round(chart: str, original: Sequence[str], updated: Sequence[str], 
     return res
 
 
-def _berth_result(old, new, title: str, columns: List[str], none: str) -> LiveResult:
+def _berth_result(old, new, title: str, columns: List[str], none: str) -> SideResult:
     from rstools.berthing.compare import ADDED as B_ADDED, CHANGED as B_CHANGED, REMOVED as B_REMOVED, diff, same_cells
     from rstools.berthing.mapping import norm
     changes, _marked = diff(old, new)
@@ -1389,28 +1389,28 @@ def _berth_result(old, new, title: str, columns: List[str], none: str) -> LiveRe
     for c in changes:
         by_berth[(c.sheet, c.berth)].append(c)
     state_of = {B_CHANGED: CHANGED, B_ADDED: ADDED, B_REMOVED: REMOVED}
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     # chart order: by sheet, then by siding location (a sheet with several), then by berth
     for (sheet, berth), cs in sorted(by_berth.items(), key=lambda kv: (kv[0][0], kv[1][0].rank, kv[0][1])):
         kinds = {c.kind for c in cs}
         state = state_of[next(iter(kinds))] if len(kinds) == 1 else CHANGED
-        rows = [(c.col, 1, LiveRow([c.column or "-", c.old, c.new], state_of.get(c.kind, CHANGED))) for c in cs]
-        rows += [(col, 0, LiveRow([head, text, text], SAME))
+        rows = [(c.col, 1, SideRow([c.column or "-", c.old, c.new], state_of.get(c.kind, CHANGED))) for c in cs]
+        rows += [(col, 0, SideRow([head, text, text], SAME))
                  for col, head, text in unchanged.get((norm(sheet), norm(berth)), [])]
         counts = Counter(c.kind for c in cs)
         status = f"{plural(len(cs), 'cell')}: " + ", ".join(f"{counts[k]} {k.lower()}" for k in (B_CHANGED, B_ADDED,
                                                                                               B_REMOVED) if counts[k])
         place = cs[0].section                                   # the location, on a sheet that has several
-        items.append(LiveItem(f"{sheet}|{berth}", f"{sheet} – {place}" if place else sheet, berth, state,
+        items.append(SideItem(f"{sheet}|{berth}", f"{sheet} – {place}" if place else sheet, berth, state,
                               status, [r for _o, _k, r in sorted(rows, key=lambda t: (t[0], t[1]))],
                               [f"{c.column}: {c.kind.lower()} ({c.old or '-'} -> {c.new or '-'})" for c in cs],
                               len(items)))
-    return LiveResult(title, columns, items, [] if items else [none])
+    return SideResult(title, columns, items, [] if items else [none])
 
 
 # --------------------------------------------------------------------------- unit reports
 def unit_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
-               pack: Optional[dict] = None) -> LiveResult:
+               pack: Optional[dict] = None) -> SideResult:
     """Unit reports (washes and CETs, depot moves, captive units, fuel) of two plans, row by row, matched as in
     the unit report comparison: the reports, days, operators and fleets chosen on the Stats Pack tab."""
     from rstools.statspack.engine import PlanInputs, unit_report_list, load_plan
@@ -1421,25 +1421,25 @@ def unit_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
     log("Following units in both plans...")
     old_reps, w_old = unit_report_list(old, opts, which, True)
     new_reps, w_new = unit_report_list(new, opts, which, True)
-    return LiveResult(f"Unit reports: {os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
+    return SideResult(f"Unit reports: {os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
                       ["Figure", "Original", "Updated"], _report_items(old_reps, new_reps),
                       [f"Original plan – {w}" for w in w_old] + [f"Updated plan – {w}" for w in w_new])
 
 
 def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: dict, log: Log,
-                   pack: Optional[dict] = None) -> LiveResult:
+                   pack: Optional[dict] = None) -> SideResult:
     """The capacity report of two plans, row by row, for the group, corridor or journey (and time window, seating /
     standing choice) chosen on the Stats Pack tab - the same trains and figures as its 'compare two timetables'
     capacity report."""
     from rstools.statspack.engine import PlanInputs, StatsPackError, seats_list, load_plan, seats_group
     if not seats:
-        raise LiveError("Choose the capacity report's group, corridor or stations in Stats Pack first.")
+        raise SideError("Choose the capacity report's group, corridor or stations in Stats Pack first.")
     kind = seats.get("kind", "")
     try:
         group = seats_group(kind, seats.get("groups", {}).get(kind, ""), seats.get("corridor_dir", "both"),
                             tuple(seats.get("journey", ("", ""))))
     except StatsPackError as exc:
-        raise LiveError(str(exc))
+        raise SideError(str(exc))
     window = (seats.get("station", ""), seats.get("from", ""), seats.get("to", "")) if seats.get("window") else None
     direction = seats.get("direction", "both")
     if window and kind == "Station to station":
@@ -1454,19 +1454,19 @@ def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: di
         old_reps, _f0, w_old, _g0, _w0 = seats_list(old, opts, group, *args)
         new_reps, _f1, w_new, grp, _w1 = seats_list(new, opts, group, *args)
     except StatsPackError as exc:
-        raise LiveError(str(exc))
-    return LiveResult(f"Capacity ({grp.label}): {os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
+        raise SideError(str(exc))
+    return SideResult(f"Capacity ({grp.label}): {os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
                       ["Figure", "Original", "Updated"], _report_items(old_reps, new_reps),
                       [f"Original plan – {w}" for w in w_old] + [f"Updated plan – {w}" for w in w_new])
 
 
-def _report_items(old_reps, new_reps, nkeys_of: Optional[Callable[[str], int]] = None) -> List[LiveItem]:
+def _report_items(old_reps, new_reps, nkeys_of: Optional[Callable[[str], int]] = None) -> List[SideItem]:
     """Each row of each report of two plans, matched by its key columns as the report comparison does
     (rstools.statspack.report_compare; `nkeys_of(report name)` for reports it does not list), as one item with its
     figures side by side."""
     from rstools.statspack.report_compare import SKIP, SPEC, keyed_rows
     by_old = {r.name: r for r in old_reps}
-    items: List[LiveItem] = []
+    items: List[SideItem] = []
     for rep in new_reps:
         if rep.name == "Notes":
             continue
@@ -1489,10 +1489,10 @@ def _report_items(old_reps, new_reps, nkeys_of: Optional[Callable[[str], int]] =
                 st = ADDED if ra is None else REMOVED if rb is None else (SAME if va == vb else CHANGED)
                 if st == CHANGED:
                     diff.append(head)
-                rows.append(LiveRow([head, "" if va is None else str(va), "" if vb is None else str(vb)], st))
+                rows.append(SideRow([head, "" if va is None else str(va), "" if vb is None else str(vb)], st))
             state = ADDED if ra is None else REMOVED if rb is None else (CHANGED if diff else SAME)
             status = {ADDED: "Only in the updated", REMOVED: "Only in the original", SAME: "No change"}.get(
                 state, ", ".join(diff) + " changed")
             label = " / ".join(str(x) for x in k[:nkeys] if x not in (None, "")) or "(row)"
-            items.append(LiveItem(f"{rep.name}|{k}", rep.name, label, state, status, rows, [], len(items)))
+            items.append(SideItem(f"{rep.name}|{k}", rep.name, label, state, status, rows, [], len(items)))
     return items

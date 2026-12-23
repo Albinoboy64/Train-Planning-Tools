@@ -116,22 +116,22 @@ def test_a_damaged_saved_settings_state_or_colour_is_checked(tmp_path, monkeypat
 def test_live_confirmation_survives_a_view_option_change():
     """Ticking 'check header/timing differences' or error checking on / off changes how a train is marked,
     not its details: its confirmation stays. A corrected detail still takes the tick off."""
-    from rstools.live import progress as P
-    from rstools.live.model import LiveItem, LiveResult, LiveRow, view
-    it = LiveItem("k", "G", "1A01", "changed", "Time changed", [LiveRow(["Time", "0600", "0610"], "changed")])
+    from rstools.sidebyside import progress as P
+    from rstools.sidebyside.model import SideItem, SideResult, SideRow, view
+    it = SideItem("k", "G", "1A01", "changed", "Time changed", [SideRow(["Time", "0600", "0610"], "changed")])
     confirmed = {"k": P.fingerprint(it)}
-    marked_other_way = LiveItem("k", "G", "1A01", "same", "No change", [LiveRow(["Time", "0600", "0610"])])
+    marked_other_way = SideItem("k", "G", "1A01", "same", "No change", [SideRow(["Time", "0600", "0610"])])
     assert P.reconcile(confirmed, [marked_other_way]) == (confirmed, set())
-    paired = view(LiveResult("t", ["F", "A", "B"], [it]), check=False).items[0]
+    paired = view(SideResult("t", ["F", "A", "B"], [it]), check=False).items[0]
     assert P.reconcile(confirmed, [paired]) == (confirmed, set())
-    fixed = LiveItem("k", "G", "1A01", "same", "No change", [LiveRow(["Time", "0610", "0610"])])
+    fixed = SideItem("k", "G", "1A01", "same", "No change", [SideRow(["Time", "0610", "0610"])])
     assert P.reconcile(confirmed, [fixed]) == ({}, {"k"})
 
 
 def test_live_confirmation_saved_before_3_38_6_still_accepted():
-    from rstools.live import progress as P
-    from rstools.live.model import LiveItem, LiveRow
-    it = LiveItem("k", "G", "1A01", "same", "No change", [LiveRow(["Time", "0600", "0600"])])
+    from rstools.sidebyside import progress as P
+    from rstools.sidebyside.model import SideItem, SideRow
+    it = SideItem("k", "G", "1A01", "same", "No change", [SideRow(["Time", "0600", "0600"])])
     kept, changed = P.reconcile({"k": P._legacy_fingerprint(it)}, [it])
     assert kept == {"k": P.fingerprint(it)} and not changed
 

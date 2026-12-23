@@ -96,6 +96,26 @@ def test_zip_ratio_limit_is_only_over_the_limit(tmp_path, small_limits):
             check_zip(z)
 
 
+def test_a_file_of_many_small_parts_that_grow_is_refused_as_a_whole(tmp_path, small_limits):
+    """Each part is under the size checked for growth, but the whole file is over it and grows too far. Parts that
+    share the same bytes in the file count once."""
+    from rstools.fsutil import UnsafeFileError, check_zip
+    path = make_zip(tmp_path / "w.xlsx", {f"xl/{i}.xml": b"<a>" + b" " * 20000 + b"</a>" for i in range(5)})
+    with zipfile.ZipFile(path) as z:
+        whole = sum(i.file_size for i in z.infolist()) / sum(i.compress_size for i in z.infolist())
+        small_limits(ZIP_RATIO_FROM=50_000, ZIP_RATIO_LIMIT=int(whole) + 1)
+        check_zip(z)                                         # grows less than the limit
+        small_limits(ZIP_RATIO_FROM=200_000, ZIP_RATIO_LIMIT=2)
+        check_zip(z)                                         # grows, but is small
+        small_limits(ZIP_RATIO_FROM=50_000, ZIP_RATIO_LIMIT=int(whole))
+        with pytest.raises(UnsafeFileError, match="unrealistic size"):
+            check_zip(z)
+        small_limits(ZIP_RATIO_FROM=50_000, ZIP_RATIO_LIMIT=int(whole) + 1)
+        z.start_dir = z.infolist()[0].compress_size          # (as if every part were the same bytes)
+        with pytest.raises(UnsafeFileError):
+            check_zip(z)
+
+
 # --------------------------------------------------------------------------- #
 # TEST-08: damaged and oversized PDFs for track maps and TPRs (MED-31)
 # --------------------------------------------------------------------------- #
@@ -332,7 +352,7 @@ def test_a_damaged_rules_index_does_not_crash(monkeypatch, index):
 
 
 def test_damaged_live_progress_file_is_ignored(tmp_path):
-    from rstools.live import progress
+    from rstools.sidebyside import progress
     for text in ("[1, 2", '{"confirmed": 5}', "null", '{"kind": "live_progress", "confirmed": 5, "files": [1]}',
                  '{"kind": "live_progress", "confirmed": {"k": [1]}, "changed": 3, "state": "x"}'):
         path = tmp_path / "p.json"
@@ -349,7 +369,7 @@ def test_damaged_live_progress_file_is_ignored(tmp_path):
 
 def test_audit5_a_progress_file_that_cannot_be_read_is_said_in_plain_words(tmp_path):
     """UI-9: the message carried Python's own words ('Expecting value: line 1 column 1 (char 0)')."""
-    from rstools.live import progress
+    from rstools.sidebyside import progress
     path = tmp_path / "p.json"
     path.write_text("not json", encoding="utf-8")
     with pytest.raises(ValueError) as exc:

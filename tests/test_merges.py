@@ -132,8 +132,9 @@ def test_the_workbook_and_the_check_after_the_merges(tmp_path):
 
 
 def test_side_by_side_lists_the_same_merges(tmp_path, monkeypatch):
-    """Side by side's merge check (rstools.live.adapters.merge_check) shows what the report finds, one item each."""
-    from rstools.live import adapters
+    """Side by side's merge check (rstools.sidebyside.adapters.merge_check) shows what the report finds, one item
+    each."""
+    from rstools.sidebyside import adapters
     monkeypatch.setattr(M, "_crew_turns", lambda: None)
     path = tmp_path / "week.xml"
     path.write_text(week())

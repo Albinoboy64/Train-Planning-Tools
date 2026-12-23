@@ -162,7 +162,7 @@ def test_day_filter_and_batch_names_follow_the_day_tabs(tmp_path):
 
 
 def test_live_view_lists_trains_and_the_berthing_lines(tmp_path):
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
     foot = lambda t: {"MO": [("Platform 14", t)]}
     old = wf.make(str(tmp_path / "a.xlsx"), "victoria", footer=foot("8 387 for 05 05 TO"))
 
@@ -172,7 +172,7 @@ def test_live_view_lists_trains_and_the_berthing_lines(tmp_path):
                 r["plat"] = "13"
     new = wf.make(str(tmp_path / "b.xlsx"), "victoria", edit=edit, footer=foot("8 387 for 05 06 TO"))
     res = adapters.cwn(old, new, None, lambda _m: None)
-    from rstools.live.model import CHANGED
+    from rstools.sidebyside.model import CHANGED
     train = next(i for i in res.items if i.label.startswith("1W92") and i.group.strip() == "MO")
     assert train.state == CHANGED and "Platform" in train.status
     foot_item = next(i for i in res.items if "Berthing Arrangements" in i.label and i.group.strip() == "MO")
@@ -337,7 +337,7 @@ def test_a_class_with_a_sub_class_still_finds_its_road(tmp_path):
 
 
 def test_live_view_shows_berthing_lines_only_in_the_original(tmp_path):
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
     a = wf.make(str(tmp_path / "a.xlsx"), "victoria", footer={"MO": [("Platform 14", "8 387 for 05 05 TO"),
                                                                      ("Platform 9", "EMPTY")]})
     b = wf.make(str(tmp_path / "b.xlsx"), "victoria", footer={"MO": [("Platform 14", "8 387 for 05 05 TO")]})

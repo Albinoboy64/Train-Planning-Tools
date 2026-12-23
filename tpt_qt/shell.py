@@ -265,8 +265,8 @@ class MainWindow(QMainWindow):
             from tpt_qt.timing.tab import TimingTab
             return TimingTab(self)
         if key == "live":
-            from tpt_qt.live.tab import LiveTab
-            return LiveTab(self)
+            from tpt_qt.sidebyside.tab import SideTab
+            return SideTab(self)
         if key == "timetables":
             from tpt_qt.timetables import TimetablesPage
             return TimetablesPage(self)
@@ -313,7 +313,7 @@ class MainWindow(QMainWindow):
 
     def open_task(self, tool: str, mode: str, files: Dict[str, str]) -> bool:
         """Show a tool's page with a task chosen and its boxes filled by key (the files another page ran with, as
-        rstools.live.crosslinks names the boxes), without running it: the planner presses F5. The page's other
+        rstools.sidebyside.crosslinks names the boxes), without running it: the planner presses F5. The page's other
         choices are kept. Not while that page has a run going (False, said in the status line)."""
         if tool not in self.page_of:
             return False
@@ -332,7 +332,7 @@ class MainWindow(QMainWindow):
     def browse_action(self, tool: str, mode: str, files: Dict[str, str]) -> List[Tuple[str, Callable[[], object]]]:
         """The result bar's 'Browse side by side' after a tool's run of a task Side by side also has (`files`: the
         run's boxes by key); none for any other task."""
-        from rstools.live import crosslinks
+        from rstools.sidebyside import crosslinks
         link = crosslinks.for_tool(tool, mode)
         if link is None:
             return []
@@ -342,7 +342,7 @@ class MainWindow(QMainWindow):
     def report_action(self, live_mode: str, files: Dict[str, str]) -> List[Tuple[str, Callable[[], object]]]:
         """Side by side's 'Make the report in Stock Tools...' (or Stats Pack, Timing Tools) after a run (`files`: its
         boxes by key); none for a task with no report."""
-        from rstools.live import crosslinks
+        from rstools.sidebyside import crosslinks
         link = crosslinks.for_live(live_mode)
         if link is None:
             return []

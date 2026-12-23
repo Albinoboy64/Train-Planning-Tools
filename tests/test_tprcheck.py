@@ -191,7 +191,7 @@ def test_a_breach_shows_every_day_it_happens():
 
 
 def test_live_view_rows_show_the_days(monkeypatch):
-    from rstools.live import adapters
+    from rstools.sidebyside import adapters
     import rstools.timetable.engine as engine
     b = T.Breach("Headway", 0, "Alpha to Beta", ("AAA", "BBB"), "1A02XX", "1A00XX", 240, 5.0, 4.0, "rule", "TPR",
                  (0, 1, 2, 3, 4))

@@ -1,8 +1,8 @@
 """Side by side's route pane in Qt (shown with 'Train route' ticked): the picked train's whole planned journey from an
 Attune XML - a strip of its timing points with the train where the plan has it, and a table of every point with its
 times, platform, line and path, junctions marked - at a time picked on the slider or in real time. The reading is
-rstools.trackmap.route and every rule (rows, states, the strip's layout, stepping) is rstools.live.routeview, as in
-the shared rules; this only draws."""
+rstools.trackmap.route and every rule (rows, states, the strip's layout, stepping) is rstools.sidebyside.routeview, as
+in the shared rules; this only draws."""
 from __future__ import annotations
 
 import os
@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, Q
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.filetypes import dialog_filter
-from rstools.live import routeview
+from rstools.sidebyside import routeview
 from tpt_qt import workers
 
 
@@ -83,7 +83,7 @@ class Strip(QWidget):
 class RoutePane(QWidget):
     def __init__(self, tab) -> None:
         super().__init__(tab)
-        self.tab = tab                       # the LiveTab (its files, the window's options, the track map)
+        self.tab = tab                       # the SideTab (its files, the window's options, the track map)
         self.setAccessibleName("Train route")
         self.routes: List[Any] = []
         self.route: Any = None

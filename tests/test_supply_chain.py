@@ -1011,7 +1011,7 @@ def test_each_files_time_and_the_slowest_tests_come_from_the_reports():
 def test_audit5_the_flaky_hunt_takes_every_file_that_drives_the_window():
     import flaky_hunt as fh
     got = fh.window_tests()
-    assert {"tests/test_qt_shell.py", "tests/test_overhaul_live.py", "tests/test_choices_stock.py",
+    assert {"tests/test_qt_shell.py", "tests/test_overhaul_sidebyside.py", "tests/test_choices_stock.py",
             "tests/test_choices_timing.py"} <= set(got) and "tests/test_clock.py" not in got and len(got) > 30
 
 

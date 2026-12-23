@@ -462,12 +462,13 @@ def check_zip(z, name: str = "", most_bytes: int = 0, what: str = "Office file")
     if len(infos) > limits.get("ZIP_MAX_ENTRIES"):
         raise UnsafeFileError(f"'{zname}' holds {len(infos):,} parts, far more than any real {what}, so it was "
                               f"not opened. It may be damaged or not a genuine {what}.")
-    total = 0
+    total = packed = 0
     for info in infos:
         if info.flag_bits & 0x1:
             raise UnsafeFileError(f"'{zname}' is password-protected (encrypted), so it could not be opened. Save "
                                   "a copy without a password and use that.")
         total += info.file_size
+        packed += info.compress_size
         ratio = info.file_size / max(info.compress_size, 1)
         if info.file_size > part or (info.file_size > big and ratio > most):
             raise UnsafeFileError(f"'{os.path.basename(str(z.filename))}' unpacks to an unrealistic size "
@@ -476,6 +477,11 @@ def check_zip(z, name: str = "", most_bytes: int = 0, what: str = "Office file")
     if total > whole:
         raise UnsafeFileError(f"'{os.path.basename(str(z.filename))}' unpacks to over {limits.size_text(whole)}, so "
                               "it was not opened.")
+    if not name:
+        packed = min(packed, z.start_dir)                  # (parts that overlap in the file: only its real size counts)
+    if total > big and total / max(packed, 1) > most:      # (many parts, each small enough by itself)
+        raise UnsafeFileError(f"'{zname}' unpacks to an unrealistic size ({total // (1024 * 1024)} MB, over {most} "
+                              f"times its size), so it was not opened. It may be damaged or not a genuine {what}.")
 
 
 def zip_read(z, name: str) -> bytes:

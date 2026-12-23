@@ -6,12 +6,14 @@ jobs do."""
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QScrollArea, QWidget
 
 from rstools import formats, run_texts
-from tpt_qt.widgets import set_enabled
+from tpt_qt.widgets import FileBox, set_enabled
 
 RUN_GOING = "A run is in progress."
 TASK_LOCKED = "A run is in progress. Stop it, or let it finish, to choose another task."
@@ -31,6 +33,33 @@ class RunPage:
     window_: Any
     running: bool = False
     _started: float = 0.0
+
+    def file_keys(self, output: Optional[FileBox] = None) -> None:
+        """Alt+F goes to the first file box the task shows and Alt+O to the output folder (UI-27; the page's own
+        keys, in menus.PAGE_SHORTCUTS: the track map uses Alt+F for its own box)."""
+        page = cast(QWidget, self)
+
+        def first() -> None:
+            shown = [b for b in page.findChildren(FileBox) if b is not output and b.isVisibleTo(page) and b.isEnabled()]
+            if shown:                                          # (the highest on the page, then the furthest left)
+                at = {b: b.mapTo(page, QPoint(0, 0)) for b in shown}
+                self._go_to(min(shown, key=lambda b: (at[b].y(), at[b].x())))
+        keys = [("Alt+F", first)]
+        if output is not None:
+            keys.append(("Alt+O", lambda: self._go_to(output)))
+        for key, fn in keys:
+            QShortcut(QKeySequence(key), page).activated.connect(fn)
+
+    @staticmethod
+    def _go_to(box: FileBox) -> None:
+        """The keyboard focus in the box, its text selected as Tab does, scrolled into view."""
+        box.edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        box.edit.selectAll()
+        above = box.parentWidget()
+        while above is not None:
+            if isinstance(above, QScrollArea):
+                above.ensureWidgetVisible(box)
+            above = above.parentWidget()
 
     def begin_run(self, status: str = "") -> None:
         """The page while a run goes: run and the task list greyed (saying why), Stop ready, the log and progress

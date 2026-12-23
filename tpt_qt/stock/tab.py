@@ -195,6 +195,7 @@ class StockTab(RunPage, QWidget):
         right.addWidget(self.cats_card)
         right.addStretch(1)
         outer.addWidget(self._build_run())
+        self.file_keys(self.out_dir)
         enter_runs(self.run, self.orig, self.upd, self.util, *[b for bs in self.berth_boxes.values() for b in bs],
                    self.issue, self.timetable, self.out_dir, self.out_name, self.book["timetable"],
                    self.book["services"], self.book["label"], self.merge_box)
@@ -973,15 +974,22 @@ class StockTab(RunPage, QWidget):
         self._boxes_changed()
 
     def _place_cards(self) -> None:
-        """The Options card in the column the task puts it in (stock_state.columns): on the left between the input
-        and the output, or on the right when the task has no list or table there; one column when it has neither."""
+        """The Options and Output cards in the columns the task puts them in (stock_state.columns): the options on the
+        left under the input, or on the right when the task has no list or table there; the output last on the left,
+        or above a comparison's change types; one column when nothing is on the right."""
         left, right = stock_state.columns(self.mode(), self.operator.value() or "SNGX")
         cols = self.page_scroll
+        out_right = "output" in right
+        to, off = (cols.right, cols.left) if out_right else (cols.left, cols.right)
+        if to.indexOf(self.out_card) < 0:
+            off.removeWidget(self.out_card)
+            to.insertWidget(0 if out_right else to.count() - 1, self.out_card)     # (above the column's stretch)
         on_right = "options" in right
         here, there = (cols.right, cols.left) if on_right else (cols.left, cols.right)
         if here.indexOf(self.opts_card) < 0:
             there.removeWidget(self.opts_card)
-            here.insertWidget(here.count() - 1 if on_right else here.indexOf(self.out_card), self.opts_card)
+            at = here.indexOf(self.out_card)                                        # (above the output, if it is here)
+            here.insertWidget(here.count() - 1 if on_right or at < 0 else at, self.opts_card)
         self.opts_card.setVisible(on_right or "options" in left)
         one = not right
         self.right_col.setVisible(not one)
@@ -1756,7 +1764,7 @@ class StockTab(RunPage, QWidget):
     # ================================================================================================ runs
     def file_box(self, key: str) -> Optional[FileBox]:
         """A file box by its key: 'original', 'updated', 'util', or 'berth:0', 'berth:1'... (the berthing task's
-        boxes in the order BERTH_MODES lists them; rstools.live.crosslinks uses the same keys)."""
+        boxes in the order BERTH_MODES lists them; rstools.sidebyside.crosslinks uses the same keys)."""
         if key.startswith("berth:"):
             boxes = self.berth_boxes.get(self.mode(), [])
             i = int(key.split(":")[1])

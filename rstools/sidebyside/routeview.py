@@ -1,4 +1,4 @@
-"""Side by side's train route, right-click menu and own window: the rules the window (tpt_qt.live)
+"""Side by side's train route, right-click menu and own window: the rules the window (tpt_qt.sidebyside)
 follows. Which Attune XML a route is read from, the route
 table's rows, which rows the train has passed, the status line, the strip's layout (what is drawn where), stepping
 between timing points, the list's right-click menu, and where the window of its own opens.
@@ -255,7 +255,7 @@ class MenuItem:
 def list_menu(item, confirmed: bool, xml: str, own_xmls: bool, placed: bool = False,
               route: bool = True) -> List[MenuItem]:
     """The train list's right-click menu for a row: its route, the track map, confirming and copying. `placed`:
-    some of the task's items say where they are (LiveItem.where), so they can be marked on the network. `route`:
+    some of the task's items say where they are (SideItem.where), so they can be marked on the network. `route`:
     the task offers the Train route (choices.route_shown), else its item is greyed."""
     from rstools.trackmap.route import item_hint
     code = item_hint(item.label, item.key)[0]

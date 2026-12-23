@@ -131,6 +131,7 @@ class StatsTab(RunPage, QWidget):
         right.addStretch(1)
         outer.addWidget(self._build_run())
         enter_runs(self.run, *self.boxes.values(), *self.extra_boxes.values(), self.out.folder, self.out.name)
+        self.file_keys(self.out.folder)
         self._even_buttons()
 
     def _even_buttons(self) -> None:

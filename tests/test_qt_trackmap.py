@@ -1478,10 +1478,10 @@ def test_stabling_a_units_day_and_live_view_marks_on_the_network(page, qtbot, wo
     """Show > Network: units stabled overnight counts each place's units; a train's menu shows one unit's whole
     day, its train picked as the time moves; Side by side's items are marked at their places (the XML read first when
     the map has none), with a card, and taken off again."""
-    from rstools.live.model import CHANGED, ISSUE, LiveItem
-    items = [LiveItem("a", "Brighton", "1A01", ISSUE, "Too long for the platform", where=("Brighton",)),
-             LiveItem("b", "Brighton", "1A02", CHANGED, "Platform changed", where=("BRGHTN",)),
-             LiveItem("c", "Nowhere", "1A03", CHANGED, "Moved", where=("Not a place",))]
+    from rstools.sidebyside.model import CHANGED, ISSUE, SideItem
+    items = [SideItem("a", "Brighton", "1A01", ISSUE, "Too long for the platform", where=("Brighton",)),
+             SideItem("b", "Brighton", "1A02", CHANGED, "Platform changed", where=("BRGHTN",)),
+             SideItem("c", "Nowhere", "1A03", CHANGED, "Moved", where=("Not a place",))]
     page.show_marks(items)                                     # no XML yet: it says what to do
     assert "Attune XML" in page.status.text()
     page.show_marks(items, str(world / "plan.xml"))           # the task's XML: read, then marked
