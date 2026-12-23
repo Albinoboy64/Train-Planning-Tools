@@ -83,7 +83,9 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
         if ext in NATIVE_EXT:
             from rstools.fsutil import check_office_file
             check_office_file(path)     # refuse a 'zip bomb' before unpacking
-            wb = _load_native(path, read_only, rich_text, progress, formulas)
+            from rstools import quietgc
+            with quietgc.held(keep=False):         # (a sixth of a big CWN's reading was the garbage collector)
+                wb = _load_native(path, read_only, rich_text, progress, formulas)
             wb.template = False         # a template's content becomes an ordinary workbook: outputs are .xlsx
             return wb
         if ext == ".xls":

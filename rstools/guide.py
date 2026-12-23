@@ -1389,8 +1389,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the week, station and booked time (within 2 minutes), so a train retimed or given a new headcode'
              ' in the new plan has no count. In a time window arriving at a station, the load is the one leaving'
              " the stop before. GTR caps a count at the full capacity, so 100% means at least full. A period's"
-             ' file is about 120 MB and takes about a minute and a quarter to read; it is read again only when it'
-             ' changes. The data is licensed for internal use only, so keep it out of anything shared outside GTR.'),
+             ' file is about 120 MB and takes about a minute and a quarter to read; what was read is kept in the'
+             " app's data"
+             ' folder on this PC (never shared, backed up or sent to other copies), so it is read again only when it'
+             ' changes or the app is updated. The data is licensed for internal use only, so keep it'
+             ' out of anything shared outside GTR.'),
             ('• PTAC archive (optional): days of the Passenger Train Allocation and Consist archive from the Rail'
              " Data Marketplace (OpenTrainTimes' product: one file a day, e.g. passenger-consist-20261203.log.gz,"
              " about 60 MB). It records which units formed each train as it ran, from GTR's allocations. With one"

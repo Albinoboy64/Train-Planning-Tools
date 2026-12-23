@@ -69,15 +69,15 @@ def _used_range(xml: str) -> str:
     return f"A1:{letters}{rows}"
 
 
-def ignore_text_numbers(xml: str) -> str:
-    """The sheet XML with numbers stored as text not flagged over the used range (left as it is if it already
-    says)."""
+def ignore_text_numbers(xml: str, used: str = "") -> str:
+    """The sheet XML with numbers stored as text not flagged over the used range (`used` when the writer knows it:
+    else every cell is looked at to find it; left as it is if it already says)."""
     if "<ignoredErrors" in xml:
         return xml
     m = _AFTER_IGNORED.search(xml, xml.rfind("</sheetData>") + 1)
     if m is None:
         return xml
-    tag = f'<ignoredErrors><ignoredError sqref="{_used_range(xml)}" numberStoredAsText="1"/></ignoredErrors>'
+    tag = f'<ignoredErrors><ignoredError sqref="{used or _used_range(xml)}" numberStoredAsText="1"/></ignoredErrors>'
     return xml[:m.start()] + tag + xml[m.start():]
 
 
@@ -259,6 +259,13 @@ def trim_unused_formatting(ws, keep_visible: bool = True):
 
 
 def save_workbook(wb, path: str, progress=None, trim: str = "visible", fit: bool = True):
+    """_save_workbook, with the garbage collector held off (it was a sixth of a big CWN's saving)."""
+    from rstools import quietgc
+    with quietgc.held(keep=False):
+        _save_workbook(wb, path, progress, trim, fit)
+
+
+def _save_workbook(wb, path: str, progress, trim: str, fit: bool):
     """Save an openpyxl workbook straight into the tidy form Excel opens without complaint.
     openpyxl writes it uncompressed in memory; it is then fixed up and compressed once, on all
     cores (instead of compressing, re-reading and compressing again).
@@ -302,6 +309,17 @@ def save_workbook(wb, path: str, progress=None, trim: str = "visible", fit: bool
         progress(1.0)                    # before the file is written: a stop raised here leaves no file behind
     with zipfile.ZipFile(buf) as zin:
         write_zip(path, _fixed_parts(zin, keep_calc=bool(own)))
+
+
+def save_written(wb, path: str) -> None:
+    """Save a workbook made a row at a time (openpyxl's write_only) in the same tidy form (audit 5: its texts were
+    each written in full, not once in a shared table). `path` is a temporary file of the caller's."""
+    from rstools import quietgc
+    buf = io.BytesIO()
+    with quietgc.held(keep=False):
+        wb.save(buf)
+        with zipfile.ZipFile(buf) as zin:
+            write_zip(path, _fixed_parts(zin))
 
 
 def _fixed_parts(zin: zipfile.ZipFile, keep_calc: bool = False):

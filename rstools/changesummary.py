@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools import trainchange as TC
-from rstools.naming import agree, plural
+from rstools.naming import agree, natural_key, plural
 from rstools.clock import clock as _hhmm
 from rstools.days import weekdays_text
 
@@ -694,7 +694,8 @@ def knock_on(items: Sequence[Item], old: Dict[int, _Work], new: Dict[int, _Work]
             n, o = new.get(wd), old.get(wd)
             if n is None:
                 continue
-            for key in n.of_train.get(it.headcode, set()):
+            # (in order: a set's own changes from run to run, and so did which lines the document had room for)
+            for key in sorted(n.of_train.get(it.headcode, set()), key=natural_key):
                 diagrams.add(key)
                 if o is None or o.trains_of.get(key) != n.trains_of.get(key):
                     changed.add(key)

@@ -325,6 +325,10 @@ def _Deferred(make):
 _DEFERRED = None
 
 
+MEASURE_ROWS = 400                      # rows of a PDF table measured at a time
+COMMON = 8                              # the first of a PDF table's styles, the same for every row
+
+
 def _pdf_table(sec: Section, width: float, colors, LongTable, TableStyle, Paragraph, ParagraphStyle):
     from rstools import cancel
     cancel.check()                                # (Stop ends a long write, a table at a time)
@@ -355,15 +359,19 @@ def _pdf_table(sec: Section, width: float, colors, LongTable, TableStyle, Paragr
         cmds.append(("BACKGROUND", start, end, colors.HexColor("#" + colour)))
     for r in sec.bold_rows:
         cmds.append(("FONT", (0, r + 1), (-1, r + 1), "Helvetica-Bold", size))
-    table = LongTable(data, colWidths=widths, repeatRows=1)
-    table.setStyle(TableStyle(cmds))
     # every row's height worked out once and given to the table: otherwise each page split works out the
-    # heights of all the rows still to come again (minutes for a stats pack of thousands of pages)
-    table.wrap(width, 1e12)
-    heights = list(getattr(table, "_rowHeights", None) or [])
-    if len(heights) == len(data) and None not in heights:
-        table = LongTable(data, colWidths=widths, rowHeights=heights, repeatRows=1)
-        table.setStyle(TableStyle(cmds))
+    # heights of all the rows still to come again (minutes for a stats pack of thousands of pages). Worked out
+    # MEASURE_ROWS at a time, as reportlab's own time for it grows with the square of the rows; a row's height
+    # hangs on its own text and type size alone, which every piece has the same
+    heights: List[Optional[float]] = []
+    for at in range(0, len(data), MEASURE_ROWS):
+        piece = LongTable(data[at:at + MEASURE_ROWS], colWidths=widths)
+        piece.setStyle(TableStyle(cmds[:COMMON]))
+        piece.wrap(width, 1e12)
+        heights += list(getattr(piece, "_rowHeights", None) or [])
+    known = len(heights) == len(data) and None not in heights
+    table = LongTable(data, colWidths=widths, rowHeights=heights if known else None, repeatRows=1)
+    table.setStyle(TableStyle(cmds))
     return table
 
 

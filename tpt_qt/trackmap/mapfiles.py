@@ -5,11 +5,11 @@ set on the class there, so `self` is the page."""
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING, Sequence
 
 from PySide6.QtWidgets import QMessageBox
 
+from rstools.fsutil import there
 from tpt_qt import workers
 from tpt_qt.trackmap.common import (
     TITLE, _UPKEEP, _stopped_text)
@@ -115,7 +115,7 @@ def _ask_regenerate(self: MapPage) -> None:
 
 def _ask_trim(self: MapPage) -> None:
     xml = self.xml.text().strip()
-    if not os.path.isfile(xml):
+    if not there(xml):
         self.tell("Choose the Attune XML first: the maps are trimmed to the pages its trains use.")
         return
     vpt = [self._vpt] if self._vpt else []

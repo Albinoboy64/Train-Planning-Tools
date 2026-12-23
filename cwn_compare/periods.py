@@ -70,16 +70,24 @@ class Diff:
 # --------------------------------------------------------------------------- #
 # Reading
 # --------------------------------------------------------------------------- #
-def read_period(path: str, progress: Callable[[float], None] = lambda f: None) -> Period:
-    """A TRENT CWN and its period: the name and dates on its cover (rows 3 and 4 of the first tab)."""
+def read_period(path: str, progress: Callable[[float], None] = lambda f: None, formats: bool = True) -> Period:
+    """A TRENT CWN and its period: the name and dates on its cover (rows 3 and 4 of the first tab). formats=False: a
+    period whose looks are not copied (all but the base) is read for its trains alone, in a fraction of the memory."""
     from .days import coverage
     from .loader import LoadError, load_any
     from .model import parse_workbook
     try:
-        wb = load_any(path, progress=progress)
+        wb = load_any(path, read_only=not formats, progress=progress)
     except LoadError as exc:
         raise PeriodsError(str(exc)) from exc
-    model = parse_workbook(wb)
+    try:
+        return _period_of(path, wb, parse_workbook(wb), coverage)
+    finally:
+        if not formats:
+            wb.close()                            # (its tabs' names stay)
+
+
+def _period_of(path: str, wb, model, coverage) -> Period:
     if not model.sheets:
         raise PeriodsError(f"No CWN location tabs (with an ID / TIME heading row) were found in "
                            f"'{os.path.basename(path)}'.")
@@ -345,8 +353,11 @@ def _built(tabs, cover: Set[int], folder: str, name: str):
     from .model import parse_workbook
     path = os.path.join(folder, name + ".xlsx")
     X.write([t for t in tabs if t.blocks], frozenset(cover), [""], path)
-    wb = load_any(path)
-    return parse_workbook(wb), wb
+    wb = load_any(path, read_only=True)                # (its trains and tab names are used, never its formats)
+    try:
+        return parse_workbook(wb), wb
+    finally:
+        wb.close()
 
 
 def _onto(diffs: List[Diff], against_sm, sm, cover: Set[int]) -> Tuple[List[Diff], int]:
@@ -493,8 +504,9 @@ class _Writer:
 
     def save(self, path: str):
         from rstools.fsutil import atomic_new_path
+        from rstools.xlsave import save_written
         with atomic_new_path(path) as tmp:     # never over a file that appeared meanwhile, never half-written
-            self.wb.save(tmp)
+            save_written(self.wb, tmp)
 
 
 def _code(days: Set[int], cover: Set[int]) -> str:
@@ -591,7 +603,7 @@ def combine(base_path: str, other_paths: Sequence[str], names: Optional[Sequence
                     use = reorder_cwn(path, temp, f"period {n}", merge=True)["path"] or path   # '': in order
                 except ReorderError as exc:
                     raise PeriodsError(str(exc)) from exc
-            periods.append(read_period(use))
+            periods.append(read_period(use, formats=n == 0))
             periods[-1].path = path
     finally:
         if temp:

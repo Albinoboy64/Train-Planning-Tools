@@ -41,7 +41,8 @@ def open_read(path: str) -> Any:
     return _reader_class()(path, "rb")
 
 
-def open_write(target: Union[str, IO[bytes]]) -> Any:
-    """A .json.zst file (a path, or a file already open for writing) to write bytes to."""
+def open_write(target: Union[str, IO[bytes]], level: int = LEVEL) -> Any:
+    """A .json.zst file (a path, or a file already open for writing) to write bytes to. level: a low one for a file
+    made while the planner waits."""
     from compression import zstd
-    return zstd.ZstdFile(target, "wb", level=LEVEL)
+    return zstd.ZstdFile(target, "wb", level=level)

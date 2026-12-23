@@ -2722,3 +2722,45 @@ def test_audit5_the_last_minutes_records_are_kept_as_the_app_closes(qtbot, tmp_p
     monkeypatch.setattr(model, "keep", slow)
     feed.stop(closing=True)
     assert kept == [m]
+
+
+def test_a_train_is_followed_stepped_and_let_go(page, qtbot, world):
+    """(Audit 5, CI-7: following and comparing were hardly tested.)"""
+    _shown(page, qtbot, world)
+    route = page._routes[0]
+    page.follow_box.setCurrentText("no headcode here!")
+    page._follow_picked()
+    assert "Type a headcode" in page.follow_label.text() and page.following is None
+    page.follow_box.setCurrentText(route.headcode)               # by its headcode: looked for in the XML
+    page._follow_picked()
+    qtbot.waitUntil(lambda: page.following is not None or bool(_told(page)), timeout=30000)
+    assert not _told(page), _told(page)
+    assert page.following.headcode == route.headcode and page.stop_button.isEnabled()
+    assert page.follow_label.text().startswith("Following ") or route.headcode in page.follow_label.text()
+    qtbot.waitUntil(lambda: page.view is not None, timeout=30000)
+    page.set_time(page.following.start + 60)
+    page._follow_check()
+    before = page.t
+    page.step(1)
+    assert page.t >= before
+    page.stop_following()
+    assert page.following is None and not page.stop_button.isEnabled() and page.follow_label.text() == ""
+    page.show_train(str(world / "plan.xml"), "9Z99", follow=True)            # a train the plan has not
+    qtbot.waitUntil(lambda: bool(_told(page)), timeout=30000)
+    assert "9Z99" in _told(page) and page.following is None
+
+
+def test_a_train_is_compared_between_two_plans_on_the_map(page, qtbot, world):
+    _shown(page, qtbot, world)
+    route = page._routes[0]
+    xml = str(world / "plan.xml")
+    page.compare_train(xml, str(world / "gone.xml"), route.headcode)
+    assert "could not be found" in _told(page) and page.compare is None
+    page.compare_train(xml, xml, route.headcode)
+    qtbot.waitUntil(lambda: page.compare is not None, timeout=30000)
+    assert page.stop_button.text() == "Stop comparing" and page.following is not None
+    qtbot.waitUntil(lambda: page.view is not None, timeout=30000)
+    page.set_time(page.compare.start + 60)
+    assert isinstance(page._ghost_trains(), list) and "Original as a pale ghost" in page.follow_label.text()
+    page.stop_following()
+    assert page.compare is None and page.stop_button.text() == "Stop following"

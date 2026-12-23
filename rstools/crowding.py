@@ -1400,7 +1400,7 @@ def run_check(q: Query, key: str = "", log: Log = lambda m: None, progress: Prog
         if not os.path.isfile(path):
             raise CrowdingError(f"{os.path.basename(path)} was not found. Choose the loading file again.")
         try:
-            books.append(filecache.remember(LD.read_file, path))
+            books.append(filecache.remember(LD.read_or_kept, path))
         except LD.LoadingsError as exc:
             raise CrowdingError(str(exc)) from None
     firsts = [b.first for b in books if b.first]

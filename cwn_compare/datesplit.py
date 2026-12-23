@@ -358,6 +358,9 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     model = parse_workbook(wb)
     if not model.sheets:
         raise SplitError("No CWN location tabs (with an ID / TIME heading row) were found in this file.")
+    from .writer import remove_hyperlinks
+    remove_hyperlinks(wb)               # (the headcodes' links between tabs: copied to every part's tabs, 650,000 of
+    #                                      them made the file slow to open; the owner's choice, 23 Dec 2026)
     progress(0.6, "Matching trains to the diagrams...")
     from .days import coverage
     cover, assumed = coverage(model, path)
@@ -458,6 +461,7 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
     from rstools.naming import output_stem
     from rstools.xlsave import save_workbook
     from .loader import LoadError, load_any
+    from .writer import remove_hyperlinks
     folder = output_folder(out_dir)
     stem = output_stem(name) or default_stem(path)
     outs: List[str] = []
@@ -469,6 +473,8 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
         progress(0.65 + 0.3 * k / len(groups), f"Saving the {s.label()} copy...")
         try:
             book = wb if k == 0 else load_any(path)
+            if k:
+                remove_hyperlinks(book)
         except LoadError as exc:
             raise SplitError(str(exc)) from exc
         for title in changed:

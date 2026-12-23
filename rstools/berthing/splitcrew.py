@@ -39,10 +39,23 @@ class Crew:
     signs: Dict[str, Set[str]] = field(default_factory=dict)    # depot -> route codes its turns sign (SNGX prints)
     routes: Dict[str, str] = field(default_factory=dict)        # route code -> its route (D006-B)
     turns: List[dict] = field(default_factory=list)             # crew_turns rows (each turn version, its work)
+    _trains: Dict[str, List[tuple]] = field(default_factory=dict, repr=False, compare=False)     # (see by_train)
+    _filed: int = field(default=-1, repr=False, compare=False)
 
     @property
     def read(self) -> bool:
         return bool(self.work)
+
+    def by_train(self, headcode: str) -> List[tuple]:
+        """A headcode's work rows, each with its days and the time it is joined, in the list's order. Filed by
+        headcode once: every changed train looked through all of a compendium's 20,000 rows (audit 5)."""
+        if self._filed != len(self.work):
+            self._trains.clear()
+            for r in self.work:
+                self._trains.setdefault(str(r.get("Train", "")).upper()[:4], []).append(
+                    (r, _days(r.get("Days", "")), work_secs(r.get("Joins at", ""))))
+            self._filed = len(self.work)
+        return self._trains.get(headcode, [])
 
 
 def load_crew(where=None) -> Crew:
@@ -91,9 +104,8 @@ def _within(secs: Optional[int], run: Optional[TC.Run]) -> bool:
 def turns_of(crew: Crew, headcode: str, days: Sequence[int], run: Optional[TC.Run]) -> List[dict]:
     """The crew work rows (trains worked) of a train: its headcode (four characters, as the prints write it), on
     any of `days`, joined while it runs."""
-    hc = headcode[:4].upper()
-    return [r for r in crew.work if str(r.get("Train", "")).upper()[:4] == hc and _days(r.get("Days", "")) & set(days)
-            and _within(work_secs(r.get("Joins at", "")), run)]
+    wanted = set(days)
+    return [r for r, on, joined in crew.by_train(headcode[:4].upper()) if on & wanted and _within(joined, run)]
 
 
 class Parts:

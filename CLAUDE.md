@@ -466,7 +466,8 @@ them in new text; `CHANGELOG.md` has the detail.
 - Rebuild the capacity report's station codes for GTR's loadings (writes `rstools/statspack/crs.json.gz`, CRS ->
   TIPLOCs, with the TIPLOCs of the same STANOX that have no CRS of their own; from Network Rail's CORPUS, data feeds
   licence, credited in the notices): `python -m rstools.statspack.loadings CORPUS.json[.gz]`. GTR's loading files
-  themselves are for internal use only: never commit or ship one.
+  themselves are for internal use only: never commit or ship one. What was read of one is kept in the data folder's
+  `loadings` (5.0.27, the owner's choice: on that PC only, so never in a backup, the file exchange or a release).
 - Rebuild the built-in train service codes (writes `rstools/livefeed/service_codes.json.gz`, from Network Rail's
   CORPUS Train Service Codes on the Rail Data Marketplace):
   `python -m rstools.livefeed.servicecodes TSCyyyymmdd.xml.gz`
