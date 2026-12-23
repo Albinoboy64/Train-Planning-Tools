@@ -445,6 +445,17 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.25** - Fixes from the full audit of 5.0.24
+* **CWN comparison** (and Side by side): a train with no DAYS that is split into day versions, or the other way round, is compared with them; its changes were missing. An original CWN with no LOC column no longer stops the comparison.
+* **Station book:** a train after midnight on a diagram that runs every weekday is in the book once a day, at the end of that diagram's day.
+* **Berthing chart:** an STP file no longer counts as covering dates its timetable's LTP file does not (a dated chart was made with most units missing); a chart from STP files alone says so. A new round shows the same main part as a new chart does.
+* **Unit reports:** Diagrams Run knows the night before's diagrams when that day is not chosen, so a train after midnight is not called a swap; units are not followed by berth over a day that is not chosen, and the Notes say so.
+* **Lists:** a stabling or depot list whose headings were changed is left as it is, not written over; your own columns in the stabling list are kept.
+* **RSID check:** an earlier train in two date ranges is not listed as withdrawn when one train replaces both. The STP macro workbook's function 6 no longer stops with a compile error (make the workbook again).
+* **Check everything:** the change summary and crew changes use the earlier timetable's loadings and crew prints, not the new one's, and both timetables' STP XMLs. **Put the crew prints on the earlier timetable's set.**
+* **Live trains:** a TRUST report that arrives late no longer moves a train back or makes it look last heard of long ago.
+* **Berthing notes:** changed notes are asked about before another location, timetable or operator is shown, or Settings is closed.
+
 **5.0.24** - Credits: the map data's sources as shipped
 * **Credits:** the README and the notices inside the app named the track model as the extract of 10 February 2025, though 5.0.2 moved the map to the extract of 23 November 2026; both now give the right date, and a test checks it against the shipped tracks. BPLAN is now credited to the Rail Data Marketplace, where it comes from, not the Open Rail Data wiki.
 
@@ -457,11 +468,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Date splits:** a diagram version without CET or a wash that runs only in a later part no longer marks the main part's cell, whose own version has it; each part lists the versions it shows, under its own dates. May 2027: 12 lines moved to their own part, and one wrong line went.
 * **Blocked roads:** a road is flagged as blocked only when a unit on it comes in or leaves while the other road holds too much, not whenever both are used on the same night (Horsham's No. 3 Down Siding: 2 false flags gone). Horsham's *8/4* likewise.
 * A TPR named *TPR ...* is no longer called *TPR TPR ...* as a rule's source.
-
-**5.0.21** - Berthing chart layouts and capacities, unit reports checked again
-* **Berthing chart:** *Rows for each berth* (`--rows`): *As built*, *To each berth's capacity* (a row per 4 cars; 13 to 16 cars: 4 rows) or *To the units shown*; a note with no room becomes a hover note, its berth's name ending *(note)*. Victoria platform 15 holds 12 cars. At Horsham No 2 Carriage (*8/4*) another formation blocks Down Siding South. Preston Park's sidings hold their capacities together. A siding's road reads *road 2*, not *platform 2*.
-* **Unit reports:** *Carry over the week* repeats only units followed Monday to Sunday (TLGN: 26 flagged, not 1,961); MAINT units and units that never run are not held to the limits.
-* **Major depots:** *Assume units at the major depots get a wash, CET and fuel* (`--depot-acts`, off unless ticked), for unit reports and chart highlights.
 
 ## Command line (optional)
 
