@@ -420,7 +420,8 @@ def test_the_each_split_flag(monkeypatch, tmp_path):
     parts = []
 
     class Res:
-        summary, warnings, chart, report = "", [], "c.xlsx", ""
+        summary, warnings, chart, report, look, notes = "", [], "c.xlsx", "", [], []
+        check = False
     monkeypatch.setattr("rstools.berthing.engine.part_dates", lambda *a, **k: ["a", "b"])
     monkeypatch.setattr("rstools.berthing.engine.generate", lambda *a, **k: parts.append(k["part"]) or Res())
     monkeypatch.setattr("rstools.berthing.engine.next_day_list", lambda *a, **k: parts.append(k["part"]) or Res())

@@ -124,7 +124,8 @@ def test_the_readme_points_to_every_guide_section_and_names_the_settings_pages()
                 f"*Help > User guide > {chapter} > {section}*."
             assert want in readme, want
     top = readme[:readme.index("## Using the app")]
-    for page in ("*General*", "*Updates*", "*Accounts and keys*", "*File limits*", "*Track map names*", "*Rules*"):
+    for page in ("*General*", "*Updates*", "*Accounts and keys*", "*File limits*", "*Track map names*",
+                 "*Section 4 rules*"):
         assert page in top, page
     assert "Show full paths in recent files" not in readme and "*Open outputs when finished*" in top
     command_line = readme[readme.index("## Command line (optional)"):readme.index("## For developers")]

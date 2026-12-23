@@ -73,7 +73,8 @@ def test_a_finished_run_names_the_task_and_leaves_out_counts_of_nothing(tab, qtb
     title, message, ok = tab.told[-1]
     assert ok and title == widgets.finish_title("Check the GTR timetable against Network Rail")
     items = tab.result.items
-    assert message == choices.finish_summary("timetables", len(items), choices.differences(items))
+    summary = choices.finish_summary("timetables", len(items), choices.differences(items))
+    assert message == f"1 note above the list to read. {summary}"            # (a day the files do not cover)
     assert " 0 " not in f" {message} " and "(s)" not in message
     assert choices.finish_summary("cwn", 3, 0) == "3 trains."
     assert choices.finish_summary("capacity", 1, 1) == "1 item, 1 with differences."

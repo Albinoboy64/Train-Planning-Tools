@@ -346,7 +346,7 @@ def test_the_smallest_window_with_the_largest_text_shows_every_button(window, qt
         theme.apply(app, "light", list(theme.TEXT_SIZES)[-1])
         for mode in ("cwn", "timetables", "berth_next"):
             page.set_mode(mode)
-            qtbot.wait(150)
+            qtbot.wait(150)                  # (laid out again: nothing says when it has settled)
             view, run = page.page_scroll.viewport(), page.run_bar.run
             for key, box in page.boxes.items():
                 if box.isVisibleTo(page):

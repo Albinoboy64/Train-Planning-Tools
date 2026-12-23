@@ -207,7 +207,7 @@ def test_a_timing_tools_run_offers_live_view_and_a_live_view_run_offers_the_repo
     live.check.setChecked(True)
     live.run()
     qtbot.waitUntil(lambda: not live.running and live.result is not None, timeout=60000)
-    assert live.result_bar.state == "ok"
+    assert live.result_bar.state == "warn"                # (a note over the list to read)
     timing.set_mode("prints")                             # (Timing Tools on another task, its boxes cleared)
     _button(live, "Make the report in Timing Tools...").click()
     assert win.current_tool() == "timing" and timing.mode() == "timetables"

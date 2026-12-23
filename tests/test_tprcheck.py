@@ -80,7 +80,7 @@ def test_the_report(tmp_path):
     assert [s.title for s in secs] == ["Timetable Planning Rules check", "Headways", "Running times to check",
                                        "Not checked"]
     assert secs[1].rows[0][:5] == ["Wed", "Alpha to Beta", "1A02XX", "1A00XX", "0004"]
-    assert len(secs[3].rows) == 2
+    assert [r[0] for r in secs[3].rows] == ["Headways", "Places not found", "Not read"]      # (no headway was checked)
     for ext in (".xlsx", ".pdf", ".docx"):
         path = str(tmp_path / f"check{ext}")
         T.write_report(path, res, str)
@@ -240,7 +240,7 @@ def test_a_pdf_with_no_headways_is_warned_about(monkeypatch):
     assert res.warnings[0].startswith("'s4.pdf' does not look like Timetable Planning Rules")
     assert res.warnings[1].startswith("No headways (section 5.2.1) were found")
     assert T.notes(res) == res.warnings and "Reading the Timetable Planning Rules..." in steps
-    assert T.summary(res) == "No headways closer than the rules and no legs faster than BPLAN."
+    assert T.summary(res) == "" and T.look(res)[0].startswith("Nothing was checked: ")     # (not 'there were none')
     res.unread = ["a", "b"]
     assert T.notes(res)[-1] == "2 headway rows could not be read, so they were not checked (see 'Not checked')."
 
