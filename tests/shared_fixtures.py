@@ -19,6 +19,17 @@ def read_repo(*parts: str) -> str:
         return fh.read()
 
 
+def command_line_sources() -> dict:
+    """The command line's source, file by file: TrainPlanningTools.py (the entry point) and each module of
+    rstools/commands, which holds the commands by area. {path from the repository's folder: its text}. A test that
+    reads the commands' code reads these, and fails here if the modules are not found."""
+    folder = os.path.join(ROOT, "rstools", "commands")
+    modules = sorted(f for f in os.listdir(folder) if f.endswith(".py"))
+    assert len(modules) >= 10, modules
+    names = ["TrainPlanningTools.py"] + [f"rstools/commands/{f}" for f in modules]
+    return {name: read_repo(*name.split("/")) for name in names}
+
+
 # ------------------------------------------------------------------------------------------------------ the window
 @pytest.fixture
 def main_window(qtbot, monkeypatch):

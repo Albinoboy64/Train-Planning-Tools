@@ -110,7 +110,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     for p in (xml, docm, bad):
         p.write_text("x")
     seen = []
-    monkeypatch.setattr(T, "_run_section4", lambda a: seen.append(a.other_vpt))
+    monkeypatch.setattr("rstools.commands.timetable._run_section4", lambda a: seen.append(a.other_vpt))
     assert _run(["section4", "--xml", str(xml), "--other-vpt", str(docm), "--out", str(tmp_path)])[0] is None
     assert seen == [[str(docm)]]
     code, _out, err = _run(["section4", "--xml", str(xml), "--other-vpt", str(bad), "--out", str(tmp_path)])
@@ -245,8 +245,9 @@ def test_help_loads_no_engine(argv):
 
 
 def test_statspack_output_choices_match_the_engine():
+    from rstools.commands.statspack import STATSPACK_OUTPUTS
     from rstools.statspack.engine import OUTPUTS
-    assert T.STATSPACK_OUTPUTS == tuple(sorted(OUTPUTS))
+    assert STATSPACK_OUTPUTS == tuple(sorted(OUTPUTS))
 
 
 # --------------------------------------------------------------------------- #
@@ -270,8 +271,9 @@ def test_other_names_of_the_operator_and_others_options(monkeypatch, tmp_path):
         assert _run(["berthing", "--xml", "a.xml", flag, "tlgn", "--out", str(tmp_path)])[0] is None
     assert seen["chart"] == ["TLGN", "TLGN"]
 
-    monkeypatch.setattr(T, "_check_s4_files", lambda *a: None)
-    monkeypatch.setattr(T, "_run_section4", lambda a: seen.setdefault("s4", []).append(a.other_vpt))
+    monkeypatch.setattr("rstools.commands.timetable._check_s4_files", lambda *a: None)
+    monkeypatch.setattr("rstools.commands.timetable._run_section4",
+                        lambda a: seen.setdefault("s4", []).append(a.other_vpt))
     for cmd in (["section4", "--xml", "a.xml"], ["timetable", "--s4-check", "a.xml"]):
         for flag in ("--other-vpt", "--other", "--others"):
             assert _run(cmd + [flag, "x.vpt", "--out", str(tmp_path)])[0] is None

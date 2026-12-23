@@ -1704,7 +1704,8 @@ def test_one_run_for_the_window_and_the_command_line(tmp_path, capsys):
         nodes = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and (fn is None or n.name == fn)]
         return {c.func.id if isinstance(c.func, ast.Name) else getattr(c.func, "attr", "")
                 for node in nodes for c in ast.walk(node) if isinstance(c, ast.Call)}
-    for path, fn in (("tpt_qt/statspack/tab.py", None), ("TrainPlanningTools.py", "statspack_cli")):
+    for path, fn in (("tpt_qt/statspack/tab.py", None), ("rstools/commands/statspack.py", "statspack_cli"),
+                     ("rstools/commands/statspack.py", None)):     # (and nowhere else in the commands' module)
         used = calls(path, fn)
         assert "run_task" in used and not used & {"build_pack", "compare_plans", "unit_reports", "seats_report",
                                                   "load_plan"}, (path, used)

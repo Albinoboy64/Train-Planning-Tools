@@ -791,7 +791,7 @@ def _capacity_args(**kw):
 
 def test_capacity_window_raises_instead_of_exiting():
     import pytest
-    import TrainPlanningTools as cli
+    from rstools.commands import statspack as cli
     from rstools.statspack.engine import StatsPackError
     with pytest.raises(StatsPackError, match="two times"):
         cli._capacity_window(_capacity_args(seats_group="1A", between="07:00", at="Brighton"))

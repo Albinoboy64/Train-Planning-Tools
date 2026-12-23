@@ -96,33 +96,33 @@ def test_every_error_a_command_shows_is_shown_as_written():
     import ast
     import importlib
     from rstools.errors import user_errors
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "TrainPlanningTools.py")
-    with open(path, encoding="utf-8") as fh:
-        tree = ast.parse(fh.read())
-    where = {}                                          # imported name -> its module
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module:
-            for alias in node.names:
-                where[alias.asname or alias.name] = (node.module, alias.name)
+    from shared_fixtures import command_line_sources
     found = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ExceptHandler) or node.type is None:
-            continue
-        fails = any(isinstance(c, ast.Call) and getattr(c.func, "id", "") == "_fail"
-                    and any(isinstance(a, ast.Name) and a.id == node.name for a in c.args)
-                    for b in node.body for c in ast.walk(b))
-        if not fails:
-            continue
-        for t in (node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]):
-            if isinstance(t, ast.Attribute):             # hsp.HspError
-                mod, name = where[t.value.id]
-                cls = getattr(importlib.import_module(f"{mod}.{name}"), t.attr)
-            elif t.id == "Exception":
+    for text in command_line_sources().values():        # (a name means its own file's import)
+        tree = ast.parse(text)
+        where = {}                                      # imported name -> its module
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                for alias in node.names:
+                    where[alias.asname or alias.name] = (node.module, alias.name)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ExceptHandler) or node.type is None:
                 continue
-            else:
-                mod, name = where[t.id]
-                cls = getattr(importlib.import_module(mod), name)
-            found.add(cls)
+            fails = any(isinstance(c, ast.Call) and getattr(c.func, "id", "") == "_fail"
+                        and any(isinstance(a, ast.Name) and a.id == node.name for a in c.args)
+                        for b in node.body for c in ast.walk(b))
+            if not fails:
+                continue
+            for t in (node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]):
+                if isinstance(t, ast.Attribute):             # hsp.HspError
+                    mod, name = where[t.value.id]
+                    cls = getattr(importlib.import_module(f"{mod}.{name}"), t.attr)
+                elif t.id == "Exception":
+                    continue
+                else:
+                    mod, name = where[t.id]
+                    cls = getattr(importlib.import_module(mod), name)
+                found.add(cls)
     assert len(found) > 10
     assert [c.__name__ for c in found if not issubclass(c, user_errors())] == []
 

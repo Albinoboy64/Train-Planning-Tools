@@ -82,10 +82,15 @@ def test_live_view_notes_name_the_controls():
 
 
 def test_the_command_line_help_has_no_s_in_brackets():
-    tree = ast.parse(_read("TrainPlanningTools.py"))
-    bad = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-           and re.search(r"[A-Za-z]\(s\)", n.value)]
-    assert bad == []
+    from shared_fixtures import command_line_sources
+    helps = 0
+    for name, text in command_line_sources().items():
+        tree = ast.parse(text)
+        helps += sum(isinstance(n, ast.keyword) and n.arg == "help" for n in ast.walk(tree))
+        bad = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+               and re.search(r"[A-Za-z]\(s\)", n.value)]
+        assert bad == [], name
+    assert helps > 300                                  # (the options' help was read)
 
 
 def test_the_guide_reads_as_settled():

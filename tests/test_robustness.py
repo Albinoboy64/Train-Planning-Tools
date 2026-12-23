@@ -316,7 +316,7 @@ def test_every_reorder_flag_combination(monkeypatch):
 
 def test_reorder_flag_check_raises_instead_of_exiting():
     import argparse
-    import TrainPlanningTools as cli
+    from rstools.commands import cwn as cli
     from cwn_compare.reorder import ReorderError
     ns = lambda **kw: argparse.Namespace(**dict(dict(merge=False, merge_diagrams=False, merge_berths=False,
                                                     merge_berth_diagrams=False), **kw))

@@ -182,8 +182,8 @@ def test_every_command_line_flag_is_in_the_readme():
     have every command."""
     import re
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "TrainPlanningTools.py"), encoding="utf-8") as fh:
-        src = fh.read()
+    from shared_fixtures import command_line_sources
+    src = "\n".join(command_line_sources().values())     # (the entry point and rstools/commands, by area)
     with open(os.path.join(root, "README.md"), encoding="utf-8") as fh:
         readme = fh.read()
     start = readme.index("## Command line (optional)")
@@ -192,7 +192,7 @@ def test_every_command_line_flag_is_in_the_readme():
         full = fh.read()
     hidden = set(re.findall(r'add_argument\(\s*"(--[a-z0-9-]+)"[^)]*SUPPRESS', src))
     flags = set(re.findall(r'add_argument\(\s*"(--[a-z0-9-]+)"', src)) - hidden
-    assert flags and not sorted(f for f in flags if not re.search(re.escape(f) + r"(?![a-z0-9-])", full))
+    assert len(flags) > 150 and not sorted(f for f in flags if not re.search(re.escape(f) + r"(?![a-z0-9-])", full))
     for command in re.search(r"COMMANDS = \(([^)]*)\)", src).group(1).replace('"', "").replace("\n", " ").split(","):
         assert f"`{command.strip()}`" in section and f"\n## {command.strip()}\n" in full, command
 

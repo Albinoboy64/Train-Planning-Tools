@@ -243,7 +243,10 @@
   title bar, the berthing comparison's *L* marker, what was not checked on screen or on real files, and one audit
   suggestion; re-checked against the Qt window in stage 13) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work
   on them unless the owner asks. Update the right list when you fix, add or park one.
-- **CLI subcommands (`TrainPlanningTools.py`):**
+- **CLI subcommands** (`rstools/commands/`, a module for each area: `cwn`, `stationbook`, `statspack`, `timetable`,
+  `berthing`, `changes`, `crew`, `live`, `system`, with `base` for what they share; `TrainPlanningTools.py` is the
+  entry point: it names each command's function in `_runners` and keeps the window and the selftest. A test that
+  reads the commands' code reads `shared_fixtures.command_line_sources()`):
   - Raise domain errors (for example `RunError`, `ReorderError`, `StatsPackError`, `StationBookError`, `BerthingError`, or `TimetableRunError`) inside helpers rather than calling `sys.exit()` directly.
   - Validate invalid flag combinations up front before reading large input files.
   - Add an `.exe` smoke test (a `Run` in `packaging/smoke.py`, its inputs in `FIXTURES`) for every new subcommand or
