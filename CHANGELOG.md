@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.26** - More fixes from the audit of 5.0.24
+* **Stats Pack and unit reports:** two packs' fleet totals are matched by fleet, so one new fleet no longer marks the rest; next-day links use only the diagram that runs.
+* **Platform workings:** siding moves after midnight are in order, and a unit named two ways is counted once. **RSID check:** rows it cannot read are listed, and suggested RSIDs are never offered twice.
+* **Timing Tools:** crowding finds counts at long stops and checks platform lengths on every train a longer unit works; a train with two TRUST IDs is one run in the delay check; Stop never saves half a report.
+* **Live trains:** left on overnight, it fetches the new day's timetable and keeps to less memory; after a break in the feed, a signal shows once it is heard again.
+* **Window:** a new copy opens on Timetables with a *Start here* card; rarely changed choices are under *More options*; every *Back to built-in* asks, then applies; small screens and large text fit.
+* **Security:** backups never hold a protected key and restore only the app's own files; the error log hides addresses and whole file names.
+
 **5.0.25** - Fixes from the full audit of 5.0.24
 * **CWN comparison** (and Side by side): a train with no DAYS that is split into day versions, or the other way round, is compared with them; its changes were missing. An original CWN with no LOC column no longer stops the comparison.
 * **Station book:** a train after midnight on a diagram that runs every weekday is in the book once a day, at the end of that diagram's day.

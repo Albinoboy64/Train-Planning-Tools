@@ -445,6 +445,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.30** - Wrong results put right
+* **Section 4 check:** possession windows with their days written as letters run together (*TWThF*, *FS*), or once after the times, are read; the built-in rules are rebuilt with them (6,448 possession rows, 5,818 before), and a window that cannot be read is named in the log. *After passage of* and *until passage of* remarks follow the night over midnight. Trains sharing a headcode each have their row. A rule set you added needs adding again.
+* **Crew prints:** a unit's time in brackets no longer moves the times after it on by a day; work on the grade's line is kept; reading one grade's print keeps the other's lists; and the walking report takes the signing-on point from the compendium's depot. Read all your crew prints again, together, in *Settings > Crew rules*; the compendium need not be.
+* **Berthing chart:** a berth with a capacity shows the note beside its name again (*NO ATTACH* at Three Bridges Tilgate No 1 to 5, *Cannot Attach* at Brighton Plat 4).
+* **CWNs:** a CWN made from the XML lists each visit of a train that calls twice at a location. A cover reading *SO – Saturdays only* means Saturdays. **RSID check:** a train still in two date ranges is not reported as retimed.
+* **Stock Tools:** the options of *List the trains at chosen locations* and four other tasks are on the page again.
+* **Stats Pack:** the months and rail periods are listed once a print is read, and a fleet new to a print comes up ticked. Look over your fleet ticks once: one already left out stays so.
+* **Track map:** *How full the plan's trains are* works, and a place's details count a train over midnight once.
+
 **5.0.29** - Tidier code inside, nothing changed in use
 * **Inside the app:** the longest functions (the track map reader, the berthing chart, the CWN comparison, the map's drawing and the Side by side, Timing Tools and Stock Tools pages among them) are split into smaller named steps, and the command line's one file is now a module for each area. Nothing a planner sees, runs or saves changes.
 * **Checked:** every tool's outputs on the real test files, the track map books, the map's pictures and the window's pages are the same as 5.0.28's.
@@ -464,14 +473,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Change summary:** the lines under *What it leads to* are in diagram order; their order, and which six were shown, could change from run to run.
 * **Change history:** the oldest summaries are dropped before the file is too large to read; it read as empty before.
 * **Track map:** an Attune XML on a network drive that does not answer no longer holds up the window.
-
-**5.0.26** - More fixes from the audit of 5.0.24
-* **Stats Pack and unit reports:** two packs' fleet totals are matched by fleet, so one new fleet no longer marks the rest; next-day links use only the diagram that runs.
-* **Platform workings:** siding moves after midnight are in order, and a unit named two ways is counted once. **RSID check:** rows it cannot read are listed, and suggested RSIDs are never offered twice.
-* **Timing Tools:** crowding finds counts at long stops and checks platform lengths on every train a longer unit works; a train with two TRUST IDs is one run in the delay check; Stop never saves half a report.
-* **Live trains:** left on overnight, it fetches the new day's timetable and keeps to less memory; after a break in the feed, a signal shows once it is heard again.
-* **Window:** a new copy opens on Timetables with a *Start here* card; rarely changed choices are under *More options*; every *Back to built-in* asks, then applies; small screens and large text fit.
-* **Security:** backups never hold a protected key and restore only the app's own files; the error log hides addresses and whole file names.
 
 ## Command line (optional)
 
