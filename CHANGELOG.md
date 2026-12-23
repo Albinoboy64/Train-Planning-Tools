@@ -6,6 +6,17 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.25** - Fixes from the full audit of 5.0.24
+* **CWN comparison** (and Side by side): a train with no DAYS that is split into day versions, or the other way round, is compared with them; its changes were missing. An original CWN with no LOC column no longer stops the comparison.
+* **Station book:** a train after midnight on a diagram that runs every weekday is in the book once a day, at the end of that diagram's day.
+* **Berthing chart:** an STP file no longer counts as covering dates its timetable's LTP file does not (a dated chart was made with most units missing); a chart from STP files alone says so. A new round shows the same main part as a new chart does.
+* **Unit reports:** Diagrams Run knows the night before's diagrams when that day is not chosen, so a train after midnight is not called a swap; units are not followed by berth over a day that is not chosen, and the Notes say so.
+* **Lists:** a stabling or depot list whose headings were changed is left as it is, not written over; your own columns in the stabling list are kept.
+* **RSID check:** an earlier train in two date ranges is not listed as withdrawn when one train replaces both. The STP macro workbook's function 6 no longer stops with a compile error (make the workbook again).
+* **Check everything:** the change summary and crew changes use the earlier timetable's loadings and crew prints, not the new one's, and both timetables' STP XMLs. **Put the crew prints on the earlier timetable's set.**
+* **Live trains:** a TRUST report that arrives late no longer moves a train back or makes it look last heard of long ago.
+* **Berthing notes:** changed notes are asked about before another location, timetable or operator is shown, or Settings is closed.
+
 **5.0.24** - Credits: the map data's sources as shipped
 * **Credits:** the README and the notices inside the app named the track model as the extract of 10 February 2025, though 5.0.2 moved the map to the extract of 23 November 2026; both now give the right date, and a test checks it against the shipped tracks. BPLAN is now credited to the Rail Data Marketplace, where it comes from, not the Open Rail Data wiki.
 

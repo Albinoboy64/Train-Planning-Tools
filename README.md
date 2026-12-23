@@ -445,6 +445,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.29** - Tidier code inside, nothing changed in use
+* **Inside the app:** the longest functions (the track map reader, the berthing chart, the CWN comparison, the map's drawing and the Side by side, Timing Tools and Stock Tools pages among them) are split into smaller named steps, and the command line's one file is now a module for each area. Nothing a planner sees, runs or saves changes.
+* **Checked:** every tool's outputs on the real test files, the track map books, the map's pictures and the window's pages are the same as 5.0.28's.
+
 **5.0.28** - Shortcuts, tidier pages and stricter checks
 * **Shortcuts:** on Stock Tools, Stats Pack and Timing Tools, Alt+F goes to the task's first file box and Alt+O to the output folder; Alt+F works on Side by side too. They are listed in *Help > Shortcuts and drag and drop*.
 * **Stock Tools:** a comparison's Output card is beside its input, above the change types, so the whole task shows without scrolling at the window's usual size.
@@ -468,17 +472,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Live trains:** left on overnight, it fetches the new day's timetable and keeps to less memory; after a break in the feed, a signal shows once it is heard again.
 * **Window:** a new copy opens on Timetables with a *Start here* card; rarely changed choices are under *More options*; every *Back to built-in* asks, then applies; small screens and large text fit.
 * **Security:** backups never hold a protected key and restore only the app's own files; the error log hides addresses and whole file names.
-
-**5.0.25** - Fixes from the full audit of 5.0.24
-* **CWN comparison** (and Side by side): a train with no DAYS that is split into day versions, or the other way round, is compared with them; its changes were missing. An original CWN with no LOC column no longer stops the comparison.
-* **Station book:** a train after midnight on a diagram that runs every weekday is in the book once a day, at the end of that diagram's day.
-* **Berthing chart:** an STP file no longer counts as covering dates its timetable's LTP file does not (a dated chart was made with most units missing); a chart from STP files alone says so. A new round shows the same main part as a new chart does.
-* **Unit reports:** Diagrams Run knows the night before's diagrams when that day is not chosen, so a train after midnight is not called a swap; units are not followed by berth over a day that is not chosen, and the Notes say so.
-* **Lists:** a stabling or depot list whose headings were changed is left as it is, not written over; your own columns in the stabling list are kept.
-* **RSID check:** an earlier train in two date ranges is not listed as withdrawn when one train replaces both. The STP macro workbook's function 6 no longer stops with a compile error (make the workbook again).
-* **Check everything:** the change summary and crew changes use the earlier timetable's loadings and crew prints, not the new one's, and both timetables' STP XMLs. **Put the crew prints on the earlier timetable's set.**
-* **Live trains:** a TRUST report that arrives late no longer moves a train back or makes it look last heard of long ago.
-* **Berthing notes:** changed notes are asked about before another location, timetable or operator is shown, or Settings is closed.
 
 ## Command line (optional)
 
