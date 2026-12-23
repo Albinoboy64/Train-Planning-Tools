@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import copy
 import datetime
-import json
 import os
 from typing import Dict, List, Optional
 
@@ -35,11 +34,12 @@ def _clean(text) -> str:
 def _data(operator: str) -> Optional[dict]:
     from rstools import limits
     p = path(operator)
+    from rstools.fsutil import loads_json
     try:
         if os.path.getsize(p) > limits.get("BERTH_SET_MAX_BYTES"):
             return None
         with open(p, encoding="utf-8") as fh:
-            data = json.load(fh)
+            data = loads_json(fh.read())
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) and isinstance(data.get("sheets"), list) else None

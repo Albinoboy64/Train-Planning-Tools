@@ -45,9 +45,10 @@ def _index_path() -> str:
 
 
 def _load_index() -> dict:
+    from rstools.fsutil import loads_json
     try:
         with open(_index_path(), encoding="utf-8") as fh:
-            data = json.load(fh)
+            data = loads_json(fh.read())
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -349,12 +350,12 @@ def load_set(name: str = ""):
         if path is None:
             return None
         try:
-            from rstools.fsutil import read_most
+            from rstools.fsutil import loads_json, read_most
             with gzip.open(path, "rb") as fh:
                 raw = read_most(fh, limit)               # never more than the limit unpacked (a 'gzip bomb')
             if len(raw) > limit:
                 return None
-            data = json.loads(raw.decode("utf-8"))
+            data = loads_json(raw.decode("utf-8"))
         except (OSError, ValueError, EOFError):
             return None
     if not isinstance(data, dict):                        # a damaged rule set: no rules rather than a crash

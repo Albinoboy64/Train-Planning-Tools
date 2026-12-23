@@ -220,7 +220,7 @@ class Client:
         req.add_header("X-GitHub-Api-Version", "2022-11-28")
         req.add_header("User-Agent", "TrainPlanningTools-exchange")
         if key:
-            req.add_header("Authorization", f"Bearer {self.token}")
+            req.add_unredirected_header("Authorization", f"Bearer {self.token}")      # (never to a redirect's host)
         for k, v in (headers or {}).items():
             req.add_header(k, v)
         return req

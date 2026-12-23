@@ -175,6 +175,9 @@ def clear() -> bool:
     return True
 
 
+_SHARE = re.compile(r"(?<![:\w/])//(?=[\w.\-]+/)")                # a share's path written //server/folder/file
+_ADDRESS = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![\w]|\.\d)|"
+                      r"(?<![\w:])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}(?![\w:])")   # this network's addresses
 _WIN_FILE = re.compile(r"(?:\\\\[^\\\s'\"<>|]+|\b[A-Za-z]:)(?:[\\/][^\\/:*?\"<>|\r\n']+?)*?[\\/]"
                        r"[^\\/:*?\"<>|\r\n']+?\.[A-Za-z0-9]{1,5}(?=$|[\s'\",;:.)\]])")   # a file: may have spaces
 _WIN_PATH = re.compile(r"(?:\\\\[^\\\s'\"<>|]+\\[^\s'\"<>|]*|\b[A-Za-z]:[\\/][^\s'\"<>|]*)")
@@ -216,7 +219,8 @@ def _who() -> List[str]:
 def redact(text: str, paths: bool = True, user: bool = True, content: bool = True) -> str:
     """The log with personal and file details hidden, for sharing.
     paths: absolute file paths become '<path>\\name.ext' (the file name is kept) or '<folder>';
-    user: the Windows user and computer names and email addresses become '<user>' / '<email>';
+    user: the Windows user and computer names, email addresses and network (IP) addresses become '<user>', '<email>'
+    and '<address>';
     content: text quoted in error messages (a value from a file) becomes '<text>'. The app's own source lines in a
     traceback (the line after 'File "..."') are kept as they are."""
     out = []
@@ -228,11 +232,13 @@ def redact(text: str, paths: bool = True, user: bool = True, content: bool = Tru
         if paths:
             if re.search(r"[A-Za-z]:\\\\", line):         # a path as Python shows it, with doubled backslashes
                 line = line.replace("\\\\", "\\")
+            line = _SHARE.sub(lambda _m: "\\\\", line)
             line = _WIN_FILE.sub(_short_path, line)
             line = _WIN_PATH.sub(_short_path, line)
             line = _POSIX_PATH.sub(_short_path, line)
         if user:
             line = _EMAIL.sub("<email>", line)
+            line = _ADDRESS.sub("<address>", line)
             for n in names:
                 line = re.sub(rf"(?i)(?<![\w]){re.escape(n)}(?![\w])", "<user>", line)
         if content and not is_file and not is_source:

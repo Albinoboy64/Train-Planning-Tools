@@ -71,7 +71,7 @@ def _get(url: str, opener: Optional[Callable], timeout: float):
         raise FloodError("The flood warnings are larger than the File limits allow.")
     try:
         return json.loads(raw.decode("utf-8"))
-    except (UnicodeError, ValueError):
+    except (UnicodeError, ValueError, RecursionError):
         raise FloodError("The Environment Agency's answer could not be read.") from None
 
 

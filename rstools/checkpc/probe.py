@@ -207,7 +207,9 @@ def error_kinds() -> List[Tuple[str, int, str, bool]]:
     out = []
     for kind in errorlog.summary(errorlog.read()):
         what = errorlog.redact(kind.what, paths=True, user=True, content=True).strip()
-        what = re.sub(r"<path>[\\/][^\s'\"]+", "<file>", what)          # (not even a file's name)
+        # (not even a file's name, and a name with spaces to its end)
+        what = re.sub(r"<path>[\\/](?:[^\\/:*?\"<>|\r\n']+?\.[A-Za-z0-9]{1,5}(?=$|[\s'\",;:.)\]])|[^\s'\"]+)",
+                      "<file>", what)
         # without Python's name for the error ('OSError: ', the owner's choice, 16 Dec)
         what = re.sub(r"^[A-Za-z_][\w.]*(?:Error|Exception|Warning|Exit|Interrupt):\s*", "", what) or what
         what = what[:1].upper() + what[1:]

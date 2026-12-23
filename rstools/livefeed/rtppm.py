@@ -74,7 +74,7 @@ def parse(body: bytes) -> Optional[Snapshot]:
     """The punctuality in one message (None when it is not an RTPPM message)."""
     try:
         data = json.loads(body.decode("utf-8", "replace"))
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     msg = data.get("RTPPMDataMsgV1") if isinstance(data, dict) else None
     ppm = (msg or {}).get("RTPPMData") if isinstance(msg, dict) else None

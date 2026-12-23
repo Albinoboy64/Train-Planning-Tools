@@ -238,13 +238,13 @@ def reference_rows(path: Optional[str], key: str) -> List[dict]:
     with open(path, "rb") as fh:
         packed = fh.read(2) == bytes((0x1F, 0x8B))     # (gzipped or not, whatever its name says)
     most = limits.get("LIVE_REFERENCE_UNPACKED_MAX_BYTES")
-    from rstools.fsutil import read_most
+    from rstools.fsutil import loads_json, read_most
     with (gzip.open(path, "rb") if packed else open(path, "rb")) as fh:
         text = read_most(fh, most)                  # (a planted file that unpacks to far more is refused before
     if len(text) > most:                            # it fills the memory)
         raise limits.TooLargeError(f"The reference file {os.path.basename(path)} unpacks to more than "
                                    f"{limits.size_text(most)}, so it was not read.")
-    data = json.loads(text.decode("utf-8", "replace"))
+    data = loads_json(text.decode("utf-8", "replace"))
     rows = data.get(key, []) if isinstance(data, dict) else []
     return [r for r in rows if isinstance(r, dict)]
 
@@ -367,7 +367,7 @@ class LiveState:
         """One message's body from the feed."""
         try:
             items = json.loads(body.decode("utf-8", "replace"))
-        except ValueError:
+        except (ValueError, RecursionError):
             return
         if isinstance(items, dict):
             items = [items]

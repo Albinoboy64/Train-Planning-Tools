@@ -108,7 +108,7 @@ def parse(body: bytes) -> Tuple[str, List[Restriction]]:
     """(the batch's route group, its restrictions) from one message ('' and [] when it holds none)."""
     try:
         data = json.loads(body.decode("utf-8", "replace"))
-    except ValueError:
+    except (ValueError, RecursionError):
         return "", []
     route = _route_of(data)
     out: List[Restriction] = []
@@ -262,7 +262,7 @@ def fetch_weekly(into: Restrictions, url: str = WEEKLY_URL, limit: str = "SETTIN
         raise OSError("the weekly speed restrictions file is larger than the File limits allow")
     try:
         data = json.loads(body.decode("utf-8"))
-    except ValueError:
+    except (ValueError, RecursionError):
         raise OSError("the weekly speed restrictions file could not be read") from None
     return into.merge(data)
 

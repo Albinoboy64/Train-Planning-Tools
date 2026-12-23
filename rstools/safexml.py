@@ -22,6 +22,9 @@ _ELEMENT = re.compile(rb"<[A-Za-z_]")       # the first element: a declaration c
 _SKIP = re.compile(rb"<!--.*?(?:-->|\Z)|<\?.*?(?:\?>|\Z)", re.S)
 
 
+_ENCODING = re.compile(rb"""\s*<\?xml[^>]*?encoding\s*=\s*["']([\w.\-]+)["']""", re.I)
+
+
 class UnsafeXMLError(ET.ParseError):
     pass
 
@@ -49,7 +52,12 @@ def _probe(head: bytes) -> bytes:
 
 def check_head(head: bytes, name: str):
     """Refuse the start of an XML file or part that has a declaration (or no element in its first 64 KB)."""
-    probe = _SKIP.sub(b" ", _probe(head))
+    text = _probe(head)
+    named = _ENCODING.match(text.lstrip(b"\xef\xbb\xbf"))
+    if named is not None and named.group(1).lower().replace(b"_", b"-").startswith((b"utf-7", b"utf-32")):
+        raise UnsafeXMLError(f"'{name}' is saved as {named.group(1).decode('ascii', 'replace')}, which cannot be "
+                             "read. Save it again as UTF-8, or export it again")
+    probe = _SKIP.sub(b" ", text)
     first = _ELEMENT.search(probe)
     if first is None and len(head) >= HEAD_BYTES:
         raise UnsafeXMLError(f"'{name}' does not start like an XML file (no element in its first "

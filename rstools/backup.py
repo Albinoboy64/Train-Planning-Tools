@@ -34,10 +34,13 @@ NAME = re.compile(r"^Train Planning Tools backup (\d{4}-\d{2}-\d{2})\.zip$")
 SECRET_FIELDS = frozenset({"password", "passphrase", "token", "github_token", "learn_token", "hsp_key",
                            "incidents_key", "stations_key", "status_key"})
 PARTS: Dict[str, Tuple[str, ...]] = {   # the parts, as Restore offers them, and the paths each holds (globs)
-    "Settings and lists": ("*.json", "*.csv", "*.json.gz", "rules/*", "trackmaps/*", "live_progress/*"),
-    "Learned signalling": ("livefeed/signalling-learned.json", "livefeed/signalling-tables/*"),
+    "Settings and lists": ("*.json", "*.csv", "*.json.gz", "rules/*.json", "rules/*.json.gz",
+                           "trackmaps/*.json", "trackmaps/*.json.gz", "live_progress/*.json"),
+    "Learned signalling": ("livefeed/signalling-learned.json", "livefeed/signalling-tables/*.txt",
+                           "livefeed/signalling-tables/*.csv"),
     "Running record": ("hsp-cache/running-*.json.gz", "hsp-cache/cancelled-*.jsonl"),
 }
+_PROTECTED = re.compile(rb"dpapi:[^\"']*")
 LEFT_OUT = ("exchange.json", "installed.txt", "*.old", "*.before-restore", "*.tmp*")
 
 
@@ -93,14 +96,14 @@ def _most() -> int:
 
 
 def _bytes_of(rel: str, full: str) -> bytes:
-    from rstools.fsutil import read_most
+    from rstools.fsutil import loads_json, read_most
     with open(full, "rb") as fh:
         raw = read_most(fh, _most())
     if rel.endswith(".json"):
         try:
-            data = json.loads(raw.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            return raw
+            data = loads_json(raw.decode("utf-8-sig"))     # (a BOM, as Notepad may save one: else it went in whole)
+        except (ValueError, UnicodeDecodeError):           # damaged, or in another encoding: kept as it is, less any
+            return _PROTECTED.sub(b"", raw.replace(b"\0", b""))         # value protected for the Windows login
         return json.dumps(without_secrets(data), indent=1, ensure_ascii=False).encode("utf-8")
     return raw
 
@@ -245,6 +248,11 @@ def _keep_secrets(name: str, data: bytes, dest: str) -> bytes:
     for k, v in old.items():
         if _secret(k, v):
             new[k] = v
+            if k.endswith("_key"):                       # a key goes only to the address this PC has for it, never
+                address = k[:-len("_key")] + "_url"      # to one a backup brings
+                new.pop(address, None)
+                if address in old:
+                    new[address] = old[address]
     try:
         return json.dumps(new, indent=1, ensure_ascii=False).encode("utf-8")
     except (UnicodeEncodeError, RecursionError):     # (audit 5: text no real settings file holds, half a pair)

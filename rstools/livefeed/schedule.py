@@ -195,7 +195,7 @@ def vstp_plan_from_bytes(body: bytes, day: dt.date) -> Optional[Plan]:
     """A VSTP feed message as it arrives (JSON bytes): its train, as vstp_plan; None too when it cannot be read."""
     try:
         return vstp_plan(json.loads(body.decode("utf-8", "replace")), day)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 
@@ -247,7 +247,7 @@ def load_day(day: dt.date, folder: Optional[str] = None) -> Optional[List[Plan]]
         if len(raw) > most:
             return None
         data = json.loads(raw.decode("utf-8"))
-    except (OSError, ValueError, EOFError):
+    except (OSError, ValueError, EOFError, RecursionError):
         return None
     out = []
     for row in data.get("trains", []) if isinstance(data, dict) else []:

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import os
 import re
 import subprocess
@@ -117,13 +116,14 @@ def latest_release(token: str = "") -> Release:
     import urllib.error
     import urllib.request
     from rstools import errorlog, limits
+    from rstools.fsutil import loads_json
     most = limits.get("WEB_LAYER_MAX_BYTES")       # (GitHub's reply about a release is a few KB: never read unbounded)
     try:
         with urllib.request.urlopen(_request(API, token), timeout=TIMEOUT) as resp:
             raw = resp.read(most + 1)
         if len(raw) > most:
             raise UpdateError("GitHub's reply about the latest release could not be read. Try again later.")
-        data = json.loads(raw)
+        data = loads_json(raw)
     except urllib.error.HTTPError as exc:
         exc.close()                                   # the error reply is a response too: close it
         if exc.code in (401, 403, 404):
@@ -555,8 +555,15 @@ def _install_with_script(staging: str, root: str, pid: int = 0, waits: int = 120
     # finished and the script waited for ever, so the update was never put in place
     # cmd by its full path (never one in the app's or the current folder), and /d: the user's AutoRun command (a
     # 'chcp 65001', say) would make cmd misread the script's OEM-written folder names
-    subprocess.Popen([_cmd_exe(), "/d", "/c", script], env=_fresh_env(), close_fds=True,
+    subprocess.Popen(_script_command(script), env=_fresh_env(), close_fds=True,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def _script_command(script: str) -> str:
+    """cmd's command line for a script. /s and the outer quotes: cmd takes them off and reads the rest as it is, so
+    the script's own path stays quoted (a profile folder with '&' or a comma in its name ended the update before it
+    began)."""
+    return f'"{_cmd_exe()}" /d /s /c ""{script}""'
 
 
 def _cmd_exe() -> str:

@@ -15,7 +15,6 @@ day columns, in the berth's box). A note with two parts for columns A and B is w
 from __future__ import annotations
 
 import datetime
-import json
 import os
 from typing import Dict, List, Optional, Tuple
 
@@ -85,12 +84,13 @@ def timetable_of_start(start: str) -> str:
 def load(file: str = "") -> Dict[str, Dict[str, dict]]:
     """Every timetable's saved notes ({} when there are none or the file cannot be read)."""
     from rstools import limits
+    from rstools.fsutil import loads_json
     try:
         file = file or path()
         if os.path.getsize(file) > limits.get("BERTH_NOTES_MAX_BYTES"):
             return {}
         with open(file, encoding="utf-8") as fh:
-            data = json.load(fh)
+            data = loads_json(fh.read())
     except (OSError, ValueError):
         return {}
     out: Dict[str, Dict[str, dict]] = {}

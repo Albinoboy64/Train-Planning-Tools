@@ -73,7 +73,7 @@ class FakePool:
     events = []
     broken = False
 
-    def __init__(self, max_workers=None, mp_context=None):
+    def __init__(self, max_workers=None, mp_context=None, initializer=None, initargs=()):
         FakePool.created += 1
         FakePool.workers = max_workers
         if FakePool.broken:
@@ -716,7 +716,7 @@ def test_the_update_script_swaps_each_part_after_the_app_has_ended(install, monk
     assert f'"%SystemRoot%\\System32\\tasklist.exe" /FI "PID eq {os.getpid()}"' in script     # Windows' own tools,
     assert '| "%SystemRoot%\\System32\\find.exe"' in script         # never another 'find' on PATH (Git's)
     cmd = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
-    assert launched == [[cmd, "/d", "/c", str(tmp_path / "s.cmd")]]     # (cmd by its full path; no AutoRun)
+    assert launched == [f'"{cmd}" /d /s /c ""{tmp_path / "s.cmd"}""']   # (cmd by its full path; no AutoRun)
     assert script.splitlines()[1] == "setlocal DisableDelayedExpansion"
     raw = (tmp_path / "s.cmd").read_bytes()
     assert b"\r\n" in raw and b"\r\r\n" not in raw                 # each line ends CR LF once
@@ -732,7 +732,7 @@ def _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries, cmd
     gone = _POPEN(["cmd.exe", "/c", "exit"], creationflags=hidden)       # (Popen itself is mocked below)
     gone.wait()
     written = []
-    monkeypatch.setattr(updater.subprocess, "Popen", lambda argv, **k: written.append(argv[-1]))
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda line, **k: written.append(line.split('""')[1]))
     updater._install_with_script(str(staging), str(root), pid=gone.pid, tries=tries)
     log = tmp_path / "started.log"
     with open(written[0], encoding="oem", newline="") as fh:

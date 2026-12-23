@@ -446,6 +446,7 @@ def zip_read(z, name: str) -> bytes:
 
 
 _XML_PARTS = (".xml", ".rels", ".vml")
+_PICTURES = (".svg", ".png", ".jpg", ".jpeg", ".gif", ".emf", ".wmf", ".tif", ".tiff", ".bmp", ".wdp")
 
 
 def check_parts(z):
@@ -457,11 +458,17 @@ def check_parts(z):
     from rstools import safexml
     check_zip(z)
     for info in z.infolist():
-        if not info.filename.lower().endswith(_XML_PARTS) or info.is_dir():
+        if info.is_dir():
+            continue
+        named = info.filename.lower().endswith(_XML_PARTS)
+        if not named and info.filename.lower().endswith(_PICTURES):
             continue
         try:
             with z.open(info) as fh:
                 head = fh.read(safexml.HEAD_BYTES)
+                # (a part under another name is read as XML too when the file says it is a sheet: told by its start)
+                if not named and not head.lstrip(b"\xef\xbb\xbf\xff\xfe\0 \t\r\n").startswith(b"<"):
+                    continue
         except (zlib.error, zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError) as exc:
             raise UnsafeFileError(f"'{os.path.basename(str(z.filename))}' is damaged, so it was not opened "
                                   f"({info.filename}: {exc}).") from None     # audit 2: a raw zlib error before

@@ -90,7 +90,7 @@ def _overrides() -> Dict[str, int]:
         from .branding import settings_dir
         with open(os.path.join(settings_dir(), FILE_NAME), encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):      # (nested too deeply: it once stopped every reader)
         return {}
     if not isinstance(data, dict):
         return {}

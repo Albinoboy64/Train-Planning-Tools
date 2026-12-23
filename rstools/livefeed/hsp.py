@@ -164,8 +164,9 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
             raise _GiveUp("HSP could not be reached. Check this PC is online, then try again.") from exc
     if len(raw) > most:
         raise HspError("HSP's answer is larger than the File limits allow. Ask for fewer days or a shorter time.")
+    from rstools.fsutil import loads_json
     try:
-        got = json.loads(raw.decode("utf-8"))
+        got = loads_json(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise HspError("HSP's answer could not be read. Try again in a few minutes.") from None
     if not isinstance(got, dict):
