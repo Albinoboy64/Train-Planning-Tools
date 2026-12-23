@@ -86,16 +86,23 @@ class Loadings:
 _CRS: Dict[str, Dict[str, List[str]]] = {}
 
 
+_CRS_FILE: List[str] = []           # the station codes' file in use, looked for once (a place is asked for millions
+#                                     of times in a delay check, and looking for the data folder took most of it)
+
+
 def crs_file() -> str:
     """The station codes in use: the list Help > Data updates made from a newer CORPUS (rstools.dataupdates), else
     the built-in one."""
-    from rstools import dataupdates
-    kept = dataupdates.crs_path()
-    return kept if os.path.isfile(kept) else CRS_FILE
+    if not _CRS_FILE:
+        from rstools import dataupdates
+        kept = dataupdates.crs_path()
+        _CRS_FILE[:] = [kept if os.path.isfile(kept) else CRS_FILE]
+    return _CRS_FILE[0]
 
 
 def forget_crs() -> None:
     """Read the station codes again next time (after Data updates made new ones)."""
+    _CRS_FILE.clear()
     _CRS.clear()
     _TIP_CRS.clear()
 
@@ -361,9 +368,103 @@ def read(paths: Sequence[str], progress: Callable[[float, str], None] = lambda f
         progress(i / max(len(paths), 1), f"Reading {os.path.basename(path)}...")
         if not os.path.isfile(path):
             raise LoadingsError(f"{os.path.basename(path)} was not found. Choose the loading file again.")
-        one = filecache.remember(read_file, path)
+        one = filecache.remember(read_or_kept, path)
         _add(book, one)
     return book
+
+
+# --------------------------------------------------------------------------- #
+# what was read, kept on this PC
+# --------------------------------------------------------------------------- #
+KEPT_FOLDER = "loadings"        # in the data folder: never backed up, sent to other copies or shipped
+KEPT_MOST = 6                   # files kept, the latest used
+KEPT_LEAST = 5_000_000          # bytes: a smaller workbook is as quick to read again
+
+
+def _kept_path(path: str) -> str:
+    """Where what was read from this workbook is kept: a name from its place, size and time and the app's version
+    (a newer one may read more), so a changed workbook is read afresh."""
+    import hashlib
+
+    from cwn_compare import __version__
+    from rstools.branding import settings_dir
+    st = os.stat(path)
+    key = "|".join((os.path.normcase(os.path.abspath(path)), str(st.st_size), str(st.st_mtime_ns), __version__))
+    return os.path.join(settings_dir(), KEPT_FOLDER, hashlib.sha256(key.encode()).hexdigest()[:32] + ".json.zst")
+
+
+def read_or_kept(path: str) -> Loadings:
+    """read_file, or what it read last time from the unchanged workbook (the owner's choice, 23 Dec 2026: a real
+    one takes over a minute to read, and was read on every run)."""
+    try:
+        big = os.path.getsize(path) >= KEPT_LEAST
+        where = _kept_path(path) if big else ""
+    except OSError:
+        where = ""
+    if where:
+        got = _load_kept(where, path)
+        if got is not None:
+            return got
+    from rstools import formats
+    book = read_file(path)
+    if where and not formats.noted(path):              # (a file with something to say is read, and says it, each time)
+        _keep(where, book)
+    return book
+
+
+def _keep(where: str, book: Loadings) -> None:
+    """Keep what was read; a folder that cannot be written only means the workbook is read again next time."""
+    from rstools import zfile
+    from rstools.fsutil import atomic_path
+    dates: Dict[_dt.date, int] = {}
+    forms: Dict[str, int] = {}
+    counts = [[code, wd, crs, [v for secs, c in rows for v in (
+        secs, dates.setdefault(c.date, len(dates)), c.load, forms.setdefault(c.formation, len(forms)), c.capacity)]]
+        for (code, wd, crs), rows in book.counts.items()]
+    data = {"dates": [d.isoformat() for d in dates], "formations": list(forms), "counts": counts, "names": book.names,
+            "first": book.first and book.first.isoformat(), "last": book.last and book.last.isoformat(),
+            "rows": book.rows, "added": book.added}
+    folder = os.path.dirname(where)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with atomic_path(where) as tmp, open(tmp, "xb") as raw, zfile.open_write(raw, 3) as fh:
+            fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
+        files = sorted((e for e in os.scandir(folder) if e.name.endswith(".json.zst")),
+                       key=lambda e: e.stat().st_mtime, reverse=True)
+        for old in files[KEPT_MOST:]:
+            os.remove(old.path)
+    except OSError:
+        return
+
+
+def _load_kept(where: str, path: str) -> Optional[Loadings]:
+    """What was kept of a workbook; None when there is nothing, or it cannot be used (it is read again)."""
+    from rstools import limits, zfile
+    from rstools.fsutil import read_most
+    if not os.path.isfile(where):
+        return None
+    try:
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
+        with zfile.open_read(where) as fh:
+            body = read_most(fh, most)
+        if len(body) > most:
+            return None
+        data = json.loads(body.decode("utf-8"))
+        if data["rows"] > limits.get("LOADINGS_MAX_ROWS"):
+            return None                                 # (read again, which says the limit was passed)
+        dates = [_dt.date.fromisoformat(d) for d in data["dates"]]
+        forms = [str(f) for f in data["formations"]]
+        book = Loadings(names=dict(data["names"]), files=[path], rows=int(data["rows"]), added=int(data["added"]),
+                        first=_dt.date.fromisoformat(data["first"]) if data["first"] else None,
+                        last=_dt.date.fromisoformat(data["last"]) if data["last"] else None)
+        for code, wd, crs, flat in data["counts"]:
+            each = iter(flat)
+            book.counts[code, wd, crs] = [(secs, Count(dates[d], load, forms[f], cap))
+                                          for secs, d, load, f, cap in zip(each, each, each, each, each, strict=True)]
+        os.utime(where)                                 # (the latest used are the ones kept)
+        return book
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError, EOFError):
+        return None
 
 
 def _add(book: Loadings, one: Loadings) -> None:

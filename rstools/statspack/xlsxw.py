@@ -74,6 +74,14 @@ def col_letter(n: int) -> str:
     return s
 
 
+@cache
+def col_number(letters: str) -> int:
+    n = 0
+    for ch in letters:
+        n = n * 26 + ord(ch) - 64
+    return n
+
+
 def fmt_clock(v: int) -> str:
     return "%02d:%02d:%02d" % (v // 3600, v % 3600 // 60, v % 60)
 
@@ -222,6 +230,7 @@ class SheetWriter:
         self.orientation = "landscape"        # printed across the page (the tabs are wide), fitted to its width
         self.key_cols = 1                     # columns printed again on each page of a tab too wide for one
         self.wide = False                     # (set by xml(): printed several pages across)
+        self.used = [0, 0]                    # the last column and row with a cell written
 
     def measure(self):
         """From the next row on, record the longest value shown in each column (for its width)."""
@@ -294,6 +303,9 @@ class SheetWriter:
             add(f'<c r="{ref}" s="{s}" t="s"><v>{sst(text)}</v></c>')
             if widths is not None and len(text) > widths.get(c, 0):
                 widths[c] = len(text)
+        if parts:
+            at = parts[-1]                     # (<c r="AB12" ...: its letters give the row's last column written)
+            self.used = [max(self.used[0], col_number(at[6:at.index('"', 6) - len(r)])), self.r]
         first = cells[0][0] if cells else 1
         last = max(cells[-1][0], first) if cells else 1
         ht = f' ht="{height}" customHeight="1"' if height else ""
@@ -321,7 +333,7 @@ class SheetWriter:
                 + f'<sheetData>{"".join(self.rows)}</sheetData>{auto}{merge_xml}'
                 f'<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
                 + page + '<headerFooter><oddFooter>&amp;L&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>'
-                '</worksheet>')
+                '</worksheet>', f"A1:{col_letter(self.used[0])}{self.used[1]}" if self.used[0] else "A1")
 
 
 class Workbook:

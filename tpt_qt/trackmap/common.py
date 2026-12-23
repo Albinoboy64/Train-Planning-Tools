@@ -26,6 +26,7 @@ PLAY_WATCH_MS = 40                   # play is kept going by this watch when no 
 SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
 
 
+ASK_AGAIN_MS = 4000                 # an XML on a network drive that has not answered is looked for again
 XML_SETTLE_MS = 400                 # the XML box is settled (the VPT beside it looked for, the XML read) when
 
 

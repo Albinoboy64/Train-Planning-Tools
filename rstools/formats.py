@@ -64,6 +64,12 @@ def again(path: str) -> None:
             _notes[note] = None
 
 
+def noted(path: str) -> bool:
+    """Whether reading this file, as it is now, found anything to note."""
+    with _lock:
+        return bool(_kept.get(_key(path)))
+
+
 def take() -> List[str]:
     """The notes since the last take, oldest first; afterwards there are none."""
     with _lock:

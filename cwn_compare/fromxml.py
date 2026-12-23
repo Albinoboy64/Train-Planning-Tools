@@ -501,9 +501,12 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
         ws.append([cell])
     ws.append([])
     for row in KEY:
-        cells = []
+        cells: list = []
         for v in row:
-            cell = text_cell(ws, v or None)
+            if not v:                            # (no format on an empty cell: Excel counts each one)
+                cells.append(None)
+                continue
+            cell = text_cell(ws, v)
             cell.font = small
             cells.append(cell)
         ws.append(cells)
@@ -522,7 +525,10 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
         ws.append([cell])
         cells = []
         for h in HEAD:
-            cell = text_cell(ws, h or None)
+            if not h:
+                cells.append(None)
+                continue
+            cell = text_cell(ws, h)
             cell.font, cell.alignment = head, left
             cells.append(cell)
         ws.append(cells)
@@ -539,7 +545,8 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
                         cell.fill = fill
                     cells.append(cell)
                 ws.append(cells)
-    wb.save(path)
+    from rstools.xlsave import save_written
+    save_written(wb, path)
 
 
 # --------------------------------------------------------------------------- #
@@ -608,13 +615,16 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
         progress(0.15, "Reading the earlier CWN...")
         log(f"Reading {os.path.basename(learn_from)}")
         try:
-            wb = load_any(learn_from)
+            wb = load_any(learn_from, read_only=True)         # (only read: no formats, a fraction of the memory)
         except LoadError as exc:
             raise BuildError(str(exc)) from exc
-        model = parse_workbook(wb)
-        titles = {k: str(wb[sm.title].cell(1, 1).value or "") for k, sm in model.sheets.items()}
-        if not operator and model.other_sheets:
-            operator = _clean(wb[model.other_sheets[0]].cell(1, 1).value)
+        try:
+            model = parse_workbook(wb)
+            titles = {k: str(wb[sm.title].cell(1, 1).value or "") for k, sm in model.sheets.items()}
+            if not operator and model.other_sheets:
+                operator = _clean(wb[model.other_sheets[0]].cell(1, 1).value)
+        finally:
+            wb.close()
         if not model.sheets:
             raise BuildError("No CWN location tabs (with an ID / TIME heading row) were found in the earlier CWN.")
         learned = learn(model, xml, titles, crs)

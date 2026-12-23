@@ -3,11 +3,13 @@ folder's change_history.json, with the verdicts the change check later gives the
 a change undoes an earlier one and what was found about that one. Kept: the timetables' file names, the date, and
 for each train its headcode, weekdays, the kinds of change and its first departure before and after; no other
 timetable detail. A summary of the same two timetables made again takes the earlier one's place; the history keeps
-the latest MOST summaries."""
+the latest MOST summaries, or as many of them as the file may hold (audit 5: at about 45 big ones it passed the
+settings files' size limit and read as empty)."""
 from __future__ import annotations
 
 import datetime as _dt
 import os
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -88,11 +90,20 @@ def load(where: str = "") -> List[Entry]:
 
 
 def save(entries: Sequence[Entry], where: str = "") -> bool:
+    import json
+
+    from rstools import limits
     from rstools.fsutil import write_json
-    return write_json(where or path(), {"version": 1, "summaries": [
-        {"old": list(e.old), "new": list(e.new), "made": e.made, "verdicts": dict(sorted(e.verdicts.items())),
-         "trains": [[t.train, list(t.days), list(t.kinds), t.was, t.now, t.at] for t in e.trains]}
-        for e in list(entries)[-MOST:]]})
+    room = limits.get("SETTINGS_MAX_BYTES") * 9 // 10
+    kept: List[dict] = []
+    for e in reversed(list(entries)[-MOST:]):               # (the latest first, until the file is full)
+        one = {"old": list(e.old), "new": list(e.new), "made": e.made, "verdicts": dict(sorted(e.verdicts.items())),
+               "trains": [[t.train, list(t.days), list(t.kinds), t.was, t.now, t.at] for t in e.trains]}
+        room -= len(json.dumps(one, separators=(",", ":"))) + 1
+        if room < 0:
+            break
+        kept.append(one)
+    return write_json(where or path(), {"version": 1, "summaries": kept[::-1]}, compact=True)
 
 
 def kept_of(items) -> List[Kept]:
@@ -132,13 +143,19 @@ def reversals(entries: Sequence[Entry], old_paths: Sequence[str], new_paths: Seq
     from rstools.clock import hhmm
     this = (_names(old_paths), _names(new_paths))
     out: List[Reversal] = []
-    for t in trains:
-        for e in reversed(list(entries)):
-            if (e.old, e.new) == this:
-                continue
-            got = None
+    before: Dict[str, List[Tuple[Entry, List[Kept]]]] = defaultdict(list)     # train -> its changes, latest first
+    for e in reversed(list(entries)):
+        if (e.old, e.new) != this:
+            mine: Dict[str, List[Kept]] = defaultdict(list)
             for k in e.trains:
-                if k.train != t.train or not set(k.days) & set(t.days):
+                mine[k.train].append(k)
+            for train, changes in mine.items():
+                before[train].append((e, changes))
+    for t in trains:
+        for e, changes in before.get(t.train, ()):
+            got = None
+            for k in changes:
+                if not set(k.days) & set(t.days):
                     continue
                 if ADDED in t.kinds and REMOVED in k.kinds:
                     got = "added back"

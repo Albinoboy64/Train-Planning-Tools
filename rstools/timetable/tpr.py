@@ -60,10 +60,11 @@ class TPRDoc:
 
 def read_tpr(paths: Sequence[str], log=lambda m: None) -> TPRDoc:
     doc = TPRDoc()
-    for path in paths:
+    ahead = _read_ahead(paths)
+    for i, path in enumerate(paths):
         log(f"Reading {os.path.basename(path)}")
         before = (len(doc.tables), len(doc.paragraphs))
-        _read_isolated(path, doc)
+        _add(doc, ahead[i] if ahead else _read_isolated(path))
         doc.files.append(path)
         for t in doc.tables[before[0]:]:
             t.source = os.path.basename(path)
@@ -129,14 +130,31 @@ def _read_one(path: str, limit_values=None) -> TPRDoc:
     return one
 
 
-def _read_isolated(path: str, doc: TPRDoc):
+def _read_ahead(paths: Sequence[str]) -> List[TPRDoc]:
+    """Several files read side by side in helper processes, in order; [] for one file, or when any could not be
+    read (they are then read one at a time, so the message names the file at fault)."""
+    if len(paths) < 2:
+        return []
+    from rstools import cores, limits
+    from rstools.isolate import helper
+    try:
+        with helper("The Timetable Planning Rules", cores.helpers(len(paths), 300)) as call:
+            return call.all(_read_one, [(p, limits.current()) for p in paths])
+    except (TPRError, OSError):
+        return []
+
+
+def _read_isolated(path: str) -> TPRDoc:
     """_read_pdf in a helper process (PDFium is native code: see rstools.isolate)."""
     from rstools.isolate import ReaderCrashed, run
     try:
         from rstools import limits
-        one = run(_read_one, path, limits.current(), name=f"'{os.path.basename(path)}'")
+        return run(_read_one, path, limits.current(), name=f"'{os.path.basename(path)}'")
     except ReaderCrashed as exc:
         raise TPRError(str(exc))
+
+
+def _add(doc: TPRDoc, one: TPRDoc) -> None:
     doc.tables += one.tables
     doc.paragraphs += one.paragraphs
     doc.para_refs += one.para_refs

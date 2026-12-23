@@ -135,6 +135,7 @@ class Walks:
         self.stations = stations
         self.platforms = list(platforms)
         self._by_name = {_norm(v[0]): k for k, v in stations.items()}
+        self._sign_ons: Dict[Tuple[str, str], Tuple[Optional[float], str, str]] = {}     # (each walk worked out once)
 
     def name(self, loc: str) -> str:
         got = self.stations.get(loc)
@@ -182,6 +183,11 @@ class Walks:
 
     def to_sign_on(self, loc: str, plat: str) -> Tuple[Optional[float], str, str]:
         """The walk (minutes) from a platform to the nearest signing-on point, the point and where it comes from."""
+        if (loc, plat) not in self._sign_ons:
+            self._sign_ons[loc, plat] = self._to_sign_on(loc, plat)
+        return self._sign_ons[loc, plat]
+
+    def _to_sign_on(self, loc: str, plat: str) -> Tuple[Optional[float], str, str]:
         points = {_norm(p): p for p in self.sign_on}
         best: Optional[Tuple[float, str]] = None
         for x, y, mins in self.rows:

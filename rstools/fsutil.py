@@ -78,6 +78,44 @@ def is_network_path(path: str) -> bool:
     return False
 
 
+_ASKED: dict = {}                       # path -> [the last answer (None: none yet), when, whether being asked now]
+GONE_AGAIN = 30.0                       # seconds before a network file that was not there is looked for again
+
+
+def there(path: str, wait: float = 0.7) -> bool:
+    """os.path.isfile for the window's own thread: a file on a network drive is looked for in a helper thread,
+    `wait` seconds at most, as a server that has gone holds the asker for 20 seconds or more. No answer in time
+    counts as not there (waiting_for says so)."""
+    import threading
+    import time
+    if os.name != "nt" or not path.strip():
+        return os.path.isfile(path)
+    import ntpath
+    full = ntpath.abspath(path)                       # (its letters alone: following a link would ask the server)
+    if not (_is_unc(full) or full[1:2] == ":" and _drive_is_remote(full[:2])):
+        return os.path.isfile(path)
+    said = _ASKED.setdefault(full, [None, 0.0, False])
+    if said[2] or said[0] is False and time.monotonic() - said[1] < GONE_AGAIN:
+        return bool(said[0])
+    said[2] = True
+    done = threading.Event()
+
+    def ask() -> None:
+        got = os.path.isfile(full)
+        said[:] = [got, time.monotonic(), False]
+        done.set()
+    threading.Thread(target=ask, name="tpt-there", daemon=True).start()
+    return bool(said[0]) if done.wait(wait) else False
+
+
+def waiting_for(path: str) -> bool:
+    """Whether there() is still waiting for a network drive to answer about this file."""
+    if os.name != "nt" or not path.strip():
+        return False
+    import ntpath
+    return bool(_ASKED.get(ntpath.abspath(path), (None, 0.0, False))[2])
+
+
 def _is_unc(p: str) -> bool:
     if p.startswith("//"):
         return True
@@ -342,11 +380,12 @@ def save_output(fn, path: str, error_cls=OSError):
         raise error_cls(f"Cannot save {path}\n{exc.strerror or exc}{hint}")
 
 
-def write_json(path: str, data) -> bool:
-    """Save settings as JSON safely; False (and the old file kept) if the folder cannot be written."""
+def write_json(path: str, data, compact: bool = False) -> bool:
+    """Save settings as JSON safely; False (and the old file kept) if the folder cannot be written. compact: with
+    no spaces or new lines, for a long list no one reads by eye."""
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        text = json.dumps(data, indent=2)
+        text = json.dumps(data, separators=(",", ":")) if compact else json.dumps(data, indent=2)
         with atomic_path(path) as tmp, open(tmp, "x", encoding="utf-8") as fh:      # a new file only
             fh.write(text)
         return True
