@@ -166,7 +166,7 @@ def _section4(s: TimetableSet, _e, folder: str, log: Log) -> Found:
     from rstools.timetable.s4remarks import CHECK
     paths, words, clashes, warned, nothing = [], [], 0, 0, 0
     for xml in s.xmls:
-        path, result, statement, _start = section4.run_check(
+        path, result, _statement, _start = section4.run_check(
             xml, s.section4, folder, log=log, vpt=s.vpts[0] if len(s.vpts) == 1 else "")
         paths.append(path)
         hand = sum(1 for c in result.clashes if c.outcome == CHECK)
@@ -175,7 +175,7 @@ def _section4(s: TimetableSet, _e, folder: str, log: Log) -> Found:
         text = result.nothing() or text
         nothing += bool(result.nothing())
         clashes += len(result.clashes)
-        warned += len(statement.warnings) + len(result.warnings)
+        warned += len(result.look)
         words.append(text if len(s.xmls) == 1 else f"{os.path.basename(xml)}: {text}")
     look = (f"{plural(clashes, 'clash')} to look at." if clashes else
             words[0] if nothing else
@@ -216,28 +216,37 @@ def _crew_read() -> bool:
         return False
 
 
-def needs_text(s: TimetableSet, before: Optional[TimetableSet] = None) -> str:
-    """What the set's chosen checks need, and what of it the set (and `before`, its earlier timetable's set) does
-    not have yet, in words (the Timetables page's Checks card)."""
+def _lacking(c: Check, s: TimetableSet, before: Optional[TimetableSet]) -> List[str]:
+    """What check `c` has not got yet from the set and `before`, its earlier timetable's set."""
     from rstools.ttset import FILES
+    label = dict(FILES)
+    out = [label[k] for k in c.needs if not s.files(k)]
+    if c.earlier and before is None:
+        out.append("an earlier timetable set")
+    elif c.earlier and before is not None and not before.xmls:
+        out.append(f"{before.name}'s Attune XML")
+    if c.key == "crew-changes" and not (before is not None and before.crew_prints) and not _crew_read():
+        out.append("its crew prints" if before is None else f"{before.name}'s crew prints")
+    return out
+
+
+def needs_text(s: TimetableSet, before: Optional[TimetableSet] = None) -> str:
+    """Which of the set's chosen checks can run with the files it has, and what each of the others is waiting for
+    (`before`: its earlier timetable's set), in words (the Timetables page's Checks card). Check by check: one list
+    of every file read as if all of them were needed (UXW-4)."""
     keys = chosen(s)
     if not keys:
         return "Tick at least one check."
-    needs, _uses, earlier = needed(keys)
-    label = dict(FILES)
-    words = [label[k] for k in needs] + (["an earlier timetable set"] if earlier else [])
-    missing = [label[k] for k in needs if not s.files(k)]
-    if earlier and not s.earlier:
-        missing.append("an earlier timetable set")
-    if "crew-changes" in keys:
-        words.append("its crew prints")
-        if not (before is not None and before.crew_prints) and not _crew_read():
-            missing.append("its crew prints" if not s.earlier else f"{s.earlier}'s crew prints")
-
-    def listed(items: List[str]) -> str:
-        return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
-    said = f"Needs: {listed(words)}."
-    return said + (f" Still to choose: {listed(missing)}." if missing else " Every one is chosen.")
+    ready, waiting = [], []
+    for c, (name, needs, runner) in zip([c for c in CHECKS if c.key in keys], steps(s, before)):
+        if runner is not None:
+            ready.append(name)
+        else:                              # (none missing: a check that takes one XML has two)
+            waiting.append(f"{name} ({', '.join(_lacking(c, s, before)) or needs})")
+    if not waiting:
+        return "Every ticked check has the files it needs."
+    return ((f"Can run now: {', '.join(ready)}." if ready else "None of the ticked checks can run yet.")
+            + f"\nLeft out until their files are chosen: {'; '.join(waiting)}.")
 
 
 def steps(s: TimetableSet, earlier: Optional[TimetableSet], keys=None) -> List[Tuple[str, str, Optional[Runner]]]:

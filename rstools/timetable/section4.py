@@ -18,7 +18,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools.days import DAY_LABELS as DAY_SHORT, DAY_LETTERS, days_in_order
 from rstools.naming import agree, plural
@@ -760,6 +760,8 @@ class CheckResult:
     looked: int = 0                          # train versions looked at
     out_of_date: int = 0                     # possession rows whose periods are outside the timetable's dates
     stale: str = ""                          # what the rules do not cover of the timetable's dates
+    look: List[str] = field(default_factory=list)   # what left out needs a look: windows not read (or read as very
+    #                                                 long) on a section the timetable's trains use. The rest is routine
 
     def nothing(self) -> str:
         """Why the check checked nothing at all, in words; '' when it checked something. 'No clashes' is said only
@@ -1006,7 +1008,36 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                         "MAINT diagram) – see 'Trains Not Checked'.")
     other_trains = _count_trains([(c, of[id(c)]) for c in kept if c.operator], start, end)
     return CheckResult(kept, not_found, checked, trains, used, warnings, exempt, sorted(skipped.items()), settled,
-                       other_trains, placed, routes, len(versions), out_of_date)
+                       other_trains, placed, routes, len(versions), out_of_date,
+                       look=_worth_a_look(statement, tips, reached, [times for _t, times in versions]))
+
+
+def _worth_a_look(statement: Statement, tips: Callable[[str], Set[str]], reached: Set[str],
+                  journeys: Sequence[Dict[str, List[Tuple[int, int]]]]) -> List[str]:
+    """The statement's warnings that matter to this timetable: a window that could not be read (or was read as very
+    long) only where one of its trains runs through the section, whatever the day; any other warning always. A
+    section none of the rows read name is taken as used, as nothing says where it is."""
+    ends_of: Dict[Tuple[str, str], Set[Tuple[str, Tuple[str, ...]]]] = {}
+    for p in statement.possessions:
+        for source in ("", p.source):
+            ends_of.setdefault((p.number, source), set()).add((p.route, p.ends))
+
+    def used(route: str, ends: Tuple[str, ...]) -> bool:
+        if len(ends) == 1 and route not in reached:            # (another station of the same name: see check)
+            return False
+        places = [tips(e) for e in ends]
+        return all(places) and any(all(any(tip in times for tip in tip_set) for tip_set in places)
+                                   for times in journeys)
+
+    out = []
+    for w in statement.warnings:
+        m = _WINDOW_SAID.match(w)
+        if m:
+            where = ends_of.get((m[1], m[2])) or ends_of.get((m[1], ""))
+            if where and not any(used(route, ends) for route, ends in where):
+                continue
+        out.append(w)
+    return out
 
 
 def _count_trains(clashes: Sequence[Tuple[Clash, Any]], start, end) -> int:
@@ -1161,6 +1192,7 @@ def _clash_order(c: Clash):
 _WINDOW_NOTE = re.compile(r"(Section .+?) \((.+)\): the possession (window '.*') (could not be read|is longer than \d+ "
                           r"days) and was not checked\.$", re.S)
 _CHECKED_AS_READ = "checked as read"
+_WINDOW_SAID = re.compile(r"Section (\S+) \((.+?)\): the possession window ", re.S)     # its number, file and page
 
 
 def not_checked_rows(result: CheckResult, statement: Statement) -> List[list]:
@@ -1314,6 +1346,7 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
     if stale:
         result.warnings.insert(0, stale)
         result.stale = stale
+        result.look.insert(0, stale)
     progress(0.85, "Saving...")
     from .engine import _out, _save
     path = _out(out_dir, name or naming.clip(f"Section 4 check – {os.path.splitext(os.path.basename(xml))[0]}"),

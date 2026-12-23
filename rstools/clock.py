@@ -190,6 +190,14 @@ def cwn_minutes(text) -> Optional[int]:
     return int(m.group(1)) * 60 + int(m.group(3))
 
 
+def cwn_run_minutes(text) -> Optional[int]:
+    """cwn_minutes with a '+1' after the time ('00.30+1', the next day) counted on past midnight (1470): for putting
+    rows in time order."""
+    n = cwn_minutes(text)
+    m = CWN_TIME.match(text) if n is not None else None
+    return n + 1440 if n is not None and m and "+1" in m.group(4).replace(" ", "") else n
+
+
 def typed_secs(text: str) -> Optional[int]:
     """A time the user typed ('07:00', '7.00', '0700') as seconds; None unless 00:00 to 24:00 (24:00 is the end of
     the day; 24:30 is not a time)."""

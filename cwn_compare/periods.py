@@ -29,7 +29,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from typing import AbstractSet, Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
-from rstools.clock import CWN_DAY_FROM
+from rstools.clock import CWN_DAY_FROM, cwn_run_minutes
 from rstools.naming import nonzero, plural
 
 from .model import TWO_KINDS
@@ -239,13 +239,30 @@ def _values(b) -> List[List[str]]:
     return [[_clean(v) for v in r["v"]] for r in b.rows]
 
 
-def _row_pairs(va: List[List[str]], vb: List[List[str]], unit_cols: Set[int]
+_DIAGRAM = re.compile(r"^(\D*\d+)([a-z]?)(\W*)$")      # a unit diagram's number, the letter TRENT may add, a bracket
+
+
+def _no_letter(text: str) -> str:
+    """A unit diagram as the XML numbers it, without the letter TRENT adds to some: '(19a' -> '(19'."""
+    m = _DIAGRAM.match(text)
+    return m[1] + m[3] if m else text
+
+
+def _same_diagram(x: str, y: str) -> bool:
+    """19 and 19A are one diagram (the owner, 23 Dec 2026); 19A and 19B, both lettered, are not taken as one."""
+    return x != y and _no_letter(x) == _no_letter(y) and (_no_letter(x) == x or _no_letter(y) == y)
+
+
+def _row_pairs(va: List[List[str]], vb: List[List[str]], unit_cols: Set[int], diag_col: int = 0
                ) -> List[Tuple[Optional[int], Optional[int]]]:
     """The rows of two versions of a train paired up: the main rows together, then rows the same in both (lines
-    in another order are no change), then unit rows by diagram and note rows in order; a row left over has
-    None for its partner."""
+    in another order are no change), then those the same but for a diagram's letter, then unit rows by diagram and
+    note rows in order; a row left over has None for its partner."""
     def key(row):
         return tuple(x.casefold() for x in row)
+
+    def bare(row):
+        return tuple(_no_letter(x) if c == diag_col else x for c, x in enumerate(key(row), 1))
 
     def is_unit(row):
         return any(c - 1 < len(row) and row[c - 1] for c in unit_cols)
@@ -253,13 +270,14 @@ def _row_pairs(va: List[List[str]], vb: List[List[str]], unit_cols: Set[int]
     pairs: List[Tuple[Optional[int], Optional[int]]] = [(0, 0)] if va and vb else []
     left_a = list(range(1, len(va)))
     left_b = list(range(1, len(vb)))
-    for i in list(left_a):
-        for j in left_b:
-            if key(va[i]) == key(vb[j]):
-                pairs.append((i, j))
-                left_a.remove(i)
-                left_b.remove(j)
-                break
+    for by in (key, bare) if diag_col else (key,):
+        for i in list(left_a):
+            for j in left_b:
+                if by(va[i]) == by(vb[j]):
+                    pairs.append((i, j))
+                    left_a.remove(i)
+                    left_b.remove(j)
+                    break
     for unit in (True, False):
         ka = [i for i in left_a if is_unit(va[i]) == unit]
         kb = [j for j in left_b if is_unit(vb[j]) == unit]
@@ -268,16 +286,17 @@ def _row_pairs(va: List[List[str]], vb: List[List[str]], unit_cols: Set[int]
     return pairs
 
 
-def _differ(a, b, skip: Set[int], unit_cols: Set[int]
+def _differ(a, b, skip: Set[int], unit_cols: Set[int], diag_col: int = 0
             ) -> Tuple[Set[Tuple[int, int]], Set[Tuple[int, int]], List[str]]:
     """The cells that differ between two versions of a train, as (row offset, column) in each, and what kind of
-    change each pair of rows shows ('main:COLUMN', 'units', 'notes')."""
+    change each pair of rows shows ('main:COLUMN', 'units', 'notes'). `diag_col`: the unit diagrams' column, where a
+    letter TRENT adds is no change."""
     va, vb = _values(a), _values(b)
     in_a: Set[Tuple[int, int]] = set()
     in_b: Set[Tuple[int, int]] = set()
     what: List[str] = []
     width = max([len(r) for r in va + vb] or [0])
-    for i, j in _row_pairs(va, vb, unit_cols):
+    for i, j in _row_pairs(va, vb, unit_cols, diag_col):
         ra = va[i] if i is not None else []
         rb = vb[j] if j is not None else []
         unit_row = any(c - 1 < len(r) and r[c - 1] for r in (ra, rb) for c in unit_cols)
@@ -286,7 +305,7 @@ def _differ(a, b, skip: Set[int], unit_cols: Set[int]
                 continue
             x = ra[c - 1] if c - 1 < len(ra) else ""
             y = rb[c - 1] if c - 1 < len(rb) else ""
-            if x.casefold() == y.casefold():
+            if x.casefold() == y.casefold() or c == diag_col and _same_diagram(x.casefold(), y.casefold()):
                 continue
             if i is not None and x:
                 in_a.add((i, c))
@@ -348,7 +367,7 @@ def compare_tab(base_sm, other_sm, base_cover: Set[int], other_cover: Set[int], 
         for x, (b, bd) in enumerate(ours):
             for y, (o, od) in enumerate(others):
                 if bd & od:
-                    cells, theirs_cells, what = _differ(b, o, skip, units)
+                    cells, theirs_cells, what = _differ(b, o, skip, units, base_sm.cols.get("diag") or 0)
                     tried.append((len(what), x, y, cells, theirs_cells, what))
         tried.sort(key=lambda t: (t[0], t[1], t[2]))
         used_b: Dict[int, Set[int]] = defaultdict(set)
@@ -762,9 +781,8 @@ NO_TIME = 99999
 
 def _sort_minutes(b) -> int:
     """A row's time (a berth's arrival) in minutes, '+1' counted on past midnight; NO_TIME without one."""
-    t = _clean(b.raw.get("time")) or _clean(b.raw.get("inwards"))
-    m = re.match(r"(\d{1,2})\D(\d{2})\s*(\+\s*1)?", t)
-    return int(m.group(1)) * 60 + int(m.group(2)) + (1440 if m.group(3) else 0) if m else NO_TIME
+    m = cwn_run_minutes(_clean(b.raw.get("time")) or _clean(b.raw.get("inwards")))
+    return NO_TIME if m is None else m
 
 
 def _apart(a: int, b: int) -> int:

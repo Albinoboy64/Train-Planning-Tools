@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from rstools.cells import MARKER, cell_text  # noqa: F401  (MARKER: re-exported)
-from rstools.clock import cwn_minutes
+from rstools.clock import cwn_minutes, cwn_run_minutes
 from rstools.days import canon_code, split_code as _day_tokens
 
 TWO_KINDS = "One file is a CWN and the other is platform workings, so they cannot be compared. Choose two of the same."
@@ -180,7 +180,7 @@ class Block:
     in_ids: List[str]          # all inbound headcodes in the block (normalised)
     order: int = 0
     variant: str = ""          # days variant: DAYS code, or the day codes of its next-day workings
-    sort_time: Optional[int] = None   # minutes past midnight of the main time (for ordering)
+    sort_time: Optional[int] = None   # the main time in minutes, '+1' past midnight (for ordering)
 
     def label(self) -> str:
         days = self.raw.get("days") or self.variant
@@ -465,7 +465,7 @@ def build_sheet(title: str, header_row: int, cols: Dict[str, int], max_col: int,
             k = f"{k}|{b.main.get('in_id', '')}"
         seen[k] = seen.get(k, 0) + 1
         b.key = k if seen[k] == 1 else f"{k}#{seen[k]}"
-        b.sort_time = cwn_minutes(b.main.get("time") or b.main.get("inwards") or "")
+        b.sort_time = cwn_run_minutes(b.main.get("time") or b.main.get("inwards") or "")
     return SheetModel(key, title, header_row, cols, max_col, blocks)
 
 

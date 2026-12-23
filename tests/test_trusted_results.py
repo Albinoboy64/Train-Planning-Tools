@@ -76,6 +76,36 @@ def test_section_4_lists_what_was_not_checked(tmp_path):
     assert "could not be read" in unread[0][1]
 
 
+def test_an_unread_section_4_window_needs_a_look_only_where_the_timetable_runs(tmp_path):
+    """The owner, 23 Dec 2026: a row that could not be read turns the result amber only when the timetable has trains
+    through its section; the places and trains always left out never do. The rows stay on the Not Checked sheet."""
+    from rstools import checkall
+    from rstools.sidebyside import adapters
+    from rstools.timetable import choices
+    from rstools.ttset import TimetableSet
+    import test_timetable as tt
+    away = [*tt.S4_ROWS, ("Nowhere and Elsewhere 900.1", "MID WEEK", "0140 T-F to 0350 T-F BLOCKED", ""),
+            ("Nowhere and Elsewhere 900.1", "SUN/MON", "0100 XYZ to 0400 XYZ BLOCKED", "")]
+    here = [*tt.S4_ROWS, ("Alpha and Beta Jn 100.1", "MID WEEK", "0100 XYZ to 0400 XYZ BLOCKED", "")]
+    for name, rows, looks in (("away", away, 0), ("here", here, 1)):
+        folder = tmp_path / name
+        folder.mkdir()
+        path, res, st, _start = _s4(folder, rows)
+        assert res.not_found or name == "here"
+        assert sum("could not be read" in w for w in st.warnings) == 1
+        lines, _summary, count = choices.section4_summary(res, st)
+        assert count == len(res.look) == looks, res.look
+        assert any("0100 XYZ" in line for line in lines)                       # still said in the log
+        assert any("0100 XYZ" in str(r[0]) for r in openpyxl.load_workbook(path)["Not Checked"].iter_rows(
+            values_only=True))
+        side = adapters.section4_check(str(folder / "plan.xml"), [str(folder / "s4.pdf")], lambda m: None)
+        assert len(side.warnings) == looks
+        assert any("0100 XYZ" in i.status for i in side.items) == (not looks)  # (listed when it is not a note)
+        files = TimetableSet("T", xmls=[str(folder / "plan.xml")], section4=[str(folder / "s4.pdf")])
+        found = checkall._section4(files, None, str(folder), lambda m: None)
+        assert bool(found.look) == bool(looks or res.clashes)
+
+
 def test_section_4_with_nothing_to_check_never_says_no_clashes(tmp_path):
     from rstools.timetable import choices
     path, res, st, _start = _s4(tmp_path, [("Nowhere and Elsewhere 1.1", "MID WEEK", "0140 T-F to 0350 T-F BLOCKED",

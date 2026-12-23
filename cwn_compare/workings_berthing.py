@@ -30,7 +30,7 @@ from rstools.fsutil import clean_cell, output_folder, unique_stem
 
 from .days import sheet_day
 from .model import Block, CWNModel, SheetModel, parse_workbook
-from rstools.clock import CWN_TIME, cwn_day_minutes, cwn_minutes
+from rstools.clock import CWN_TIME, cwn_day_minutes, cwn_run_minutes
 from rstools.days import DAY_CODES, DAY_NAMES
 from rstools.naming import DASH
 from rstools.naming import agree, plural
@@ -132,12 +132,7 @@ def _tt(text: str) -> str:
 
 
 def _minutes(text: str) -> int:
-    n = cwn_minutes(text or "")
-    if n is None:
-        return 0
-    m = CWN_TIME.match(text or "")                      # (what follows the time, after a one- or two-digit hour)
-    rest = m.group(4) if m else ""
-    return n + (1440 if "+1" in rest.replace(" ", "") else 0)
+    return cwn_run_minutes(text or "") or 0
 
 
 @dataclass

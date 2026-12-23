@@ -601,3 +601,41 @@ def test_cwn4_an_xml_with_no_trains_on_the_cwns_days_is_not_said_to_have_no_chan
     assert r["look"] == ["The Attune XML has no trains at the locations of SO Dec 26 on its days (Sat), so nothing "
                          "was compared."]
     assert r["summary"].endswith("07/02/27 to 27/03/27: nothing compared; 28/03/27 to 15/05/27: nothing compared.")
+
+
+@pytest.mark.parametrize("a, b, change", [("19A", "19", False), ("19", "19A", False), ("(19A", "(19", False),
+                                          ("19A", "19B", True), ("19A", "20", True), ("19", "191", True)])
+def test_a_diagram_that_differs_only_by_trents_letter_is_no_change(tmp_path, a, b, change):
+    """The owner, 23 Dec 2026: TRENT writes some diagrams with a letter (19A) where the XML has 19. Not a change, so
+    no note; another number, or another letter, still is."""
+    one = write_period(tmp_path / "a.xlsx", "SX May 27", "17/05/27 To 10/12/27",
+                       [_block("1A01", "06.00", "Hove", diag=a)])
+    two = write_period(tmp_path / "b.xlsx", "SX Sep 27", "20/09/27 To 10/12/27",
+                       [_block("1A01", "06.00", "Hove", diag=b)])
+    base, other = P.read_period(one), P.read_period(two)
+    diffs = P.compare_tab(base.model.sheets["BTN"], other.model.sheets["BTN"], base.cover, other.cover, 1)
+    assert bool(diffs) == change
+
+
+def test_a_units_row_is_paired_past_trents_letter():
+    """Two units in another order, one lettered in one CWN only: still the same formation."""
+    va = [["1A01", ""], ["", "19A"], ["", "20"]]
+    vb = [["1A01", ""], ["", "20"], ["", "19"]]
+    assert sorted(P._row_pairs(va, vb, {2}, 2)) == [(0, 0), (1, 2), (2, 1)]
+
+
+def test_a_next_day_time_is_placed_after_midnight(tmp_path):
+    """'04.10+1' is the next day's, in the CWN comparison, a reorder and other operators' rows alike: it was put with
+    the morning's trains."""
+    from rstools.clock import cwn_run_minutes
+    assert [cwn_run_minutes(t) for t in ("04.10+1", "04+10 +1", "04.10", "4.10+1", "", "04+10")] == [
+        1690, 1690, 250, 1690, None, 250]
+    from openpyxl import load_workbook
+
+    from cwn_compare import other_trains as O
+    path = write_period(tmp_path / "a.xlsx", "SX May 27", "17/05/27 To 10/12/27",
+                        [_block("1A01", "04.00", "Hove"), _block("1A02", "23.50", "Hove"),
+                         _block("1A03", "04.10+1", "Hove")])
+    sm = parse_workbook(load_workbook(path)).sheets["BTN"]
+    assert [b.sort_time for b in sm.blocks] == [240, 1430, 1690]
+    assert O._target_row(sm, O.NewRow(1500, False, {}, ("", ""))) == sm.blocks[2].start_row    # (before: the end)
