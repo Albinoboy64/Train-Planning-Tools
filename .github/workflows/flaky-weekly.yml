@@ -51,3 +51,4 @@ jobs:
         with:
           name: flaky-rounds
           path: flaky-rounds
+          retention-days: 30

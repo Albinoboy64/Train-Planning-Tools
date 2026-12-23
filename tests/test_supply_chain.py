@@ -655,6 +655,14 @@ def test_promote_has_no_concurrency_group_and_keeps_tokens_apart():
         assert '-m "Merge $GITHUB_REF_NAME into main (build passed)"' in step
 
 
+def test_audit5_run_files_are_not_kept_for_months_and_a_clash_names_its_files():
+    for name in ("build-windows.yml", "flaky-weekly.yml"):
+        text = _read(".github", "workflows", name)
+        assert text.count("actions/upload-artifact@") == text.count("retention-days:"), name
+    merge = _jobs(_read(".github", "workflows", "build-windows.yml"))["promote"]
+    assert "--name-only" in merge and "(in: ${clash:-not known})" in merge
+
+
 def test_the_builds_pip_cache_is_keyed_on_the_pins_only():
     """Audit 4: the build's pip cache key held the spec, so any spec edit threw away the PyInstaller compiled with its
     own bootloader. It is keyed on build-requirements.txt and a fixed file of its own (kept apart from the checks'

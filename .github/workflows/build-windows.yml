@@ -128,9 +128,8 @@ jobs:
           ref: ${{ inputs.sha || '' }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.15.3"
-          cache: pip
-          cache-dependency-path: packaging/build-requirements.txt
+          python-version: "3.15.3"     # (no pip cache: one saved on a branch is never seen by the next branch, and
+          #                              74 of them passed GitHub's allowance; audit 5)
       - name: Install the pinned packages (not the exe builder; hash-checked; Qt for the window's types)
         run: |
           python packaging/pins.py select --without pyinstaller,pyinstaller-hooks-contrib,altgraph,pefile,pywin32-ctypes \
@@ -181,6 +180,7 @@ jobs:
             coverage-${{ matrix.shard }}.data
             test-times-${{ matrix.shard }}.json
           if-no-files-found: error
+          retention-days: 7            # (the coverage job reads it minutes later)
 
   coverage:
     # both test shards' coverage together, checked against the floor in pyproject.toml (on Windows, as the data's
@@ -231,6 +231,7 @@ jobs:
           name: coverage
           path: coverage.xml
           if-no-files-found: ignore
+          retention-days: 14
 
   audit:
     needs: reuse
@@ -410,6 +411,7 @@ jobs:
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json
             SHA256SUMS.txt
+          retention-days: 14           # (main's run publishes it minutes later; the releases are kept for good)
 
   # The release of what 'build' made, once every check and test of this commit has passed (version tags, a manual run
   # with a release tag, or a new version on main). Releases of main run one after another (a waiting older one is
@@ -702,7 +704,8 @@ jobs:
             elif git merge-base --is-ancestor "$main_sha" "$tested"; then
               target="$tested"; merged=false                   # main is behind the branch: a fast-forward
             elif ! target=$(merge_commit "$main_sha" "$tested"); then
-              echo "::error::$GITHUB_REF_NAME and main changed the same lines, so it cannot be merged automatically. Merge main into the branch (resolve the conflict), push, and this runs again."
+              clash=$(git merge-tree --write-tree --name-only --no-messages "$main_sha" "$tested" | tail -n +2 | paste -sd ' ' -) || true
+              echo "::error::$GITHUB_REF_NAME and main changed the same lines (in: ${clash:-not known}), so it cannot be merged automatically. Merge main into the branch (resolve the conflict), push, and this runs again."
               exit 1
             else
               merged=true

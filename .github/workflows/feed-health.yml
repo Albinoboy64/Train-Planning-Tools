@@ -9,7 +9,9 @@ name: Live feed health
 
 on:
   schedule:
-    - cron: "17 9 * * *"      # daily, 09:17 UTC (a busy hour on the railway, off the hour on GitHub)
+    # daily, asked for at 02:17 UTC: GitHub starts this repository's scheduled jobs 6 to 11 hours late (audit 5), so it
+    # runs between about 08:00 and 13:00, while the railway is busy
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:

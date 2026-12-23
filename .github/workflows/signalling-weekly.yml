@@ -11,9 +11,10 @@ name: Weekly signalling
 
 on:
   schedule:
-    - cron: "30 5 * * 3"     # Wednesdays, 05:30 UTC, for 5 1/2 hours (through the morning peak)
-    - cron: "30 15 * * 4"    # Thursdays, 15:30 UTC (through the evening peak)
-    - cron: "0 7 * * 6"      # Saturdays, 07:00 UTC (weekend-only moves)
+    # each asked for about 8 hours early: GitHub starts this repository's scheduled jobs 6 to 11 hours late (audit 5)
+    - cron: "30 20 * * 2"    # for Wednesdays, about 05:30 UTC, for 5 1/2 hours (through the morning peak)
+    - cron: "30 7 * * 4"     # for Thursdays, about 15:30 UTC (through the evening peak)
+    - cron: "0 22 * * 5"     # for Saturdays, about 07:00 UTC (weekend-only moves)
   workflow_dispatch:
     inputs:
       hours:
