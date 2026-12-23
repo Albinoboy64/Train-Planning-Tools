@@ -200,6 +200,30 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             got = rail.way(net.places[a], net.places[b])
             ways[(a, b)], ways[(b, a)] = got, (got[::-1] if got else None)
         return ways[(a, b)]
+    _place_stations(net, routes, stations, north, rail)
+    ours = _place_named(net, routes, stations, north)
+    # a junction where trains' ways part (or meet): two trains from the same place through it that go on to
+    # different next points leave each other's way at the junction itself, which the rails show to the metre
+    if rail is not None:
+        limits = _reaches(routes, net, north)
+        for tip, found in _splits(routes, net, way).items():
+            found = _fitting(found, limits.get(tip, ()))         # (a parting no train's time allows is not it)
+            if found:
+                net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
+    _place_between(net, routes, north, rail, way, ours)
+    _place_beyond(net, routes)
+    _place_short_moves(net, routes)
+    net.unplaced = sorted(t for t in net.names if t not in net.places)
+    _draw_lines(net, routes, way)
+    legs: Dict[Tuple[str, str], Tuple[List[Point], List[float]]] = {}
+    net.timelines = [_timeline(r, net.places, net.shapes, legs) for r in routes]
+    net.shipped = shipped and rail is not None
+    return net
+
+
+def _place_stations(net: Network, routes: Sequence, stations: Dict[str, station_list.Station], north: float,
+                    rail: Optional[railway_paths.Railway]) -> None:
+    """Every timing point's name and calls, and each station at its place (on the track beside it, with rails)."""
     for r in routes:
         for p in r.points:
             net.names.setdefault(p.loc, p.name or p.loc)
@@ -215,6 +239,10 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             got = rail.locate(net.places[tip], ON_RAILS)
             if got is not None:
                 net.places[tip] = got[2]
+
+
+def _place_named(net: Network, routes: Sequence, stations: Dict[str, station_list.Station], north: float) -> _Names:
+    """Places trains stand at put at the station they are named after. Returns the network's own stations' names."""
     # a place trains stand at named after a station of this network (its sidings, a platform's own code): at that
     # station; never a junction or signal named after one (Littlehampton Jn is not at Littlehampton)
     ends = {p.loc for r in routes if r.points for p in (r.points[0], r.points[-1])}
@@ -236,14 +264,12 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
         hit, rest = everyone.match(name)
         if hit is not None and not _PASSED.search(rest):
             net.places[tip] = grid[hit]
-    # a junction where trains' ways part (or meet): two trains from the same place through it that go on to
-    # different next points leave each other's way at the junction itself, which the rails show to the metre
-    if rail is not None:
-        limits = _reaches(routes, net, north)
-        for tip, found in _splits(routes, net, way).items():
-            found = _fitting(found, limits.get(tip, ()))         # (a parting no train's time allows is not it)
-            if found:
-                net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
+    return ours
+
+
+def _place_between(net: Network, routes: Sequence, north: float, rail: Optional[railway_paths.Railway],
+                   way: Callable[[str, str], Optional[List[Point]]], ours: _Names) -> None:
+    """Points not yet placed put between their placed neighbours on the routes, by time."""
     # else between its placed neighbours on the routes, by time, along the rails between them where they are known
     # (the median of every route through it: one odd timing does not move it). Trains passing both neighbours run
     # at an even speed, so only theirs are used where there are any: a train starting from a stop is still slow
@@ -287,6 +313,10 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
                 on = rail.locate(net.places[tip], NEAR_STATION)     # station: put back on the line it is by
                 if on is not None:
                     net.places[tip] = on[2]
+
+
+def _place_beyond(net: Network, routes: Sequence) -> None:
+    """A route's first or last points beyond its placed ones put just past the end of the line."""
     # a route's first or last points beyond its placed ones (a depot or sidings): just past the end of the line
     beyond: Dict[str, List[float]] = {}
     for r in routes:
@@ -314,6 +344,10 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
     for tip, (sx, sy, n) in beyond.items():
         if tip not in net.places and n:
             net.places[tip] = (sx / n, sy / n)
+
+
+def _place_short_moves(net: Network, routes: Sequence) -> None:
+    """Points still not placed put at the nearest placed point along their route."""
     # last, a point on a short move with one placed point (empty stock to its sidings: 'Peterboro Nene C.H.S'):
     # at the nearest placed point along its route
     for r in routes:
@@ -324,7 +358,10 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             near = sorted((abs(i - k), i) for i, q in enumerate(pts) if q.loc in net.places)
             if near:
                 net.places[p.loc] = net.places[pts[near[0][1]].loc]
-    net.unplaced = sorted(t for t in net.names if t not in net.places)
+
+
+def _draw_lines(net: Network, routes: Sequence, way: Callable[[str, str], Optional[List[Point]]]) -> None:
+    """The lines trains run along between placed points: each one's traffic and its way along the rails."""
     seen = set()
     for r in routes:
         placed = [p.loc for p in r.points if p.loc in net.places]
@@ -341,10 +378,6 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
                 seen.add(key)
                 net.lines.append(key)
                 net.shapes[key] = run if run is not None else [net.places[key[0]], net.places[key[1]]]
-    legs: Dict[Tuple[str, str], Tuple[List[Point], List[float]]] = {}
-    net.timelines = [_timeline(r, net.places, net.shapes, legs) for r in routes]
-    net.shipped = shipped and rail is not None
-    return net
 
 
 def booked_timelines(net: Network, stop: Callable[[], bool] = lambda: False

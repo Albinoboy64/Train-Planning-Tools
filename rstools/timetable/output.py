@@ -33,54 +33,84 @@ def output_name(cmp: Comparison) -> str:
 def build_workbook(cmp: Comparison):
     """The filled template as an openpyxl workbook."""
     import openpyxl
-    from openpyxl.styles import Alignment, Border, Font, Side
+    from openpyxl.styles import Alignment, Border, Side
 
-    from rstools.fsutil import clean_cell
     wb = openpyxl.load_workbook(TEMPLATE)
     for prop in ("title", "subject", "description", "keywords", "category"):
         setattr(wb.properties, prop, None)        # the template's own wording is not this report's
     B, O = cmp.base_label, cmp.other_label
     if (B, O) != ("NR", "GTR"):                    # a train print / train list is the reference
-        import re
-        for ws in wb.worksheets:
-            for row in ws.iter_rows():
-                for cell in row:
-                    if isinstance(cell.value, str):
-                        cell.value = clean_cell(re.sub(r"\bGTR\b", "\x00", re.sub(r"\bNR\b", B, cell.value))
-                                                .replace("\x00", O))
+        _relabel(wb, B, O)
     thin = Side(style="thin", color="FFBFBFBF")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
     top = Alignment(vertical="top", wrap_text=True)
-
-    def write(ws, rows: Sequence[Sequence], formats=None, start=2, total=False):
-        """Rows under the heading, each cell taking the template's row-2 style (or a plain style)."""
-        formats = formats or {}
-        template_row = {c.column: c for c in ws[2]} if ws.max_row >= 2 else {}
-        if not rows:
-            cell = ws.cell(start, 1, NONE)
-            cell.font = Font(italic=True, color="FF595959")
-            return
-        styles: dict = {}                           # each column's finished style, built once and copied
-        for r, row in enumerate(rows, start=start):
-            for c, value in enumerate(row, start=1):
-                cell = ws.cell(r, c, clean_cell(value))
-                if c in styles:
-                    cell._style = copy.copy(styles[c])
-                    continue
-                src = template_row.get(c)
-                if src is not None and src.has_style:
-                    cell._style = copy.copy(src._style)
-                cell.border = border
-                cell.alignment = top
-                if c in formats:
-                    cell.number_format = formats[c]
-                styles[c] = copy.copy(cell._style)
-        last = start + len(rows) - 1 - (1 if total and len(rows) > 1 else 0)
-        ws.auto_filter.ref = f"A1:{openpyxl.utils.get_column_letter(ws.max_column)}{last}"
-
     sections = cmp.sections
     # Summary (one row per section, then an all-sections total)
-    ws = wb["Summary"]
+    _fill_summary(wb["Summary"], sections)
+    # Issues (section order, NR timetable order, station sequence)
+    _write(wb["Issues"], _issue_rows(sections), border, top, {7: "@", 8: "@", 11: '0.0"%"'})
+    # Missing Trains: per section, NR trains missing from GTR then isolated GTR gaps, in timetable order
+    _write(wb["Missing Trains"], _missing_rows(sections, B, O), border, top)
+    # Headcode Mismatches
+    _write(wb["Headcode Mismatches"], _headcode_rows(sections, B, O), border, top, {6: '0.0"%"'})
+    # Service Group Review
+    rows = [[res.section, *row] for res in sections for row in service_groups(res)]
+    _write(wb["Service Group Review"], rows, border, top)
+    # Match Audit
+    _write(wb["Match Audit"], _audit_rows(sections), border, top, {5: '0.0"%"'})
+    # Audit Totals (reconciles: compared + not compared = NR timing cells in scope)
+    _fill_totals(wb["Audit Totals"], cmp, _total_rows(sections, B, O), border, top)
+    _finish(wb)
+    return wb
+
+
+def _relabel(wb, B: str, O: str) -> None:
+    """The template's 'NR' and 'GTR' reworded as the two timetables compared, in every sheet."""
+    import re
+
+    from rstools.fsutil import clean_cell
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str):
+                    cell.value = clean_cell(re.sub(r"\bGTR\b", "\x00", re.sub(r"\bNR\b", B, cell.value))
+                                            .replace("\x00", O))
+
+
+def _write(ws, rows: Sequence[Sequence], border, top, formats=None, start=2, total=False):
+    """Rows under the heading, each cell taking the template's row-2 style (or a plain style)."""
+    import openpyxl
+    from openpyxl.styles import Font
+
+    from rstools.fsutil import clean_cell
+    formats = formats or {}
+    template_row = {c.column: c for c in ws[2]} if ws.max_row >= 2 else {}
+    if not rows:
+        cell = ws.cell(start, 1, NONE)
+        cell.font = Font(italic=True, color="FF595959")
+        return
+    styles: dict = {}                           # each column's finished style, built once and copied
+    for r, row in enumerate(rows, start=start):
+        for c, value in enumerate(row, start=1):
+            cell = ws.cell(r, c, clean_cell(value))
+            if c in styles:
+                cell._style = copy.copy(styles[c])
+                continue
+            src = template_row.get(c)
+            if src is not None and src.has_style:
+                cell._style = copy.copy(src._style)
+            cell.border = border
+            cell.alignment = top
+            if c in formats:
+                cell.number_format = formats[c]
+            styles[c] = copy.copy(cell._style)
+    last = start + len(rows) - 1 - (1 if total and len(rows) > 1 else 0)
+    ws.auto_filter.ref = f"A1:{openpyxl.utils.get_column_letter(ws.max_column)}{last}"
+
+
+def _fill_summary(ws, sections) -> None:
+    """The Summary sheet: one row per section, the all-sections total, and room for the notes."""
+    from openpyxl.styles import Alignment, Font
     totals = [0] * 7
     for r in range(2, 8):
         name = ws.cell(r, 1).value
@@ -104,7 +134,10 @@ def build_workbook(cmp: Comparison):
         ws.cell(r, 1).alignment = Alignment(vertical="top", wrap_text=True)
         ws.cell(r, 1).font = Font(bold=True)
         ws.cell(r, 2).alignment = Alignment(vertical="top", wrap_text=True)
-    # Issues (section order, NR timetable order, station sequence)
+
+
+def _issue_rows(sections) -> list:
+    """The Issues sheet's rows: section order, NR timetable order, station sequence."""
     rows = []
     for res in sections:
         for m in res.matched:
@@ -112,8 +145,11 @@ def build_workbook(cmp: Comparison):
             for i in m.issues:
                 rows.append([res.section, m.nr.headcode, g.headcode, g.days, i.location, _role(i.role),
                              i.nr_time, i.gtr_time or "-", i.summary, i.others, m.confidence])
-    write(wb["Issues"], rows, {7: "@", 8: "@", 11: '0.0"%"'})
-    # Missing Trains: per section, NR trains missing from GTR then isolated GTR gaps, in timetable order
+    return rows
+
+
+def _missing_rows(sections, B: str, O: str) -> list:
+    """The Missing Trains sheet's rows: per section, trains missing then isolated gaps, in timetable order."""
     rows = []
     for res in sections:
         for direction, trains in ((f"Missing from {O}", [m.nr for m in res.missing]),
@@ -121,8 +157,11 @@ def build_workbook(cmp: Comparison):
             for t in sorted(trains, key=lambda t: t.column):
                 rows.append([direction, res.section, t.headcode or t.label(), t.days, t.origin or t.events[0].name,
                              t.destination or t.events[-1].name, len(t.events)])
-    write(wb["Missing Trains"], rows)
-    # Headcode Mismatches
+    return rows
+
+
+def _headcode_rows(sections, B: str, O: str) -> list:
+    """The Headcode Mismatches sheet's rows."""
     rows = []
     for res in sections:
         for m in res.headcode_mismatches:
@@ -131,19 +170,22 @@ def build_workbook(cmp: Comparison):
                        if not m.issues else f"Headcode differs ({B} {m.nr.headcode}, {O} {g.headcode}); "
                        f"{plural(len(m.issues), 'timing issue')} on the Issues sheet")
             rows.append([res.section, m.nr.headcode, g.headcode, g.days, finding, m.confidence])
-    write(wb["Headcode Mismatches"], rows, {6: '0.0"%"'})
-    # Service Group Review
-    rows = [[res.section, *row] for res in sections for row in service_groups(res)]
-    write(wb["Service Group Review"], rows)
-    # Match Audit
+    return rows
+
+
+def _audit_rows(sections) -> list:
+    """The Match Audit sheet's rows: every match, with its confidence, points and count of issues."""
     rows = []
     for res in sections:
         for m in res.matches:
             rows.append([res.section, m.nr.headcode, m.gtr.headcode if m.gtr else "-", m.gtr.days if m.gtr else "-",
                          m.confidence if m.gtr else None, m.nr_points, m.gtr_points if m.gtr else 0,
                          len(m.issues) + (1 if m.gtr and m.gtr.headcode != m.nr.headcode else 0), m.status])
-    write(wb["Match Audit"], rows, {5: '0.0"%"'})
-    # Audit Totals (reconciles: compared + not compared = NR timing cells in scope)
+    return rows
+
+
+def _total_rows(sections, B: str, O: str) -> list:
+    """The Audit Totals sheet's rows: each section's cells compared and its status, then the all-sections row."""
     rows = []
     for res in sections:
         if res.not_compared:
@@ -163,9 +205,16 @@ def build_workbook(cmp: Comparison):
     rows.append(["All sections", cells, compared, cells - compared,
                  "Complete" if cells == compared
                  else f"Not complete – {plural(cells - compared, 'cell')} not compared"])
-    ws = wb["Audit Totals"]
+    return rows
+
+
+def _fill_totals(ws, cmp: Comparison, rows: list, border, top) -> None:
+    """The Audit Totals sheet: its rows with the total in bold, then the notes beneath them."""
+    from openpyxl.styles import Alignment, Font
+
+    from rstools.fsutil import clean_cell
     ws.column_dimensions["E"].width = 70
-    write(ws, rows, total=True)
+    _write(ws, rows, border, top, total=True)
     for c in range(1, 6):
         ws.cell(len(rows) + 1, c).font = Font(bold=True)
     notes = [f"Operators compared: {', '.join(sorted(cmp.operators))} (other operators are out of scope)."]
@@ -173,6 +222,11 @@ def build_workbook(cmp: Comparison):
     ws.cell(len(rows) + 3, 1, "Notes").font = Font(bold=True)
     for n, text in enumerate(notes, start=len(rows) + 4):
         ws.cell(n, 1, clean_cell(text)).alignment = Alignment(vertical="top")     # notes quote the input files
+
+
+def _finish(wb) -> None:
+    """Every sheet's print settings and heading row, and its text kept as text."""
+    from openpyxl.styles import Alignment
     # print settings: landscape, fit to one page wide, heading row on every page
     from .xlstyle import print_setup
     for ws in wb.worksheets:
@@ -183,7 +237,6 @@ def build_workbook(cmp: Comparison):
     from rstools.fsutil import plain_text
     for ws in wb.worksheets:
         plain_text(ws)                   # text from the timetables is never stored as a formula
-    return wb
 
 
 def document_sections(wb):

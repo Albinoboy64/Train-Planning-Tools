@@ -14,6 +14,7 @@ import contextlib
 import os
 import re
 from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 
 from .attune import AttuneData
@@ -325,6 +326,62 @@ def _why(src: Tuple[int, str], dest: Tuple[int, str], node, depots: Optional["De
             "forms": f"{DAYS[b.day]} {b.key}", "match": match, "reason": cause[0].upper() + cause[1:]}
 
 
+@dataclass
+class _Following:
+    """What follow_units holds while it links the days' diagrams into units: the diagrams, the XML's next-day
+    workings, the links made so far and what is to be reported."""
+    days: List[int]
+    order: Dict[int, int]
+    per_day: Dict[int, List[DayDiagram]]
+    node: Dict[Tuple[int, str], DayDiagram]
+    links: Dict[Tuple[int, str], Tuple[int, str]]
+    stabled: set
+    covered: set
+    attune: Optional[AttuneData]
+    depots: Optional["Depots"]
+    succ: Dict[Tuple[int, str], Tuple[Tuple[int, str], str]] = field(default_factory=dict)
+    pred: set = field(default_factory=set)
+    warnings: List[str] = field(default_factory=list)
+    detail: Dict[Tuple[int, str], dict] = field(default_factory=dict)
+    ambiguous: Dict[Tuple[int, str], dict] = field(default_factory=dict)
+    by_fleet: Dict[int, Dict[str, List[DayDiagram]]] = field(default_factory=dict)
+    near: Dict[Tuple[str, str], Optional[int]] = field(default_factory=dict)
+    unticked: List[str] = field(default_factory=list)
+    inferred: int = 0
+    berthed: int = 0
+    only: int = 0
+
+    def close(self, a: str, b: str) -> Optional[int]:           # _closeness, worked out once for each pair
+        near = self.near
+        if (a, b) not in near:
+            near[(a, b)] = _closeness(a, b, self.depots)
+        return near[(a, b)]
+
+    def cause_of(self, d: int, x: DayDiagram) -> str:
+        """Why a diagram has no next-day working, in words for the report."""
+        attune = self.attune
+        if attune is None or not attune.path:
+            return "no Attune XML was given, so there is no next-day working"
+        if d not in self.covered:
+            return f"the XML has no unit diagrams for {DAY_NAMES[d]}"
+        if (d, x.key) in self.stabled:
+            return "its diagram ends 'Stabld', so the next working is not named"
+        return "the XML and TRENT print give no next-day working for it"
+
+    def free(self, x: DayDiagram, d: int, later: List[int]) -> Tuple[int, List[Tuple[int, DayDiagram]]]:
+        """(how near, the diagrams not yet formed that x's unit could form): the nearest day and place first."""
+        by_fleet, pred, close = self.by_fleet, self.pred, self.close
+        # the nearest day first (nearly all TLGN diagrams end 'Stabld', which does not mean the unit stands for
+        # days); on each, the exact place first, then the same depot, then the same area
+        for d2 in later if ((d, x.key) in self.stabled or x.standing) else later[:1]:
+            for tier in (0, 1, 2):
+                found = [(d2, y) for y in by_fleet.get(d2, {}).get(x.fleet, ()) if (d2, y.key) not in pred
+                         and close(x.end_loc, y.start_loc) == tier]
+                if found:
+                    return tier, found
+        return 3, []
+
+
 def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[int],
                  depots: Optional["Depots"] = None, depot_acts: bool = False):
     """Link the chosen days' diagrams into units. Returns ([UnitWeek], {day: [DayDiagram]}, warnings).
@@ -334,9 +391,18 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
     per_day = {d: day_diagrams(trent, d, depot_acts) for d in days}
     node = {(d, x.key): x for d in days for x in per_day[d]}
     links, stabled, covered = xml_links(attune)
-    succ: Dict[Tuple[int, str], Tuple[Tuple[int, str], str]] = {}
-    pred = set()
-    warnings: List[str] = []
+    f = _Following(days, order, per_day, node, links, stabled, covered, attune, depots)
+    clashes, missing = _follow_xml(f)
+    _settle_clashes(f, clashes, missing)
+    _follow_stabling(f)
+    _stabling_warnings(f)
+    return _unit_weeks(f), per_day, f.warnings
+
+
+def _follow_xml(f: _Following) -> Tuple[list, list]:
+    """The XML's next-day workings made into links, one unit per diagram. Returns (clashes, the workings that
+    point to a diagram not in the print)."""
+    attune, links, node, order, succ, pred = f.attune, f.links, f.node, f.order, f.succ, f.pred
     missing = []
     clashes = []
     # one unit per diagram: where the XML has two units forming the same diagram (a clash in the plan), the
@@ -363,12 +429,18 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
                 formed_by[target] = (d, key)
             elif target[0] in order and target not in node:
                 missing.append(f"{DAYS[d]} {key} -> {DAYS[target[0]]} {target[1]}")
+    return clashes, missing
+
+
+def _settle_clashes(f: _Following, clashes: list, missing: list) -> None:
+    """A clash that is one unit stabling for a day is followed through its stabling diagram; the rest, and the
+    workings to a diagram not in the print, are warned of."""
+    node, order, succ, pred, depots, detail, warnings = f.node, f.order, f.succ, f.pred, f.depots, f.detail, f.warnings
     # A unit that stables for a day can be named twice: its own note skips to the diagram it works next,
     # while the day in between has a stabling diagram that forms the same diagram (e.g. MO SU852 -> WO SU861,
     # with TO SU860 standing at the same depot all day -> WO SU861). That stabling diagram is the same unit's
     # day, so the chain runs through it. Anything else is a clash in the plan and is reported.
     holder_of = {target: src for src, (target, _how) in succ.items()}
-    detail: Dict[Tuple[int, str], dict] = {}
     unresolved = []
     for src, target in clashes:
         holder = holder_of.get(target)
@@ -391,32 +463,20 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         warnings.append(f"{plural(len(missing), 'next-day working')} in the XML "
                         f"{agree(len(missing), 'points', 'point')} to a diagram that is not in the TRENT "
                         f"print (e.g. {', '.join(missing[:6])}) – those units are not followed further.")
+
+
+def _follow_stabling(f: _Following) -> None:
+    """Units the XML does not link onwards, followed day by day by where they stabled."""
+    days, per_day, succ, covered, stabled, links = f.days, f.per_day, f.succ, f.covered, f.stabled, f.links
     # days (or diagrams) without an XML link: match where the unit stabled to where a diagram starts. The next-day
     # number is missing there, so a link is only made where one diagram could be formed; when several could be
     # formed the unit is not followed further and is listed for checking.
-    inferred = 0
-    ambiguous: Dict[Tuple[int, str], dict] = {}
-    by_fleet: Dict[int, Dict[str, List[DayDiagram]]] = {}      # each day's diagrams by fleet, in order (IMP-18)
+    by_fleet = f.by_fleet                                       # each day's diagrams by fleet, in order (IMP-18)
     for d2 in days:
         for y in per_day[d2]:
             by_fleet.setdefault(d2, {}).setdefault(y.fleet, []).append(y)
-    near: Dict[Tuple[str, str], Optional[int]] = {}
-
-    def close(a: str, b: str) -> Optional[int]:                 # _closeness, worked out once for each pair
-        if (a, b) not in near:
-            near[(a, b)] = _closeness(a, b, depots)
-        return near[(a, b)]
-    def cause_of(d: int, x: DayDiagram) -> str:
-        if attune is None or not attune.path:
-            return "no Attune XML was given, so there is no next-day working"
-        if d not in covered:
-            return f"the XML has no unit diagrams for {DAY_NAMES[d]}"
-        if (d, x.key) in stabled:
-            return "its diagram ends 'Stabld', so the next working is not named"
-        return "the XML and TRENT print give no next-day working for it"
     from .units_berth import match as berth_match
-    berthed = only = 0
-    unticked = []
+    unticked = f.unticked
     for i, d in enumerate(days[:-1]):
         # only the days straight after this one: over a day that was not chosen, another unit could have come and gone
         later = [n for k, n in enumerate(days[i + 1:], 1) if n == d + k]
@@ -425,87 +485,100 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
             continue
         open_ends = [x for x in per_day[d] if (d, x.key) not in succ and not depot_road(x.end_loc)
                      and (d not in covered or (d, x.key) in stabled or (d, x.key) not in links)]
-        # first whole trains, by the siding or platform road they stable on and leave from the next day; then, where
-        # either shows no road, a train that is the only one of its kind there, among every train that ended there
-        pairs = berth_match([x for x in open_ends if x.end_road],
-                            [y for y in per_day[later[0]] if (later[0], y.key) not in pred], roads_only=True)
-        ended, formed = {x.key for x, _y, _k in pairs}, {y.key for _x, y, _k in pairs}
-        pairs += berth_match([x for x in open_ends if x.key not in ended],
-                             [y for y in per_day[later[0]] if (later[0], y.key) not in pred and y.key not in formed])
-        for x, y, kind in pairs:
-            # (5.0.21) the only train of its kind to stable there and the only one to leave the next day is a sure
-            # link (the owner, 22 Dec 2026: only that unit could form it), shown as '>' like a road
-            succ[(d, x.key)] = ((later[0], y.key), kind)
-            pred.add((later[0], y.key))
-            if kind == "berth":
-                berthed += 1
-            else:
-                only += 1
+        _pair_by_road(f, d, later, open_ends, berth_match)
         # with no road shown and its train not the only one of its kind, the unit's cycle ends there, as at a depot
         open_ends = [x for x in open_ends if (d, x.key) not in succ and x.end_road]
         # a unit that stands all day (or whose note skips days) can form a diagram on any later day
+        _infer_only_choice(f, d, later, open_ends)
+        _list_unsure(f, d, later, open_ends)
 
-        def free(x: DayDiagram, d: int = d, later: List[int] = later) -> Tuple[int, List[Tuple[int, DayDiagram]]]:
-            # the nearest day first (nearly all TLGN diagrams end 'Stabld', which does not mean the unit stands for
-            # days); on each, the exact place first, then the same depot, then the same area
-            for d2 in later if ((d, x.key) in stabled or x.standing) else later[:1]:
-                for tier in (0, 1, 2):
-                    found = [(d2, y) for y in by_fleet.get(d2, {}).get(x.fleet, ()) if (d2, y.key) not in pred
-                             and close(x.end_loc, y.start_loc) == tier]
-                    if found:
-                        return tier, found
-            return 3, []
-        changed = True
-        while changed:
-            changed = False
-            single: Dict[Tuple[int, str], List[DayDiagram]] = defaultdict(list)
-            for x in open_ends:
-                if (d, x.key) in succ:
-                    continue
-                tier, found = free(x)
-                if len(found) == 1:
-                    single[(found[0][0], found[0][1].key)].append(x)
-            for _target, claimants in sorted(single.items()):
-                if len(claimants) != 1:
-                    continue                        # two units could only form it: neither is certain
-                x = claimants[0]
-                tier, found = free(x)
-                d2, y = found[0]
-                succ[(d, x.key)] = ((d2, y.key), "inferred")
-                pred.add((d2, y.key))
-                inferred += 1
-                changed = True
-                detail[(d, x.key)] = _why((d, x.key), (d2, y.key), node, depots, tier, cause_of(d, x)
-                                          + ", and it is the only diagram it can form (next-day number missing)")
-        # the rest could form more than one diagram, or one another unit could form too: listed for checking, the
-        # units that stood together and could form the same diagrams as one row (a siding of identical units)
-        names = depots.names if depots is not None else {}
-        alike: Dict[Tuple[str, str, str, Tuple[Tuple[int, str], ...]], List[DayDiagram]] = defaultdict(list)
+
+def _pair_by_road(f: _Following, d: int, later: List[int], open_ends: List[DayDiagram], berth_match) -> None:
+    """Day d's stabled trains paired with the next day's by the road they stand on, or as the only one of a kind."""
+    per_day, succ, pred = f.per_day, f.succ, f.pred
+    # first whole trains, by the siding or platform road they stable on and leave from the next day; then, where
+    # either shows no road, a train that is the only one of its kind there, among every train that ended there
+    pairs = berth_match([x for x in open_ends if x.end_road],
+                        [y for y in per_day[later[0]] if (later[0], y.key) not in pred], roads_only=True)
+    ended, formed = {x.key for x, _y, _k in pairs}, {y.key for _x, y, _k in pairs}
+    pairs += berth_match([x for x in open_ends if x.key not in ended],
+                         [y for y in per_day[later[0]] if (later[0], y.key) not in pred and y.key not in formed])
+    for x, y, kind in pairs:
+        # (5.0.21) the only train of its kind to stable there and the only one to leave the next day is a sure
+        # link (the owner, 22 Dec 2026: only that unit could form it), shown as '>' like a road
+        succ[(d, x.key)] = ((later[0], y.key), kind)
+        pred.add((later[0], y.key))
+        if kind == "berth":
+            f.berthed += 1
+        else:
+            f.only += 1
+
+
+def _infer_only_choice(f: _Following, d: int, later: List[int], open_ends: List[DayDiagram]) -> None:
+    """Links inferred for day d's units that can form one diagram only, which no other unit could only form."""
+    node, succ, pred, depots, detail = f.node, f.succ, f.pred, f.depots, f.detail
+    changed = True
+    while changed:
+        changed = False
+        single: Dict[Tuple[int, str], List[DayDiagram]] = defaultdict(list)
         for x in open_ends:
-            # (5.0.21, the owner) MAINT units (maintenance moves) are not listed for checking
-            if (d, x.key) not in succ and x.fleet.upper() != "MAINT":
-                _tier, found = free(x)
-                if found:
-                    alike[(x.end_loc, x.end_road, x.fleet, tuple((d2, y.key) for d2, y in found))].append(x)
-        for (loc, road, fleet, found_keys), group in alike.items():
-            found_text = (", ".join(f"{DAYS[d2]} {k}" for d2, k in found_keys[:8])
-                          + (" ..." if len(found_keys) > 8 else ""))
-            if len(group) > 1:
-                stood = f"{len(group)} units stable here on road {road}"
-                what = (f"{stood} and {plural(len(found_keys), 'diagram')} could be formed from them ({found_text}); "
-                        "which unit forms which is not known" if len(found_keys) >= len(group) else
-                        f"{stood} but only {plural(len(found_keys), 'diagram')} could be formed from them "
-                        f"({found_text}); which unit forms {agree(len(found_keys), 'it', 'them')} is not known")
-            elif len(found_keys) > 1:
-                what = f"could form {len(found_keys)} diagrams ({found_text})"
-            else:
-                what = f"could only form {found_text}, but another unit could form it too"
-            for x in group:
-                ambiguous[(d, x.key)] = {
-                    "day": DAYS[d], "diagram": x.key, "fleet": fleet,
-                    "check": "Next-day number missing",
-                    "where": f"{names.get(loc, loc)} ({loc})" + (f" road {road}" if road else ""),
-                    "detail": what + f"{DASH}not followed further"}
+            if (d, x.key) in succ:
+                continue
+            tier, found = f.free(x, d, later)
+            if len(found) == 1:
+                single[(found[0][0], found[0][1].key)].append(x)
+        for _target, claimants in sorted(single.items()):
+            if len(claimants) != 1:
+                continue                        # two units could only form it: neither is certain
+            x = claimants[0]
+            tier, found = f.free(x, d, later)
+            d2, y = found[0]
+            succ[(d, x.key)] = ((d2, y.key), "inferred")
+            pred.add((d2, y.key))
+            f.inferred += 1
+            changed = True
+            detail[(d, x.key)] = _why((d, x.key), (d2, y.key), node, depots, tier, f.cause_of(d, x)
+                                      + ", and it is the only diagram it can form (next-day number missing)")
+
+
+def _list_unsure(f: _Following, d: int, later: List[int], open_ends: List[DayDiagram]) -> None:
+    """Day d's units that could form more than one diagram, or one another unit could form too, listed for checking."""
+    succ, depots, ambiguous = f.succ, f.depots, f.ambiguous
+    # the rest could form more than one diagram, or one another unit could form too: listed for checking, the
+    # units that stood together and could form the same diagrams as one row (a siding of identical units)
+    names = depots.names if depots is not None else {}
+    alike: Dict[Tuple[str, str, str, Tuple[Tuple[int, str], ...]], List[DayDiagram]] = defaultdict(list)
+    for x in open_ends:
+        # (5.0.21, the owner) MAINT units (maintenance moves) are not listed for checking
+        if (d, x.key) not in succ and x.fleet.upper() != "MAINT":
+            _tier, found = f.free(x, d, later)
+            if found:
+                alike[(x.end_loc, x.end_road, x.fleet, tuple((d2, y.key) for d2, y in found))].append(x)
+    for (loc, road, fleet, found_keys), group in alike.items():
+        found_text = (", ".join(f"{DAYS[d2]} {k}" for d2, k in found_keys[:8])
+                      + (" ..." if len(found_keys) > 8 else ""))
+        if len(group) > 1:
+            stood = f"{len(group)} units stable here on road {road}"
+            what = (f"{stood} and {plural(len(found_keys), 'diagram')} could be formed from them ({found_text}); "
+                    "which unit forms which is not known" if len(found_keys) >= len(group) else
+                    f"{stood} but only {plural(len(found_keys), 'diagram')} could be formed from them "
+                    f"({found_text}); which unit forms {agree(len(found_keys), 'it', 'them')} is not known")
+        elif len(found_keys) > 1:
+            what = f"could form {len(found_keys)} diagrams ({found_text})"
+        else:
+            what = f"could only form {found_text}, but another unit could form it too"
+        for x in group:
+            ambiguous[(d, x.key)] = {
+                "day": DAYS[d], "diagram": x.key, "fleet": fleet,
+                "check": "Next-day number missing",
+                "where": f"{names.get(loc, loc)} ({loc})" + (f" road {road}" if road else ""),
+                "detail": what + f"{DASH}not followed further"}
+
+
+def _stabling_warnings(f: _Following) -> None:
+    """The warnings about units followed, or not followed, without a next-day number."""
+    days, covered, attune, warnings, ambiguous = f.days, f.covered, f.attune, f.warnings, f.ambiguous
+    unticked, berthed, only, inferred = f.unticked, f.berthed, f.only, f.inferred
     if ambiguous:
         eg = ", ".join(f"{v['day']} {v['diagram']}" for v in list(ambiguous.values())[:6])
         warnings.append(f"{plural(len(ambiguous), 'unit')} {agree(len(ambiguous), 'has', 'have')} no next-day "
@@ -539,6 +612,12 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         warnings.append(f"{plural(inferred, 'link')} {agree(inferred, 'was', 'were')} inferred from stabling "
                         "locations (diagrams ending 'Stabld' or "
                         "without a next-day working in the XML or TRENT print).")
+
+
+def _unit_weeks(f: _Following) -> List[UnitWeek]:
+    """Each unit's chain of diagrams through the days, with how each link was made, its notes and its checks."""
+    days, per_day, node, succ, pred, depots, detail, ambiguous = (f.days, f.per_day, f.node, f.succ, f.pred, f.depots,
+                                                                  f.detail, f.ambiguous)
     units = []
     for d in days:
         for x in per_day[d]:
@@ -576,7 +655,7 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
                                    "detail": f"ends its cycle at {depot} depot with no WASH, CET or FUEL shown "
                                              f"there{DASH}check the depot's work for it is planned"})
             units.append(UnitWeek(chain, how, notes, checks))
-    return units, per_day, warnings
+    return units
 
 
 # the reports and fuel, in their own modules: every name is still here too
