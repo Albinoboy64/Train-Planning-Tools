@@ -713,7 +713,15 @@ def page_html(chapter: str, section: Optional[str], paras: List[str], looked_for
             return out + plain(text[done:])
         show = marked
     out = [f"<h2>{show(section or chapter)}</h2>"]
+    heads: Dict[int, str] = {}                      # a whole chapter: each section's name over its first paragraph
+    if section is None:
+        at = 0
+        for name, own in guide.sections(chapter):
+            heads[at] = name
+            at += len(own)
     for n, p in enumerate(paras):
+        if n in heads:
+            out.append(f"<h3>{show(heads[n])}</h3>")
         lead, rest = guide.lead_in(p)
         if not lead:
             lead, rest = guide.dash_lead(p)

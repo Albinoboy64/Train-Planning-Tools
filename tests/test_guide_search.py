@@ -115,6 +115,12 @@ def test_a_search_lists_the_best_first_and_enter_goes_through_the_matches(win):
     assert len(set(seen)) > 3 and seen[0] == ("Backups", 0) and len({s for s, _n in seen}) > 1
 
 
+def test_a_chapters_page_has_its_sections_names(win):
+    win.show_place("CWNs", None)
+    lines = win.page.toPlainText().splitlines()
+    assert [s for s, _p in guide.sections("CWNs")] == [x for x in lines if x in dict(guide.sections("CWNs"))]
+
+
 def test_nothing_found_says_so_with_what_to_try(win):
     win.search.setText("turnarond")
     win._search_now()

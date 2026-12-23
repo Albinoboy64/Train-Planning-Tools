@@ -28,11 +28,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Your first run', [
             'The quickest way to see what a task does is with the sample files, which are made up and safe to try.',
-            '• 1. Open a tool and choose a task from the Task list at the top. Only what that task needs is shown.',
-            ("• 2. On the Timetable line under the tool's title, press Try it with sample files. Its files go in "
+            '1. Open a tool and choose a task from the Task list at the top. Only what that task needs is shown.',
+            ("2. On the Timetable line under the tool's title, press Try it with sample files. Its files go in "
              "the task's boxes."),
-            "• 3. Press the task's run button, or F5. The bar beside Stop shows how far it has got.",
-            ('• 4. When it ends, a result bar says what was made and whether anything needs looking at. Open opens '
+            "3. Press the task's run button, or F5. The bar beside Stop shows how far it has got.",
+            ('4. When it ends, a result bar says what was made and whether anything needs looking at. Open opens '
              'the output.'),
             ("They are kept in the data folder's Sample files folder and are never taken for your own: the files "
              'you had in the boxes come back next time. On a task with no sample files it is greyed and says why.'),
