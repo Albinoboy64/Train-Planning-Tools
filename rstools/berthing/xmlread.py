@@ -134,11 +134,11 @@ def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) ->
     if not meta:
         raise BerthingError(f"'{name}' is not an Attune diagram XML.")
     if not diagrams:
-        raise BerthingError(f"'{name}' has no unit diagrams, so it cannot show where units berth. Export the XML "
-                            "with its unit diagrams.")
+        raise BerthingError(f"'{name}' has no unit diagrams, which this task needs. Export the XML from Attune with "
+                            "its unit diagrams.")
     if not trains:
-        raise BerthingError(f"'{name}' has no trains, so the platforms units berth at cannot be found. Export the "
-                            "XML with its trains as well as its unit diagrams.")
+        raise BerthingError(f"'{name}' has no trains, which this task needs. Export the XML from Attune with its "
+                            "trains as well as its unit diagrams.")
     return BerthXML(path, meta.get("startdate", ""), meta.get("enddate", ""), locations, trains, diagrams)
 
 

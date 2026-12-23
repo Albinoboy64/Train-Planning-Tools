@@ -200,7 +200,44 @@ def test_ber5_notes_in_a_smaller_boxs_hover_note_are_read_back(tmp_path):
         assert lay.sheets[0].blocks[0].label == "Siding 3" and lay.sheets[0].box_rows in (0, 1)
         blk = lay.sheets[0].blocks[0]
         assert blk.notes == {1: (said[0], "")} and [t for _k, t in sorted(blk.data_notes.items())] == said[1:]
-    writer.write(lay, str(tmp_path / "full.xlsx"))
+    writer.write(layout.one_sheet_each(lay), str(tmp_path / "full.xlsx"))      # (as a new chart's layout)
     ws = openpyxl.load_workbook(tmp_path / "full.xlsx")["Hove Yard"]
     shown = [c.value for row in ws.iter_rows(min_row=2) for c in row if c.value]
     assert set(said) <= set(shown) and "Siding 3" in shown and not any(c.comment for row in ws.iter_rows() for c in row)
+
+
+@pytest.mark.parametrize("rows", ["full", "capacity", "shown"])
+def test_phase4_a_round_keeps_each_berths_box(tmp_path, rows):
+    """A round once wrote every box as built, whatever the chart was made with (the owner: it keeps them)."""
+    layout, _say = _layout()
+    path = str(tmp_path / "small.xlsx")
+    writer.write(layout, path, rows=rows)
+    first = _boxes(path)[1]
+    for n in range(2):
+        layout = read_chart(path)
+        path = str(tmp_path / f"round{n}.xlsx")
+        writer.write(layout, path)
+        ws, starts = _boxes(path)
+        assert starts == first
+    if rows == "shown":                                         # a berth given more units than its box holds grows
+        layout.sheets[0].blocks[1].units[2] = _row("(4 387)")
+        assert writer.box_rows(layout.sheets[0].blocks[1], "full", 6) == 3
+
+
+def test_phase4_a_short_day_note_makes_room_for_a_unit(tmp_path):
+    """The note in a day column was lost when a unit landed in its cell."""
+    def values(ws):
+        return [str(c.value) for row in ws.iter_rows() for c in row if c.value]
+    blk = Block("Plat 1", "12", units={0: _row("4 377 2340")}, data_notes={(0, 1): "Not Sundays", (0, 0): "Early"})
+    path = str(tmp_path / "note.xlsx")
+    writer.write(Layout("", "Cover", [], [GridSheet("Sheet", blocks=[blk])]), path)
+    ws = openpyxl.load_workbook(path)["Sheet"]
+    assert "Early" in values(ws) and "4 377 2340" in values(ws) and ws.cell(2, 4).value == "Not Sundays"
+    assert ws.cell(3, 3).value == "Early"                       # the row below, in its own column
+    # with no room in the box: in the hover note on the berth's name, and back in its column when there is
+    path = str(tmp_path / "tight.xlsx")
+    writer.write(Layout("", "Cover", [], [GridSheet("Sheet", blocks=[
+        Block("Plat 1", "4", units={0: _row("4 377 2340")}, data_notes={(0, 0): "Early"})])]), path, rows="shown")
+    ws = openpyxl.load_workbook(path)["Sheet"]
+    assert ws.cell(2, 1).comment.text == "FRI FINISH: Early"
+    assert list(read_chart(path).sheets[0].blocks[0].data_notes.values()) == ["Early"]

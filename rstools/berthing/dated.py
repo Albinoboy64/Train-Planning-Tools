@@ -143,6 +143,31 @@ def weekly(layout: Layout, dates: Sequence[_dt.date]) -> List:
     return out
 
 
+def about_words(dates: Sequence[_dt.date], xmls) -> str:
+    """A dated chart's Notes line on the nights it shows (read back from a chart: layout._DATED_NOTE)."""
+    from . import auto
+    tts = list(dict.fromkeys(auto.timetable_name(t) for t in sorted(x.start for x in xmls if x.start)))
+    return (f"A dated chart of {plural(len(dates) - 1, 'night')}, {dates[0]:%a %d/%m/%Y} to {dates[-2]:%a %d/%m/%Y}: "
+            "each date's diagrams are those valid on it, an STP version in place of the LTP one on its own "
+            "dates" + (f", across the change from {tts[0]} to {tts[-1]}" if len(tts) > 1 else "") + ".")
+
+
+def read_period(xml_paths: Sequence[str], dates: Sequence[_dt.date], log: Callable[[str], None]):
+    """The XMLs for a dated chart's days (days_of), with their calendar and stays: (xmls, cal, berthing). NeedsFiles
+    when they do not cover every night."""
+    from .stays import Calendar, build
+    from .xmlread import read_xml
+    xmls = []
+    for i, p in enumerate(xml_paths):
+        log(f"Reading {os.path.basename(p)}")
+        xmls.append(_dated_diagrams(read_xml(p, i)))
+    gaps = covered(xmls, dates[:-1])        # the nights; the morning after needs no file (a unit leaving then is open)
+    if gaps:
+        raise NeedsFiles(needs_words(gaps, xmls), gaps)
+    cal = Calendar(dates)
+    return xmls, cal, build(xmls, mark_stp=any(d.plan.upper() == "S" for x in xmls for d in x.diagrams), cal=cal)
+
+
 def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_path: str = "", out_dir: str = "",
              name: str = "", issue: str = "", log: Callable[[str], None] = lambda m: None, counts: bool = False,
              progress: Callable[[float, str], None] = lambda f, m: None, operator: str = "SNGX",
@@ -160,10 +185,6 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     diagrams of the nights around it (marks). maint as for engine.generate. Returns engine.Result."""
     from . import auto, engine as E, sets, writer
     from .xmlread import BerthingError
-    from .stays import Calendar, build
-    from .xmlread import read_xml
-    from .layout import read_chart
-    from .mapping import load as load_locations
     if last < first:
         raise DatedError("The last night is before the first.")
     if (last - first).days + 1 > MOST_NIGHTS:
@@ -174,19 +195,11 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     E._check_paths(list(xml_paths), "Attune XML")
     if layout_path and operator != "SNGX":
         raise BerthingError(f"A {operator} chart is laid out from the XML, so it cannot take the layout of a chart.")
-    layout = read_chart(layout_path, load_locations()) if layout_path else sets.base_layout(operator)
+    layout = E.read_layout(layout_path) if layout_path else sets.base_layout(operator)
     E._clear_units(layout)
     progress(0.1, "Reading the timetables...")
-    xmls = []
-    for i, p in enumerate(xml_paths):
-        log(f"Reading {os.path.basename(p)}")
-        xmls.append(_dated_diagrams(read_xml(p, i)))
     dates = days_of(first, last)
-    gaps = covered(xmls, dates[:-1])        # the nights; the morning after needs no file (a unit leaving then is open)
-    if gaps:
-        raise NeedsFiles(needs_words(gaps, xmls), gaps)
-    cal = Calendar(dates)
-    berthing = build(xmls, mark_stp=any(d.plan.upper() == "S" for x in xmls for d in x.diagrams), cal=cal)
+    xmls, cal, berthing = read_period(xml_paths, dates, log)
     table = E._table()
     if operator != "SNGX":
         layout.cover = auto.operator_cover(layout.cover, operator, table)
@@ -219,10 +232,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     cut = weekly(filled, dates) if sheets != "whole" else []
     filled.sheets = (list(filled.sheets) if sheets != "weekly" else []) + cut
     stp = any(d.plan.upper() == "S" for x in xmls for d in x.diagrams)
-    tts = list(dict.fromkeys(auto.timetable_name(t) for t in sorted(x.start for x in xmls if x.start)))
-    informs = [f"A dated chart of {plural(len(dates) - 1, 'night')}, {first:%a %d/%m/%Y} to {last:%a %d/%m/%Y}: "
-               "each date's diagrams are those valid on it, an STP version in place of the LTP one on its own "
-               "dates" + (f", across the change from {tts[0]} to {tts[-1]}" if len(tts) > 1 else "") + "."]
+    informs = [about_words(dates, xmls)]
     if depots_done and any(marks_on.values()):
         from .activities import DEPOTS_DONE_NOTE
         informs.append(DEPOTS_DONE_NOTE)

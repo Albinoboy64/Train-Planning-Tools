@@ -15,9 +15,9 @@ from rstools.fsutil import given_twice, output_folder, same_file, unique_stem
 
 from . import auto, writer
 from .chart import STP_FILL, Units, place
-from .compare import carry_colours, carry_vacated, colour_name, diff_all, highlight, write_report
+from .compare import carry_colours, carry_vacated, colour_name, diff_all, highlight, other_days, write_report
 from .layout import (COVER_DATES, DAY_COLUMNS, ORDER_ONLY_LINE, RED_TAB, DepotSheet, GridSheet,
-                     Layout, changed_words, drop_other, read_chart, red_note)
+                     Layout, changed_words, drop_other, one_sheet_each, read_chart, red_note)
 from .mapping import load as load_locations
 from .names import default_name  # (named here too, as before)
 from .stays import build
@@ -441,7 +441,7 @@ def describe_date_splits(xml_paths: Sequence[str], operator: str = "", short_wee
     xmls = [read_xml(p, i) for i, p in enumerate(xml_paths)]
     if operator:
         from . import sets
-        layout = read_chart(layout_path, load_locations()) if layout_path else sets.base_layout(operator.upper())
+        layout = read_layout(layout_path) if layout_path else sets.base_layout(operator.upper())
         xmls = on_chart(xmls, operator.upper(), layout, _table())
     spans = shown_parts(xmls, short_weeks)[0]
     return spans, split_details(xmls, spans, part_kinds(xmls) if short_weeks else None)
@@ -1242,7 +1242,7 @@ def find_places(xml_paths: Sequence[str], operator: str = "SNGX", layout_path: s
     on: set = set()
     from . import sets
     if operator.upper() == "SNGX" or sets.has_set(operator):
-        layout = read_chart(layout_path, load_locations()) if layout_path else sets.base_layout(operator)
+        layout = read_layout(layout_path) if layout_path else sets.base_layout(operator)
         on = auto.charted_tiplocs(layout, auto.with_auto_berths(load_locations(), layout))
     return auto.places(berthing, names, Depots.load(names), on, auto.operator_fleets(operator, table))
 
@@ -1285,13 +1285,18 @@ class _Filling:
     depots_done: bool
 
 
+def read_layout(path: str) -> Layout:
+    """A chart read for the layout of a new one: one sheet for each location (layout.one_sheet_each)."""
+    return one_sheet_each(read_chart(path, load_locations()))
+
+
 def _layout_for(layout_path: str, operator: str, log: Log) -> Layout:
     """A new chart's layout: that of the chart at `layout_path`, else the operator's own (its saved location set or
     the built-in one), said in the log."""
     if layout_path:
         _check_paths([layout_path], "chart to take the layout from")
         log(f"Reading the layout of {os.path.basename(layout_path)}")
-        layout = read_chart(layout_path, load_locations())
+        layout = read_layout(layout_path)
     else:
         from . import sets
         layout = sets.base_layout(operator)
@@ -1614,7 +1619,7 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
     if layout_path:
         _check_paths([layout_path], "chart to take the layout from")
         log(f"Reading the layout of {os.path.basename(layout_path)}")
-        layout = read_chart(layout_path, load_locations())
+        layout = read_layout(layout_path)
     else:
         from . import sets
         layout = sets.base_layout(operator)
@@ -1677,12 +1682,18 @@ def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[st
                   next_day: str = "", maint: bool = False):
     """A chart filled from the original XML(s) and again from the updated XML(s), as 'Add changes to a chart'
     compares them (and Side by side shows them): (chart, updated xmls, before, after, warnings). maint: MAINT
-    diagrams' units shown too."""
+    diagrams' units shown too. A chart split by date is filled part by part and a dated one night by night, each tab
+    with its own dates (berthing.rounds)."""
     log(f"Reading {os.path.basename(chart_path)}")
     progress(0.03, "Reading the chart...")
     chart = read_chart(chart_path, load_locations())
     operator, table = _operator_of(chart), _table()
     fleets = auto.operator_fleets(operator, table)
+    from . import rounds
+    kind = rounds.kind_of(chart, os.path.basename(chart_path))
+    if kind != rounds.PLAIN:
+        fill = rounds.Fill(chart, operator, fleets, others, log, progress, next_day, maint)
+        return (chart, *(rounds.dated if kind == rounds.DATED else rounds.split)(fill, original, updated))
 
     def keep_of(xmls):                      # (the parts the chart itself was made with: only its diagrams split it)
         return timetable_keep(on_chart(xmls, operator, chart, table))
@@ -1738,14 +1749,19 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     first = _ltp(xmls)
     after.cover = auto.set_cover(after.cover, auto.timetable_name(first.start), issue, clear_issue=False)
     rewrite = writer.cover_rewriter("", *_span(xmls))
+    if chart.dates:                                         # (a dated chart's own nights)
+        rewrite = writer.cover_rewriter("", chart.dates[0].isoformat(), chart.dates[-2].isoformat())
     cover = lambda t: _updates_line(rewrite(t), shade)
+    from . import rounds
     progress(0.75, "Writing the chart...")
-    _save(lambda: writer.write(after, path, cover, _legend(len(updated) > 1, operator, bool(others)),
+    stp = len(updated) > 1 if not chart.dates else any(d.plan.upper() == "S" for x in xmls for d in x.diagrams)
+    _save(lambda: writer.write(after, path, cover, _legend(stp, operator, bool(others)),
                                _notes(list(updated), chart_path, warnings, others)
                                + _vacated_notes(left, left_before), counts,
-                               _front(summary, _timetable(xmls), xmls, operator),
+                               _front(summary, _timetable(xmls), xmls, operator, dates=chart.dates or None),
                                _marking(cell_notes, only_changed, xmls,
-                                        _round_key(colour_key, operator, colour, issue))), path)
+                                        _round_key(colour_key, operator, colour, issue)),
+                               rounds.calendar(chart)), path)
     about = [("Chart", os.path.basename(path)), ("Original XML", ", ".join(map(os.path.basename, original))),
              ("Updated XML", ", ".join(map(os.path.basename, updated))), ("Highlight colour", shade),
              ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
@@ -1772,6 +1788,12 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     log(f"Reading {os.path.basename(new_path)}")
     progress(0.35, "Reading the newer chart...")
     new = read_chart(new_path, locations)
+    wrong = other_days(old, new)
+    if wrong:
+        raise BerthingError(wrong)
+    for sheet in new.sheets:                    # (a comparison's boxes are as built)
+        for blk in sheet.blocks if isinstance(sheet, GridSheet) else ():
+            blk.box, blk.tucked = 0, ()
     progress(0.65, "Finding the changes...")
     changes, marked, words, went = diff_all(old, new)
     highlight(new, marked, colour.upper(), words, went)    # (a comparison has no Notes sheet: its change report
@@ -1969,5 +1991,5 @@ def layout_sheets(layout_path: str = "", operator: str = "SNGX") -> List[str]:
     from . import sets
     if not layout_path and operator.upper() != "SNGX" and not sets.has_set(operator):
         return []
-    layout = read_chart(layout_path, load_locations()) if layout_path else sets.base_layout(operator)
+    layout = read_layout(layout_path) if layout_path else sets.base_layout(operator)
     return [s.name for s in layout.sheets]

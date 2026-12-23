@@ -221,6 +221,7 @@ def berth_ids(layout) -> Dict[Tuple[str, str], Tuple[str, Tuple[str, ...]]]:
 def from_layout(layout) -> List[Rule]:
     """Rules from a berthing chart's own notes and capacities, for berths whose TIPLOC and codes are known."""
     from .layout import GridSheet
+    from .writer import LONG_DATA_NOTE
     ids = berth_ids(layout)
     out: List[Rule] = []
     for sh in layout.sheets:
@@ -231,7 +232,10 @@ def from_layout(layout) -> List[Rule]:
             tip, codes = ids.get((sh.name, b.label), ("", ()))
             if not tip:
                 continue
-            notes = " ".join(" ".join(n) for _k, n in sorted(b.notes.items()))
+            # (a long note goes across the day columns of the berth's box, and is read back from there: 5.0.33)
+            said = [n for _k, n in sorted(b.notes.items())] + [
+                (t, "") for _k, t in sorted(b.data_notes.items()) if len(t) > LONG_DATA_NOTE]
+            notes = " ".join(" ".join(n) for n in said)
             src = f"Chart: {sh.name}, {b.label}"
             n = _first_cars(b.capacity or "")
             if n:
@@ -249,7 +253,7 @@ def from_layout(layout) -> List[Rule]:
             if _NO_ATTACH.search(notes) or _NO_ATTACH.search(lead):
                 out.append(Rule(NO_ATTACH, sh.name, b.label, source=src, text="NO ATTACH /DETACH Allowed",
                                 tiploc=tip, codes=codes))
-            rows = [" ".join(x for x in n if x) for _k, n in sorted(b.notes.items())]
+            rows = [" ".join(x for x in n if x) for n in said]
             for text in rows + [" ".join(rows)]:
                 for fill, cars, targets in _blocks(re.sub(r"^\W*note\s*-\s*", "", text, flags=re.I), b.label):
                     filled = _in_sheet(fill, sh, ids) or (tip, codes)
@@ -902,7 +906,8 @@ def from_crew_rules(lists: Dict[str, List[Dict[str, str]]]) -> List[Rule]:
         out.append(Rule(DEPOT_PREP, place, road, source=row.get("Source", ""), classes=classes,
                         text=f"Class {' and '.join(classes)} at {row.get('Depot', '')}: drivers only prepare to "
                              "couple (PC)"))
-    return [r for r in out if r.place]
+    # (once each: two operators' compendiums, each kept, can give one rule)
+    return list({(r.what, r.place, r.road, r.classes, r.text): r for r in reversed(out) if r.place}.values())[::-1]
 
 
 _CACHE: Dict[Tuple[str, int, float, int], List[Rule]] = {}

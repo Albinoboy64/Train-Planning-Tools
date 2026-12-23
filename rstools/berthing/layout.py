@@ -9,7 +9,7 @@ import datetime as _dt
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from .mapping import Locations, norm
 from .xmlread import BerthingError
@@ -37,6 +37,10 @@ NOTE_COLOUR = "FF0000"                  # notes about the sidings: red bold
 APP_NAME = "Train Planning Tools"       # the author of a workbook the app made
 VACATED = "Vacated: was "               # starts the note on a cell a unit has left (vacated_words)
 SECTION_LINE = "1F4E79"                 # the line under the last berth of a siding location (app-made charts)
+DATED_COLUMN = re.compile(r"^(MON|TUE|WED|THUR|FRI|SAT|SUN) (\d\d)/(\d\d) (FINISH|START)$")   # a dated chart's columns
+_DEPOT_DAY = re.compile(r"^(MON|TUE|WED|THUR|FRI|SAT|SUN) (\d\d)/(\d\d)$")                  # ... on a depot sheet
+SPLIT_NOTE = re.compile(r"Date splits: .*\bso each has its base tab\b")     # the Notes line of a chart split by date
+CALENDAR = "Every date of the timetable, filled in its part's colour"       # a Calendar tab's first line
 _DEPOT_TITLE = re.compile(r"^\s*\d{1,2}\s+\d{3}(?:/\d)?\s*$")
 
 
@@ -136,6 +140,60 @@ class Block:
     section: int = 0                    # which siding location on the sheet (index into GridSheet.sections)
     codes: str = ""                     # platform / road codes ('3;3F'), for a berth of a saved location set
     tiploc: str = ""                    # its TIPLOC, for a berth of a sheet made from an XML (else the sheet's)
+    # (5.0.33) on a chart made with boxes to their capacity or units, read back, so that a round of changes keeps them:
+    # its box's rows (0: as tall as the sheet's others), and the notes that were in the hover note on its name
+    box: int = 0
+    tucked: Tuple[str, ...] = ()
+
+
+@dataclass
+class Runs:
+    """A split tab's first line ('Runs Summer (16/05/27 to 15/09/27) and 07/10/27 to 11/12/27, week of Fri ...'), read
+    back: the parts it shows (datesplit.Span, in date order) and the week they are shown for (None: not given)."""
+    spans: List[Any]
+    week: Any = None
+
+    @property
+    def own(self):
+        """The part whose diagrams the tab shows: the one its week lies in, else its shortest (one shorter than a
+        week has none)."""
+        week = self.week
+        return next((s for s in self.spans if week is not None and s.start <= week.start and week.end <= s.end),
+                    min(self.spans, key=lambda s: s.end - s.start))
+
+
+_DATES = re.compile(r"\d\d/\d\d/\d\d(?: to \d\d/\d\d/\d\d)?")
+_WEEK = re.compile(r", (?:week of \w{3} (\d\d/\d\d/\d\d) to \w{3} (\d\d/\d\d/\d\d)|shorter than a week: .*)$")
+
+
+def parse_runs(text: str) -> Optional[Runs]:
+    """A 'Runs ...' line above a split tab's headings (engine.runs_words) read back; None for any other text."""
+    from rstools import datesplit as DS
+    if not text.startswith("Runs "):
+        return None
+    tail = _WEEK.search(text)
+    body = text[len("Runs "):tail.start() if tail else len(text)]
+    spans, at = [], 0
+    for m in _DATES.finditer(body):
+        span = DS.span_of(m.group())
+        before, after = body[at:m.start()], body[m.end():]
+        named = before.endswith(" (") and after.startswith(")")         # 'Summer (16/05/27 to 15/09/27)'
+        if span is None or not (named or before in ("", ", ", " and ")):
+            continue                                                    # (dates inside a part's own name)
+        end = after[1:] if named else after
+        if end and not end.startswith((", ", " and ")):
+            continue
+        name = before[:-2] if named else ""
+        for joint in (", ", " and "):
+            if at and name.startswith(joint):
+                name = name[len(joint):]
+                break
+        spans.append(span.named(name))
+        at = m.end() + named
+    if not spans or at != len(body):
+        return None
+    week = DS.span_of(f"{tail.group(1)} to {tail.group(2)}") if tail and tail.group(1) else None
+    return Runs(spans, week)
 
 
 @dataclass
@@ -159,6 +217,7 @@ class GridSheet:
     # them (0: not known, or not all the same); and a date split's own tab: the name of its location's sheet
     box_rows: int = 0
     base: str = ""
+    runs: Optional[Runs] = None         # (5.0.33) a date split's tab, read back: the parts it shows
 
 
 @dataclass
@@ -177,6 +236,8 @@ class DepotSheet:
     widths: Dict[int, float] = field(default_factory=dict)
     kind: str = "depot"
     heads: List[str] = field(default_factory=list)     # a dated chart's days, the first night's to the last morning
+    first_col: int = 0                                 # as GridSheet's, on a dated chart read back
+    week_of: str = ""
 
 
 Sheet = Union[GridSheet, DepotSheet]
@@ -194,6 +255,28 @@ class Layout:
     cover_name: str = "Cover"
     cover: List[CoverRow] = field(default_factory=list)
     sheets: List[Sheet] = field(default_factory=list)
+    # (5.0.33) of a chart read back: a dated chart's days (each night's date, then the last morning's); whether its
+    # Notes say its tabs are split by date; and its Calendar tab's colours (a part's name or dates -> 'RRGGBB')
+    dates: List[_dt.date] = field(default_factory=list)
+    split_noted: bool = False
+    calendar: Dict[str, str] = field(default_factory=dict)
+
+
+def place_name(sheet: "Sheet") -> str:
+    """The location a sheet shows: its own name, or for a date split's tab or a dated chart's week, the name of the
+    sheet it is one of."""
+    return sheet.week_of or getattr(sheet, "base", "") or sheet.name
+
+
+def day_heads(sheet: "Sheet") -> List[str]:
+    """What each of a sheet's day columns is called ('FRI FINISH', or 'FRI 04/06 FINISH' on a dated chart)."""
+    if isinstance(sheet, GridSheet):
+        return list(sheet.heads) or DAY_COLUMNS
+    if sheet.heads:
+        return [f"{day} {what}" for pair in zip(sheet.heads, sheet.heads[1:]) for day, what in zip(pair, ("FINISH",
+                                                                                                        "START"))]
+    days = ["MON", "TUE", "WED", "THUR", "FRI", "SAT", "SUN"]
+    return [f"{days[(n + i) % 7]} {what}" for n in NIGHTS for i, what in enumerate(("FINISH", "START"))]
 
 
 def _text(v) -> str:
@@ -276,10 +359,15 @@ def other_label(text: str) -> str:
     return text if _OTHER.match(text) else ""
 
 
+def other_boxes(sheet: "GridSheet") -> Dict[str, int]:
+    """The rows (Block.box) of each 'Other – ...' berth on a sheet, by its label, for making it again as it was."""
+    return {b.label: b.box for b in sheet.blocks if other_label(b.label)}
+
+
 def drop_other(sheet: "GridSheet") -> None:
     """Take the 'Other – ...' berths off a sheet read from a chart, with their siding locations (always the sheet's
     last): they are made afresh each time a chart is filled, for the units that need them."""
-    if any(other_label(b.label) for b in sheet.blocks):
+    if other_boxes(sheet):
         sheet.blocks = [b for b in sheet.blocks if not other_label(b.label)]
         sheet.sections = sheet.sections[:max([b.section for b in sheet.blocks] + [-1]) + 1]
 
@@ -319,26 +407,144 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
         raise BerthingError(f"'{name}' could not be read as an Excel workbook{detail(exc)}.")
     try:
         out = Layout(path)
+        bases = _split_bases(wb)
         for ws in wb.worksheets:
-            sheet = _read_sheet(ws, locations)
+            sheet = _read_sheet(ws, locations, bases.get(ws.title, ""))
             if sheet is not None:
                 out.sheets.append(sheet)
             elif not out.cover and not out.sheets:
                 out.cover_name, out.cover = ws.title.strip() or "Cover", _read_cover(ws)
         # (22 Dec 2026) a chart's red tabs are worked out afresh each time: read back as a layout, they lose it
-        red = {n for ws in wb.worksheets if ws.title == "Notes"
-               for (v,) in ws.iter_rows(min_col=1, max_col=1, values_only=True)
-               if isinstance(v, str) and (m := _RED_NOTE.match(v)) for n in m.group(1).split(", ")}
+        said = [v for ws in wb.worksheets if ws.title == "Notes"
+                for (v,) in ws.iter_rows(min_col=1, max_col=1, values_only=True) if isinstance(v, str)]
+        red = {n for v in said if (m := _RED_NOTE.match(v)) for n in m.group(1).split(", ")}
         for sh in out.sheets:
             if sh.name in red and sh.tab.upper()[-6:] == RED_TAB:
                 sh.tab = ""
-        _find_bases(out)
+        out.split_noted = any(SPLIT_NOTE.match(v) for v in said)
+        out.calendar = next((_calendar_colours(ws) for ws in wb.worksheets
+                             if _text(ws.cell(1, 1).value) == CALENDAR), {})
+        _find_dates(out, said, name)
+        _own_boxes(out, wb.properties.creator == APP_NAME)
     finally:
         wb.close()
     if not out.sheets:
         raise BerthingError(f"No berthing chart sheets were found in '{name}' (sheets with FRI FINISH / SAT START "
                             "headings).")
     return out
+
+
+def _split_bases(wb) -> Dict[str, str]:
+    """{tab: the name of its location's sheet} for a chart's tabs split by date (_find_bases), found before its sheets
+    are read: a tab's berths are those the berth list has for its location."""
+    lines = {ws.title: next((t for r in range(1, 5) if (t := _text(ws.cell(r, 1).value)).startswith("Runs ")), "")
+             for ws in wb.worksheets}
+    stub = Layout("", sheets=[GridSheet(n, preface=[(t, "")] if t else []) for n, t in lines.items()])
+    _find_bases(stub)
+    runs = {n: parse_runs(t) for n, t in lines.items()}
+
+    def stem(name: str) -> str:
+        """A tab's name without its own part's dates or name (datesplit.tab_name); '' when it does not end in one."""
+        got = runs.get(name)
+        tag = "".join(ch for ch in got.own.tab() if ch not in "[]:*?/\\").strip()[:20] if got is not None else ""
+        name = re.sub(r" \(\d+\)$", "", name)
+        return name[:-len(tag) - 1].rstrip() if tag and name.endswith(" " + tag) else ""
+    out = {}
+    for sh in stub.sheets:
+        base = getattr(sh, "base", "")
+        # (before 4.37.25 every tab, the main part's too, was named with its part)
+        out[sh.name] = stem(base) or base or stem(sh.name)
+    return out
+
+
+def _calendar_colours(ws) -> Dict[str, str]:
+    """A Calendar tab's key: each part's name or dates and its colour."""
+    out: Dict[str, str] = {}
+    for r in range(ws.max_row, 3, -1):
+        if _text(ws.cell(r, 1).value) == "Key":
+            break
+        label, fill = _text(ws.cell(r, 2).value), _rgb(ws.cell(r, 1).fill.fgColor)
+        if label and fill:
+            out[label.removesuffix(" (main part)")] = fill
+    return out
+
+
+def _find_dates(layout: Layout, said: Sequence[str], name: str) -> None:
+    """A dated chart's days (Layout.dates), and where each of its sheets starts among them (first_col, and week_of
+    for a sheet of one week). The columns give no year: the period is the cover's, else the Notes'."""
+    dated = [sh for sh in layout.sheets if sh.heads]
+    if not dated:
+        return
+    from .dated import days_of, depot_heads
+    on = [text for row in layout.cover for (text, *_x) in row.cells.values() if COVER_DATES.fullmatch(text)]
+    on += [m.group(1) for v in said if (m := _DATED_NOTE.match(v))]
+    for text in on:
+        ends = [_day_of(t) for t in re.findall(r"\d{1,2}/\d{1,2}/\d{2,4}", text)]
+        if len(ends) != 2 or ends[0] is None or ends[1] is None or not 0 <= (ends[1] - ends[0]).days <= 1000:
+            continue
+        dates = days_of(ends[0], ends[1])
+        days = depot_heads(dates)
+        starts = [_days_in(sh, days) for sh in dated]
+        if len(dated) == len(layout.sheets) and -1 not in starts:
+            layout.dates = dates
+            for sh, at in zip(dated, starts):
+                sh.first_col = 2 * at
+                tail = f" {dates[at]:%d.%m}"                    # (dated.weekly names a week's sheet so)
+                if sh.name.endswith(tail):
+                    sh.week_of = sh.name[:-len(tail)]
+            return
+    raise BerthingError(f"'{name}' is a dated berthing chart, but the dates on its cover are not those of its sheets' "
+                        "columns, so its nights cannot be told. Put its first and last night on the cover (such as "
+                        "04/06/27 – 24/06/27), or make the chart again.")
+
+
+_DATED_NOTE = re.compile(r"A dated chart of \d+ nights?, \w{3} (\d\d/\d\d/\d{4} to \w{3} \d\d/\d\d/\d{4}):")
+
+
+def _day_of(text: str) -> Optional[_dt.date]:
+    for form in ("%d/%m/%y", "%d/%m/%Y"):
+        try:
+            return _dt.datetime.strptime(text, form).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _days_in(sheet: "Sheet", days: List[str]) -> int:
+    """Where a dated sheet's days start among a period's ('FRI 04/06', 'SAT 05/06'...); -1 when they are not in it."""
+    own = [*sheet.heads] if isinstance(sheet, DepotSheet) else \
+        [h.rpartition(" ")[0] for h in [*sheet.heads[::2], sheet.heads[-1]]]
+    return next((i for i in range(len(days) - len(own) + 1) if days[i:i + len(own)] == own), -1)
+
+
+def _own_boxes(layout: Layout, ours: bool) -> None:
+    """Whether a chart the app made has its berths' boxes as built (each sheet's all as tall: GridSheet.box_rows) or
+    to their capacity or units (writer.ROW_MODES), and then each box's own rows (Block.box, read as found) kept."""
+    grids = [sh for sh in layout.sheets if isinstance(sh, GridSheet) and sh.blocks]
+    small = ours and any(sh.box_rows < 3 or b.box < 0 for sh in grids for b in sh.blocks)
+    for sh in grids:
+        for b in sh.blocks:
+            b.box = abs(b.box) if small else 0
+
+
+def one_sheet_each(layout: Layout) -> Layout:
+    """A chart read as the layout of a new one: a sheet for each location, without a date split's other tabs and their
+    'Runs ...' lines, a dated chart's weeks and dates, or the rows its berths' boxes had."""
+    kept: Dict[str, Sheet] = {}
+    for sh in layout.sheets:
+        name = norm(place_name(sh))
+        if name in kept and (sh.week_of or getattr(sh, "base", "")):
+            continue
+        sh.name = place_name(sh)
+        if isinstance(sh, GridSheet):
+            sh.preface = [(a, b) for a, b in sh.preface if parse_runs(a) is None]
+            sh.base, sh.runs = "", None
+            for blk in sh.blocks:
+                blk.box, blk.tucked = 0, ()
+        sh.heads, sh.first_col, sh.week_of = [], 0, ""
+        kept[name if name not in kept else f"{name}\n{len(kept)}"] = sh
+    layout.sheets, layout.dates, layout.split_noted, layout.calendar = list(kept.values()), [], False, {}
+    return layout
 
 
 def _find_bases(layout: Layout) -> None:
@@ -379,15 +585,33 @@ def _read_cover(ws) -> List[CoverRow]:
 
 
 def _header(ws) -> Optional[Tuple[int, int, str]]:
-    """(header row, first day column, kind) of a location sheet, or None for any other sheet."""
+    """(header row, first day column, kind) of a location sheet, or None for any other sheet. A dated chart's columns
+    name their dates too ('FRI 04/06 FINISH')."""
     for r in range(1, min(ws.max_row, 10) + 1):
         for c in range(1, min(ws.max_column, 8) + 1):
             t = _text(ws.cell(r, c).value).upper()
-            if t == "FRI FINISH":
+            if t == "FRI FINISH" or (m := DATED_COLUMN.match(t)) and m.group(4) == "FINISH":
                 return r, c, "grid"
             if t == "FINISH" and _text(ws.cell(r, c + 1).value).upper() == "START":
                 return r, c, "depot"
     return None
+
+
+def _dated_heads(ws, row: int, col: int) -> List[str]:
+    """A dated chart's column headings on a location sheet, from its first day column ([] for the standard week)."""
+    out: List[str] = []
+    while DATED_COLUMN.match(t := _text(ws.cell(row, col + len(out)).value).upper()):
+        out.append(t)
+    return out[:len(out) // 2 * 2]
+
+
+def _dated_days(ws, row: int, col: int) -> List[str]:
+    """A dated chart's days above a depot sheet's FINISH / START headings, each once ([] for the standard week)."""
+    n = 0
+    while _text(ws.cell(row, col + n).value).upper() in ("FINISH", "START"):
+        n += 1
+    found = [_text(ws.cell(row - 1, col + i).value).upper() for i in [0, *range(1, n - 1, 2), n - 1]] if row > 1 else []
+    return found if found and all(_DEPOT_DAY.match(t) for t in found) else []
 
 
 def _widths(ws) -> Dict[int, float]:
@@ -415,6 +639,12 @@ def red_note(names: Sequence[str]) -> str:
     return f"{plural(len(names), 'tab')} in red, with a unit to check: {', '.join(names)}."
 
 
+def split_line(text: str) -> bool:
+    """Whether a line above a sheet's headings says which dates of a date split the tab shows, or that the split may
+    be an error: the chart's own lines, not notes about the location."""
+    return parse_runs(text) is not None or _own_line(text)
+
+
 def _own_line(text: str) -> bool:
     """Whether a line above a sheet's header is one the chart itself wrote about a suspect date split
     (ORDER_ONLY_LINE), which a chart used as a layout must not carry into the next chart."""
@@ -425,20 +655,24 @@ def _tab(ws) -> str:
     return _rgb(ws.sheet_properties.tabColor) if ws.sheet_properties.tabColor is not None else ""
 
 
-def _read_sheet(ws, locations: Optional[Locations]) -> Optional[Sheet]:
+def _read_sheet(ws, locations: Optional[Locations], base: str = "") -> Optional[Sheet]:
+    """A location sheet read (None for any other); `base`: the name of its location's sheet, for a split tab."""
     found = _header(ws)
     if found is None:
         return None
     hdr, col0, kind = found
     if kind == "depot":
-        return _read_depot(ws, col0)
+        return _read_depot(ws, col0, _dated_days(ws, hdr, col0))
     sheet = GridSheet(ws.title.strip(), ws.sheet_state != "visible", _tab(ws),
                       (_text(ws.cell(hdr, 1).value) or "Siding", _text(ws.cell(hdr, 2).value) if col0 > 2 else ""),
-                      widths=_widths(ws))
+                      widths=_widths(ws), heads=_dated_heads(ws, hdr, col0), base=base)
+    width = len(sheet.heads) or 16
     sheet.preface = [(_text(ws.cell(r, 1).value), _text(ws.cell(r, 2).value)) for r in range(1, hdr)
                      if _text(ws.cell(r, 1).value) or _text(ws.cell(r, 2).value)]
     sheet.preface = [(a, b) for a, b in sheet.preface if not _own_line(a)]
-    known = locations.sheet(sheet.name) if locations is not None else {}
+    sheet.runs = next((got for a, _b in sheet.preface if (got := parse_runs(a))), None)
+    place = base or (re.sub(r" \d\d\.\d\d$", "", sheet.name) if sheet.heads else sheet.name)    # (a week's sheet)
+    known = locations.sheet(place) if locations is not None else {}
     cur: Optional[Block] = None
     offset = 0
     counting = False
@@ -446,6 +680,7 @@ def _read_sheet(ws, locations: Optional[Locations]) -> Optional[Sheet]:
     names: Dict[int, str] = {}      # section -> its name, where the chart gives one ('Start2  Brighton Wall Siding')
     heads: Dict[int, str] = {}      # section -> the name on its 'Location – <name>' banner (a chart made by the app)
     section = 0
+    shaded = 0                      # the last berth's rows whose name cells are shaded, as the app's are
     hidden: Dict[int, List[str]] = {}       # berth -> its notes in its name's hover note (5.0.21, smaller boxes)
 
     def end_section(name: str = ""):
@@ -471,7 +706,7 @@ def _read_sheet(ws, locations: Optional[Locations]) -> Optional[Sheet]:
         other = other_label(a)
         if other and _rgb(ws.cell(r, 1).font.color) == NOTE_COLOUR:
             a = other = ""                  # a round before 5.0.32 left an 'Other' berth's name as a note of another
-        data = [ws.cell(r, col0 + i) for i in range(16)]
+        data = [ws.cell(r, col0 + i) for i in range(width)]
         if a.startswith(SECTION_HEAD + " \u2013 ") and not any(_text(c.value) for c in data):
             # the banner above a siding location: it names the next berths' location and is not a berth or a note
             if sheet.blocks:
@@ -513,6 +748,10 @@ def _read_sheet(ws, locations: Optional[Locations]) -> Optional[Sheet]:
             sheet.lead.append((a, b))
         if cur is None:
             continue
+        if offset == 0:
+            shaded = 0
+        if ws.cell(r, 1).fill.fill_type:
+            shaded = offset + 1
         row: List[Optional[Cell]] = []
         for i, c in enumerate(data):
             t = _text(c.value)
@@ -528,10 +767,15 @@ def _read_sheet(ws, locations: Optional[Locations]) -> Optional[Sheet]:
             end_section()
     _join_labels(sheet, known)
     _hidden_notes(sheet, hidden)
-    heights = {blk.height for blk in sheet.blocks}
+    tall = [blk.height for blk in sheet.blocks]
+    if tall and shaded:                                 # (rows under the last box are not its: its name's are shaded)
+        tall[-1] = shaded
+    heights = set(tall)
+    for i, blk in enumerate(sheet.blocks):              # (below 0: with notes in its name's hover note; _own_boxes)
+        blk.box = -tall[i] if i in hidden else tall[i]
     if len(heights) == 1 and ws.parent.properties.creator == APP_NAME:
         sheet.box_rows = heights.pop()
-    sheet.sections = _section_names(sheet, {**names, **heads}, section + 1) if sheet.blocks else []
+    sheet.sections = _section_names(sheet, {**names, **heads}, section + 1, place) if sheet.blocks else []
     for blk in sheet.blocks:                     # trailing empty rows at the end of the sheet are not kept
         used = [o for o in blk.units] + [o for o in blk.notes] + [o for o, _c in blk.data_notes]
         blk.height = max([blk.height if blk is not sheet.blocks[-1] else 1] + [o + 1 for o in used])
@@ -546,10 +790,16 @@ def _hidden_notes(sheet: GridSheet, hidden: Dict[int, List[str]]) -> None:
         if i >= len(sheet.blocks):
             continue
         blk = sheet.blocks[i]
+        blk.tucked = tuple(lines)
         under = any(o for o in blk.notes)               # its short notes had room: all the hidden ones are the box's
         in_box = any(len(t) > LONG_DATA_NOTE for t in blk.data_notes.values())
+        heads = day_heads(sheet)
         for n, text in enumerate(lines):
-            if (n == 0 and not under) or (len(text) > LONG_NOTE and not in_box):
+            head, _colon, day = text.partition(": ")        # (a short note of a day column, with no room in it)
+            if day and head in heads:
+                at = heads.index(head)
+                blk.data_notes[(next(o for o in range(99) if (o, at) not in blk.data_notes), at)] = day
+            elif (n == 0 and not under) or (len(text) > LONG_NOTE and not in_box):
                 blk.notes[max([0, *blk.notes]) + 1] = (text, "")
             else:
                 blk.data_notes[(max([-1] + [o for o, _c in blk.data_notes]) + 1, 0)] = text
@@ -568,10 +818,10 @@ def _section_line(cell) -> bool:
     return bool(side is not None and side.style in ("medium", "thick") and _rgb(side.color) == SECTION_LINE)
 
 
-def _section_names(sheet: GridSheet, given: Dict[int, str], n: int) -> List[str]:
+def _section_names(sheet: GridSheet, given: Dict[int, str], n: int, place: str = "") -> List[str]:
     """A name for each siding location: the chart's own ('Victoria Sidings') where it tells them apart, else one
     made from its berths ('Platforms', 'Sidings', 'Down North Sidings', or the berth's label), written out in full
-    ('Middle Rd' becomes 'Middle Road')."""
+    ('Middle Rd' becomes 'Middle Road'). `place`: the location the sheet shows (a split tab's base)."""
     from collections import Counter
     uses = Counter(norm(v) for v in given.values())
     n_own = n - sum(1 for v in given.values() if other_label(v))    # (less any 'Other – ...' berths)
@@ -583,11 +833,11 @@ def _section_names(sheet: GridSheet, given: Dict[int, str], n: int) -> List[str]
             out.append(name)
             plain.append(name)
             continue
-        if name and uses[norm(name)] == 1 and (n_own == 1 or norm(name) != norm(sheet.name)):
+        if name and uses[norm(name)] == 1 and (n_own == 1 or norm(name) != norm(place)):
             out.append(tidy_name(name))
             plain.append(name)
             continue
-        out.append(name or sheet.name if n_own == 1 else _name_from(labels))
+        out.append(name or place if n_own == 1 else _name_from(labels))
         plain.append(out[-1] if len(labels) < 2 else f"{tidy_name(labels[0])} to {tidy_name(labels[-1])}")
     return _unique(out, plain)
 
@@ -699,8 +949,9 @@ def _is_label(a: str, b: str, known: dict) -> bool:
     return bool(_LABEL_WORDS.match(a)) and (not b or _capacity(b))
 
 
-def _read_depot(ws, col0: int) -> DepotSheet:
-    sheet = DepotSheet(ws.title.strip(), ws.sheet_state != "visible", _tab(ws), widths=_widths(ws))
+def _read_depot(ws, col0: int, days: Sequence[str] = ()) -> DepotSheet:
+    sheet = DepotSheet(ws.title.strip(), ws.sheet_state != "visible", _tab(ws), widths=_widths(ws), heads=list(days))
+    width = 2 * (len(days) - 1) if days else 16
     cur: Optional[DepotBlock] = None
     last = 0
     ours = ws.parent.properties.creator == APP_NAME
@@ -709,7 +960,7 @@ def _read_depot(ws, col0: int) -> DepotSheet:
         if gap and cur is not None:                 # rows with no cells at all: empty rows of the current block
             for _ in range(r - last - 1):
                 cur.rows += 1
-                cur.cells.append([None] * 16)
+                cur.cells.append([None] * width)
         last = r
         a = _text(ws.cell(r, col0).value)
         if _DEPOT_TITLE.match(a) and not _text(ws.cell(r, col0 + 1).value):
@@ -720,9 +971,9 @@ def _read_depot(ws, col0: int) -> DepotSheet:
             continue
         if cur is None:
             continue
-        vals = [ws.cell(r, col0 + i) for i in range(16)]
+        vals = [ws.cell(r, col0 + i) for i in range(width)]
         heads = {_text(c.value).upper() for c in vals}
-        if heads & {"FINISH", "START"} or heads & set(DEPOT_DAYS):
+        if heads & {"FINISH", "START"} or heads & set(DEPOT_DAYS) or heads & set(days):
             continue                                # the block's day headings
         if any(isinstance(c.value, str) and c.value.startswith("=") for c in vals):
             continue                                # old COUNTA totals

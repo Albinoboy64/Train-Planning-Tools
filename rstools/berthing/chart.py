@@ -13,7 +13,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set, Tuple, Union, cast
 
-from .layout import NIGHTS, Block, Cell, CellAbout, DepotBlock, DepotSheet, GridSheet, Layout, drop_other
+from .layout import NIGHTS, Block, Cell, CellAbout, DepotBlock, DepotSheet, GridSheet, Layout, drop_other, other_boxes
 from .mapping import ANY, Berth, Locations
 from .stays import Berthing, End, Stay, Visit
 from rstools.days import DAY_NAMES
@@ -297,6 +297,7 @@ def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Unit
         if isinstance(sheet, DepotSheet):
             _fill_depot(sheet, locations, berthing, units, warnings)
             continue
+        had, small = other_boxes(sheet), any(b.box for b in sheet.blocks)
         drop_other(sheet)                       # (a chart read back: made again below for the units that need them)
         berths: List[Optional[Berth]] = [locations.berth(sheet.name, b.label) for b in sheet.blocks]
         no_location += [f"{sheet.name}: {b.label}" for b, br in zip(sheet.blocks, berths)
@@ -329,6 +330,7 @@ def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Unit
         for (loc, plat), stays in sorted(other.items()):
             blk = Block(f"Other – {loc} {'platform/road ' + plat if plat else '(no platform)'}",
                         section=max([b.section for b in sheet.blocks] + [-1]) + 1)   # its own place, at the bottom
+            blk.box = had.get(blk.label, 1 if small else 0)     # (as tall as on the chart read back)
             sheet.blocks.append(blk)
             sheet.sections = list(sheet.sections) + [blk.label]
             _assign(sheet, [len(sheet.blocks) - 1], stays, units, portions)

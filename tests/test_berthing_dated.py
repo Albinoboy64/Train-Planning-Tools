@@ -284,3 +284,44 @@ def test_audit5_the_note_names_a_timetable_change_in_date_order(tmp_path):
                                 ([later, new], D(2027, 5, 13), "December 2026 to May 2027")):
         res = dated.generate(files, first, first + dt.timedelta(days=5), out_dir=str(tmp_path), name="x")
         assert any(words in n for n in [*res.warnings, *res.notes]), (res.warnings, res.notes)
+
+
+@pytest.mark.parametrize("sheets", ["whole", "weekly", "both"])
+def test_phase4_a_dated_chart_is_read_back_and_given_a_round(tmp_path, sheets):
+    """It was refused: 'No berthing chart sheets were found'."""
+    from test_nextday import moved_cells
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    late_trains, late_diagrams = base_plan(arrive="03:03:00")
+    late = _write(tmp_path / "late.xml", xml(late_trains, late_diagrams))
+    chart = dated.generate([plan], D(2027, 1, 1), D(2027, 1, 14), out_dir=str(tmp_path), name="d", sheets=sheets).chart
+    path = chart
+    for n in range(2):                                          # (nothing to change: nothing moves, twice over)
+        path = engine.add_round(path, [plan], [plan], "FF92D050", str(tmp_path), f"round{n}").chart
+        assert moved_cells(chart, path) == set()
+    r = engine.add_round(path, [plan], [late], "FF92D050", str(tmp_path), "changed")
+    wb = openpyxl.load_workbook(r.chart)
+    marked = [c.value for ws in wb if ws.title not in ("Cover", "Notes") for row in ws.iter_rows() for c in row
+              if c.value and c.fill.fill_type and c.fill.fgColor.rgb == "FF92D050"]
+    assert marked and all("03+03" in str(v) for v in marked if "+" in str(v))
+    assert {n.split()[0] for n in moved_cells(chart, r.chart)} == {"Brighton"}
+
+
+def test_phase4_a_dated_chart_is_not_compared_with_other_nights(tmp_path):
+    from rstools.berthing.xmlread import BerthingError
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    a = dated.generate([plan], D(2027, 1, 1), D(2027, 1, 7), out_dir=str(tmp_path), name="a").chart
+    b = dated.generate([plan], D(2027, 1, 8), D(2027, 1, 14), out_dir=str(tmp_path), name="b").chart
+    with pytest.raises(BerthingError, match="different nights"):
+        engine.compare_charts(a, b, "FF92D050", str(tmp_path), "cmp")
+
+
+def test_phase4_a_dated_chart_with_nights_the_xml_does_not_cover_is_refused(tmp_path):
+    from rstools.berthing.xmlread import BerthingError
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    short = _write(tmp_path / "short.xml", xml(trains, diagrams, start="2027-01-01", end="2027-01-03"))
+    chart = dated.generate([plan], D(2027, 1, 1), D(2027, 1, 7), out_dir=str(tmp_path), name="a").chart
+    with pytest.raises(BerthingError, match="nights the updated XML does not cover"):
+        engine.add_round(chart, [plan], [short], "FF92D050", str(tmp_path), "round")

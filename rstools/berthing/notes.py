@@ -19,7 +19,7 @@ import os
 from typing import Dict, List, Optional, Tuple
 
 from .auto import _TIPLOC
-from .layout import Block, GridSheet, Layout
+from .layout import Block, GridSheet, Layout, split_line
 
 FILE_NAME = "berth_notes.json"
 SPLIT = " | "                                   # a note row with text in both columns A and B
@@ -202,10 +202,11 @@ def apply(layout: Layout, timetable: str, data: Optional[Dict[str, Dict[str, dic
 
 def strip(layout: Layout):
     """Every note off the chart (berths, and the note rows above and before them); berths and capacities stay,
-    and so do the 'TIPLOC <code>' lines a sheet made from the XML is placed by (a later round needs them)."""
+    and so do the 'TIPLOC <code>' lines a sheet made from the XML is placed by and the lines saying which dates a
+    split tab shows (layout.split_line): they are not notes, and a later round needs them."""
     for sh in layout.sheets:
         if isinstance(sh, GridSheet):
-            sh.preface = [(a, b) for a, b in sh.preface if _TIPLOC.match(a)]
+            sh.preface = [(a, b) for a, b in sh.preface if _TIPLOC.match(a) or split_line(a)]
             sh.lead = []
             for blk in sh.blocks:
                 blk.notes, blk.data_notes = {}, {}

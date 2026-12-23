@@ -1390,3 +1390,145 @@ def test_ber4_a_split_tab_with_a_cut_name_finds_its_base():
         s.base = ""
     layout._find_bases(layout.Layout("", sheets=moved))
     assert [s.base for s in moved[4:]] == names[2:]
+
+
+# ------------------------------------------------------------- 5.0.33: a round on a chart split by date
+def cells_of(path):
+    """{(sheet, cell): (value, fill, hover note)} of a chart, but for its Cover and Notes."""
+    out = {}
+    for ws in openpyxl.load_workbook(path):
+        if ws.title in ("Cover", "Notes"):
+            continue
+        for row in ws.iter_rows():
+            for c in row:
+                fill = c.fill.fgColor.rgb if c.fill.fill_type else ""
+                if c.value is not None or fill or c.comment:
+                    out[(ws.title, c.coordinate)] = (c.value, fill, c.comment.text if c.comment else "")
+    return out
+
+
+def moved_cells(a, b):
+    x, y = cells_of(a), cells_of(b)
+    return {k[0] for k in set(x) | set(y) if x.get(k) != y.get(k)}
+
+
+@pytest.mark.parametrize("kw", [{}, {"split_names": {"16/09/27 to 11/12/27": "Autumn"}}, {"show_notes": False},
+                                {"rows": "shown"}, {"rows": "capacity"}, {"split_colours": {}, "calendar": True}])
+def test_phase4_a_round_with_no_change_moves_nothing_on_a_chart_split_by_date(plan, kw):
+    old = plan / "split.xml"
+    old.write_text(split_plan())
+    chart = engine.generate([str(old)], out_dir=str(plan), split_dates=True, **kw).chart
+    assert any(n.startswith("Hove Yard ") for n in openpyxl.load_workbook(chart).sheetnames)
+    path = chart
+    for n in range(2):                                          # (and a round on a round)
+        path = engine.add_round(path, [str(old)], [str(old)], "FF92D050", str(plan), f"round{n}",
+                                show_notes=kw.get("show_notes", True)).chart
+        assert moved_cells(chart, path) == set()
+        assert openpyxl.load_workbook(path).sheetnames == openpyxl.load_workbook(chart).sheetnames
+
+
+def test_phase4_a_change_in_one_date_split_marks_only_its_tab(plan):
+    (plan / "split.xml").write_text(split_plan())
+    (plan / "new.xml").write_text(split_plan().replace("23:00:00", "23:10:00"))         # (the autumn's arrival)
+    chart = engine.generate([str(plan / "split.xml")], out_dir=str(plan), split_dates=True).chart
+    r = engine.add_round(chart, [str(plan / "split.xml")], [str(plan / "new.xml")], "FF92D050", str(plan), "round")
+    assert moved_cells(chart, r.chart) == {"Hove Yard 16.09-11.12"}
+    ws = openpyxl.load_workbook(r.chart)["Hove Yard 16.09-11.12"]
+    marked = {c.value for row in ws.iter_rows() for c in row
+              if c.value and c.fill.fill_type and c.fill.fgColor.rgb == "FF92D050"}
+    assert marked == {"4 377 23+10"}
+
+
+def test_phase4_a_split_chart_that_does_not_say_its_dates_is_refused(plan):
+    """A chart made without location notes before 5.0.33 has no 'Runs ...' line on its split tabs."""
+    from rstools.berthing.xmlread import BerthingError
+    old = str(plan / "split.xml")
+    (plan / "split.xml").write_text(split_plan())
+    chart = engine.generate([old], out_dir=str(plan), split_dates=True).chart
+    wb = openpyxl.load_workbook(chart)
+    for ws in wb:
+        for row in ws.iter_rows(max_row=4, max_col=1):
+            if str(row[0].value).startswith("Runs "):
+                row[0].value = None
+    wb.save(chart)
+    with pytest.raises(BerthingError, match="Hove Yard 16.09-11.12.* not say which dates"):
+        engine.add_round(chart, [old], [old], "FF92D050", str(plan), "round")
+
+
+def test_phase4_a_split_chart_is_not_filled_from_an_xml_of_other_dates(plan):
+    from rstools.berthing.xmlread import BerthingError
+    old, other = str(plan / "split.xml"), plan / "other.xml"
+    (plan / "split.xml").write_text(split_plan())
+    other.write_text(split_plan().replace("2027-", "2029-"))
+    chart = engine.generate([old], out_dir=str(plan), split_dates=True).chart
+    with pytest.raises(BerthingError, match="updated XML has no diagrams for"):
+        engine.add_round(chart, [old], [str(other)], "FF92D050", str(plan), "round")
+
+
+def test_phase4_the_runs_line_of_each_version_is_read():
+    from rstools.berthing.layout import parse_runs
+    got = parse_runs("Runs 16/05/27 to 15/09/27, week of Fri 21/05/27 to Sat 29/05/27")
+    assert got.own.dates() == "16/05/27 to 15/09/27" and got.week.start.isoformat() == "2027-05-21"
+    named = parse_runs("Runs Autumn (16/09/27 to 11/12/27)")            # (4.35.53: no week)
+    assert named.own.name == "Autumn" and named.own.dates() == "16/09/27 to 11/12/27" and named.week is None
+    assert parse_runs("Runs late on Fridays") is None
+
+
+def test_phase4_a_split_chart_used_as_a_layout_gives_one_tab_for_each_location(plan):
+    old = str(plan / "split.xml")
+    (plan / "split.xml").write_text(split_plan())
+    chart = engine.generate([old], out_dir=str(plan), split_dates=True).chart
+    again = engine.generate([old], chart, str(plan), "again").chart
+    wb = openpyxl.load_workbook(again)
+    assert not any(n.startswith("Hove Yard ") for n in wb.sheetnames) and "Hove Yard" in wb.sheetnames
+    assert not any(str(c.value).startswith("Runs ") for ws in wb for row in ws.iter_rows(max_col=1) for c in row)
+
+
+def test_phase4_a_part_the_changes_make_differ_is_given_a_tab_of_its_own(plan):
+    """Only the autumn's arrival at Eastbourne changes, where the chart had one tab for both parts: marked on a new
+    tab for the autumn, not on the summer's."""
+    def text(autumn):
+        trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+                  train("5A04", "4", [("BRGHTN", "22:30:00", "HOVEY36", "23:00:00", "", "S3")]),
+                  train("2B06", "6", [("BRGHTN", "21:00:00", "EBOURNE", "22:00:00", "", "2")]),
+                  train("2B07", "7", [("BRGHTN", "21:00:00", "EBOURNE", autumn, "", "2")])]
+        diagrams = [dated(diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1])],
+                                  "Stabld"), "2027-05-16", "2027-09-15"),
+                    dated(diagram(1, "377/4", [("BRGHTN", "22:30:00", "HOVEY36", "23:00:00", "5A04", "4", [1])],
+                                  "Stabld"), "2027-09-16", "2027-12-11"),
+                    dated(diagram(6, "377/4", [("BRGHTN", "21:00:00", "EBOURNE", "22:00:00", "2B06", "6", [6])],
+                                  "Stabld"), "2027-05-16", "2027-09-15"),
+                    dated(diagram(6, "377/4", [("BRGHTN", "21:00:00", "EBOURNE", autumn, "2B07", "7", [6])],
+                                  "Stabld"), "2027-09-16", "2027-12-11")]
+        return xml(trains, diagrams, start="2027-05-16", end="2027-12-11")
+    (plan / "old.xml").write_text(text("22:00:00"))
+    (plan / "new.xml").write_text(text("22:20:00"))
+    chart = engine.generate([str(plan / "old.xml")], out_dir=str(plan), split_dates=True).chart
+    names = openpyxl.load_workbook(chart).sheetnames
+    assert "Hove Yard 16.09-11.12" in names and not any(n.startswith("Eastbourne ") for n in names)
+    r = engine.add_round(chart, [str(plan / "old.xml")], [str(plan / "new.xml")], "FF92D050", str(plan), "round")
+    wb = openpyxl.load_workbook(r.chart)
+    assert wb.sheetnames[wb.sheetnames.index("Eastbourne") + 1] == "Eastbourne 16.09-11.12"
+
+    def marked(name):
+        return {c.value for row in wb[name].iter_rows() for c in row
+                if c.value and c.fill.fill_type and c.fill.fgColor.rgb == "FF92D050"}
+    assert not marked("Eastbourne") and marked("Eastbourne 16.09-11.12") == {"4 377 2220"}
+    assert wb["Eastbourne"]["A1"].value.startswith("Runs 16/05/27 to 15/09/27, week of")
+    assert any(w.startswith("Eastbourne 16.09-11.12 is a new tab") for w in r.warnings)
+    new = [str(plan / "new.xml")]
+    path = engine.add_round(r.chart, new, new, "FFFFFF00", str(plan), "r2").chart
+    assert moved_cells(r.chart, path) == set()
+
+
+def test_phase4_a_chart_that_does_not_name_a_part_like_its_main_one_finds_it(plan):
+    """Before 4.37.25 every split tab was named with its part, and a part shown as the main one is was not named."""
+    from rstools.berthing import layout, rounds
+    seen = [read_xml(str((plan / "split.xml").write_text(split_plan()) and plan / "split.xml"), 0)]
+    main, autumn = sorted(engine.shown_parts(seen)[0], key=lambda s: s.start)
+    line = engine.runs_words([main])
+    tab = layout.GridSheet("Hove Yard 16.05-15.09", preface=[(line, "")], base="Hove Yard",
+                           runs=layout.parse_runs(line))
+    p = rounds._parts(layout.Layout("", "Cover", [], [tab]), seen)
+    assert p.same and p.main.dates() == main.dates()
+    assert [[s.dates() for s in shown] for shown in p.shown] == [[main.dates(), autumn.dates()]]

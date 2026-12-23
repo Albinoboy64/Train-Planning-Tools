@@ -310,3 +310,19 @@ def test_the_built_in_layout_reads_horsham_and_the_sidings_the_xml_cannot_tell_a
 def test_a_tpr_named_tpr_is_not_called_tpr_twice():
     assert R._tpr_source("C:/x/TPR 2027 V4 SX.pdf") == "TPR 2027 V4 SX"
     assert R._tpr_source("C:/x/Sussex 2027.pdf") == "TPR Sussex 2027"
+
+
+def test_phase4_a_long_note_read_back_from_a_chart_is_still_a_rule(tmp_path):
+    """The app writes a long note across the day columns, and once read back the rules did not see it."""
+    from rstools.berthing import layout, writer
+    say = "NO ATTACHING OR DETACHING ALLOWED IN THIS SIDING AT ANY TIME"
+    lay = layout.Layout("", "Cover", [], [layout.GridSheet("Hove Yard", preface=[("TIPLOC HOVEY36", "")], blocks=[
+        layout.Block("Siding 3", "12", notes={1: (say, "")})])])
+
+    def said(chart):
+        return sorted((r.what, r.road) for r in R.from_layout(chart))
+    path = str(tmp_path / "chart.xlsx")
+    writer.write(lay, path)
+    back = layout.read_chart(path)
+    assert not back.sheets[0].blocks[0].notes and say in back.sheets[0].blocks[0].data_notes.values()
+    assert said(lay) and said(back) == said(lay)

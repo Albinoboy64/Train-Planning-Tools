@@ -1,0 +1,358 @@
+"""A round of changes on a chart whose tabs show dates of their own (5.0.33): one split by date, each tab filled
+again from the diagrams of its own part, and a dated chart, each night from the diagrams valid on it.
+
+What a tab shows is read from the chart itself: a split tab's 'Runs ...' line (its parts, and the week it shows
+them for; layout.Runs), and a dated chart's column headings with the period on its cover (Layout.dates). A split chart
+that no longer says it is refused: its tabs would be filled with the wrong dates."""
+from __future__ import annotations
+
+import copy
+import dataclasses
+import re
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+
+from rstools.naming import agree, plural
+
+from .layout import (ORDER_ONLY_LINE, DepotSheet, GridSheet, Layout, Runs, Sheet, day_heads, drop_other, other_boxes,
+                     other_label, parse_runs, place_name)
+from .mapping import load as load_locations, norm
+from .xmlread import BerthingError
+
+PLAIN, SPLIT, DATED = "plain", "split", "dated"
+_PART_NAME = re.compile(r" \d\d\.\d\d-\d\d\.\d\d( \(\d+\))?$")          # 'Hove Yard 16.09-11.12' (datesplit.tab_name)
+
+
+@dataclass
+class Fill:
+    """What both sides of a round are filled with (engine.round_layouts)."""
+    chart: Layout
+    operator: str
+    fleets: Optional[Set[str]]
+    others: Sequence[str]
+    log: Callable[[str], None]
+    progress: Callable[[float, str], None]
+    next_day: str
+    maint: bool
+
+
+def kind_of(chart: Layout, name: str) -> str:
+    """Whether a chart is dated, split by date or neither. BerthingError when it is split but a tab does not say which
+    dates it shows."""
+    if chart.dates:
+        return DATED
+    grids = [sh for sh in chart.sheets if isinstance(sh, GridSheet)]
+    split = any(sh.runs for sh in grids)
+    lost = [sh.name for sh in grids if not sh.runs and _looks_split(sh, grids)]
+    if lost or (chart.split_noted and not split):
+        which = f"the tab{'' if len(lost) == 1 else 's'} {', '.join(lost)}" if lost else "its tabs"
+        raise BerthingError(
+            f"'{name}' has tabs split by date, but {which} {agree(len(lost), 'does', 'do')} not say which dates "
+            f"{agree(len(lost), 'it shows', 'they show')} (the line starting Runs above the headings), so a round "
+            "cannot be added to it. Versions before 5.0.33 left that line off a chart made without location notes. "
+            "Make the chart again from its XML with Split tabs by date, then add the round.")
+    return SPLIT if split else PLAIN
+
+
+def _looks_split(sheet: GridSheet, grids: Sequence[GridSheet]) -> bool:
+    """Whether a sheet with no 'Runs ...' line is a date split's own tab all the same: its name ends in a part's dates,
+    or is another sheet's name with a part's after it, with the same berths, and the berth list does not have it."""
+    if _PART_NAME.search(sheet.name):
+        return True
+    labels = [norm(b.label) for b in sheet.blocks]
+    return (norm(sheet.name) not in load_locations().sheets and not re.search(r"\(\d+\)$", sheet.name)
+            and not any(a.upper().startswith("TIPLOC") for a, _b in sheet.preface)
+            and any(sheet.name.startswith(g.name + " ") and [norm(b.label) for b in g.blocks] == labels
+                    for g in grids if g is not sheet and g.blocks))
+
+
+# --------------------------------------------------------------------------- one filling for every tab of a location
+def _by_place(chart: Layout) -> Tuple[Layout, List[int]]:
+    """The chart with one empty sheet for each location, named as the location, and for each sheet of the chart, which
+    of them is its. (Tabs of one location whose berths differ, changed by hand, each have their own.)"""
+    places: List[Sheet] = []
+    where: List[int] = []
+    known: Dict[tuple, int] = {}
+    for sh in chart.sheets:
+        key: tuple = (sh.kind, norm(place_name(sh)))
+        if isinstance(sh, GridSheet):
+            key += tuple((norm(b.label), b.section) for b in sh.blocks if not other_label(b.label))
+        else:
+            key += tuple(b.title for b in sh.blocks)
+        if key not in known:
+            known[key] = len(places)
+            one = copy.deepcopy(sh)
+            one.name = place_name(sh)
+            if isinstance(one, GridSheet):
+                one.base = ""
+                drop_other(one)
+            places.append(one)
+        where.append(known[key])
+    return dataclasses.replace(chart, sheets=places), where
+
+
+def _filled(sheet: Sheet, source: Sheet) -> Sheet:
+    """A sheet of the chart (its own notes, capacities and boxes) with the units of its location's filled one: a week of
+    a dated chart, with that week's columns."""
+    out = copy.deepcopy(sheet)
+    first, last = out.first_col, out.first_col + len(day_heads(out))
+
+    def cut(row):
+        return [copy.copy(c) for c in row[first:last]]
+    if isinstance(out, DepotSheet) and isinstance(source, DepotSheet):
+        for i, src in enumerate(source.blocks):
+            if i == len(out.blocks):
+                out.blocks.append(dataclasses.replace(src, cells=[]))
+            out.blocks[i].cells = [cut(row) for row in src.cells]
+            out.blocks[i].rows = max(out.blocks[i].rows, len(src.cells))
+    elif isinstance(out, GridSheet) and isinstance(source, GridSheet):
+        had, small = other_boxes(out), any(b.box for b in out.blocks)
+        drop_other(out)
+        for blk in source.blocks[len(out.blocks):]:         # (the 'Other – ...' berths its units need)
+            out.blocks.append(dataclasses.replace(blk, units={}, box=had.get(blk.label, 1 if small else 0)))
+            out.sections = list(out.sections) + [blk.label]
+        for mine, theirs in zip(out.blocks, source.blocks):
+            mine.units = {o: cut(row) for o, row in theirs.units.items()}
+            mine.height = max([mine.height] + [o + 1 for o in mine.units])
+    return out
+
+
+# --------------------------------------------------------------------------- a dated chart
+def dated(f: Fill, original: Sequence[str], updated: Sequence[str]):
+    """Both sides of a round on a dated chart, over the chart's own nights: (updated xmls, before, after,
+    warnings)."""
+    from . import dated as D, engine as E
+    empty, where = _by_place(f.chart)
+    extra = E._others(f.others, f.log)
+
+    def side(paths: Sequence[str], what: str):
+        try:
+            xmls, cal, berthing = D.read_period(paths, f.chart.dates, f.log)
+        except D.NeedsFiles as exc:
+            raise BerthingError(f"The chart shows nights the {what} XML does not cover. {exc}")
+        more = (D.on_dates(extra[0], cal), *extra[1:]) if extra is not None else None
+        _x, lay, warnings = E._fill(empty, paths, f.log, f.fleets, (xmls, berthing), more, f.maint)
+        return xmls, berthing, warnings, dataclasses.replace(
+            f.chart, sheets=[_filled(sh, lay.sheets[i]) for sh, i in zip(f.chart.sheets, where)])
+    f.log("Original timetable:")
+    f.progress(0.15, "Reading the original timetable...")
+    *_rest, before = side(original, "original")
+    f.log("Updated timetable:")
+    f.progress(0.4, "Reading the updated timetable...")
+    xmls, berthing, warnings, after = side(updated, "updated")
+    warnings = warnings + [D.about_words(f.chart.dates, xmls)] + list(berthing.notes)
+    if f.next_day == "berths":
+        warnings.append("A dated chart shows the next-day workings of Attune's notes: they were not worked out from "
+                        "the berths.")
+    return xmls, before, after, warnings
+
+
+# --------------------------------------------------------------------------- a chart split by date
+@dataclass
+class _Parts:
+    """The parts of a split chart: every part its tabs name, in date order, the main one, the parts each sheet of the
+    chart shows (its own first), and whether the original XML has the same parts."""
+    spans: List[Any]
+    main: Any
+    shown: List[List[Any]]
+    same: bool
+
+
+def _parts(chart: Layout, seen) -> _Parts:
+    """A split chart's parts, from its tabs' 'Runs ...' lines, each with the dates the original XML's (`seen`: only the
+    chart's diagrams) show it by where that has the same parts."""
+    from rstools import datesplit as DS
+
+    from . import engine as E
+    tabs = [sh.runs for sh in chart.sheets if isinstance(sh, GridSheet) and sh.runs]
+    named = {s.dates(): s for runs in tabs for s in runs.spans}
+    weeks = {runs.own.dates(): runs.week for runs in tabs if runs.week is not None}
+    spans = sorted(named.values(), key=lambda s: s.start)
+    found = _same_parts(spans, weeks, seen)
+    if found is not None:
+        spans = [s.named(named[s.dates()].name) if s.dates() in named else s for s in found]
+    else:                                       # (the week the tab says it shows, whatever the XML's parts are)
+        spans = [dataclasses.replace(s, core=weeks[s.dates()]) if s.dates() in weeks and E.week_of(s) !=
+                 weeks[s.dates()] else s for s in spans]
+    by = {s.dates(): s for s in spans}
+    base = next((sh.runs for sh in chart.sheets if isinstance(sh, GridSheet) and sh.runs and not sh.base), None)
+    main = by[base.own.dates()] if base is not None else DS.main(spans)
+    said: Dict[str, Set[str]] = {}              # location -> the parts its tabs name
+    for sh in chart.sheets:
+        if isinstance(sh, GridSheet) and sh.runs:
+            said.setdefault(norm(place_name(sh)), set()).update(s.dates() for s in sh.runs.spans)
+    shown = []
+    for sh in chart.sheets:
+        runs = sh.runs if isinstance(sh, GridSheet) else None
+        own = by[runs.own.dates()] if runs else main
+        parts = [by[x.dates()] for x in runs.spans] if runs else list(spans)
+        if runs and own == main:                # (before 4.37.25 a part that is as the main one is was not named)
+            parts += [s for s in spans if s.dates() not in said[norm(place_name(sh))]]
+        shown.append([own] + [s for s in parts if s != own])
+    return _Parts(spans, main, shown, found is not None)
+
+
+def _same_parts(spans, weeks: Dict[str, Any], seen) -> Optional[list]:
+    """An XML's own parts (short weeks shown or not) when they are the chart's, or have them all (before 4.37.25 a chart
+    did not name a part that looks as the main one does); None when they are not."""
+    from . import engine as E
+    ours = {s.dates() for s in spans}
+    ways = [sorted(E.shown_parts(seen, show)[0], key=lambda s: s.start) for show in (False, True)]
+    for exact in (True, False):
+        for found in ways:
+            theirs = {s.dates() for s in found}
+            if (ours == theirs if exact else ours < theirs) and all(
+                    E.week_of(s) == weeks[s.dates()] for s in found if s.dates() in weeks):
+                return found
+    return None
+
+
+def split(f: Fill, original: Sequence[str], updated: Sequence[str]):
+    """Both sides of a round on a chart split by date, each tab filled from its own part's diagrams: (updated xmls,
+    before, after, warnings). A part the changes make differ at a location where it had no tab of its own is given
+    one, on both sides, so its changes are the only ones marked there."""
+    from . import engine as E
+    chart = f.chart
+    empty, where = _by_place(chart)
+    table = E._table()
+    extra = E._others(f.others, f.log)
+    f.log("Original timetable:")
+    f.progress(0.1, "Reading the original timetable...")
+    old = E._read_all(original, f.log)
+    seen = E.on_chart(old, f.operator, empty, table)
+    p = _parts(chart, seen)
+    _covers(p, chart, seen, "original")
+    before = _fill_parts(f, p, empty, original, old, "berths" if f.next_day == "berths" else "", extra, 0.15)[0]
+    f.log("Updated timetable:")
+    f.progress(0.35, "Reading the updated timetable...")
+    new = E._read_all(updated, f.log)
+    seen = E.on_chart(new, f.operator, empty, table)
+    _covers(p, chart, seen, "updated")
+    after, warnings = _fill_parts(f, p, empty, updated, new, f.next_day, extra, 0.4)
+    warnings += _new_tabs(chart, p, where, before, after)
+    now, _hidden = E.shown_parts(seen)
+    if _same_parts(p.spans, {}, seen) is None:
+        warnings.append(f"The updated timetable's date splits are not the chart's: it has {plural(len(now), 'part')} ("
+                        + ", ".join(s.dates() for s in now) + f") and the chart's tabs {len(p.spans)} ("
+                        + ", ".join(s.dates() for s in p.spans) + "). Each tab still shows the dates on it, so a "
+                        "change in other weeks may not be on the chart. Make a new chart to split it by the new dates.")
+    elif not p.same:
+        warnings.append("The original timetable's date splits are not the chart's, so each tab was filled for the week "
+                        "on its Runs line. Check the original XML is the one the chart was made from.")
+    warnings += E.split_flags(new, now)
+
+    def side(filled) -> Layout:
+        return dataclasses.replace(chart, sheets=[
+            _filled(sh, filled[parts[0]].sheets[i]) for sh, i, parts in zip(chart.sheets, where, p.shown)])
+    first, last = side(before), side(after)
+    _order_lines(last)
+    return new, first, last, warnings
+
+
+def _fill_parts(f: Fill, p: _Parts, empty: Layout, paths: Sequence[str], xmls, next_day: str, extra, at: float):
+    """One side's sheets filled for each part of the split, as engine.generate fills them: ({part: layout},
+    warnings)."""
+    from . import engine as E
+    out: Dict[Any, Layout] = {}
+    warnings: List[str] = []
+    notes: List[str] = []
+    for part in [p.main] + [s for s in p.spans if s != p.main]:
+        f.progress(at, f"Filling the {part.label()} part...")
+        keep = E._keep_for(part, p.spans)
+        if not p.same:                          # (the rest of its dates after its week's)
+            keep = keep + [E._runs_in(dataclasses.replace(part, core=None))]
+        read = E._stays(paths, f.log if part == p.main else lambda m: None, next_day, keep, xmls)
+        _x, out[part], more = E._fill(empty, paths, lambda m: None, f.fleets, read, extra, f.maint)
+        said = f"{part.label()}: " if part != p.main else ""
+        warnings += [said + w for w in more if w not in warnings]
+        notes += [said + n for n in read[1].notes if not said or not n.endswith(":") and n not in notes]
+    return out, warnings + notes
+
+
+def _covers(p: _Parts, chart: Layout, seen, what: str) -> None:
+    """BerthingError when an XML has no diagrams on the dates of a part the chart shows: its tabs would be filled
+    with another part's."""
+    from . import engine as E
+    for part in p.spans:
+        runs = E._runs_in(E.week_of(part) or part)
+        if not any(runs(d) for x in seen for d in x.diagrams):
+            tabs = [sh.name for sh, shown in zip(chart.sheets, p.shown) if shown[0] == part]
+            raise BerthingError(f"The {what} XML has no diagrams for {part.dates()}"
+                                + (f", which the chart shows on {', '.join(tabs[:3])}" if tabs else "")
+                                + (f" and {plural(len(tabs) - 3, 'more tab')}" if len(tabs) > 3 else "")
+                                + ". Choose the XML of the timetable the chart is for.")
+
+
+def _new_tabs(chart: Layout, p: _Parts, where: List[int], before: Dict[Any, Layout],
+              after: Dict[Any, Layout]) -> List[str]:
+    """A tab of its own for each part that the changes make differ from the tab that showed it so far (the 'Runs ...'
+    lines put right), added to the chart, `p` and `where` after its location's tabs. Returns the Notes lines."""
+    from rstools import datesplit as DS
+
+    from . import engine as E
+    lines = []
+    names = [sh.name for sh in chart.sheets]
+    for tab in list(chart.sheets):
+        n = next(k for k, sh in enumerate(chart.sheets) if sh is tab)
+        shown, i = p.shown[n], where[n]
+        if not isinstance(tab, GridSheet):
+            continue
+        own = shown[0]
+        now = E._sheet_sig(after[own].sheets[i])
+        apart = {s: sig for s in shown[1:] if (sig := E._sheet_sig(after[s].sheets[i])) != now
+                 and sig != E._sheet_sig(before[s].sheets[i])}
+        if not apart:
+            continue
+        p.shown[n] = [s for s in shown if s not in apart]
+        fresh = [copy.deepcopy(tab) for _g in range(len(set(apart.values())))]
+        _runs_line(tab, p.shown[n])
+        at = n + 1
+        while at < len(chart.sheets) and where[at] == i:
+            at += 1
+        for new, parts in zip(fresh, DS.grouped(own, apart, apart.get)[1:]):
+            new.base = tab.base or tab.name
+            new.name = DS.tab_name(new.base, parts[0], names)
+            new.tab = chart.calendar.get(parts[0].label(), "")
+            names.append(new.name)
+            _runs_line(new, parts)
+            chart.sheets.insert(at, new)
+            p.shown.insert(at, list(parts))
+            where.insert(at, i)
+            at += 1
+            lines.append(f"{new.name} is a new tab: with these changes {DS.parts_words(parts)} "
+                         f"{agree(len(parts), 'is', 'are')} no longer the same as on the {tab.name} tab.")
+    return lines
+
+
+def _runs_line(tab: GridSheet, parts: Sequence[Any]) -> None:
+    """A tab's 'Runs ...' line for the parts it shows (its own first), in place of the one it had."""
+    from .engine import runs_words
+    line = runs_words(parts)
+    tab.preface = [(line, "")] + [(a, b) for a, b in tab.preface if parse_runs(a) is None]
+    tab.runs = parse_runs(line) or Runs(list(parts))
+
+
+def _order_lines(filled: Layout) -> None:
+    """The line on each split tab that differs from its base tab only in the order of its units (left out as a chart is
+    read), put back under its 'Runs ...' line where that is so."""
+    from .engine import _order_only
+    tabs = {sh.name: sh for sh in filled.sheets}
+    for sh in filled.sheets:
+        base = tabs.get(sh.base) if isinstance(sh, GridSheet) and sh.runs else None
+        if isinstance(sh, GridSheet) and base is not None and _order_only(base, sh):
+            sh.preface.insert(1, (ORDER_ONLY_LINE.format(base=base.name), ""))
+
+
+def calendar(chart: Layout) -> Optional[Callable[[Any, int], Any]]:
+    """The writer's Calendar tab for a round on a chart that had one, in its colours; None for any other."""
+    from rstools import datesplit as DS
+
+    from . import splitother
+    tabs = [sh.runs for sh in chart.sheets if isinstance(sh, GridSheet) and sh.runs]
+    if not chart.calendar or not tabs:
+        return None
+    spans = sorted({s.dates(): s for runs in tabs for s in runs.spans}.values(), key=lambda s: s.start)
+    main = next((sh.runs.own for sh in chart.sheets if isinstance(sh, GridSheet) and sh.runs and not sh.base),
+                DS.main(spans))
+    colours = {s.dates(): chart.calendar.get(s.label(), "") for s in spans}
+    return lambda wb, at: splitother.calendar(wb, spans, main, spans[0].start, spans[-1].end, colours, at)

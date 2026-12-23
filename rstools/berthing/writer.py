@@ -377,10 +377,21 @@ def _beside(blk: Block) -> str:
     return blk.notes[0][1]
 
 
-def _box_notes(blk: Block) -> List[str]:
+def _long_notes(blk: Block) -> List[str]:
     """A berth's long notes, in order: they are written inside its own box (not between two locations)."""
     _short, long = _short_notes(blk)
     return long + [t for _k, t in sorted(blk.data_notes.items()) if len(t) > LONG_DATA_NOTE]
+
+
+def _is_tucked(blk: Block, text: str) -> bool:
+    """Whether a note was in the hover note on the berth's name on the chart a round is added to, and so stays there
+    (a smaller box: Block.box)."""
+    return bool(blk.box) and fix_text(text) in blk.tucked
+
+
+def _box_notes(blk: Block) -> List[str]:
+    """The long notes a berth's box shows (or would, with room for them), in order."""
+    return [t for t in _long_notes(blk) if not _is_tucked(blk, t)]
 
 
 def _notes_start(blk: Block) -> int:
@@ -445,14 +456,44 @@ def capacity_cars(capacity: str) -> Optional[int]:
 
 
 def box_rows(blk: Block, mode: str, sheet_rows: int) -> int:
-    """How many rows a berth's box takes (ROW_MODES): `sheet_rows` as built, else its own height."""
-    if mode == "full":
+    """How many rows a berth's box takes (ROW_MODES): `sheet_rows` as built, else its own height. On a round of a
+    chart made with smaller boxes (Block.box, 5.0.33, the owner): the rows it has there, or as many as its units
+    need."""
+    if mode == "full" and not blk.box:
         return sheet_rows
     used = [o for o, row in blk.units.items() if any(row)] + [
         o for (o, _i), t in blk.data_notes.items() if len(t) <= LONG_DATA_NOTE]
     need = max(used) + 1 if used else 1
     cars = capacity_cars(blk.capacity) if mode == "capacity" else None
-    return max(need, -(-cars // 4) if cars else 1)
+    return max(need, -(-cars // 4) if cars else 1, blk.box)
+
+
+def day_notes(blk: Block, height: int, nights: int,
+              heads: Sequence[str]) -> Tuple[Dict[Tuple[int, int], str], List[str]]:
+    """Where a berth's short notes in the day columns go in a box of `height` rows: {(row, column): note}, each in its
+    own cell, or where a unit (or a cell one has left) is there, in the nearest free row of its column (5.0.33). One
+    with no free row in its column is in the second list, for the hover note on the berth's name, after its column's
+    heading (layout._hidden_notes puts it back)."""
+    first = _notes_start(blk)
+    boxed = range(first, first + len(_box_notes(blk)))      # (rows a long note goes across)
+    short = {k: t for k, t in sorted(blk.data_notes.items()) if len(t) <= LONG_DATA_NOTE and k[1] < nights}
+
+    def free(off: int, i: int) -> bool:
+        row = blk.units.get(off)
+        cell = row[i] if row is not None and i < len(row) else None
+        return cell is None or not (cell.text or cell.vacated)
+    out = {k: t for k, t in short.items() if k[0] < height and free(*k)}
+    hidden = []
+    for (off, i), text in short.items():
+        if (off, i) in out:
+            continue
+        spot = next((o for o in sorted(range(height), key=lambda o: abs(o - off))
+                     if o not in boxed and (o, i) not in out and free(o, i)), None)
+        if spot is None:
+            hidden.append(f"{heads[i]}: {text}")
+        else:
+            out[(spot, i)] = text
+    return out, hidden
 
 
 def _last() -> int:
@@ -518,10 +559,16 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
             notes, first = _box_notes(blk), _notes_start(blk)
             height = box_rows(blk, mode, tallest)
             hidden: List[str] = []
-            if len(short) > height - 1:     # the notes under its name read on from row to row: all of them, or none
-                hidden.append(" ".join(t for pair in short for t in pair if t))
+            under = " ".join(t for pair in short for t in pair if t)
+            # (the notes under its name read on from row to row: all of them, or none)
+            if len(short) > height - 1 or under and _is_tucked(blk, under):
+                hidden.append(under)
                 short = []
-            hidden += [t for j, t in enumerate(notes) if first + j >= height]
+            kept = notes[:max(height - first, 0)]
+            hidden += [t for t in _long_notes(blk) if t not in kept]
+            in_days, no_room = day_notes(blk, height, nights, head[2:])
+            hidden += no_room
+            hidden.sort(key=lambda t: blk.tucked.index(fix_text(t)) if fix_text(t) in blk.tucked else len(blk.tucked))
             cap = (blk.capacity or "").strip()
             rows.berths.append(Berth(r + 1, r + height, int(cap) if cap.isdecimal() else None, sec))
             for off in range(height):
@@ -540,8 +587,8 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
                     unit = cells[i] if i < len(cells) else None
                     if _put(cell, unit, mark):
                         pass
-                    elif (off, i) in blk.data_notes and len(blk.data_notes[(off, i)]) <= LONG_DATA_NOTE:
-                        cell.value = fix_text(blk.data_notes[(off, i)])
+                    elif (off, i) in in_days:
+                        cell.value = fix_text(in_days[(off, i)])
                         cell.font = _font(10, True, NOTE_COLOUR)
                     cell.alignment = fit_right if i % 2 == 0 and unit is not None and unit.text else fit
                     if i % 2 == 0 and unit is not None and unit.text and unit.pad:
