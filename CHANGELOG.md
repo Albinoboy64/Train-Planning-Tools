@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.29** - Tidier code inside, nothing changed in use
+* **Inside the app:** the longest functions (the track map reader, the berthing chart, the CWN comparison, the map's drawing and the Side by side, Timing Tools and Stock Tools pages among them) are split into smaller named steps, and the command line's one file is now a module for each area. Nothing a planner sees, runs or saves changes.
+* **Checked:** every tool's outputs on the real test files, the track map books, the map's pictures and the window's pages are the same as 5.0.28's.
+
 **5.0.28** - Shortcuts, tidier pages and stricter checks
 * **Shortcuts:** on Stock Tools, Stats Pack and Timing Tools, Alt+F goes to the task's first file box and Alt+O to the output folder; Alt+F works on Side by side too. They are listed in *Help > Shortcuts and drag and drop*.
 * **Stock Tools:** a comparison's Output card is beside its input, above the change types, so the whole task shows without scrolling at the window's usual size.

@@ -738,8 +738,7 @@ class MapPage(QWidget):
         self.info = QTextBrowser()
         self.info.setAccessibleName("Trains here")
         self.info.setOpenLinks(False)
-        self.info.setPlaceholderText("The trains at the place shown are listed here.")   # (one line: Qt does not
-        #                                                                     wrap a placeholder)
+        self.info.setPlaceholderText("No trains listed.")     # (short: Qt does not wrap a placeholder)
         self.info.anchorClicked.connect(self._link)
         tl.addWidget(self.info, 1)
         side.addTab(trains, "Trains")
