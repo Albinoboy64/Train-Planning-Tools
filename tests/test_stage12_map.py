@@ -56,7 +56,7 @@ def test_the_cover_dates_of_a_blank_chart():
     assert cover_dates("17/05/2027 to 11/12/2027") == ("2027-05-17", "2027-12-11")
     assert cover_dates("17/05/2027 – 11/12/2027") == ("2027-05-17", "2027-12-11")
     for bad, words in (("17/05/2027", "Type the dates on the cover as the first and last"),
-                       ("17/05/2027 to 31/02/2028", "31/02/2028 is not a date"),
+                       ("17/05/2027 to 31/02/2028", "'31/02/2028' is not a date"),
                        ("11/12/2027 to 17/05/2027", "The last date on the cover is before the first.")):
         try:
             cover_dates(bad)
