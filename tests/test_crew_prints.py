@@ -380,13 +380,151 @@ def test_relief_points_are_kept_as_a_list_with_the_planners_own_rows(tmp_path):
     assert said.startswith("3 relief points from 1 turn;") and "linked to the XML's places" in said
     assert [(r["Place"], r["Joins"], r["Leaves"], r["Depots"]) for r in rows] == [
         ("Dale", "1", "2", "ABD"), ("Bigcity", "1", "1", "ABD"), ("Dale DS", "2", "0", "ABD")]
-    assert rows[0]["Source"] == "Crew prints (TLGN): tlgn.docx"
+    assert rows[0]["Source"] == "Crew prints (TLGN DVR): tlgn.docx"       # (the print: its layout and grade)
     C.save({"relief_points": [{"Place": "Mine", "TIPLOC": "MINE", "Source": "added by me"},
                               {"Place": "Gone", "Source": "Crew prints (TLGN): old.docx"},
                               {"Place": "Kept", "Source": "Crew prints (SNGX): sngx.docx"}]}, where)
     kept = reliefs.keep("relief_points", rows, where)
     assert [r["Place"] for r in kept] == ["Dale", "Bigcity", "Dale DS", "Mine", "Kept"]
     assert next(r for r in C.load(where)["relief_points"] if r["Place"] == "Mine")["TIPLOC"] == "MINE"
+
+
+def _hm(secs):
+    return None if secs is None else f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
+
+
+def test_crw1_a_bracketed_time_does_not_move_the_turns_later_times_on_a_day(tmp_path):
+    """CRW-1: a bracketed time is for information (when the unit next leaves, tomorrow's train a crew prepares);
+    the crew's own times carried on from it, so a 10:40 train showed as joined at 34:40."""
+    from rstools.crew import reliefs
+    tlgn = TLGN_HEAD + [
+        row(8, "LTP  ABD    2"), row(9, "DVR"),
+        row(13, "On", "04.14", "TAXI", "Hillford", "", "04.26"),
+        row(13, "Off", "12.14", "", "Dale", "04.41"),
+        row(13, "Days", "SX", "", "Dale", "08.56", "09+25", "5J79"),
+        row(15, "BRTS", "Dale DS", "09+55", "(17+28)"),                 # the unit next leaves at 17:28
+        row(15, "PNB", "(09.58 - 10.28)"),
+        row(16, "Dale", "(10.30)", "10.40", "9O33"),
+        row(16, "Hillford", "11.50"),
+    ]
+    path = docx(tmp_path / "tlgn.docx", tlgn)
+    v, = prints.read_print(path).versions
+    assert [(s.place, _hm(s.arr and s.arr.secs), _hm(s.dep and s.dep.secs)) for s in v.steps[2:]] == [
+        ("Dale", "08:56", "09:25"), ("Dale DS", "09:55", "17:28"), ("Dale", "10:30", "10:40"),
+        ("Hillford", "11:50", None)]
+    assert [(b.kind, _hm(b.start), _hm(b.end)) for b in v.breaks] == [("PNB", "09:58", "10:28")]
+    work = reliefs.read_prints([path])[1]
+    assert [(w["Train"], w["Joins at"], w["Leaves at"], w["Break before"]) for w in work] == [
+        ("5J79", "09:25", "09:55", ""), ("9O33", "10:40", "11:50", "PNB 30")]
+    sngx = SNGX_HEAD + [
+        row(9, "LTP  TVD2   69"), row(10, "DVR"),
+        row(13, "On", "19.02", "377", "PC", "Otherton", "", "20+15", "5B52"),
+        row(13, "Off", "02.36", "", "APTC", "Otherton Sdg", "20+25"),
+        row(13, "Days", "FO", "377", "PPTC", "Otherton Sdg", "", "(07+29)", "5B14"),    # tomorrow's train
+        row(15, "377", "PC", "Otherton", "", "21+59", "5B61"),
+        row(16, "TC", "Otherton Sdg", "22+10"),
+        row(16, "TAXI", "Otherton", "", "02.21"),
+        row(17, "Townville", "(02.34)", "02.36"),
+    ]
+    v, = prints.read_print(docx(tmp_path / "sngx.docx", sngx)).versions
+    assert [_hm(t.secs) for s in v.steps for t in (s.arr, s.dep) if t] == [
+        "20:15", "20:25", "31:29", "21:59", "22:10", "26:21", "26:34", "26:36"]     # a bracketed time still follows
+    assert _hm(v.off) == "26:36"                                                    # the time before it past midnight
+
+
+def test_crw2_a_grade_sharing_its_line_with_the_turns_first_work(tmp_path):
+    """CRW-2: the grade (DVR, OBS) can share its line with the first line of work, a note or a relief. The work
+    was lost (SNGX) and the version had no grade, so it was never compared with the turn's other versions."""
+    from rstools.crew import reliefs, turnsplits
+    sngx = SNGX_HEAD + [
+        row(9, "LTP  TVD1    7"),
+        row(14, "DVR", "377", "PC", "Townville", "", "09.50", "1L20"),             # the grade, then work
+        row(13, "On", "09.16", "377", "", "Otherton", "10.50", "11.06", "1L25"),
+        row(13, "Off", "15.16", "", "TC", "Townville", "12.02"),
+        row(13, "Days", "SX"), row(13, "From", "14/12/2026"), row(13, "To", "14/05/2027"),
+        row(9, "LTP  TVD1    7"), row(10, "DVR"),                                  # the grade on a line of its own
+        row(13, "On", "09.16", "377", "PC", "Townville", "", "09.50", "1L20"),
+        row(13, "Off", "15.16", "377", "", "Otherton", "10.50", "11.06", "1L25"),
+        row(13, "Days", "SO", "", "TC", "Townville", "12.02"), row(13, "From", "19/12/2026"),
+        row(13, "To", "15/05/2027"),
+        row(9, "LTP  TVD1    8"),
+        row(16, "ASST", "Townville", "", "09.50", "1L20"),            # ASST in the activity column is work, no grade
+        row(13, "On", "09.16", "", "", "Otherton", "10.50"), row(13, "Off", "15.16"), row(13, "Days", "SX"),
+        row(9, "LTP  TVD1    9"), row(10, "OBS", "", "ALLOCATED DUTY"),            # the grade, then a note
+        row(13, "On", "09.16"), row(13, "Off", "15.16"), row(13, "Days", "SX"),
+    ]
+    path = docx(tmp_path / "sngx.docx", sngx)
+    p = prints.read_print(path)
+    sx, so, asst, note = p.versions
+    assert not p.odd and (sx.grade, so.grade, asst.grade, note.grade) == ("DVR", "DVR", "", "OBS")
+    assert [w[0] for w in reliefs.worked(sx)] == [w[0] for w in reliefs.worked(so)] == ["1L20", "1L25"]
+    assert not sx.notes and sx.steps[0] == so.steps[0] and sx.steps[0].unit == "377"
+    assert (asst.steps[0].act, asst.steps[0].train) == ("ASST", "1L20") and note.notes == ["ALLOCATED DUTY"]
+    turns = reliefs.read_prints([path])[2]
+    assert [t["Print"] for t in turns] == ["SNGX DVR", "SNGX DVR", "SNGX", "SNGX OBS"]
+    assert len(turnsplits.find(turns).turns) == 1                   # TVD 7's two versions are compared
+    tlgn = TLGN_HEAD + [
+        row(8, "LTP  ABD    1"),
+        row(14, "DVR", "PASS", "Hillford", "", "05.30", "2W08"),
+        row(13, "On", "05.11", "", "Dale", "06.16"),
+        row(8, "Off", "13.32"), row(8, "Days", "SX"),
+        row(8, "LTP  ABD    2"),
+        row(11, "DVR", "REL", "PED 704 at 08.57"),                                  # the grade, then a relief
+        row(13, "On", "08.40", "", "Bigcity", "", "08.59", "9Y17"),
+        row(13, "Off", "13.32", "", "Dale", "09.40"), row(8, "Days", "SX"),
+    ]
+    p = prints.read_print(docx(tmp_path / "tlgn.docx", tlgn))
+    one, two = p.versions
+    assert not p.odd and (one.grade, two.grade) == ("DVR", "DVR")
+    assert (one.steps[0].act, one.steps[0].place, one.steps[0].train, one.steps[0].extra) == (
+        "PASS", "Hillford", "2W08", ())
+    assert [(r.kind, r.depot, r.turn) for r in two.reliefs] == [("relieves", "PED", "704")]
+
+
+def test_crw4_reading_one_print_keeps_the_other_prints_rows(tmp_path):
+    """CRW-4: the drivers' and the on-board staff's prints are both SNGX; reading one on its own took the other's
+    rows out of the crew lists."""
+    from rstools.crew import compendium as C
+    from rstools.crew import reliefs
+    where = str(tmp_path / "crew_rules")
+
+    def turn(depot_turn, grade, train):
+        return SNGX_HEAD + [row(9, f"LTP  {depot_turn}"), row(10, grade),
+                            row(13, "On", "09.16", "377", "", "Townville", "", "09.50", train),
+                            row(13, "Off", "15.16", "", "", "Otherton", "10.50"), row(13, "Days", "SX")]
+
+    def read(name, body):
+        rows, work, turns, _said = reliefs.read_prints([docx(tmp_path / name, body)])
+        for which, got in (("relief_points", rows), ("crew_work", work), ("crew_turns", turns)):
+            reliefs.keep(which, got, where)
+        lists = C.load(where)
+        return ([(r["Print"], r["Train"]) for r in lists["crew_work"]], [r["Print"] for r in lists["crew_turns"]],
+                [(r["Place"], r["Source"]) for r in lists["relief_points"]])
+    C.save({"crew_work": [{"Print": "SNGX", "Train": "9Z99", "Source": "Crew prints (SNGX): old.docx"},
+                          {"Print": "SNGX OBS", "Train": "1M01", "Source": "my own row"}],
+            "relief_points": [{"Place": "Old", "Source": "Crew prints (SNGX and TLGN): old.docx"},
+                              {"Place": "Mine", "Source": "added by me"}]}, where)
+    work, turns, points = read("drivers.docx", turn("TVD1    7", "DVR", "1L20"))
+    # rows read before the grade was kept go when their layout is read again; the planner's own stay
+    assert work == [("SNGX DVR", "1L20"), ("SNGX OBS", "1M01")] and turns == ["SNGX DVR"]
+    assert points == [("Otherton", "Crew prints (SNGX DVR): drivers.docx"),
+                      ("Townville", "Crew prints (SNGX DVR): drivers.docx"), ("Mine", "added by me")]
+    work, turns, points = read("obs.docx", turn("TVD    90", "OBS", "1L20"))
+    assert work == [("SNGX OBS", "1L20"), ("SNGX DVR", "1L20"), ("SNGX OBS", "1M01")]
+    assert turns == ["SNGX OBS", "SNGX DVR"]
+    assert [s for _p, s in points] == ["Crew prints (SNGX OBS): obs.docx"] * 2 + [
+        "Crew prints (SNGX DVR): drivers.docx"] * 2 + ["added by me"]
+    work, turns, points = read("drivers2.docx", turn("TVD1    7", "DVR", "1L22"))       # the drivers' print again
+    assert work == [("SNGX DVR", "1L22"), ("SNGX OBS", "1L20"), ("SNGX OBS", "1M01")]
+    assert turns == ["SNGX DVR", "SNGX OBS"] and len(points) == 5
+    # both prints read together: each place has a row for each print, and the message counts places
+    both = [docx(tmp_path / "d.docx", turn("TVD1    7", "DVR", "1L20")),
+            docx(tmp_path / "o.docx", turn("TVD    90", "OBS", "1L20"))]
+    rows, _work, _turns, said = reliefs.read_prints(both)
+    assert said == "2 relief points from 2 turns"
+    assert sorted((r["Place"], r["Source"]) for r in rows) == [
+        ("Otherton", "Crew prints (SNGX DVR): d.docx"), ("Otherton", "Crew prints (SNGX OBS): o.docx"),
+        ("Townville", "Crew prints (SNGX DVR): d.docx"), ("Townville", "Crew prints (SNGX OBS): o.docx")]
 
 
 def _damaged_word_files(tmp_path):

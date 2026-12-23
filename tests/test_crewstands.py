@@ -1,6 +1,6 @@
 """Relief points and walking (rstools/crewstands.py) on the robustness checks' made-up plan (tests/test_robust.py):
 1A01's unit stands at London Victoria from 08:00 to 08:05 (platform 15) and turns round as 1B01, and 1A03's from
-08:06 to 09:30. Victoria is a relief point; the made-up compendium has a walk from platform 15 to the crew depot."""
+08:06 to 09:30. Victoria is a relief point and, in the made-up compendium, a depot crews sign on at."""
 import os
 import sys
 
@@ -21,8 +21,10 @@ def plan(tmp_path, monkeypatch):
     R.write_plan(str(tmp_path))
     compendium.save({
         "relief_points": [{"Place": "Victoria", "TIPLOC": "VICTRIC", "Source": "Crew prints"}],
-        "walking": [{"From": "London Victoria P15", "To": "Victoria Crew Depot", "Minutes": "6"}],
-        "sign_on": [{"Depot": "VIC", "Location": "Victoria Crew Depot"}]}, str(tmp_path / "data" / "crew_rules"))
+        "walking": [{"From": "Victoria Platforms", "To": "Victoria Taxi Point", "Minutes": "6"}],
+        "sign_on": [{"Depot": "Victoria", "Location": "Platforms 8 to 19", "Drivers on": "16"},
+                    {"Depot": "Victoria", "Location": "Taxi Point", "Drivers on": "16"}]},
+        str(tmp_path / "data" / "crew_rules"))
     return tmp_path
 
 
@@ -39,7 +41,9 @@ def test_units_standing_at_a_relief_point_with_their_walks(plan):
         "London Victoria", "1A01", "1B01", 5, "Turns round")
     assert (first["Walk between platforms (min)"], first["Walk from"]) == (0, "Same platform")
     assert (first["Walk to sign-on (min)"], first["Sign-on point"], first["Walk to sign-on from"]) == (
-        6, "Victoria Crew Depot", "Walking times")
+        None, "Victoria", "In the sign-on allowance")           # CRW-3: the depot, not its 'Taxi Point' row
+    notes = [r[0].value for r in wb["Notes"].iter_rows() if r[0].value]
+    assert "1 walking time and 1 signing-on point from the compendiums read." in notes
 
 
 def test_a_shorter_least_stand_and_no_relief_points(plan):
@@ -54,14 +58,47 @@ def test_a_shorter_least_stand_and_no_relief_points(plan):
 def test_walks_are_estimated_from_the_map_and_marked():
     stations = {"XTN": ("Xtown", 0.0, 0.0), "YTN": ("Ytown", 800.0, 0.0)}
     platforms = [[[0.0, 0.0, 10.0, 0.0], "1"], [[100.0, 0.0, 110.0, 0.0], "2;3"], [[5000.0, 0.0, 5010.0, 0.0], "4"]]
-    w = CS.Walks([{"From": "Xtown P1", "To": "Xtown P3", "Minutes": "4"}], [{"Location": "Ytown Depot"}], stations,
-                 platforms)
+    w = CS.Walks([{"From": "Xtown P1", "To": "Xtown P3", "Minutes": "4"}],
+                 [{"Depot": "Ytown", "Location": "All Platforms"}], stations, platforms)
     assert w.between("XTN", "1", "2") == (2.0, CS.FROM_MAP)          # 100 m apart, 60 m to cross, 80 m a minute
     assert w.between("XTN", "3", "1") == (4.0, CS.FROM_LIST)
     assert w.between("XTN", "1", "4") == (None, CS.UNKNOWN)           # platform 4 is too far away to be Xtown's
     assert w.between("XTN", "2", "2") == (0.0, CS.SAME_PLACE)
-    assert w.to_sign_on("XTN", "1") == (10.0, "Ytown Depot", CS.FROM_MAP)
-    assert w.to_sign_on("YTN", "1") == (None, "Ytown Depot", CS.IN_ALLOWANCE)
+    assert w.to_sign_on("XTN", "1") == (10.0, "Ytown", CS.FROM_MAP)
+    assert w.to_sign_on("YTN", "1") == (None, "Ytown", CS.IN_ALLOWANCE)
+
+
+def test_crw3_the_signing_on_point_is_the_depot_not_its_start_and_end_locations():
+    """CRW-3: the sign-on list as a compendium gives it. Depot is where crews sign on; Location is where a turn
+    starts or ends its work there ('All Platforms', 'Taxi Point', a siding). The Location was taken as the point's
+    name, so every walk went to a 'Taxi Point' or to whichever Location happened to start with a station's name."""
+    stations = {"TOWNVL": ("Townville", 0.0, 0.0), "OTHRTN": ("Otherton", 1600.0, 0.0),
+                "BIGCTY": ("London Bigcity", 40000.0, 0.0), "WESTBIG": ("West Bigcity", 39000.0, 0.0),
+                "FARJN": ("Farville Junction", 90000.0, 0.0), "AIRPRT": ("Skyport Airport", 60000.0, 0.0),
+                "HALT": ("Midway Halt", 800.0, 0.0), "NEARBY": ("Nearby", 41000.0, 0.0)}
+    sign_on = [{"Depot": "Townville", "Location": "All Platforms/Taxi Point", "Drivers on": "12"},
+               {"Depot": "Townville", "Location": "Taxi Point", "Drivers on": "12"},
+               {"Depot": "Townville", "Location": "Up Siding", "Drivers on": "21"},
+               {"Depot": "Bigcity", "Location": "Platforms 8 to 19", "Drivers on": "16"},
+               {"Depot": "Farville", "Location": "Farville Jn All Platforms", "Drivers on": "20"},
+               {"Depot": "Bigcity Skyport", "Location": "Bigcity Platforms 8 to 19", "Drivers on": "16"},
+               {"Depot": "Bigcity Skyport", "Location": "Skyport All Platforms", "OBS on": "15"}]
+    walking = [{"From": "Townville Platforms", "To": "Townville Taxi Point", "Minutes": "6"},
+               {"From": "Midway Halt Platforms", "To": "Midway Halt Taxi Point", "Minutes": "3"},
+               {"From": "Nearby Platforms", "To": "Bigcity Platforms", "Minutes": "14"},
+               {"From": "West Bigcity Platforms", "To": "West Bigcity Taxi Point", "Minutes": "2"}]
+    w = CS.Walks(walking, sign_on, stations)
+    assert w.sign_on == ["Bigcity", "Bigcity Skyport", "Farville", "Townville"]        # the depots, once each
+    assert w.to_sign_on("TOWNVL", "1") == (None, "Townville", CS.IN_ALLOWANCE)
+    assert w.to_sign_on("BIGCTY", "9") == (None, "Bigcity", CS.IN_ALLOWANCE)           # a terminus less its 'London'
+    assert w.to_sign_on("FARJN", "1") == (None, "Farville", CS.IN_ALLOWANCE)           # the one station so named
+    assert w.to_sign_on("AIRPRT", "1") == (None, "Bigcity Skyport", CS.IN_ALLOWANCE)   # its platforms are listed
+    assert w.to_sign_on("NEARBY", "1") == (14.0, "Bigcity", CS.FROM_LIST)              # a walk to a depot's station
+    # no depot here: the nearest by the map (a walk to the station's own taxi point is no walk to a signing-on point)
+    assert w.to_sign_on("HALT", "1") == (10.0, "Townville", CS.FROM_MAP)
+    assert w.to_sign_on("OTHRTN", "1") == (20.0, "Townville", CS.FROM_MAP)
+    assert w.to_sign_on("WESTBIG", "1") == (12.5, "Bigcity", CS.FROM_MAP)              # not Bigcity's own station
+    assert CS.Walks(walking, [{"Location": "Taxi Point"}], stations).to_sign_on("HALT", "1") == (None, "", CS.UNKNOWN)
 
 
 def test_audit5_two_platforms_not_known_are_not_the_same_platform():

@@ -10,9 +10,11 @@ waits there. Its walks:
   times where a row names the station and both platforms (or the station only); else an estimate from the map, the
   distance between the two platforms' middles in OpenStreetMap's platforms, plus CROSSING for the stairs or bridge,
   at WALK_PACE, marked *Estimated from the map*;
-- to the signing-on point: the walking times row from the station (and platform) to a sign-on location of the
-  compendium's sign-on list; else a sign-on location at the station itself (its allowance includes the walk); else
-  the nearest sign-on location the map places, estimated as above.
+- to the signing-on point, a depot of the compendium's sign-on list (its Depot column; the Location column is
+  where a turn starts or ends its work there, 'All Platforms', 'Taxi Point', a siding, and is no place to sign on):
+  a depot at the station itself, or one whose list names the station's platforms, has the walk in its sign-on
+  allowance; else the walking times row from the station (and platform) to a depot's station; else the nearest
+  depot the map places, estimated as above.
 
 Real compendiums and prints stay on the planner's PC (rstools.crew); the tests use made-up ones."""
 from __future__ import annotations
@@ -120,6 +122,11 @@ def _platform_key(plat: str) -> str:
     return m.group(0) if m else ""
 
 
+# a sign-on list Location that names another station's platforms: 'Bigcity All Platforms', 'Bigcity Platforms 1 to
+# 3' (not 'All Platforms' or 'Platforms 1 to 3', the depot's own)
+_PLATFORMS_OF = re.compile(r"(?!all\b)(.+?) (?:all )?platforms?\b")
+
+
 class Walks:
     """The walks at relief points, from the compendium's lists and the map."""
 
@@ -131,15 +138,53 @@ class Walks:
                 self.rows.append((_norm(r.get("From", "")), _norm(r.get("To", "")), float(r.get("Minutes") or "")))
             except ValueError:
                 continue
-        self.sign_on = sorted({str(r.get("Location", "")).strip() for r in sign_on} - {""})
         self.stations = stations
         self.platforms = list(platforms)
         self._by_name = {_norm(v[0]): k for k, v in stations.items()}
+        # CRW-3: the signing-on points are the list's depots. Each depot's stations (by name, as a station can have
+        # several TIPLOCs): its own, and those whose platforms its Locations name ('Bigcity All Platforms' under
+        # another depot)
+        self._depots: Dict[str, Tuple[Set[str], Set[str]]] = {}
+        for r in sign_on:
+            depot = str(r.get("Depot", "")).strip()
+            if not depot:
+                continue
+            own, named = self._depots.setdefault(depot, (set(), set()))
+            station = self._station(_norm(depot))
+            if station:
+                own.add(station)
+            m = _PLATFORMS_OF.match(_norm(r.get("Location", "")))
+            station = self._station(m.group(1)) if m else None
+            if station:
+                named.add(station)
+        self.sign_on = sorted(self._depots)
         self._sign_ons: Dict[Tuple[str, str], Tuple[Optional[float], str, str]] = {}     # (each walk worked out once)
 
     def name(self, loc: str) -> str:
         got = self.stations.get(loc)
         return got[0] if got else loc
+
+    def _station(self, name: str) -> Optional[str]:
+        """The station a sign-on list names (`name` and the answer as _norm leaves a name): by its name, with
+        'London' before it (a terminus written as 'Victoria'), 'Jn' as Junction, or the only station whose name
+        starts with it ('Gatwick'); None when no one station fits."""
+        name = re.sub(r"\bjn\b", "junction", name)
+        if not name:
+            return None
+        for known in (name, "london " + name):
+            if known in self._by_name:
+                return known
+        starts = [n for n in self._by_name if n.startswith(name + " ")]
+        return starts[0] if len(starts) == 1 else None
+
+    def _depot_at(self, end: str) -> Optional[str]:
+        """The depot a walking list end is at: the end starts with the depot's name or its station's."""
+        for depot in self.sign_on:
+            own, _named = self._depots[depot]
+            for known in [_norm(depot)] + sorted(own):
+                if known and (end == known or end.startswith(known + " ")):
+                    return depot
+        return None
 
     def _at(self, end: str, loc: str, plat: str) -> bool:
         """Whether a walking list end is this station (and this platform, when the end names platforms)."""
@@ -188,31 +233,30 @@ class Walks:
         return self._sign_ons[loc, plat]
 
     def _to_sign_on(self, loc: str, plat: str) -> Tuple[Optional[float], str, str]:
-        points = {_norm(p): p for p in self.sign_on}
+        station = _norm(self.name(loc))
+        for which in (0, 1):                        # a depot at this station, then one whose list names its platforms
+            for depot in self.sign_on:
+                if station in self._depots[depot][which]:
+                    return None, depot, IN_ALLOWANCE
         best: Optional[Tuple[float, str]] = None
         for x, y, mins in self.rows:
             for here, there in ((x, y), (y, x)):
-                if self._at(here, loc, plat):
-                    hit = next((p for k, p in points.items() if k and k in there), None)
+                if self._at(here, loc, plat) and not self._at(there, loc, ""):      # (not a walk within the station)
+                    hit = self._depot_at(there)
                     if hit and (best is None or mins < best[0]):
                         best = (mins, hit)
         if best:
             return best[0], best[1], FROM_LIST
-        station = _norm(self.name(loc))
-        at_station = next((p for k, p in points.items() if station and k.startswith(station)), None)
-        if at_station:
-            return None, at_station, IN_ALLOWANCE
         got = self.stations.get(loc)
         if got is not None:
             near: Optional[Tuple[float, str]] = None
-            for k, p in points.items():
-                tip = self._by_name.get(k) or next((t for n, t in self._by_name.items() if n and k.startswith(n)), None)
-                if tip is None or tip not in self.stations:
-                    continue
-                _n, e, n = self.stations[tip]
-                d = math.hypot(e - got[1], n - got[2])
-                if near is None or d < near[0]:
-                    near = (d, p)
+            for depot in self.sign_on:
+                own, named = self._depots[depot]
+                for name in sorted(own or named):
+                    _n, e, n = self.stations[self._by_name[name]]
+                    d = math.hypot(e - got[1], n - got[2])
+                    if near is None or d < near[0]:
+                        near = (d, depot)
             if near is not None:
                 return round(near[0] / WALK_PACE, 1), near[1], FROM_MAP
         return None, "", UNKNOWN

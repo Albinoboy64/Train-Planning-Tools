@@ -230,8 +230,9 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
         t = time_of(text)
         if t is not None:
             t.secs = clock.roll_on(t.secs, last)
-            last = t.secs
-        return t
+            if not text.lstrip().startswith("("):   # a bracketed time is for information (the unit's next train, a
+                last = t.secs                       # train before the crew joins it): the crew's own times do not
+        return t                                    # carry on from it (CRW-1: one put every later time a day on)
 
     def step_from(cells: Dict[int, str], at: int, line: str) -> None:
         """The work on a line whose place column is `at`."""
@@ -285,9 +286,13 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
         if first == "Routes":
             cur.routes += " ".join(c for _i, c in cells[1:]).split()
             continue
-        if len(cells) == 1 and first in GRADES and not cur.grade and not cur.steps:
-            cur.grade = first
-            continue
+        if first in GRADES and not cur.grade and not cur.steps and (
+                len(cells) == 1 or place_col is None or first_i <= place_col - after + 1):
+            cur.grade = first           # (left of the work's columns: 'ASST' in the activity column is work)
+            cells = cells[1:]           # CRW-2: the grade can share its line with the turn's first work, a relief
+            if not cells:               # or a note, which is then read as on a line of its own
+                continue
+            (first_i, first), by = cells[0], dict(cells)
         if first in RELIEFS and (place_col is None or first_i < place_col - 2):
             m = _RELIEF.match(" ".join(c for _i, c in cells[1:]))
             if m:

@@ -110,8 +110,8 @@ def xml_calls(paths: Sequence[str]) -> Dict[Tuple[str, int], Set[str]]:
     return out
 
 
-MADE = "Crew prints"        # the Source of a row worked out from the prints: 'Crew prints (SNGX): file names' (any
-                            # other row is the planner's own)
+MADE = "Crew prints"        # the Source of a row worked out from the prints: 'Crew prints (SNGX DVR): file names'
+                            # (any other row is the planner's own)
 
 
 def list_date(d: Optional[datetime.date]) -> str:
@@ -198,20 +198,29 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
     kind_of: Dict[int, str] = {}
     turns = 0
     kinds = set()
+    of_print: Dict[str, List[Version]] = {}         # each print's versions ('SNGX DVR': the layout and the grade)
+    files: Dict[str, List[str]] = {}                # and the files they came from
     for p in prints:
         log(f"Reading {os.path.basename(p)}")
         got = read_print(p)
         for v in got.versions:
             kind_of[id(v)] = got.kind
+            name = f"{got.kind} {v.grade}".strip()
+            of_print.setdefault(name, []).append(v)
+            if os.path.basename(p) not in files.setdefault(name, []):
+                files[name].append(os.path.basename(p))
         versions += got.versions
         turns += len(got.turns())
         kinds.add(got.kind)
     calls = xml_calls(list(xmls)) if xmls else {}
     linked = link_places(versions, calls) if calls else {}
     src = f"{MADE} ({' and '.join(sorted(kinds))}): " + ", ".join(os.path.basename(p) for p in prints)
+    # CRW-4: a row for each print a place is in (drivers' and on-board staff's are prints of one layout), so that
+    # keep() can replace one print's rows and leave the other's
     rows = [{"Place": r.place, "TIPLOC": linked[r.place].tiploc if r.place in linked else "", "Joins": str(r.joins),
-             "Leaves": str(r.leaves), "Depots": " ".join(sorted(r.depots)), "Source": src}
-            for r in relief_points(versions)]
+             "Leaves": str(r.leaves), "Depots": " ".join(sorted(r.depots)),
+             "Source": f"{MADE} ({name}): " + ", ".join(files[name])}
+            for name, its in of_print.items() for r in relief_points(its)]
 
     def tip(place: str) -> str:
         return linked[place].tiploc if place in linked else ""
@@ -233,28 +242,42 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
                   "Routes": " ".join(dict.fromkeys(v.routes)), "Work": work_of(v), "Source": src}
                  for v in versions]
     from rstools.naming import plural
-    said = f"{plural(len(rows), 'relief point')} from {plural(turns, 'turn')}"
+    said = f"{plural(len({r['Place'] for r in rows}), 'relief point')} from {plural(turns, 'turn')}"
     if calls:
         found, total = found_share(versions, calls)
-        said += (f"; {sum(1 for r in rows if r['TIPLOC'])} linked to the XML's places, which has {found} of the "
+        places = len({r["Place"] for r in rows if r["TIPLOC"]})
+        said += (f"; {places} linked to the XML's places, which has {found} of the "
                  f"prints' {plural(total, 'train time')}".replace(f"has {found} ", f"has {found:,} "))
     return rows, work, turn_rows, said
 
 
-def _kinds(source: str) -> Set[str]:
-    """The print kinds a row was worked out from ('Crew prints (SNGX and TLGN): ...' -> {'SNGX', 'TLGN'})."""
+def _prints(row: dict) -> Set[str]:
+    """The prints a row was worked out from: its Print column ('SNGX DVR': the layout and the grade), else those
+    its Source names ('Crew prints (SNGX DVR): ...'; 'Crew prints (SNGX and TLGN): ...' before 5.0.30, which gave
+    the layouts only). None for a planner's own row."""
     import re
-    m = re.match(re.escape(MADE) + r" \(([^)]*)\)", source)
-    return set(m.group(1).split(" and ")) if m else set()
+    m = re.match(re.escape(MADE) + r" \(([^)]*)\)", str(row.get("Source", "")))
+    if not m:
+        return set()
+    own = str(row.get("Print") or "").strip()
+    return {own} if own else {x.strip() for x in m.group(1).split(" and ") if x.strip()}
 
 
 def keep(name: str, rows: List[dict], where=None) -> List[dict]:
-    """Save a list worked out from the prints (relief_points or crew_work), replacing the rows worked out before
-    from the same kind of print (SNGX or TLGN) and keeping the rest: the other kind's, and the rows the planner
-    added (the whole list returned)."""
+    """Save a list worked out from the prints (relief_points, crew_work or crew_turns), replacing the rows worked
+    out before from the same print (its layout and grade: SNGX DVR, SNGX OBS, TLGN DVR) and keeping the rest: the
+    other prints', and the rows the planner added (the whole list returned). CRW-4: rows were replaced by layout
+    alone, so reading the on-board staff's print took the drivers' rows away. A row that names no grade (read
+    before 5.0.30, or from a turn with no grade line) goes when any print of its layout is read again, and a read
+    that gives no grade at all for a layout replaces every row of that layout, as nothing tells them apart."""
     from . import compendium
-    now = set().union(*(_kinds(str(r.get("Source", ""))) for r in rows)) if rows else set()
-    own = [r for r in compendium.load(where)[name] if not _kinds(str(r.get("Source", ""))) & now]
-    out = rows + own                # (a place both kinds use has a row for each)
+    now: Set[str] = set().union(*(_prints(r) for r in rows)) if rows else set()
+    layouts = {p.split(" ")[0] for p in now}
+    bare = {k for k in layouts if not any(p.startswith(k + " ") for p in now)}
+
+    def read_again(p: str) -> bool:
+        return p in now or (" " not in p and p in layouts) or p.split(" ")[0] in bare
+    own = [r for r in compendium.load(where)[name] if not any(read_again(p) for p in _prints(r))]
+    out = rows + own                # (a place two prints use has a row for each)
     compendium.save({name: out}, where)
     return out
