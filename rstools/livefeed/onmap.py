@@ -487,7 +487,7 @@ def next_leg(tr: LiveTrain, t: float):
     """A train with no timetable as a timetable of one leg, from where TRUST last had it leave or pass to where
     TRUST expects it next, taking the running time TRUST gives (t: the map's clock, seconds from midnight)."""
     from rstools.livefeed.schedule import Call, Plan
-    lt = time.localtime(tr.seen)
+    lt = time.localtime(tr.at_place())
     left = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
     if left > t + 43200:                                    # (it left before midnight)
         left -= 86400
@@ -681,7 +681,7 @@ def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
     lines += _how(tr)
     if tr.tiploc:
         verb = {"arrival": "Arrived at", "departure": "Left", "pass": "Passed"}.get(tr.event, "Last seen at")
-        heard = time.localtime(tr.seen)
+        heard = time.localtime(tr.at_place())
         lines.append(f"{verb} {names(tr.tiploc)}" + (f", platform {tr.platform}" if tr.platform else "")
                      + f" at {heard.tm_hour:02d}:{heard.tm_min:02d}")
     if tr.berth:

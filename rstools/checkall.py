@@ -65,8 +65,8 @@ CHECKS: Tuple[Check, ...] = (
     Check("merges", "Merge check", ("xmls",), ("vpts",)),
     Check("section4", "Section 4 check", ("xmls", "section4"), ("vpts",)),
     Check("associations", "Associations", ("xmls", "vpts", "trackers")),
-    Check("change-summary", "Change summary", ("xmls",), ("loadings", "section4"), earlier=True),
-    Check("crew-changes", "Crew changes", ("xmls", "crew_prints"), earlier=True),
+    Check("change-summary", "Change summary", ("xmls",), ("stp_xmls", "section4"), earlier=True),
+    Check("crew-changes", "Crew changes", ("xmls",), ("stp_xmls",), earlier=True),
 )
 KEYS = tuple(c.key for c in CHECKS)
 
@@ -145,14 +145,17 @@ def _associations(s: TimetableSet, _e, folder: str, log: Log) -> Tuple[str, str]
 def _change_summary(s: TimetableSet, e: Optional[TimetableSet], folder: str, log: Log) -> Tuple[str, str]:
     from rstools import changesummary
     assert e is not None
-    r = changesummary.run(e.xmls, s.xmls, folder, section4=(e.section4, s.section4), loadings=s.loadings, log=log)
+    # (the loadings are evidence for the changes: how busy the trains were before them)
+    r = changesummary.run(e.xmls + e.stp_xmls, s.xmls + s.stp_xmls, folder, section4=(e.section4, s.section4),
+                          loadings=e.loadings, log=log)
     return r.path, r.summary
 
 
 def _crew_changes(s: TimetableSet, e: Optional[TimetableSet], folder: str, log: Log) -> Tuple[str, str]:
     from rstools import crewchanges
     assert e is not None
-    r = crewchanges.run(e.xmls, s.xmls, folder, log=log, prints=s.crew_prints)
+    # (the earlier timetable's turns: a new timetable's prints exist only once its crew work is planned)
+    r = crewchanges.run(e.xmls + e.stp_xmls, s.xmls + s.stp_xmls, folder, log=log, prints=e.crew_prints)
     return r.path, r.summary
 
 
@@ -165,9 +168,9 @@ def _crew_read() -> bool:
         return False
 
 
-def needs_text(s: TimetableSet) -> str:
-    """What the set's chosen checks need, and what of it the set does not have yet, in words (the Timetables page's
-    Checks card)."""
+def needs_text(s: TimetableSet, before: Optional[TimetableSet] = None) -> str:
+    """What the set's chosen checks need, and what of it the set (and `before`, its earlier timetable's set) does
+    not have yet, in words (the Timetables page's Checks card)."""
     from rstools.ttset import FILES
     keys = chosen(s)
     if not keys:
@@ -175,9 +178,13 @@ def needs_text(s: TimetableSet) -> str:
     needs, _uses, earlier = needed(keys)
     label = dict(FILES)
     words = [label[k] for k in needs] + (["an earlier timetable set"] if earlier else [])
-    missing = [label[k] for k in needs if not s.files(k) and not (k == "crew_prints" and _crew_read())]
+    missing = [label[k] for k in needs if not s.files(k)]
     if earlier and not s.earlier:
         missing.append("an earlier timetable set")
+    if "crew-changes" in keys:
+        words.append("its crew prints")
+        if not (before is not None and before.crew_prints) and not _crew_read():
+            missing.append("its crew prints" if not s.earlier else f"{s.earlier}'s crew prints")
 
     def listed(items: List[str]) -> str:
         return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
@@ -200,9 +207,10 @@ def steps(s: TimetableSet, earlier: Optional[TimetableSet], keys=None) -> List[T
          _associations if one and s.trackers else None),
         ("Change summary", "an Attune XML here and in the earlier timetable set",
          _change_summary if xml and before else None),
-        ("Crew changes", "an earlier timetable set with an Attune XML, and crew prints (in the set or read under "
-                         "Settings > Crew rules)",
-         _crew_changes if xml and before and (s.crew_prints or ("crew-changes" in want and _crew_read())) else None),
+        ("Crew changes", "an earlier timetable set with an Attune XML and crew prints (in that set, or read "
+                         "under Settings > Crew rules)",
+         _crew_changes if xml and before and earlier is not None
+         and (earlier.crew_prints or ("crew-changes" in want and _crew_read())) else None),
     ]
     return [step for c, step in zip(CHECKS, every) if c.key in want]
 

@@ -17,10 +17,12 @@ def test_each_check_runs_only_when_the_set_has_its_files(monkeypatch):
     assert [r is None for _n, _w, r in C.steps(bare, None)] == [True] * 6
     full = TimetableSet("May 27", xmls=["a.xml"], vpts=["a.vpt"], section4=["s4.pdf"], trackers=["t.xlsx"],
                         crew_prints=["c.docx"])
-    earlier = TimetableSet("Dec 26", xmls=["d.xml"])
+    earlier = TimetableSet("Dec 26", xmls=["d.xml"], crew_prints=["d.docx"])
     assert [n for n, _w, r in C.steps(full, earlier) if r is not None] == [
         "Date splits", "Merge check", "Section 4 check", "Associations", "Change summary", "Crew changes"]
     assert [n for n, _w, r in C.steps(full, None) if r is None] == ["Change summary", "Crew changes"]
+    earlier.crew_prints = []                          # (the new timetable's prints are not the ones wanted)
+    assert [n for n, _w, r in C.steps(full, earlier) if r is None] == ["Crew changes"]
     two = TimetableSet("May 27", xmls=["a.xml", "b.xml"], vpts=["a.vpt"], trackers=["t.xlsx"])
     assert dict((n, r) for n, _w, r in C.steps(two, None))["Associations"] is None     # (which XML is the VPT's?)
 
@@ -81,17 +83,21 @@ def test_only_the_chosen_checks_run_and_need_their_files(monkeypatch):
                                                         "Crew changes"]
     assert [n for n, _w, _r in C.steps(full, None, ["associations"])] == ["Associations"]
     assert C.needed(["merges"]) == (["xmls"], ["vpts"], False)
-    assert C.needed(["section4", "change-summary"]) == (["xmls", "section4"], ["vpts", "loadings"], True)
+    assert C.needed(["section4", "change-summary"]) == (["xmls", "section4"], ["stp_xmls", "vpts"], True)
     assert C.needed([]) == ([], [], False)
     full.left_out = list(C.KEYS)
     assert C.needs_text(full) == "Tick at least one check."
     full.left_out = [k for k in C.KEYS if k not in ("section4", "crew-changes")]
-    assert C.needs_text(full) == ("Needs: Attune XML, Crew prints, Section 4 and an earlier timetable set. Still to "
-                                  "choose: Crew prints and an earlier timetable set.")
-    monkeypatch.setattr(C, "_crew_read", lambda: True)              # (crew prints read under Settings > Crew rules)
+    assert C.needs_text(full) == ("Needs: Attune XML, Section 4, an earlier timetable set and its crew prints. Still "
+                                  "to choose: an earlier timetable set and its crew prints.")
+    before = TimetableSet("Dec 26", xmls=["d.xml"])
     full.earlier = "Dec 26"
-    assert C.needs_text(full) == ("Needs: Attune XML, Crew prints, Section 4 and an earlier timetable set. Every one "
-                                  "is chosen.")
+    assert C.needs_text(full, before).endswith("Still to choose: Dec 26's crew prints.")
+    before.crew_prints = ["d.docx"]
+    assert C.needs_text(full, before).endswith("Every one is chosen.")
+    monkeypatch.setattr(C, "_crew_read", lambda: True)              # (crew prints read under Settings > Crew rules)
+    assert C.needs_text(full) == ("Needs: Attune XML, Section 4, an earlier timetable set and its crew prints. Every "
+                                  "one is chosen.")
 
 
 def test_a_run_lists_only_the_chosen_checks(tmp_path, monkeypatch):
@@ -109,3 +115,26 @@ def test_each_outcome_has_one_log_line_and_a_failure_is_a_warning():
     assert checkall.Outcome("Merge check", checkall.DONE, "2 merges.").line() == "Merge check: done. 2 merges."
     assert checkall.Outcome("Crowding check", checkall.FAILED, "No XML.").line() == (
         "Warning: Crowding check: failed. No XML.")
+
+
+def test_audit5_the_earlier_timetables_loadings_and_crew_prints_and_both_stp_xmls_are_used(monkeypatch):
+    """TIM-1: the change summary was given the new timetable's loadings and the crew changes its crew prints, where
+    both want the earlier timetable's (what ran, and the turns that worked it); the STP XMLs were left out."""
+    from types import SimpleNamespace
+
+    from rstools import changesummary, crewchanges
+    given = {}
+
+    def keep(name):
+        def run(old, new, folder, **kw):
+            given[name] = (old, new, kw.get("loadings"), kw.get("prints"))
+            return SimpleNamespace(path="", summary="")
+        return run
+    monkeypatch.setattr(changesummary, "run", keep("summary"))
+    monkeypatch.setattr(crewchanges, "run", keep("crew"))
+    before = TimetableSet("Dec 26", xmls=["d.xml"], stp_xmls=["ds.xml"], loadings=["d.csv"], crew_prints=["d.docx"])
+    now = TimetableSet("May 27", xmls=["m.xml"], stp_xmls=["ms.xml"], loadings=["m.csv"], crew_prints=["m.docx"])
+    for _n, _w, runner in C.steps(now, before, ["change-summary", "crew-changes"]):
+        runner(now, before, "out", lambda m: None)
+    files = (["d.xml", "ds.xml"], ["m.xml", "ms.xml"])
+    assert given == {"summary": (*files, ["d.csv"], None), "crew": (*files, None, ["d.docx"])}

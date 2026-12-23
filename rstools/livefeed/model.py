@@ -63,6 +63,13 @@ class LiveTrain:
     #                                 Great Britain, so a headcode alone is not a train
     region: str = ""                # the region it is in: Network Rail's STANOX area ('87'), '' not known
     since: float = 0.0              # when first heard of (0: not known)
+    placed: float = 0.0             # when it was at tiploc / stanox (0: not known)
+    reported: float = 0.0           # the time of the newest TRUST report its lateness is from (0: none)
+
+    def at_place(self) -> float:
+        """When it did what `event` says at the place it was last at: TRUST's time, which the train describer may
+        have heard from it since."""
+        return self.placed if self.placed and self.event != "berth" else self.seen
 
 
 @dataclass
@@ -94,6 +101,7 @@ class Cancel:
 
 SUMMER_FAST = ("gbtt_timestamp", "planned_timestamp", "actual_timestamp", "canx_timestamp", "dep_timestamp",
                "orig_dep_timestamp", "original_loc_timestamp")
+AHEAD = 5 * 60                      # seconds: a TRUST report timed further ahead of this PC's clock is taken as now
 ENDED_SHOWN = 2 * 60                # seconds a finished train is still shown where it finished
 DAY_OUT = 23 * 3600                 # seconds: a TD message this far from this PC's clock may have the wrong day ...
 NEAR_NOW = 2 * 3600                 # ... when a day on brings it this near (a message dated a day early)
@@ -447,7 +455,7 @@ class LiveState:
             first = not t.tiploc
             if tip != t.tiploc:
                 t.line = t.platform = ""                # (what it had at the place before)
-            t.tiploc = tip
+            t.tiploc, t.placed = tip, when
             if step:
                 t.platform = step[1] or t.platform
                 t.line = self.ref.lines.get((area, a, b), "") or t.line
@@ -468,7 +476,7 @@ class LiveState:
             return
         c = max(earlier, key=lambda e: e.seen)
         for name in ("seen", "area", "berth", "event", "came_from", "stepped", "step_secs", "before", "tiploc",
-                     "platform", "line", "direction", "ended"):
+                     "platform", "line", "direction", "ended", "placed"):
             setattr(c, name, getattr(t, name))
         c.region = t.region or c.region
         self._drop(t)
@@ -587,7 +595,8 @@ class LiveState:
             self._by_id.pop(t.train_id, None)
             t = self._replace(t, LiveTrain(headcode, t.seen, area=t.area, berth=t.berth, came_from=t.came_from,
                                            stepped=t.stepped, step_secs=t.step_secs, before=t.before,
-                                           tiploc=t.tiploc, platform=t.platform, line=t.line))
+                                           tiploc=t.tiploc, platform=t.platform, line=t.line,
+                                           placed=t.placed))
         t.region = t.region or region
         t.train_id = train_id
         self._by_id[train_id] = t.key
@@ -647,31 +656,42 @@ class LiveState:
         plat = str(body.get("platform", "")).strip()
         t = self._train_of(train_id, actual, stanox)
         assert t is not None
-        t.seen, t.late, t.event, t.stanox = actual, late, event, stanox
+        # A report can be heard long after its time (TRUST waits for a clerk, or a location's reports come together).
+        # One older than what is known never moves the train back, nor hides it: it counts for its times, and for
+        # the train's lateness when it is the newest report. A time well ahead of this PC's clock counts as now.
+        clock = self.clock()
+        at = float(clock if actual - clock > AHEAD else actual)
+        t.seen = max(t.seen, at)
         t.uid = t.uid or self.uids.get(train_id, "")
-        if tip:
-            if tip != t.tiploc:
-                t.line = t.platform = ""
-            t.tiploc, t.platform = tip, plat or t.platform
-            t.line = str(body.get("line_ind", "")).strip().upper() or t.line
-        t.off_route = str(body.get("offroute_ind", "")).lower() == "true"
-        way = str(body.get("direction_ind", "")).strip().lower()
-        if way in ("up", "down"):
-            t.direction = way
-        t.cancelled = False
-        if str(body.get("train_terminated", "")).lower() == "true":
-            t.ended, t.next_tiploc, t.next_secs = float(actual), "", 0.0
-        else:
+        corrected = str(body.get("correction_ind", "")).lower() == "true"
+        if at >= t.reported or corrected and stanox == t.stanox and t.event in ("berth", event):
+            t.reported, t.late = at, late
+        ends = str(body.get("train_terminated", "")).lower() == "true"
+        same_place = tip == t.tiploc if tip else stanox == t.stanox
+        # (at the place it is at: a report of what the train describer showed first, or one put right)
+        if at >= t.placed or same_place and (t.event == "berth" or corrected and t.event == event):
+            t.placed, t.event, t.stanox = at, event, stanox
+            if tip:
+                if tip != t.tiploc:
+                    t.line = t.platform = ""
+                t.tiploc, t.platform = tip, plat or t.platform
+                t.line = str(body.get("line_ind", "")).strip().upper() or t.line
+            t.off_route = str(body.get("offroute_ind", "")).lower() == "true"
+            way = str(body.get("direction_ind", "")).strip().lower()
+            if way in ("up", "down"):
+                t.direction = way
+            t.cancelled = False
+            t.next_tiploc, t.next_secs = "", 0.0
             nxt = self.ref.tiploc(str(body.get("next_report_stanox", "")).strip())
             run = _num(body.get("next_report_run_time"))
-            if event != "arrival" and nxt and run is not None and run > 0:
+            if not ends and event != "arrival" and nxt and run is not None and run > 0:
                 t.next_tiploc, t.next_secs = nxt, run * 60.0
-            else:
-                t.next_tiploc, t.next_secs = "", 0.0
+        if ends and (same_place or t.seen <= at + ENDED_SHOWN):      # (else it has moved on since it finished)
+            t.ended, t.next_tiploc, t.next_secs = at, "", 0.0
         planned = _ms(body.get("planned_timestamp"))
         move = Movement(train_id, headcode, tip, stanox, event, actual, planned, late, plat,
                         str(body.get("toc_id", "")).strip()[:4])
-        if str(body.get("correction_ind", "")).lower() == "true":      # (puts right an earlier report)
+        if corrected:                                   # (puts right an earlier report)
             same = (stanox, event, planned)
             self.movements = [m for m in self.movements
                               if not (m.train_id == train_id and (m.stanox, m.event, m.planned) == same)]

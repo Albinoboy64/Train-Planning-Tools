@@ -259,7 +259,8 @@ class TimetablesPage(RunPage, QWidget):
         lab = self.form.rows["earlier"][0]
         lab.optional = not earlier                                                  # type: ignore[attr-defined]
         lab.setText("Earlier timetable")
-        self.needs.setText(checkall.needs_text(tset) if tset is not None else "")
+        before = next((s for s in self.sets if tset is not None and s.name == tset.earlier), None)
+        self.needs.setText(checkall.needs_text(tset, before) if tset is not None else "")
         have = tset is not None
         if not self.running:
             self.run_bar.set_run_text(checkall.run_words(keys))

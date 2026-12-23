@@ -33,7 +33,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('What it does – runs every ticked check the set\'s files allow, one after another, into a new folder named'
              ' after the set and the date (e.g. May 27 Proof 1 – checks 16-12-2026): the date splits report, the'
              ' merge check, the Section 4 check (with the Section 4 PDFs), associations (with one XML, its VPT and'
-             ' the tracker), and against the earlier timetable the change summary and crew changes. Each check'
+             ' the tracker), and against the earlier timetable the change summary and crew changes, with the'
+             ' loadings and crew prints of the earlier timetable\'s set (the timetable that ran). Each check'
              ' saves its own report as it would on its own page.'),
             ('Checklist – Checklist.xlsx has a line for each check: done, failed or not run, what it found, and'
              ' its report. A check that fails, or has not got the files it needs, is listed with why, and the'

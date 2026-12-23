@@ -102,9 +102,9 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
     assert page.run_bar.run.text() == "Check everything for this timetable"
     assert (label("xmls"), label("section4"), label("trent"), label("earlier")) == (
         "Attune XML:", "Section 4:", "TRENT unit prints (optional):", "Earlier timetable:")
-    assert page.needs.text() == ("Needs: Attune XML, VPT, Crew prints, Section 4, Associations tracker and an "
-                                 "earlier timetable set. Still to choose: Attune XML, VPT, Crew prints, Section 4, "
-                                 "Associations tracker and an earlier timetable set.")
+    assert page.needs.text() == ("Needs: Attune XML, VPT, Section 4, Associations tracker, an earlier timetable set "
+                                 "and its crew prints. Still to choose: Attune XML, VPT, Section 4, Associations "
+                                 "tracker, an earlier timetable set and its crew prints.")
     for key in ("section4", "associations", "change-summary", "crew-changes"):
         page.ticks[key].setChecked(False)
     assert (label("section4"), label("trackers"), label("earlier")) == (

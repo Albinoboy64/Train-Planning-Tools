@@ -413,6 +413,53 @@ def test_berthing_locations_are_edited_saved_and_put_back(window, qtbot, monkeyp
     win.close()
 
 
+def test_audit5_changed_berthing_notes_are_asked_about_before_they_go(window, qtbot, monkeypatch):
+    """UI-1: notes typed and not saved went without a word when another location or timetable was chosen, or the
+    window closed."""
+    from rstools.berthing import notes
+    from tpt_qt.settings_window import open_settings
+    asked = []
+    answers = [QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No,
+               QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Discard]
+
+    def answer(_parent, _title, text, *_a, **_k):
+        asked.append(text)
+        return answers[len(asked) - 1]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(answer))
+    win = open_settings(window, "Berthing notes")
+    qtbot.waitExposed(win)
+    page = win.pages["Berthing notes"]
+    first, second = page.location.itemText(0), page.location.itemText(1)
+
+    def choose(i):
+        page.location.setCurrentIndex(i)
+        page.location.activated.emit(i)
+    choose(1)
+    choose(0)
+    assert not page.dirty and not asked                              # (nothing typed: nothing to ask)
+    page.text.setPlainText("Shunt to Sdg 2")
+    choose(1)                                                        # Cancel: still there
+    assert first in asked[0] and page.location.currentText() == first
+    assert page.dirty and page.text.toPlainText() == "Shunt to Sdg 2"
+    choose(1)                                                        # Yes: saved for the first location
+    assert page.location.currentText() == second and not page.dirty
+    assert notes.load()[page._tt()][page.berths[first][0]]["notes"] == ["Shunt to Sdg 2"]
+    assert page.berths[second][0] not in notes.load()[page._tt()]
+    page.side.setText("(no water)")
+    page.timetable.setCurrentIndex(1)
+    page.timetable.activated.emit(1)                                 # No: left out
+    assert not page.dirty and page.berths[second][0] not in notes.load()[page.timetables[0]]
+    page.text.setPlainText("Keep clear")
+    assert win.unsaved() == ["Berthing notes"]
+    win.reject()                                                     # Cancel: the window stays, the notes too
+    assert win.isVisible() and page.text.toPlainText() == "Keep clear"
+    monkeypatch.setattr(notes, "save", lambda data: False)
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: None))
+    assert not page.save() and page.dirty and page.text.toPlainText() == "Keep clear"
+    win.reject()                                                     # Discard
+    assert len(asked) == 5
+
+
 def test_berthing_notes_are_changed_removed_and_put_back_per_timetable(window, qtbot, monkeypatch):
     from rstools.berthing import notes
     from tpt_qt.settings_window import open_settings
@@ -433,8 +480,10 @@ def test_berthing_notes_are_changed_removed_and_put_back_per_timetable(window, q
     page.reset()
     assert key not in notes.load().get(page._tt(), {})
     page.timetable.setCurrentIndex(1)
+    page.timetable.activated.emit(1)
     page.copy()
     assert page.state.text().startswith("Copied from")
+    _no_questions(monkeypatch, QMessageBox.StandardButton.No)        # (the copied notes were not saved)
     page.op.buttons["TLGN"].click()                                  # TLGN has no location set yet
     assert page.location.count() == 0 and "TLGN has no location set yet" in page.state.text()
     win.close()

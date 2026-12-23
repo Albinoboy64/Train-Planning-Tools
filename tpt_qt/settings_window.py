@@ -1310,9 +1310,12 @@ class NotesPage(QWidget):
         self.data = notes.load()
         self.timetables = notes.upcoming_timetables()
         self.berths: Dict[str, tuple] = {}
+        self.dirty = False
+        self._busy = True                          # (the boxes are being filled, or a question is open)
+        self._at: Tuple[str, int, str] = ("", 0, "")     # the operator, timetable and location shown
         lay, bar = _frame(self, scroll=False)
         lay.setSpacing(theme.GAP)
-        row, self.op = _operator_row(operator if operator in CHART_TYPES else "SNGX", self._operator)
+        row, self.op = _operator_row(operator if operator in CHART_TYPES else "SNGX", self._changed)
         lay.addLayout(row)
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -1321,25 +1324,27 @@ class NotesPage(QWidget):
         self.timetable = QComboBox()
         self.timetable.setAccessibleName("Timetable")
         self.timetable.addItems([notes.timetable_label(t) for t in self.timetables])
-        self.timetable.activated.connect(lambda _i: self._show())
+        self.timetable.activated.connect(lambda _i: self._changed())
         form.add_row("Timetable", self.timetable)
         self.location = QComboBox()
         self.location.setEditable(True)
         self.location.setAccessibleName("Location")
         self.location.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.location.activated.connect(lambda _i: self._show())
+        self.location.activated.connect(lambda _i: self._changed())
         line = self.location.lineEdit()
-        if line is not None:
-            line.returnPressed.connect(self._show)
+        if line is not None:                       # (typed: Enter, or leaving the box)
+            line.editingFinished.connect(self._changed)
         form.add_row("Location", self.location)
         self.side = QLineEdit()
         self.side.setAccessibleName("Beside the name (if no capacity)")
+        self.side.textChanged.connect(lambda _t: self._edited())
         form.add_row("Beside the name (if no capacity)", self.side)
         lay.addLayout(grid)
         lay.addWidget(QLabel(f"Notes, one per line ('A{notes.SPLIT}B' for the two columns; a long note goes across "
                              "the day columns):"))
         self.text = QPlainTextEdit()
         self.text.setAccessibleName("Notes")
+        self.text.textChanged.connect(self._edited)
         lay.addWidget(self.text, 1)
         self.state = _note("")
         self.state.setAccessibleName("Notes state")
@@ -1357,8 +1362,46 @@ class NotesPage(QWidget):
         bar.addWidget(_save_button(self.save))
         self._operator()
 
+    def _edited(self) -> None:
+        if not self._busy and self._berth() is not None:
+            self.dirty = True
+
+    def _wanted(self) -> Tuple[str, int, str]:
+        return _chosen(self.op), self.timetable.currentIndex(), self.location.currentText().strip()
+
+    def _changed(self) -> None:
+        """Another operator, timetable or location chosen: its notes shown, once changed ones are saved or left."""
+        wanted = self._wanted()
+        if self._busy or wanted == self._at:
+            return
+        if self.dirty and not self._leave():
+            _choose(self.op, self._at[0])
+            self.timetable.setCurrentIndex(self._at[1])
+            self.location.setCurrentText(self._at[2])
+            return
+        if wanted[0] != self._at[0]:
+            self._operator()
+        else:
+            self._show()
+
+    def _leave(self) -> bool:
+        """Ask about changed notes before others are shown: False to stay on them."""
+        name = self._at[2]
+        self._busy = True
+        try:
+            answer = QMessageBox.question(self, TITLE, f"Save the changes to the notes for {name} first?\n\nYes saves "
+                                                       f"them, No leaves them out, Cancel stays on {name}.",
+                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                                          | QMessageBox.StandardButton.Cancel)
+            if answer == QMessageBox.StandardButton.Yes:
+                return self._keep(self._typed())
+            return answer == QMessageBox.StandardButton.No
+        finally:
+            self._busy = False
+
     def _operator(self) -> None:
         from rstools.berthing import notes
+        self._busy = True
         self.berths, problem = notes.choices(_chosen(self.op))
         names = list(self.berths)
         self.location.clear()
@@ -1373,53 +1416,69 @@ class NotesPage(QWidget):
             self.state.setText(problem)
 
     def _tt(self) -> str:
-        i = self.timetable.currentIndex()
+        i = self._at[1]
         return self.timetables[i] if 0 <= i < len(self.timetables) else self.timetables[0]
 
     def _berth(self) -> Optional[tuple]:
-        return self.berths.get(self.location.currentText().strip())
+        return self.berths.get(self._at[2])
 
     def _saved(self, tt: str) -> Dict[str, dict]:
         return self.data.setdefault(tt, {})
 
     def _show(self) -> None:
         from rstools.berthing import notes
+        self._at = self._wanted()
         berth = self._berth()
+        self._busy, self.dirty = True, False
         self.text.clear()
         self.side.clear()
         if berth is None:
-            self.state.setText(notes.none_text(_chosen(self.op), bool(self.berths)))
-            return
-        k, blk = berth
-        tt = self._tt()
-        e = self._saved(tt).get(k)
-        shown = e if e is not None else notes.entry_of(blk)
-        self.side.setText(shown["label_note"])
-        self.text.setPlainText("\n".join(shown["notes"]))
-        self.state.setText(notes.state_text(e, len(self._saved(tt)), tt))
+            self.state.setText(notes.none_text(self._at[0], bool(self.berths)))
+        else:
+            k, blk = berth
+            tt = self._tt()
+            e = self._saved(tt).get(k)
+            shown = e if e is not None else notes.entry_of(blk)
+            self.side.setText(shown["label_note"])
+            self.text.setPlainText("\n".join(shown["notes"]))
+            self.state.setText(notes.state_text(e, len(self._saved(tt)), tt))
+        self._busy = False
 
     def _store(self, e: Optional[dict]) -> bool:
+        ok = self._keep(e)
+        if ok:
+            self._show()
+        return ok
+
+    def _keep(self, e: Optional[dict]) -> bool:
+        """Save `e` as the shown location's notes (None: back to the built-in ones); False when they are not saved,
+        with the boxes left as they are."""
         from rstools.berthing import notes
         berth = self._berth()
         if berth is None:
             QMessageBox.warning(self, TITLE, "Choose a location from the list.")
             return False
         saved = self._saved(self._tt())
+        was = saved.get(berth[0])
         if e is None:
             saved.pop(berth[0], None)
         else:
             saved[berth[0]] = e
         ok = notes.save(self.data)
         if not ok:
+            saved.pop(berth[0], None)
+            if was is not None:
+                saved[berth[0]] = was
             QMessageBox.warning(self, TITLE, "The notes could not be saved: the settings folder cannot be written. "
-                                             + FOLDER_NEXT)
-        self._show()
+                                             "Your changes are still on screen. " + FOLDER_NEXT)
         return ok
 
-    def save(self) -> bool:
+    def _typed(self) -> dict:
         from rstools.berthing import notes
-        lines = [x for x in self.text.toPlainText().splitlines() if x.strip()]
-        return self._store(notes.entry(self.side.text(), lines))
+        return notes.entry(self.side.text(), [x for x in self.text.toPlainText().splitlines() if x.strip()])
+
+    def save(self) -> bool:
+        return self._store(self._typed())
 
     def remove(self) -> None:
         from rstools.berthing import notes

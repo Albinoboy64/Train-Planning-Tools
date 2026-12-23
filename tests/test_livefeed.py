@@ -1221,6 +1221,48 @@ def test_corrected_reports_count_once_and_finished_trains_go():
     assert (tr.train_id, tr.uid, tr.ended) == ("871A23MZ08", "A9", 0.0)
 
 
+def test_audit5_a_report_heard_late_never_moves_a_train_back():
+    """LIV-1: TRUST can send a report long after its time. It moved the train back to that place, and its last-heard
+    time with it, so a running train could be dropped from the map."""
+    base = 1765100000
+    ref = _ref()
+    ref.tiplocs["99003"] = "TESTC"
+    live = model.LiveState(ref)
+
+    def report(stanox, at, late="0", **more):
+        _trust_to(live, "0003", loc_stanox=stanox, actual_timestamp=str(at * 1000), timetable_variation=late,
+                  variation_status="LATE", **{"event_type": "DEPARTURE", **more})
+        (tr,) = live.now(at=base + 420)
+        return tr.tiploc, tr.event, tr.late, tr.seen - base
+    assert report("99001", base, "1") == ("TESTA", "departure", 1, 0)
+    assert report("99003", base + 360, "3") == ("TESTC", "departure", 3, 360)
+    assert report("99002", base + 180, "2") == ("TESTC", "departure", 3, 360)          # heard late: kept, not shown
+    assert report("99003", base + 330, "2", event_type="ARRIVAL") == ("TESTC", "departure", 3, 360)
+    assert [m.tiploc for m in live.reports_of("871A23MZ07")] == ["TESTA", "TESTC", "TESTB", "TESTC"]
+    assert report("99003", base + 350, "2", correction_ind="true") == ("TESTC", "departure", 2, 360)   # put right
+    assert report("99002", base + 100, "9", train_terminated="true")[:3] == ("TESTC", "departure", 2)
+    assert live.now(at=base + 420)[0].ended == 0.0
+
+
+def test_audit5_the_train_describers_newer_step_is_kept_and_a_report_far_ahead_counts_as_now():
+    base = 1765100000
+    live = model.LiveState(_ref())
+    live.clock = lambda: base + 60.0
+    live.take("TD_ALL_SIG_AREA", TD)                                  # 1A23 at TESTA, 2B45 at TESTB (base)
+
+    def report(train_id, stanox, at):
+        _trust_to(live, "0003", train_id, loc_stanox=stanox, actual_timestamp=str(at * 1000), timetable_variation="4",
+                  variation_status="LATE", event_type="DEPARTURE")
+        return {t.headcode: t for t in live.now(at=base + 60)}[train_id[2:6]]
+    tr = report("991A23MZ07", "99001", base - 20)                     # what the step showed: now it has left
+    assert (tr.tiploc, tr.event, tr.late, tr.at_place()) == ("TESTA", "departure", 4, base - 20)
+    assert tr.seen >= base and tr.berth == "0103"
+    tr = report("991A23MZ07", "99002", base + 3600)                   # an hour ahead: heard now, not in an hour
+    assert (tr.tiploc, tr.seen) == ("TESTB", base + 60)
+    tr = report("991A23MZ07", "99001", base + 90)                     # (so the next report still counts)
+    assert tr.tiploc == "TESTA"
+
+
 def test_train_describer_messages_a_day_out_and_the_test_area():
     """A TD message sent just before midnight can be dated a day out (the wiki's cross-midnight fault); area Z1 is a
     test train describer and is left out."""
