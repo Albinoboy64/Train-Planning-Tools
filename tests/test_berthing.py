@@ -1687,3 +1687,34 @@ def test_of_two_notes_for_one_day_the_working_from_the_same_siding_is_taken(tmp_
     stay = next(s for s in b.stays if s.unit == "BI7" and s.first_night == 0)
     assert stay.depart is not None and stay.depart.unit == "BI20"
     assert not any(s.unit == "BI20" and s.only == "out" for s in b.alone)
+
+
+def test_audit5_a_round_shows_the_part_the_chart_was_made_with(tmp_path, monkeypatch):
+    """STK-8: another operator's date split, not on the chart, moved the main part for a round only, so the round's
+    chart showed other times than the chart made from the same XML."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+
+    def dates(text, start, end):
+        return text.replace("<unitDiagram ", f'<unitDiagram startdate="{start}" enddate="{end}" ', 1)
+    trains, _ = base_plan()
+    trains += [train("5B01TL", "20", [("STPX", "23:00:00", "BEDFDM", "23:59:00", "", "3")]),
+               train("5B09TL", "29", [("STPX", "22:00:00", "BEDFDM", "22:59:00", "", "3")])]
+    diagrams = [dates(diagram(1, "387/3", [("HOVE", "01:50:00", "BRGHTN", arr, "5H73BV", "1", [])], "BI10 05:00"), a, b)
+                for arr, a, b in (("02:02:00", "2026-12-13", "2027-02-20"), ("02:10:00", "2027-02-21", "2027-05-15"))]
+    diagrams.append(diagram(10, "387/3", [("BRGHTN", "05:00:00", "HOVE", "05:05:00", "2S02BS", "2", [])], "Stabld"))
+    for n in range(50, 62):
+        for train_, at, to, a, b in (("5B01TL", "23:00:00", "23:59:00", "2026-12-13", "2027-04-17"),
+                                     ("5B09TL", "22:00:00", "22:59:00", "2027-04-18", "2027-05-15")):
+            key = "20" if train_ == "5B01TL" else "29"
+            diagrams.append(dates(diagram(n, "700/0", [("STPX", at, "BEDFDM", to, train_, key, [])], "Stabld",
+                                          depot="BF"), a, b))
+    plan = tmp_path / "plan.xml"
+    plan.write_text(xml(trains, diagrams))
+    first = engine.generate([str(plan)], out_dir=str(tmp_path), name="first")
+    round_ = engine.add_round(first.chart, [str(plan)], [str(plan)], "92D050", str(tmp_path), name="round")
+
+    def cells(path):
+        ws = openpyxl.load_workbook(path)["Brighton"]
+        return [[c.value for c in row] for row in ws.iter_rows(min_row=3)]
+    assert any("02+10" in str(c) for row in cells(first.chart) for c in row)
+    assert cells(round_.chart) == cells(first.chart)

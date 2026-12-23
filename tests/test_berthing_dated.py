@@ -99,6 +99,22 @@ def test_dates_no_file_covers_ask_for_more_files(tmp_path):
     assert not os.path.exists(tmp_path / "past.xlsx")
 
 
+def test_audit5_an_stp_file_does_not_cover_dates_the_ltp_one_does_not(tmp_path):
+    """STK-3: an STP file for the next timetable's first week made those nights count as covered, and the chart was
+    made with only the units that change in it."""
+    ltp = _write(tmp_path / "ltp.xml", xml(*base_plan(), start="2026-12-13", end="2027-05-15"))
+    stp = _write(tmp_path / "stp.xml", xml(*base_plan(plan="S"), start="2027-05-16", end="2027-05-22")
+                 .replace('type="L"', 'type="S"'))
+    with pytest.raises(dated.NeedsFiles) as got:
+        dated.generate([ltp, stp], D(2027, 5, 14), D(2027, 5, 18), out_dir=str(tmp_path), name="past")
+    assert got.value.missing == [(D(2027, 5, 16), D(2027, 5, 18))]
+    assert "The files cover 13/12/2026 to 15/05/2027. An STP file holds only" in str(got.value)
+    res = dated.generate([stp], D(2027, 5, 17), D(2027, 5, 19), out_dir=str(tmp_path), name="stp only")
+    assert any(w.startswith("Only STP files were given") for w in res.warnings)
+    res = dated.generate([ltp], D(2027, 5, 10), D(2027, 5, 12), out_dir=str(tmp_path), name="ltp only")
+    assert not any("Only STP files" in w for w in res.warnings)
+
+
 def test_weekly_sheets_cut_the_period_into_weeks(tmp_path):
     trains, diagrams = base_plan()
     plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))

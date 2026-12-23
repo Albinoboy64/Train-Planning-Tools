@@ -369,8 +369,7 @@ class Builder:
             for cal, t in ((day, self.train(hc, day)), (nxt, self.train(hc, nxt))):
                 if t is None or (self.keep is not None and not self.keep(t)):
                     continue
-                owner = self._stock_day(hc, cal)
-                if owner != day:
+                if self._stock_day(t, cal) != day:
                     continue
                 for i, c in enumerate(t.calls[:-1]):
                     if c.loc not in self.tips or not c.stops or c.dep is None:
@@ -381,15 +380,22 @@ class Builder:
         rows.sort(key=lambda r: r.sort)
         return rows
 
-    def _stock_day(self, hc: str, cal: int) -> int:
-        """The stock day a train running on calendar day `cal` belongs to: the day before when it is worked
-        after midnight by that day's diagram (and by no diagram of its own day), else `cal`."""
-        if self._index[cal].get(hc) if cal in self._index else False:
-            return cal
+    @staticmethod
+    def _after_midnight(t: Train, m: Move) -> bool:
+        """Whether move `m` works train `t` on the calendar day after its diagram's: the diagram's clock is a day
+        ahead of the train's own where the move starts (a train that itself runs past midnight is not)."""
+        at = next((c.dep for c in t.calls if c.loc == m.origin and c.dep is not None), t.calls[0].dep or 0)
+        return m.dep - at >= 43200
+
+    def _stock_day(self, t: Train, cal: int) -> int:
+        """The stock day train `t` running on calendar day `cal` belongs to: the day before when it is worked
+        after midnight by that day's diagram (and by no diagram of its own day), else `cal`. A diagram that runs
+        every weekday has the train on its own day too, but after midnight: that is the next day's."""
+        def worked(stock: int, after: bool) -> bool:
+            return any(self._after_midnight(t, d.moves[i]) == after
+                       for d, i in self._index.get(stock, {}).get(t.id, []))
         before = (cal - 1) % 7
-        if before in self._index and any(d.moves[i].dep >= 86400 for d, i in self._index[before].get(hc, [])):
-            return before
-        return cal
+        return before if not worked(cal, False) and worked(before, True) else cal
 
     def _row(self, t: Train, i: int, day: int) -> Row:
         c = t.calls[i]

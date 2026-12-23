@@ -1541,19 +1541,23 @@ def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[st
     log(f"Reading {os.path.basename(chart_path)}")
     progress(0.03, "Reading the chart...")
     chart = read_chart(chart_path, load_locations())
-    fleets = auto.operator_fleets(_operator_of(chart), _table())
+    operator, table = _operator_of(chart), _table()
+    fleets = auto.operator_fleets(operator, table)
+
+    def keep_of(xmls):                      # (the parts the chart itself was made with: only its diagrams split it)
+        return timetable_keep(on_chart(xmls, operator, chart, table))
     log("Original timetable:")
     progress(0.15, "Reading the original timetable...")
     extra = _others(others, log)            # the same on both sides: only the chart's own trains are compared
     # (worked out from the berths on both sides, so only real changes show; checked on the updated side only)
     old = _read_all(original, log)
     _x0, before, _w0 = _fill(chart, original, log, fleets, _stays(original, log, "berths" if next_day == "berths"
-                                                                  else "", timetable_keep(old)[0], old), extra=extra,
+                                                                  else "", keep_of(old)[0], old), extra=extra,
                      maint=maint)
     log("Updated timetable:")
     progress(0.4, "Reading the updated timetable...")
     new = _read_all(updated, log)
-    keep, notes = timetable_keep(new)
+    keep, notes = keep_of(new)
     read = _stays(updated, log, next_day, keep, new)
     xmls, after, warnings = _fill(chart, updated, log, fleets, read, extra=extra, maint=maint)
     warnings = warnings + notes

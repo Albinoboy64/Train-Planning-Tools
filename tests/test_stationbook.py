@@ -208,6 +208,24 @@ def test_stock_day_starts_with_the_diagrams_first_train(tmp_path):
     assert [r.cells[1].split("\n")[0] for r in b.build(1)] == ["2A12XX"]
 
 
+def test_audit5_a_daily_diagram_has_its_after_midnight_train_once_a_day(tmp_path):
+    """STK-2: a Monday to Friday diagram's 00:30 train ends each of its days. Its own calendar day's diagram also
+    names the train (for the next night), so it was put at the start of Tuesday to Friday and left out on Monday."""
+    x = tmp_path / "daily.xml"
+    days, after = "NNYYYYYNN", "NNNYYYYYN"
+    trains = [train("2A10XX", [leg("AAA", "23:00:00", "BBB", "23:20:00", depPlat="1")], days=days),
+              train("2A11XX", [leg("AAA", "00:30:00", "BBB", "00:50:00", depPlat="1")], days=after)]
+    dg = diagram("1", "377/4", [move("2A10XX", "AAA", "23:00:00", "BBB", "23:20:00"),
+                                move("2A11XX", "AAA", "00:30:00", "BBB", "00:50:00")], days=days)
+    x.write_text(f'<diagramExchange {NS} version="1.0" plantype="L" startdate="2026-12-13" enddate="2027-05-15">'
+                 "<trainList>" + "".join(trains) + '</trainList><locationList><location tiploc="AAA" longDesc="Alpha"/>'
+                 '<location tiploc="BBB" longDesc="Beta"/></locationList><unitDiagramList>' + dg
+                 + "</unitDiagramList></diagramExchange>", encoding="utf-8")
+    b = SB.Builder(SB.read_plan(str(x)), {"AAA"}, "Alpha", cars={"377/4": 4})
+    for day in range(5):
+        assert [r.cells[1].split("\n")[0] for r in b.build(day)] == ["2A10XX", "2A11XX"], day
+
+
 def test_other_operator_xml_merged(tmp_path, monkeypatch):
     import openpyxl
     d = str(tmp_path)

@@ -46,9 +46,11 @@ def days_of(first: _dt.date, last: _dt.date) -> List[_dt.date]:
 
 
 def covered(xmls, dates: Sequence[_dt.date]) -> List[Tuple[_dt.date, _dt.date]]:
-    """The runs of dates no diagram of the files is valid on and runs on that weekday (first, last), in order."""
+    """The runs of dates no diagram of the files is valid on and runs on that weekday (first, last), in order. STP
+    files hold only the diagrams that change, so they cover a night only when no other file is given (generate then
+    says so)."""
     from .stays import _valid_on
-    diagrams = [d for x in xmls for d in x.diagrams]
+    diagrams = _covering(xmls)
     gaps: List[Tuple[_dt.date, _dt.date]] = []
     for day in dates:
         if any(day.weekday() in d.days and _valid_on(d, day) for d in diagrams):
@@ -60,11 +62,25 @@ def covered(xmls, dates: Sequence[_dt.date]) -> List[Tuple[_dt.date, _dt.date]]:
     return gaps
 
 
+def _covering(xmls) -> list:
+    """The diagrams that say which dates the files cover: all but STP ones, or every one when there are no others."""
+    every = [d for x in xmls for d in x.diagrams]
+    return [d for d in every if not _stp(d)] or every
+
+
+def _stp(d) -> bool:
+    from rstools.statspack.model import plan_rank
+    return plan_rank(d.plan) == plan_rank("STP")
+
+
 def needs_words(gaps: Sequence[Tuple[_dt.date, _dt.date]], xmls) -> str:
     """The message for dates the files do not cover: which, what the files cover, and what to add."""
-    starts = sorted(d.start[:10] for x in xmls for d in x.diagrams if d.start)
-    ends = sorted(d.end[:10] for x in xmls for d in x.diagrams if d.end)
+    diagrams = _covering(xmls)
+    starts = sorted(d.start[:10] for d in diagrams if d.start)
+    ends = sorted(d.end[:10] for d in diagrams if d.end)
     span = (f" The files cover {_dmy(starts[0])} to {_dmy(ends[-1])}." if starts and ends else "")
+    if len(diagrams) < sum(len(x.diagrams) for x in xmls):
+        span += " An STP file holds only the diagrams that change, so it does not cover dates on its own."
     said = ", ".join(f"{a:%d/%m/%Y}" + (f" to {b:%d/%m/%Y}" if b != a else "") for a, b in gaps)
     return (f"No timetable file covers {said}.{span} Add the Attune XML (and any STP XMLs) of the timetable that "
             "runs then, or choose dates the files cover.")
@@ -192,6 +208,9 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     progress(0.4, "Placing the units...")
     _x, filled, warnings = E._fill(layout, xml_paths, log, fleets, (xmls, berthing), extra, maint)
     warnings = picked + warnings
+    if all(_stp(d) for x in xmls for d in x.diagrams):
+        warnings.append("Only STP files were given, and they hold only the diagrams that change: units whose diagrams "
+                        "do not change are missing from the chart. Add the LTP Attune XML to show every unit.")
     if checker is not None:
         warnings += checker.warnings
     E._location_notes(filled, xmls, show_notes, log, operator)
