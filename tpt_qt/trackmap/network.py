@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import time
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, cast
 
 from PySide6.QtCore import QRectF, Qt, Signal
@@ -83,6 +84,22 @@ BG_FIRST = 15.0                 # seconds each train's booked tracks wait for th
 BG_ASKED = 2.0                  # ... and for its painting to be asked for, when none is under way
 
 
+@dataclass
+class _Frame:
+    """What the passes of one drawing of the network share (NetworkView._draw): the network, the zoom, the map's
+    width and height, the background's, the text's and the lines' colours, and the functions that turn a place
+    into screen pixels (`to`) and say whether a pixel is in view (`seen`)."""
+    net: Any
+    k: float
+    w: float
+    h: float
+    back: RGB
+    ink: RGB
+    line: RGB
+    to: Callable[..., Any]
+    seen: Callable[..., bool]
+
+
 class NetworkView(QWidget):
     """`menuWanted(x, y, what)`: a right-click at (x, y) on the map, what is ('live', a live train), ('train',
     route index), ('place', TIPLOC) or None (a place's track diagram is opened from that menu)."""
@@ -94,6 +111,7 @@ class NetworkView(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setAccessibleName("Network")
+        # the plan's network, the time shown and what is picked
         self.net = model.Network()
         self.spots: List[model.Spot] = []
         self.t = 8 * 3600.0
@@ -106,6 +124,7 @@ class NetworkView(QWidget):
         self._made_done = 0                              # ... and the last of them done with (shown, or failed)
         self._shown_key: tuple = ()                      # the trains of the network shown (_routes_key once made)
         self._when_made: List[Callable[[], None]] = []   # what waits for the network being made (when_made)
+        # the colours, the places' names and marks, and the overview
         self.op_colours: Dict[str, str] = {}             # other operators' colours (the track map's legend)
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
@@ -127,6 +146,7 @@ class NetworkView(QWidget):
         self._ov_key: tuple = ()                         # ... what it was drawn for (the plan and the colours)
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
+        # what Show asks for, and the data drawn over the lines
         self.detail = True                               # the railway's own details when zoomed in (Show)
         self.signs = True                                # its signals, points and crossings among them (Show)
         self.plan_lines = True                           # the plan's lines, wide where busy (Show: off, every track
@@ -146,6 +166,7 @@ class NetworkView(QWidget):
         #                                                  flood and weather warnings (rstools.mapdata.stretches)
         self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
+        # Live: the real trains and their glide
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
         self._glide_from: List[Optional[Tuple[float, float]]] = []   # ... where each was drawn when it came (it
         self._glide_at, self._glide_span = 0.0, 0.0      # glides from there to its new place over the time the
@@ -163,6 +184,7 @@ class NetworkView(QWidget):
         self.live_glide = True                           # real trains glide to new places (Show: move smoothly), or
         #                                                  are put there at once
         self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
+        # more of Show's choices, and the national timetable
         self.tails = True                                # moving trains' tails, where each has just been (Show)
         self.show_headcodes = True                       # trains' headcodes written (Show)
         self.operator_colours = True                     # the plan's trains in their operators' colours (Show)
@@ -179,14 +201,8 @@ class NetworkView(QWidget):
         self._nat_wanted: List[Tuple[str, str]] = []     # ... still to find (a few each tick, while there are any)
         self._nat_place: Any = None                      # (place and way finders for the network now)
         self._nat_way: Any = None
-        from PySide6.QtCore import QTimer
-        self._glide_timer = QTimer(self)
-        self._glide_timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self._glide_timer.setInterval(GLIDE_MS)
-        self._glide_timer.timeout.connect(self._glide_step)
-        self._nat_timer = QTimer(self)
-        self._nat_timer.setInterval(100)
-        self._nat_timer.timeout.connect(self._warm_national)
+        self._make_timers()
+        # Live's signalling, the background map and what the helper threads send back
         self.signalling: list = []                       # learned signals, occupied track (onmap.SignalMark): Live
         self._signals_merged: set = set()                # ... those drawn as a signal's own dot (model.signal_dots)
         self.background_on = False                       # the background map under the network (Show)
@@ -208,6 +224,7 @@ class NetworkView(QWidget):
                                                                     "booked": self._booked_in,
                                                                     "detail": self._detail_in}, self)
         self._detail_making = False                      # the shipped details being sorted in a helper thread
+        # other tools' results, a unit's day and the faint layer
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
         self.stabled: list = []                          # ... and units stabled overnight (Show)
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
@@ -215,6 +232,21 @@ class NetworkView(QWidget):
         self.follow_unit = False                         # ... kept in view as the time moves
         self._track_mode = ""                            # what the faint layer draws: '', 'routes' or 'tracks'
         self._built_box: Optional[Tuple[float, float, float, float]] = None   # ... the tracks round this box
+        self._build_view()
+
+    def _make_timers(self) -> None:
+        """The timers of the real trains' glide and of finding the national timetable's ways."""
+        from PySide6.QtCore import QTimer
+        self._glide_timer = QTimer(self)
+        self._glide_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._glide_timer.setInterval(GLIDE_MS)
+        self._glide_timer.timeout.connect(self._glide_step)
+        self._nat_timer = QTimer(self)
+        self._nat_timer.setInterval(100)
+        self._nat_timer.timeout.connect(self._warm_national)
+
+    def _build_view(self) -> None:
+        """The map's Qt Quick view with its credit, corner and hover card, and the train panel beside it."""
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -908,7 +940,29 @@ class NetworkView(QWidget):
 
         def seen(x: float, y: float, pad: float = edge) -> bool:
             return -pad <= x <= w + pad and -pad <= y <= h + pad
+        f = _Frame(net, k, w, h, back, ink, line, to, seen)
         polys: list = []
+        extra_dots, tsr_words = self._draw_data_lines(f, polys)
+        dots: list = list(extra_dots)
+        words: list = list(tsr_words)
+        self._signals_merged = set()
+        if self.detail and k >= model.POINTS_FROM and not model.detail_made(net):
+            self._make_detail()                          # (sorted in a helper thread the first time: drawn then)
+        elif self.detail and k >= model.POINTS_FROM:    # the railway's points, track ends and mileposts
+            self._draw_detail(f, polys, dots, words)
+        self._draw_places(f, dots)
+        self._draw_results(f, dots, words)
+        self._draw_plan_trains(f, polys, dots)
+        self._draw_learned_signals(f, polys, dots)
+        self._base = (polys, dots, words + self._names_now())   # (all but the real trains: kept for their glide's
+        self._base_view = self._view_now()               # frames, with the view they were placed for)
+        self._draw_live()
+
+    def _draw_data_lines(self, f: _Frame, polys: list) -> Tuple[list, list]:
+        """The lines under the places and trains: possessions, other data's layers, temporary speed
+        restrictions, a unit's day and the route shown. Returns (the layers' dots, the restrictions' speeds)
+        for the dots and words that follow."""
+        net, k, back, to, seen = f.net, f.k, f.back, f.to, f.seen
         if self.bands:                                   # Section 4 possessions: grey, amber in force, red clashing
             from rstools.mapdata.possessions import CLASH, ON, state_at
             minute = int(self.day * 1440 + self.t // 60)
@@ -958,70 +1012,82 @@ class NetworkView(QWidget):
             way = [to(p) for p in model.route_way(net, self.route_shown)]
             if len(way) > 1:
                 polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
-        dots: list = list(extra_dots)
-        words: list = list(tsr_words)
-        self._signals_merged = set()
-        if self.detail and k >= model.POINTS_FROM and not model.detail_made(net):
-            self._make_detail()                          # (sorted in a helper thread the first time: drawn then)
-        elif self.detail and k >= model.POINTS_FROM:    # the railway's points, track ends and mileposts
-            x0, y0 = self.map.to_page(-NAMES_MARGIN, -NAMES_MARGIN)       # (just off the screen too, as the names)
-            x1, y1 = self.map.to_page(w + NAMES_MARGIN, h + NAMES_MARGIN)
-            got = model.detail_in(net, (x0, y0, x1, y1), k)
-            pts_ink = _mix(line, ink, 0.4)
-            for p, links in got.points if self.signs else ():
+        return extra_dots, tsr_words
+
+    def _draw_detail(self, f: _Frame, polys: list, dots: list, words: list) -> None:
+        """The railway's own details round the view, zoomed in: points, track ends, tunnels, bridges, platforms
+        and their numbers, signals, crossings and mileposts, the labels written where they are clear."""
+        net, k, w, h, back, ink, line, to = f.net, f.k, f.w, f.h, f.back, f.ink, f.line, f.to
+        x0, y0 = self.map.to_page(-NAMES_MARGIN, -NAMES_MARGIN)       # (just off the screen too, as the names)
+        x1, y1 = self.map.to_page(w + NAMES_MARGIN, h + NAMES_MARGIN)
+        got = model.detail_in(net, (x0, y0, x1, y1), k)
+        pts_ink = _mix(line, ink, 0.4)
+        for p, links in got.points if self.signs else ():
+            x, y = to(p)
+            dots.append((x, y, 2.4 if links == 4 else 1.8, pts_ink, None))
+        for p in got.ends:
+            x, y = to(p)
+            dots.append((x, y, 1.6, back, pts_ink))
+        for kind, width, colour in (("tunnels", 2.0, _mix(ink, back, 0.2)),     # (thin, over the line:
+                                    ("bridges", 2.0, _rgb(style.CROSSING_MARK)),   # a wide one hides it)
+                                    ("platforms", min(3.0, max(1.0, k / 30.0)),   # (thin while
+                                     _rgb(style.PLATFORM_NET))):                    # they crowd)
+            for pts, _name in getattr(got, kind):
+                polys.append(([to(p) for p in pts], width, colour))
+        signal = ink                                 # (a signal Live does not know: the map's ink, not red)
+        crowd: list = []                             # (signals' numbers and mileposts: written where clear)
+        if k >= model.PLATFORM_NAMES_FROM:           # platform numbers, in the platforms' colour
+            plat = _mix(_rgb(style.PLATFORM_NET), ink, 0.5)
+            for pts, ref in got.platforms:
+                label = model.platform_label(pts, ref)
+                if label is not None:
+                    x, y = to(label[0])
+                    crowd.append((x, y, label[1], 9, plat, False, x, y))
+        self._draw_detail_signals(f, got, (x0, y0, x1, y1), dots, crowd, signal)
+        crossing = _rgb(style.CROSSING_MARK)
+        for p, _name in got.crossings if self.signs else ():
+            x, y = to(p)
+            dots.append((x, y, 3.0, back, crossing))
+        from rstools.network.mileage import miles_chains
+        quiet = _mix(ink, back, 0.45)
+        for p, elr, miles in got.posts:
+            x, y = to(p)
+            dots.append((x, y, 1.4, quiet, None))
+            if model.post_written(miles, k):         # (whole miles only until well zoomed in)
+                crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False, x, y))
+        crowd.sort(key=lambda c: (c[4] != signal, c[7], c[6]))   # (signals first, then by place: the same
+        keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])    # ones kept wherever the view is)
+        words.extend(crowd[n] for n in keep)
+
+    def _draw_detail_signals(self, f: _Frame, got, box: Tuple[float, float, float, float], dots: list,
+                             crowd: list, signal: RGB) -> None:
+        """The signals in `box` as dots (when Show has them), their numbers added to `crowd`; the learned
+        signals drawn as one of these are noted in _signals_merged."""
+        k, back, to = f.k, f.back, f.to
+        x0, y0, x1, y1 = box
+        if self.signs:                               # one dot a signal: TPS's, else OpenStreetMap's, in Live's
+            from rstools.livefeed.onmap import SIGNAL_COLOURS     # colour where Live knows it (model)
+            tps_signals = self._layer("signals")     # (read in a helper thread the first time)
+            named = k >= model.SIGNAL_NAMES_FROM     # (numbers only well zoomed in: fewer labels)
+            in_view = list(tps_signals.in_box((x0, y0, x1, y1))) if tps_signals is not None else []
+            numbered = [((q.x0, q.y0), q.name if named else "") for q in in_view]
+            learned = [m for m in self.signalling if m.kind != "track"]
+            found, taken = model.signal_dots(numbered, [(p, ref if named else "") for p, ref in got.signals],
+                                             learned, [q.name for q in in_view])
+            self._signals_merged = {id(learned[i]) for i in taken}
+            squares = self.speed_overlay == "spacing"   # (TPS's squares are drawn by the overlay then)
+            for n, (p, ref, mark) in enumerate(found):
                 x, y = to(p)
-                dots.append((x, y, 2.4 if links == 4 else 1.8, pts_ink, None))
-            for p in got.ends:
-                x, y = to(p)
-                dots.append((x, y, 1.6, back, pts_ink))
-            for kind, width, colour in (("tunnels", 2.0, _mix(ink, back, 0.2)),     # (thin, over the line:
-                                        ("bridges", 2.0, _rgb(style.CROSSING_MARK)),   # a wide one hides it)
-                                        ("platforms", min(3.0, max(1.0, k / 30.0)),   # (thin while
-                                         _rgb(style.PLATFORM_NET))):                    # they crowd)
-                for pts, _name in getattr(got, kind):
-                    polys.append(([to(p) for p in pts], width, colour))
-            signal = ink                                 # (a signal Live does not know: the map's ink, not red)
-            crowd: list = []                             # (signals' numbers and mileposts: written where clear)
-            if k >= model.PLATFORM_NAMES_FROM:           # platform numbers, in the platforms' colour
-                plat = _mix(_rgb(style.PLATFORM_NET), ink, 0.5)
-                for pts, ref in got.platforms:
-                    label = model.platform_label(pts, ref)
-                    if label is not None:
-                        x, y = to(label[0])
-                        crowd.append((x, y, label[1], 9, plat, False, x, y))
-            if self.signs:                               # one dot a signal: TPS's, else OpenStreetMap's, in Live's
-                from rstools.livefeed.onmap import SIGNAL_COLOURS     # colour where Live knows it (model)
-                tps_signals = self._layer("signals")     # (read in a helper thread the first time)
-                named = k >= model.SIGNAL_NAMES_FROM     # (numbers only well zoomed in: fewer labels)
-                in_view = list(tps_signals.in_box((x0, y0, x1, y1))) if tps_signals is not None else []
-                numbered = [((q.x0, q.y0), q.name if named else "") for q in in_view]
-                learned = [m for m in self.signalling if m.kind != "track"]
-                found, taken = model.signal_dots(numbered, [(p, ref if named else "") for p, ref in got.signals],
-                                                 learned, [q.name for q in in_view])
-                self._signals_merged = {id(learned[i]) for i in taken}
-                squares = self.speed_overlay == "spacing"   # (TPS's squares are drawn by the overlay then)
-                for n, (p, ref, mark) in enumerate(found):
-                    x, y = to(p)
-                    if mark is not None:
-                        dots.append((x, y, 3.5, _rgb(SIGNAL_COLOURS[mark.off]), back))
-                    elif not (squares and n < len(numbered)):
-                        dots.append((x, y, 2.6, signal, back))
-                    if ref:
-                        crowd.append((x + 6, y - 6, ref, 8, signal, False, x, y))
-            crossing = _rgb(style.CROSSING_MARK)
-            for p, _name in got.crossings if self.signs else ():
-                x, y = to(p)
-                dots.append((x, y, 3.0, back, crossing))
-            from rstools.network.mileage import miles_chains
-            quiet = _mix(ink, back, 0.45)
-            for p, elr, miles in got.posts:
-                x, y = to(p)
-                dots.append((x, y, 1.4, quiet, None))
-                if model.post_written(miles, k):         # (whole miles only until well zoomed in)
-                    crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False, x, y))
-            crowd.sort(key=lambda c: (c[4] != signal, c[7], c[6]))   # (signals first, then by place: the same
-            keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])    # ones kept wherever the view is)
-            words.extend(crowd[n] for n in keep)
+                if mark is not None:
+                    dots.append((x, y, 3.5, _rgb(SIGNAL_COLOURS[mark.off]), back))
+                elif not (squares and n < len(numbered)):
+                    dots.append((x, y, 2.6, signal, back))
+                if ref:
+                    crowd.append((x + 6, y - 6, ref, 8, signal, False, x, y))
+
+    def _draw_places(self, f: _Frame, dots: list) -> None:
+        """The stations as rings and the other points as dots."""
+        k, back, ink, line, to, seen = f.k, f.back, f.ink, f.line, f.to, f.seen
         close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
         self._read_extras()
         usage = self.usage
@@ -1041,6 +1107,11 @@ class NetworkView(QWidget):
                 dots.append((x, y, size, back, ink))
             else:
                 dots.append((x, y, 1.8, ink, None))
+
+    def _draw_results(self, f: _Frame, dots: list, words: list) -> None:
+        """TPR breaches, units stabled overnight and other tools' results: a ring or disc and a count at each
+        place."""
+        net, k, back, to, seen = f.net, f.k, f.back, f.to, f.seen
         if self.breaches:                                # TPR breaches: a red ring and how many at each place
             red = _rgb(style.POSSESSION_CLASH)
             for tip, n, _what in self.breaches:
@@ -1063,6 +1134,10 @@ class NetworkView(QWidget):
             r = 7.0 + min(7.0, m.count ** 0.5)
             dots.append((x, y, r, _rgb(m.colour), back))
             words.append((x, y, str(m.count), 9, (255, 255, 255), True))
+
+    def _draw_plan_trains(self, f: _Frame, polys: list, dots: list) -> None:
+        """The plan's trains as dots with their tails, the one picked larger and over the rest."""
+        net, k, back, ink, seen = f.net, f.k, f.back, f.ink, f.seen
         picked = None
         trains: list = []
         size = style.train_radius(k, self.big_trains)
@@ -1093,6 +1168,10 @@ class NetworkView(QWidget):
         dots += trains
         if picked is not None:
             dots.append((picked[0], picked[1], size + PICKED_MORE, _rgb(style.PICKED), back, None, ring))
+
+    def _draw_learned_signals(self, f: _Frame, polys: list, dots: list) -> None:
+        """Live: the learned signals and occupied track not already drawn as a signal's own dot."""
+        k, back, to, seen = f.k, f.back, f.to, f.seen
         if self.signalling and k >= model.POINTS_FROM:   # Live: learned signals, red or green, and occupied track
             from rstools.livefeed.onmap import SIGNAL_COLOURS, TRACK_COLOUR
             merged = self._signals_merged if self.detail and self.signs else set()
@@ -1106,9 +1185,6 @@ class NetworkView(QWidget):
                     polys.append(([(x - 5, y), (x + 5, y)], 4.0, _rgb(TRACK_COLOUR)))
                 else:
                     dots.append((x, y, 3.5, _rgb(SIGNAL_COLOURS[m.off]), back))
-        self._base = (polys, dots, words + self._names_now())   # (all but the real trains: kept for their glide's
-        self._base_view = self._view_now()               # frames, with the view they were placed for)
-        self._draw_live()
 
     def _draw_live(self) -> None:
         """The real trains over the rest of the last drawing (_draw): a glide's frame moves them alone, so only

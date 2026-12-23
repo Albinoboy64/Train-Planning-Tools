@@ -249,7 +249,6 @@ class MapPage(QWidget):
     # ================================================================================================ layout
     def _build(self) -> None:
         from tpt_qt import theme
-        from tpt_qt.widgets import FileBox, form_label_text, open_files, search_box
         lay = QVBoxLayout(self)
         lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD - 6, theme.PAGE_PAD, 0)
         lay.setSpacing(theme.GAP)
@@ -260,12 +259,35 @@ class MapPage(QWidget):
                                             lambda files: self.xml.setText(files.get("xml", self.xml.text())))
         self.timetable_line.setVisible(not self.in_window)
         lay.addWidget(self.timetable_line)
+        self._build_controls(lay)
+        self._build_status(lay)
+        self._build_time_controls()
+        self._build_show_menu()
+        self._build_map_and_side(lay)
+        self._build_action_bar(lay)
+        self._build_shortcuts()
+        self.setAcceptDrops(True)
+
+    def _build_controls(self, lay: QVBoxLayout) -> None:
+        """The box at the top: the plan's files, the place, page, day and mode, and the bar's buttons."""
+        from tpt_qt import theme
         top = QGroupBox()
         top.setObjectName("mapControls")
         top.setAccessibleName("Plan and place")
         self.controls = top
         rows = QVBoxLayout(top)
         rows.setSpacing(theme.GAP)
+        self._build_file_boxes()
+        self._build_files_row()
+        self._build_place_boxes()
+        self._build_menu_buttons()
+        self._build_find_box()
+        self._build_top_bar(top, rows)
+        lay.addWidget(top)
+
+    def _build_file_boxes(self) -> None:
+        """The Attune XML and VPT file boxes and the other operators' files button."""
+        from tpt_qt.widgets import FileBox, open_files
         recent = getattr(self.window_, "recent_files", None)
 
         def recent_of(kind: str, ext: str) -> Callable[[], List[str]]:
@@ -295,6 +317,11 @@ class MapPage(QWidget):
         self.others_menu.aboutToShow.connect(self._fill_others_menu)
         self.others_button.setMenu(self.others_menu)
         self._others_note()
+
+    def _build_files_row(self) -> None:
+        """The row the file boxes sit in (shown and hidden by Files)."""
+        from tpt_qt import theme
+        from tpt_qt.widgets import form_label_text
         # the files (folded away once the XML is chosen: Files shows them again)
         self.files_row = QWidget()
         files = QHBoxLayout(self.files_row)
@@ -307,6 +334,9 @@ class MapPage(QWidget):
             files.addWidget(box, stretch)
             box.edit.setMinimumWidth(90)               # (the two and the button fit a 1024 px window side by side)
         files.addWidget(self.others_button)
+
+    def _build_place_boxes(self) -> None:
+        """The place, page, day and mode boxes."""
         self.place = QComboBox()
         self.place.setEditable(True)
         self.place.setAccessibleName("Place")
@@ -337,6 +367,9 @@ class MapPage(QWidget):
         self.mode.setAccessibleName("Through the day or overnight")
         self.mode.addItems([style.DAY_MODE, style.NIGHT_MODE])
         self.mode.activated.connect(lambda _i: self._mode_changed())
+
+    def _build_menu_buttons(self) -> None:
+        """The Maps and Reports buttons with their menus, and New window (or Move to the main window)."""
         self.maps_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.maps_button.setText("Maps")
         self.maps_button.setAccessibleName("Maps")
@@ -364,6 +397,10 @@ class MapPage(QWidget):
             self.new_window.setToolTip("Open another map in a window of its own, at this place.")
             self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(),
                                                                 self.place.currentText()))
+
+    def _build_find_box(self) -> None:
+        """The Find box with its suggestions, and the Files button."""
+        from tpt_qt.widgets import search_box
         # Find: a train or a place, and the map glides there (the search box every page has)
         self.find_box = search_box("Find a train or place", "Find a train or place")
         self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map moves there (Ctrl+F).")
@@ -382,6 +419,12 @@ class MapPage(QWidget):
         self.files_button.setAccessibleName("Show the files")
         self.files_button.setToolTip("Show or hide the Attune XML, VPT and other operators' files.")
         self.files_button.toggled.connect(self.files_row.setVisible)
+
+    def _build_top_bar(self, top: QGroupBox, rows: QVBoxLayout) -> None:
+        """The bar of the box at the top (place, page, day, mode, Network, Live trains, Plans and the rest), its
+        second row for a narrow window, and the files' row under it."""
+        from tpt_qt import theme
+        from tpt_qt.widgets import form_label_text
         bar_row = QHBoxLayout()
         bar_row.setSpacing(theme.GAP)
         place_label = QLabel(form_label_text("&Place"))
@@ -437,7 +480,9 @@ class MapPage(QWidget):
         self._bars = [_TwoRowBar(top, bar_row, second, [self.network_button, self.live_button, self.plans_button,
                                                         self.maps_button, self.new_window, self.files_button])]
         rows.addWidget(self.files_row)
-        lay.addWidget(top)
+
+    def _build_status(self, lay: QVBoxLayout) -> None:
+        """The notes and the status line with its buttons, the jobs' progress and what is still loading."""
         self.old_note = QLabel("")
         self.old_note.setWordWrap(True)
         self.old_note.setAccessibleName("Track map notes")
@@ -495,6 +540,9 @@ class MapPage(QWidget):
         for b in self.status_open:
             status_row.addWidget(b)
         lay.addLayout(status_row)
+
+    def _build_time_controls(self) -> None:
+        """The time's and following's controls (placed in the bar under the map: _build_action_bar)."""
         # time (built here, placed in the bar under the map)
         self.back = QPushButton("Previous")
         self.back.setToolTip("The previous time something happens here (Left).")
@@ -536,6 +584,9 @@ class MapPage(QWidget):
         self.follow_label.setProperty("role", "note")
         self.follow_label.setWordWrap(True)              # (a long journey wraps: it widened the window to 2,145 px)
         self.follow_label.setMinimumWidth(80)
+
+    def _build_show_menu(self) -> None:
+        """The Show button and its menu of ticks, and the operators' key."""
         # what is shown: a menu of ticks (each an action that keeps its tick)
         flags = style.show_flags(self.window_.opts.trackmap_show)
         self.show_button = QPushButton("Show")
@@ -585,8 +636,21 @@ class MapPage(QWidget):
         self._hidden_ops = frozenset(self.window_.opts.trackmap_hidden_operators)
         self._key_keys: Tuple[frozenset, list] = (frozenset(), [])   # (the operators in the key, in its order)
         self.key.changed.connect(self._ops_hidden)
+
+    def _build_map_and_side(self, lay: QVBoxLayout) -> None:
+        """The map and the side panel, side by side."""
         # the map, the minimap and the side panel
         split = QSplitter(Qt.Orientation.Horizontal)
+        self._build_map(split)
+        self._build_side_panel(split)
+        split.setSizes([900, 340])
+        split.setCollapsible(0, False)
+        self.split = split
+        self.side.setVisible(bool(self.window_.opts.trackmap_side))
+        lay.addWidget(split, 1)
+
+    def _build_map(self, split: QSplitter) -> None:
+        """The map's Qt Quick view in its frame, with the corner, the hover card and the hint drawn in it."""
         holder = QFrame()
         holder.setObjectName("mapFrame")              # (a thin edge, as the cards have)
         hl = QVBoxLayout(holder)
@@ -624,6 +688,10 @@ class MapPage(QWidget):
         from tpt_qt.trackmap.hud import MapHint
         self.empty_hint = MapHint(self.quick.contentItem())   # (what to do next, while no place is shown)
         split.addWidget(holder)
+
+    def _build_side_panel(self, split: QSplitter) -> None:
+        """The side panel: the trains at the place shown, and their list."""
+        from tpt_qt.widgets import search_box
         side = QTabWidget()
         self.side = side
         side.setAccessibleName("Side panel")
@@ -661,11 +729,11 @@ class MapPage(QWidget):
         ll.addWidget(self.table, 1)
         side.addTab(listing, "List")
         split.addWidget(side)
-        split.setSizes([900, 340])
-        split.setCollapsible(0, False)
-        self.split = split
-        side.setVisible(bool(self.window_.opts.trackmap_side))
-        lay.addWidget(split, 1)
+
+    def _build_action_bar(self, lay: QVBoxLayout) -> None:
+        """The bar under the map, its buttons' icons and the operators' key."""
+        from tpt_qt import theme
+        from tpt_qt.widgets import form_label_text
         # the bar under the map: the time on its first row; following, what is shown, export and print on its second
         bar = QFrame()
         bar.setObjectName("actionBar")
@@ -700,7 +768,7 @@ class MapPage(QWidget):
         more.addWidget(self.print_button)
         self.side_button = QPushButton()
         self.side_button.setCheckable(True)
-        self.side_button.setChecked(side.isVisibleTo(self) or bool(self.window_.opts.trackmap_side))
+        self.side_button.setChecked(self.side.isVisibleTo(self) or bool(self.window_.opts.trackmap_side))
         self.side_button.setAccessibleName("Side panel")
         self.side_button.setToolTip("Show or hide the side panel (F9).")
         self.side_button.toggled.connect(self.show_side)
@@ -723,6 +791,9 @@ class MapPage(QWidget):
                                                         self.print_button, self.side_button, self.full_button]))
         bl.addWidget(self.key)                           # (a row of its own, at most opkey.MAX_LINES lines)
         lay.addWidget(bar)
+
+    def _build_shortcuts(self) -> None:
+        """The page's keys."""
         arrows = _keeps_up_down()                        # (controls Up, Down and Space are passed on to)
         for keys, fn in (("Left", lambda: self.step(-1)), ("Right", lambda: self.step(1)),
                          ("Space", self._key_for(Qt.Key.Key_Space, " ", _keeps_space(), self.toggle_play)),
@@ -738,7 +809,6 @@ class MapPage(QWidget):
             sc = QShortcut(QKeySequence(keys), self)
             sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
-        self.setAcceptDrops(True)
 
     def _page_header(self) -> QWidget:
         """The page's name and what it is for, as every tool page starts (widgets.page_header's title and
