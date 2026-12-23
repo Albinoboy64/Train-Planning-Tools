@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidg
 from rstools import ttfill, ttset
 
 NONE = "None"
+SETS = "timetable_sets"                  # the option_changed key for a set renamed or removed
 TIP = ("The timetable set whose files fill this page's empty boxes. Make sets on the Timetables page (Ctrl+T).")
 AGAIN_TIP = "Put the set's files in every box this task takes from it, replacing what is there."
 SAMPLE_TIP = ("Put made-up sample files in this task's boxes, to see what it does before choosing your own. They are "
@@ -108,6 +109,8 @@ class TimetableLine(QWidget):
         if key == "timetable_set":
             self.refresh()
             self.apply()
+        elif key == SETS:                          # (a set renamed or removed: its name, not the page's boxes)
+            self.refresh()
 
     # ------------------------------------------------------------------------------------------------ samples
     def try_samples(self) -> bool:

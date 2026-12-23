@@ -147,6 +147,72 @@ def test_the_timetable_line_fills_only_empty_boxes_until_filled_again(window, mo
     assert not line.again.isEnabled() and line.box.currentText() == "None"
 
 
+def test_the_timetable_line_follows_a_set_renamed_or_removed(window, monkeypatch, xmls):
+    """PG-3: the line of every page went blank when its set was renamed, and its boxes no longer filled."""
+    old, new = xmls
+    ttset.save([ttset.TimetableSet("Dec 26", xmls=[old]), ttset.TimetableSet("May 27", xmls=[new])], {})
+    window.set_option("timetable_set", "May 27")
+    timing, stock = window.page("timing"), window.page("stock")
+    timing.set_mode("changesum")
+    timing.cs_boxes["new"].set_text("")
+    page = window.page("timetables")
+    page.list.setCurrentRow(1)
+    _named(monkeypatch, "May 27 Proof 1")
+    page.rename_set()
+    assert window.opts.timetable_set == "May 27 Proof 1"
+    for line in (timing.timetable_line, stock.timetable_line):
+        assert line.box.currentText() == "May 27 Proof 1" and line.again.isEnabled()
+    assert timing.cs_boxes["new"].text() == ""                         # (a new name does not fill a box again)
+    page.list.setCurrentRow(0)
+    _named(monkeypatch, "Dec 26 Final")
+    page.rename_set()                                                  # another set: the line keeps its own
+    assert timing.timetable_line.box.currentText() == "May 27 Proof 1"
+    page.list.setCurrentRow(1)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+    page.remove_set()
+    assert window.opts.timetable_set == "" and stock.timetable_line.box.currentText() == "None"
+
+
+@pytest.mark.parametrize("ends", ["done", "failed", "stopped"])
+def test_the_sets_cannot_be_changed_while_a_check_runs(window, qtbot, monkeypatch, tmp_path, ends):
+    """PG-4: New, Rename, Remove and the file boxes stayed live during a run, and a set renamed then lost its result."""
+    import threading
+    window.opts.output_root = str(tmp_path)
+    go, begun = threading.Event(), threading.Event()
+
+    def check(*_a):
+        begun.set()
+        go.wait(20)
+        return "", "No date splits."
+    monkeypatch.setattr("rstools.checkall.steps", lambda s, e, k=None: [("Date splits", "", check)])
+    if ends == "failed":
+        def fails(*_a, **_k):
+            begun.set()
+            go.wait(20)
+            raise RuntimeError("made to fail")
+        monkeypatch.setattr("rstools.checkall.run", fails)
+    monkeypatch.setattr(window, "open_outputs", lambda *a, **k: None)
+    page = window.page("timetables")
+    _named(monkeypatch, "May 27")
+    page.new_set()
+    changing = (page.new_button, page.rename_button, page.remove_button, page.boxes["xmls"], page.earlier,
+                page.ticks["merges"])
+    assert all(w.isEnabled() for w in changing)
+    page.run()
+    assert page.running and not any(w.isEnabled() for w in changing)
+    assert page.rename_button.toolTip() == "A run is in progress."
+    page._show_parts()                                                 # (parts worked out meanwhile)
+    assert not page.name_parts.isEnabled()
+    assert begun.wait(20)
+    if ends == "stopped":
+        page.stop_run()
+    go.set()
+    qtbot.waitUntil(lambda: not page.running, timeout=20000)
+    assert all(w.isEnabled() for w in changing) and page.rename_button.toolTip() == ""
+    if ends == "done":
+        assert page.last.text().endswith(": 1 check done.")
+
+
 def test_the_train_menu_greys_what_does_not_apply_and_says_why(window):
     from tpt_qt.trainmenu import menu_for
     menu = menu_for(window, M.Train("1F04"))

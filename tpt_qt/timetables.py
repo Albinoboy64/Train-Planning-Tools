@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, Q
 
 from rstools import run_texts, ttset
 from rstools.filetypes import dialog_filter, exts
-from tpt_qt import APP_TITLE, workers
-from tpt_qt.runpage import RunPage
+from tpt_qt import APP_TITLE, ttline, workers
+from tpt_qt.runpage import RUN_GOING, RunPage
 from tpt_qt.widgets import (ActionBar, FileBox, Form, LabelColumn, LogView, OpenButton, RunBar, StatusLine,
                             TwoColumns, card, fit_table, note, open_actions, open_many, page_header, set_enabled,
                             set_warn, sure, typing_in)
@@ -222,7 +222,17 @@ class TimetablesPage(RunPage, QWidget):
         if was and self._shown_set == was:         # (renamed: the same set, so its last result stays)
             self._shown_set = new.name
         self._fill_list(new.name)
+        if was:
+            self._line_follows(was, new.name)
         return True
+
+    def _line_follows(self, was: str, now: str) -> None:
+        """The Timetable line of every page shows a renamed set under its new name, and None for one removed."""
+        opts = self.window_.opts
+        if opts.timetable_set.casefold() == was.casefold():
+            opts.timetable_set = now
+            self.window_.save_app_settings()
+        self.window_.option_changed.emit(ttline.SETS)
 
     def remove_set(self) -> None:
         tset = self.current()
@@ -234,6 +244,7 @@ class TimetablesPage(RunPage, QWidget):
         self.parts.pop(tset.name, None)
         self._save()
         self._fill_list()
+        self._line_follows(tset.name, "")
         self.status.setText(f"Removed the timetable set {tset.name}. Its files are left as they are.")
 
     def forget_run(self, status: str = run_texts.READY) -> None:
@@ -253,8 +264,7 @@ class TimetablesPage(RunPage, QWidget):
             self.forget_run()                      # (the last run was another set's)
         self.start_card.setVisible(not self.sets)
         self.sets_card.setVisible(bool(self.sets))
-        for w in (self.files_card, self.checks_card, self.rename_button, self.remove_button, self.name_parts):
-            set_enabled(w, have, "" if have else NO_SET)
+        self._grey()
         self.files_card.setTitle(f"Files – {tset.name}" if tset is not None else "Files")
         self._showing = True
         for key, box in self.boxes.items():
@@ -272,6 +282,28 @@ class TimetablesPage(RunPage, QWidget):
         self._show_parts()
         if tset is not None and (tset.xmls or tset.stp_xmls):
             self._work_out_parts(tset)
+
+    def _grey(self) -> None:
+        """What changes the sets greyed while a run goes (it reads them, and keeps its result under the set's name),
+        and what changes the set on show while there is none."""
+        why = RUN_GOING if self.running else ""
+        set_enabled(self.new_button, not why, why)
+        why = why or ("" if self.current() is not None else NO_SET)
+        for w in (self.files_card, self.checks_card, self.rename_button, self.remove_button):
+            set_enabled(w, not why, why)
+        self._grey_names()
+
+    def _grey_names(self) -> None:
+        why = RUN_GOING if self.running else ""
+        set_enabled(self.name_parts, not why and self.parts_table.rowCount() > 1, why)
+
+    def begin_run(self, status: str = "") -> None:
+        super().begin_run(status)
+        self._grey()
+
+    def _finish(self, how: str = "done") -> None:
+        super()._finish(how)
+        self._grey()
 
     def _ticked(self) -> None:
         """A check ticked or cleared: kept with the set, and the files it needs shown."""
@@ -402,7 +434,7 @@ class TimetablesPage(RunPage, QWidget):
         self.parts_note.setText(error or (PARTS_NOTE if len(spans) > 1 else
                                           "No date splits." if spans else
                                           "Add the Attune XML to work out the date split parts."))
-        set_enabled(self.name_parts, len(spans) > 1)
+        self._grey_names()
 
     def name_and_colour(self) -> None:
         """The parts named and coloured as Stock Tools' Name the date splits... does (the same lists)."""
