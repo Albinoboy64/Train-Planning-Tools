@@ -17,6 +17,9 @@ WARM_SECS = 0.015                   # ... finding a few more legs' ways along th
 WARM_BUSY, BUSY_FROM = 0.05, 20     # ... or more while many are still wanted (just after Live is turned on, so the
 #                                     trains are on their lines within a minute; this runs in the trains' thread,
 #                                     sharing Python with the window: 0.1 s each time made the map judder)
+RETRY_AFTER = (300.0, 600.0, 1200.0, 3600.0)     # seconds before a timetable that could not be fetched is asked for
+#                                                  again: longer each time, then every hour
+CLOSING_WAIT = 5.0                  # seconds the app waits, as it closes, for the last minute's records
 KEEP_EVERY = 60.0                   # seconds between adding the real times to the day's file
 
 
@@ -60,6 +63,9 @@ class LiveFeed(QObject):
         self._carried: set = set()                       # ... its trains carried over from the day before, still
         #                                                  running after midnight (rstools.livefeed.onmap.carried_over)
         self._waiting: Dict[str, Any] = {}               # ... and the new day's timetables of their UIDs, waiting
+        self._vstp: Dict[Any, Dict[str, Any]] = {}       # short-notice trains heard, by the day they run
+        self._again_at = 0.0                             # when to fetch the timetable again (time.time(); 0: not)
+        self._failed = 0                                 # ... after this many fetches that failed
         self.bad: set = set()                            # its timing points placed wrongly (national.doubtful)
         from rstools.livefeed.placing import Apart, Placing
         self.placing = Placing()                         # the trains placed in this process (until the helper's
@@ -125,6 +131,7 @@ class LiveFeed(QObject):
         self._halt = halt
         from rstools.livefeed import schedule
         self.plans, self._carried, self._waiting = {}, set(), {}
+        self._vstp, self._again_at, self._failed = {}, 0.0, 0
         from rstools.livefeed.placing import Apart, Placing
         self.apart.close()
         self.placing, self.apart = Placing(), Apart()
@@ -159,14 +166,18 @@ class LiveFeed(QObject):
         self.timer.start()
         return ""
 
-    def stop(self) -> None:
+    def stop(self, closing: bool = False) -> None:
+        """Live off. `closing`: the app is ending, so the last minute's records are waited for (a few seconds at
+        most: the thread that keeps them would end with the app)."""
         self.timer.stop()
         self.apart.close()                               # (Live's helper process ends with it)
         self._halt.set()
         client, self.client = self.client, None
         if client is not None:
             client.stop(wait=2.0)
-        self._keep()
+        keeping = self._keep()
+        if closing and keeping is not None:
+            keeping.join(CLOSING_WAIT)
         self.state = ""
 
     def trains(self) -> list:
@@ -258,10 +269,14 @@ class LiveFeed(QObject):
         if topic != "VSTP_ALL":
             live.take(topic, body)
             return
+        import datetime as dt
+
         from rstools.livefeed import schedule
-        plan = schedule.vstp_plan_from_bytes(body, schedule.today())
-        if plan is not None:
-            self.q.put(("vstp", plan, live))
+        today = schedule.today()
+        for day in (today, today + dt.timedelta(days=1)):
+            plan = schedule.vstp_plan_from_bytes(body, day)
+            if plan is not None:                         # (tomorrow's is kept until then)
+                self.q.put(("vstp", plan, live, day))
 
     def _read_ref(self, email: str, password: str, smart: str, corpus: str, live, halt: threading.Event) -> None:
         """SMART and CORPUS read for Live (in a helper thread): each as chosen in Settings, else fetched with the
@@ -294,20 +309,23 @@ class LiveFeed(QObject):
             self.q.put(("ref", None, live, workers.problem(exc, "Network Rail's reference files could not be "
                                                                 "read")))
 
-    def _timetable(self, email: str, password: str, live, day=None, halt: Optional[threading.Event] = None) -> None:
-        """The day's timetable (in a helper thread): as kept, else fetched from Network Rail with the account and
-        the day's trains picked out and kept; with the day before's as kept, if it is, for its trains still running
-        after midnight."""
+    def _timetable(self, email: str, password: str, live, day=None, halt: Optional[threading.Event] = None,
+                   fresh: bool = False) -> None:
+        """The day's timetable (in a helper thread): as kept (not when `fresh`), else fetched from Network Rail with
+        the account and the day's trains picked out and kept; with the day before's as kept, if it is, for its
+        trains still running after midnight."""
         import datetime as dt
 
         from rstools import quietgc
-        from rstools.livefeed import schedule
+        from rstools.livefeed import onmap, schedule
         day = day or schedule.today()
         halt = halt or self._halt
         try:
             self.q.put(("state", "Reading today's timetable...", live))
             with quietgc.held():                         # (tens of thousands of trains: no collection meanwhile,
-                plans = schedule.load_day(day)           # and none looking through them later; rstools.quietgc)
+                plans = None                             # and none looking through them later; rstools.quietgc)
+                if not fresh:
+                    plans = schedule.load_day(day)
             if plans is None:
                 self.q.put(("state", "Fetching Network Rail's timetable for today (once a day)...", live))
 
@@ -325,23 +343,31 @@ class LiveFeed(QObject):
             with quietgc.held():
                 before = schedule.load_day(day - dt.timedelta(days=1)) or []
             import os
+            bad = doubtful(plans + before, gb_place)
+            before = onmap.past_midnight(before)         # (the rest are let go: a whole day is hundreds of MB)
             folder = os.path.dirname(schedule.day_path(day))   # (Live's helper process reads them there itself)
             self.apart.kept_day(day.isoformat(), plans, folder)
-            self.apart.kept_day((day - dt.timedelta(days=1)).isoformat(), before, folder)
-            self.q.put(("plans", {p.uid: p for p in plans}, live, "", doubtful(plans + before, gb_place), day,
-                        {p.uid: p for p in before}))
+            self.q.put(("plans", {p.uid: p for p in plans}, live, "", bad, day, {p.uid: p for p in before}, fresh))
         except Exception as exc:              # noqa: BLE001 - said (the fetch's own words), else in the error log
-            self.q.put(("plans", {}, live, workers.problem(exc), set(), day, {}))
+            self.q.put(("plans", {}, live, workers.problem(exc), set(), day, {}, fresh))
 
-    def _plans_in(self, plans: dict, live, error: str, bad: set, day=None, before: Optional[dict] = None) -> None:
+    def _plans_in(self, plans: dict, live, error: str, bad: set, day=None, before: Optional[dict] = None,
+                  fresh: bool = False) -> None:
         if live is not self.live or (day is not None and day != self.plans_day):
             return                                       # (Live was switched off and on, or the day has changed)
         from rstools.livefeed import onmap
+        self._fetch_again(day, bool(error))
+        if error and fresh and self.plans:
+            return                                       # (what was read before is kept, and it is asked for again)
         current, carried = self.plans, self._carried
+        if fresh:                                        # (in place of the one read before, not added to it)
+            current = {uid: p for uid, p in current.items() if uid in carried}
+            self._waiting = {}
         if before:                                       # (the day before's trains still running after midnight)
             more = onmap.carried_over(before, onmap.now_on_the_day()[0])
             current, carried = {**more, **current}, carried | set(more)
-        self.plans, self._waiting = onmap.add_plans(current, carried, self._waiting, plans)
+        self.plans, self._waiting = onmap.add_plans(      # (with the short-notice trains heard for the day)
+            current, carried, self._waiting, {**plans, **self._vstp.get(self.plans_day, {})})
         self._carried = carried
         self._journeys()
         if bad:
@@ -353,6 +379,19 @@ class LiveFeed(QObject):
             from rstools.naming import plural
             self.stateChanged.emit(f"Timetable read: {plural(len(plans), 'train')} today across Great Britain.")
             self.timetableRead.emit()
+
+    def _fetch_again(self, day, failed: bool) -> None:
+        """When to ask for the day's timetable again: a while after a fetch that failed (a laptop waking before its
+        Wi-Fi), or once that morning's file is out if this one was fetched before it was."""
+        from rstools.livefeed import schedule
+        self._again_at = 0.0
+        if failed:
+            self._again_at = time.time() + RETRY_AFTER[min(self._failed, len(RETRY_AFTER) - 1)]
+            self._failed += 1
+            return
+        self._failed = 0
+        if day is not None and schedule.early(day):
+            self._again_at = schedule.published(day).timestamp()
 
     def _tsr_in(self, live) -> None:
         if live is not self.live:
@@ -373,8 +412,11 @@ class LiveFeed(QObject):
             self.ppm = snap
             self.punctualityChanged.emit()
 
-    def _vstp_in(self, plan, live) -> None:
-        if live is self.live:
+    def _vstp_in(self, plan, live, day=None) -> None:
+        if live is not self.live:
+            return
+        self._vstp.setdefault(day if day is not None else self.plans_day, {})[plan.uid] = plan
+        if day is None or day == self.plans_day:
             from rstools.livefeed import onmap
             self.plans, self._waiting = onmap.add_plans(self.plans, self._carried, self._waiting, {plan.uid: plan})
             self._journeys()
@@ -392,14 +434,19 @@ class LiveFeed(QObject):
         day, live = schedule.today(), self.live
         carried = onmap.carried_over(self.plans, onmap.now_on_the_day()[0])
         self.plans, self._carried, self._waiting, self.plans_day = carried, set(carried), {}, day
+        self._vstp = {d: got for d, got in self._vstp.items() if d is not None and d >= day}
+        self._failed = 0
         self._journeys()
+        self._read_day(live, day)
 
+    def _read_day(self, live, day, fresh: bool = False) -> None:
+        self._again_at = 0.0
         halt = self._halt
 
         def read() -> None:
             from rstools.livefeed import account
             email, password = account.load()
-            self._timetable(email, password, live, day, halt)
+            self._timetable(email, password, live, day, halt, fresh)
         workers.start(read)
 
     def heard(self) -> int:
@@ -438,6 +485,8 @@ class LiveFeed(QObject):
         from rstools.livefeed import onmap, schedule
         if self.plans_day is not None and schedule.today() != self.plans_day:
             self._new_day()
+        elif self._again_at and time.time() >= self._again_at:
+            self._read_day(self.live, self.plans_day, fresh=True)
         if self._carried:
             self.plans, self._carried, self._waiting = onmap.let_go(self.plans, self._carried, self._waiting,
                                                                     onmap.now_on_the_day()[0])
@@ -446,11 +495,12 @@ class LiveFeed(QObject):
             self._keep()
         self.changed.emit()
 
-    def _keep(self) -> None:
-        """The TRUST reports heard since last time, added to the day's file in a helper thread."""
+    def _keep(self) -> Optional[threading.Thread]:
+        """The TRUST reports heard since last time, added to the day's file in a helper thread (which is returned).
+        What cannot be written is given back, to be tried again a minute later."""
         live = self.live
         if live is None:
-            return
+            return None
         rows: List = live.take_movements()
         signalling = live.signalling if live.signalling is not None and live.signalling.dirty else None
         import sys
@@ -460,16 +510,24 @@ class LiveFeed(QObject):
         heard = live.take_recording()
         cancels = live.take_cancels()
         if not rows and signalling is None and not heard and not cancels:
-            return
+            return None
 
         def work() -> None:
-            from rstools.livefeed import account, model, runrecord
+            from rstools.livefeed import account, model, recording, runrecord
             try:
                 if rows:
                     model.keep(rows, days=account.keep_days())
             except OSError as exc:
                 from rstools import errorlog
                 errorlog.note_once("Live trains' times could not be kept", exc)
+                live.give_back(rows, [], [])
+            try:                                  # (before the two-year record, which can take seconds)
+                if heard:
+                    recording.append(heard)
+            except OSError as exc:
+                from rstools import errorlog
+                errorlog.note_once("The train describer recording could not be kept", exc)
+                live.give_back([], [], heard)
             try:                                  # (the two-year record: a day once it has ended)
                 runrecord.add_cancels(cancels)
                 runrecord.add_ended_days()
@@ -478,14 +536,7 @@ class LiveFeed(QObject):
                 errorlog.note_once("The two-year running record could not be added to", exc)
             if signalling is not None:
                 signalling.keep()
-            if heard:
-                from rstools.livefeed import recording
-                try:
-                    recording.append(heard)
-                except OSError as exc:
-                    from rstools import errorlog
-                    errorlog.note_once("The train describer recording could not be kept", exc)
-        workers.start(work)
+        return workers.start(work)
 
 
 __all__ = ["LiveFeed"]

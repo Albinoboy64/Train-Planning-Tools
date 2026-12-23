@@ -24,9 +24,29 @@ def run(fn: Callable, *args, name: str = "the file"):
         return call(fn, *args)
 
 
+def end_with_app() -> None:
+    """In each helper process, as it starts: a thread that waits for the app's process and ends the helper when the
+    app has gone (killed, or crashed). A helper left behind kept the app's files open, and the updater said another
+    copy was open (audit 5). Closing the app ends its helpers itself (rstools.pools)."""
+    parent = multiprocessing.parent_process()
+    if parent is None:
+        return
+    import threading
+    from multiprocessing.connection import wait
+
+    def watch() -> None:
+        try:
+            wait([parent.sentinel])
+        except OSError:
+            return
+        os._exit(1)
+    threading.Thread(target=watch, name="tpt-app-watch", daemon=True).start()
+
+
 def _below_normal() -> None:
-    """In each helper process: run below normal priority, so a long read in the background (a book read on several
-    cores) never makes the PC slow to use."""
+    """In each helper process: end with the app, and run below normal priority, so a long read in the background (a
+    book read on several cores) never makes the PC slow to use."""
+    end_with_app()
     try:
         if sys.platform == "win32":
             import ctypes

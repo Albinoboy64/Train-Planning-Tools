@@ -1,6 +1,7 @@
 """The Qt window's track map (tpt_qt 0.4): a synthetic track diagram page and plan (tests/test_trackmap.py's world),
 shown, played, picked, followed, listed, exported and printed, in the main window and in windows of their own.
 Synthetic data only; skipped where PySide6 is not installed."""
+import json
 import os
 import sys
 
@@ -2619,3 +2620,105 @@ def test_audit5_the_print_dialog_is_freed_after_use(page, monkeypatch):
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     from tpt_qt.widgets import alive
     assert len(made) == 1 and not alive(made[0])
+
+
+def _feed(monkeypatch, tmp_path):
+    """Live switched on with no connection: its state, its timetable's reads noted, not made."""
+    from types import SimpleNamespace
+
+    from rstools.livefeed import model, schedule
+    from tpt_qt.trackmap.live import LiveFeed
+    feed = LiveFeed(None)
+    feed.live = model.LiveState()
+    feed.client = SimpleNamespace(stop=lambda wait: None)
+    feed.plans_day = schedule.today()
+    reads: list = []
+    monkeypatch.setattr(feed, "_timetable", lambda e, p, live, day, halt, fresh=False: reads.append((day, fresh)))
+    return feed, reads
+
+
+def _one_train(uid):
+    from rstools.livefeed import schedule
+    return schedule.Plan(uid, "1A01", "", "", "", [schedule.Call("A", None, 36000, None),
+                                                   schedule.Call("B", 40000, None, None)])
+
+
+def test_audit5_a_timetable_that_could_not_be_fetched_is_asked_for_again(qtbot, tmp_path, monkeypatch):
+    """LIV-5: a fetch that failed at the day change (a laptop waking before its Wi-Fi) was never tried again; and
+    LIV-3: one made before that morning's file is out is fetched again once it is."""
+    import time
+
+    from rstools.livefeed import schedule
+    from tpt_qt import workers
+    feed, reads = _feed(monkeypatch, tmp_path)
+    monkeypatch.setattr(schedule, "early", lambda day, folder=None: False)
+    feed._plans_in({}, feed.live, "Network Rail could not be reached.", set(), feed.plans_day)
+    assert 290 < feed._again_at - time.time() <= 300
+    feed._tick()
+    assert reads == []
+    feed._again_at = time.time() - 1
+    feed._tick()
+    workers.wait()
+    assert reads == [(feed.plans_day, True)] and feed._again_at == 0.0
+    feed._plans_in({"A": _one_train("A")}, feed.live, "", set(), feed.plans_day)
+    assert feed._again_at == 0.0 and set(feed.plans) == {"A"}
+    monkeypatch.setattr(schedule, "early", lambda day, folder=None: True)
+    feed._plans_in({"A": _one_train("A"), "B": _one_train("B")}, feed.live, "", set(), feed.plans_day)
+    assert feed._again_at == schedule.published(feed.plans_day).timestamp()
+    feed._plans_in({"B": _one_train("B")}, feed.live, "", set(), feed.plans_day, {}, True)
+    assert set(feed.plans) == {"B"}                                 # (the new file's, in place of the old one's)
+    feed._plans_in({}, feed.live, "Network Rail could not be reached.", set(), feed.plans_day, {}, True)
+    assert set(feed.plans) == {"B"}                                 # (a failed refetch leaves what was read)
+
+
+def test_audit5_short_notice_trains_for_tomorrow_are_kept_until_then(qtbot, tmp_path, monkeypatch):
+    """LIV-4: a short-notice train heard the day before it runs was thrown away."""
+    import datetime as dt
+
+    from rstools.livefeed import schedule
+    from tpt_qt import workers
+    feed, reads = _feed(monkeypatch, tmp_path)
+    today = feed.plans_day
+    tomorrow = today + dt.timedelta(days=1)
+    loc = [{"location": {"tiploc": {"tiploc_id": t}}, k: at} for t, k, at in (
+        ("BRGHTN", "scheduled_departure_time", "100000"), ("VICTRIC", "scheduled_arrival_time", "110000"))]
+    body = {"VSTPCIFMsgV1": {"schedule": {
+        "transaction_type": "Create", "CIF_train_uid": " 12345", "CIF_stp_indicator": "N",
+        "schedule_start_date": tomorrow.isoformat(), "schedule_end_date": tomorrow.isoformat(),
+        "schedule_days_runs": "1111111", "schedule_segment": [{"signalling_id": "1Z99", "schedule_location": loc}]}}}
+    feed._message("VSTP_ALL", json.dumps(body).encode(), feed.live)
+    qtbot.waitUntil(lambda: bool(feed._vstp))
+    assert feed.plans == {}
+    monkeypatch.setattr(schedule, "today", lambda at=None: tomorrow)
+    feed._tick()
+    workers.wait()
+    assert reads == [(tomorrow, False)]
+    feed._plans_in({"A": _one_train("A")}, feed.live, "", set(), tomorrow)
+    assert sorted(p.headcode for p in feed.plans.values()) == ["1A01", "1Z99"]
+
+
+def test_audit5_the_last_minutes_records_are_kept_as_the_app_closes(qtbot, tmp_path, monkeypatch):
+    """LIV-11: they were kept on a thread that ended with the app; LIV-12: a minute that cannot be written is
+    tried again."""
+    import time
+
+    from rstools.livefeed import model, runrecord
+    feed, _reads = _feed(monkeypatch, tmp_path)
+    monkeypatch.setattr(runrecord, "add_cancels", lambda c: None)
+    monkeypatch.setattr(runrecord, "add_ended_days", lambda: None)
+    kept: list = []
+
+    def slow(rows, days=90):
+        time.sleep(0.3)                  # (the fake disk's own slowness)
+        kept.extend(rows)
+
+    def full(rows, days=90):
+        raise OSError(28, "No space left on device")
+    m = model.Movement("871A23MZ07", "1A23", "BRGHTN", "87001", "arrival", 1765100000, None, 0, "1")
+    feed.live.movements = [m]
+    monkeypatch.setattr(model, "keep", full)
+    feed._keep().join()
+    assert feed.live.movements == [m]
+    monkeypatch.setattr(model, "keep", slow)
+    feed.stop(closing=True)
+    assert kept == [m]

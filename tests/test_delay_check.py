@@ -371,3 +371,19 @@ def test_audit5_a_first_departure_before_midnight_booked_after_it_is_early():
                                                                 hsp.Call("VIC", "0100", "", "0058", "", "")]),
                      {"BRGHTN": "BTN", "VICTRIC": "VIC"})
     assert [q.late for q in got.points] == [-120, -120]
+
+
+def test_audit5_hsps_answers_about_the_last_few_days_are_asked_for_again(tmp_path, monkeypatch):
+    """LIV-17: every answer was kept for good, so a day HSP had not filled in yet stayed empty."""
+    from rstools.livefeed import hsp
+    asked, trains = [], []
+    monkeypatch.setattr(hsp, "services", lambda *a, **k: asked.append(a[5]) or trains)
+    for ago, times in ((2, 2), (10, 2), (30, 1)):
+        day = dt.date.today() - dt.timedelta(ago)
+        asked.clear()
+        p = plan([train("1F23BS", [call("BRGHTN", dep="0700", dep_pub="0700"),
+                                   call("VICTRIC", arr="0800", arr_pub="0800")],
+                        days=(0, 1, 2, 3, 4, 5, 6), start="2020-01-01", end="2099-12-31")])
+        for _again in range(2):
+            D.hsp_days("k", D.choose(p, D.parse_picks("1F23")), [day], folder=str(tmp_path))
+        assert len(asked) == times, ago

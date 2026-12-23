@@ -153,8 +153,8 @@ class Client:
                 sock.close()
             except OSError:
                 pass
-        if self._thread is not None:
-            self._thread.join(wait)
+        if self._thread is not None and sock is not None:    # (still connecting: nothing to wait for; the login
+            self._thread.join(wait)                          # is never sent once stopped)
 
     def _run(self) -> None:
         self.tries = 0
@@ -177,6 +177,12 @@ class Client:
                     return
                 self.on_state(f"Could not connect ({e.strerror or e})" if self.once else
                               f"Connection lost ({e.strerror or e}); trying again" + weekly_break())
+            except Exception as e:                      # noqa: BLE001 - audit 5: any other fault ended the feed's
+                from rstools import errorlog            # thread, with Live still saying Connected
+                errorlog.note_once("Live's connection to the feed failed", e)
+                if self._stop.is_set():
+                    return
+                self.on_state("Could not connect" if self.once else "Connection lost; trying again" + weekly_break())
             finally:
                 self._close()
             if self.once:

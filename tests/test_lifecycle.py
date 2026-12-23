@@ -2,6 +2,7 @@
 complete outputs, never a temporary file; helper processes end at once on Stop, on an error and when the window
 closes; closing the window cancels its timers; old temporary files of this app are tidied at start-up."""
 import os
+import sys
 import threading
 import time
 
@@ -297,3 +298,54 @@ def test_stale_temp_files_are_removed_and_nothing_else(tmp_path):
     assert left == set(keep) | {os.path.basename(new), "~tptabcdefabcdef.tmp"}
     for k in keep:
         assert (tmp_path / k).read_text(encoding="utf-8") == "user data"
+
+
+def test_audit5_a_helper_ends_when_the_app_is_killed():
+    """LIV-7: helper processes outlived an app that was killed, and the updater said another copy was open."""
+    import subprocess
+    code = ("import sys, multiprocessing as mp\n"
+            "from rstools import isolate\n"
+            "import _helper_stands as H\n"
+            "if __name__ == '__main__':\n"
+            "    with isolate.helper('x') as call:\n"
+            "        print(call(H.pid), flush=True)\n"
+            "        call(H.stand)\n")
+    here = os.path.dirname(os.path.abspath(__file__))
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "_helper_stands.py"), "w") as fh:
+            fh.write("import os, time\ndef pid():\n    return os.getpid()\ndef stand():\n    time.sleep(120)\n")
+        app = os.path.join(d, "app.py")
+        with open(app, "w") as fh:
+            fh.write(code)
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join((os.path.dirname(here), d))}
+        proc = subprocess.Popen([sys.executable, app], stdout=subprocess.PIPE, text=True, env=env)
+        helper = int(proc.stdout.readline())
+        proc.kill()
+        proc.wait()
+        proc.stdout.close()
+        end = time.monotonic() + 30
+        while _running(helper) and time.monotonic() < end:
+            time.sleep(0.05)
+        assert not _running(helper)
+
+
+def _running(pid: int) -> bool:
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenProcess.restype = ctypes.c_void_p
+    k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = k32.OpenProcess(0x100000, False, pid)               # SYNCHRONIZE
+    if not handle:
+        return False
+    try:
+        return k32.WaitForSingleObject(handle, 0) == 0x102       # WAIT_TIMEOUT: still running
+    finally:
+        k32.CloseHandle(handle)

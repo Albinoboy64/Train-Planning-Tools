@@ -238,13 +238,12 @@ def reference_rows(path: Optional[str], key: str) -> List[dict]:
     with open(path, "rb") as fh:
         packed = fh.read(2) == bytes((0x1F, 0x8B))     # (gzipped or not, whatever its name says)
     most = limits.get("LIVE_REFERENCE_UNPACKED_MAX_BYTES")
-    text = bytearray()
+    from rstools.fsutil import read_most
     with (gzip.open(path, "rb") if packed else open(path, "rb")) as fh:
-        while chunk := fh.read(1 << 20):            # (read a piece at a time: a planted file that unpacks to far
-            text += chunk                           # more is refused before it fills the memory)
-            if len(text) > most:
-                raise limits.TooLargeError(f"The reference file {os.path.basename(path)} unpacks to more than "
-                                           f"{limits.size_text(most)}, so it was not read.")
+        text = read_most(fh, most)                  # (a planted file that unpacks to far more is refused before
+    if len(text) > most:                            # it fills the memory)
+        raise limits.TooLargeError(f"The reference file {os.path.basename(path)} unpacks to more than "
+                                   f"{limits.size_text(most)}, so it was not read.")
     data = json.loads(text.decode("utf-8", "replace"))
     rows = data.get(key, []) if isinstance(data, dict) else []
     return [r for r in rows if isinstance(r, dict)]
@@ -758,8 +757,8 @@ class LiveState:
         days gone, trains not heard of for FORGET_AFTER. Called by now() and, every minute, by take_movements(),
         so the state does not grow all day while nothing reads it."""
         cut = at - STALE
-        if len(self.actuals) > 2 * len(self.trains) + 100 and cut - self._pruned_at > 60:   # (reports of
-            self._pruned_at = cut                                              # trains long gone, let go)
+        if self.actuals and abs(cut - self._pruned_at) > 60:                   # (reports of trains long gone,
+            self._pruned_at = cut                                              # let go: a day's are 500 MB)
             live = {t.train_id for t in self.trains.values() if t.seen >= cut - 3 * STALE}
             recent = cut + STALE - RECALL_SECS                                 # (kept ones still linkable)
             self.actuals = {k: v for k, v in self.actuals.items()
@@ -796,6 +795,15 @@ class LiveState:
         with self._lock:
             out, self.cancels = self.cancels, []
         return out
+
+    def give_back(self, movements: List[Movement], cancels: List[Cancel], recording: List[str]) -> None:
+        """What could not be kept to disk (a full disk, a file held by a backup), to be tried again with the next
+        minute's: ahead of what has been heard since, and never more than MOST_HELD of each."""
+        with self._lock:
+            self.movements = (movements + self.movements)[-MOST_HELD:]
+            self.cancels = (cancels + self.cancels)[-MOST_HELD:]
+            if self.recording is not None:
+                self.recording = (recording + self.recording)[-MOST_HELD:]
 
     def take_movements(self) -> List[Movement]:
         """The TRUST reports heard since last time. Asked for every minute whatever the window shows, so what is

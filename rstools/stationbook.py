@@ -1097,11 +1097,13 @@ def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", 
     if workers >= 2 and multiprocessing.parent_process() is None:
         from concurrent.futures import ProcessPoolExecutor, as_completed
         from multiprocessing import get_context
+        from rstools.isolate import end_with_app
         log(f"Making {len(entries)} books on {workers} CPU cores...")
         progress(0.02, f"Making {len(entries)} books...")
         try:                                        # one job per station: each helper reads the XML once (cached)
             from rstools.pools import stoppable
-            with stoppable(ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))) as pool:
+            with stoppable(ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"),
+                                               initializer=end_with_app)) as pool:
                 jobs = {pool.submit(_books_job, xml, [e], kw): i for i, e in enumerate(entries)}
                 for fut in as_completed(jobs):
                     done[jobs[fut]] = fut.result()[0]       # each station's own errors are in its result

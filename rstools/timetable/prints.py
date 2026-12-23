@@ -287,10 +287,11 @@ def _pdfium_lines(path: str) -> Optional[List[List[str]]]:
             return None
     from concurrent.futures import ProcessPoolExecutor
     from multiprocessing import get_context
+    from rstools.isolate import end_with_app
     from rstools import cores
     workers = cores.helpers()
     try:
-        pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
+        pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"), initializer=end_with_app)
     except Exception:
         return None
     ok = False
@@ -364,10 +365,12 @@ def _pdf_lines(path: str) -> List[List[str]]:
 def _parallel(reader, path: str, count: int, workers: int) -> Optional[List[List[str]]]:
     from concurrent.futures import ProcessPoolExecutor
     from multiprocessing import get_context
+    from rstools.isolate import end_with_app
     step = -(-count // workers)
     from rstools.pools import stoppable
     try:
-        with stoppable(ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))) as pool:
+        with stoppable(ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"),
+                                           initializer=end_with_app)) as pool:
             parts = [pool.submit(reader, path, a, min(a + step, count)) for a in range(0, count, step)]
             return [page for part in parts for page in part.result()]
     except Exception:                           # helper processes unavailable: read it here instead

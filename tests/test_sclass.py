@@ -472,3 +472,25 @@ def test_live_counts_a_sections_occupation_against_the_trains_just_in_their_bert
     track = [s for s in sig.known("ZZ") if (s.address, s.bit) == (1, 0)]
     assert [(s.meaning.kind, s.meaning.berth, s.meaning.name, s.on) for s in track] == [("track", "0103", "TAB", True)]
     assert ("ZZ", "0103") in sclass.tracks_by_berth(track)
+
+
+def test_audit5_after_a_break_in_the_feed_old_signals_are_not_shown_as_now():
+    """LIV-14: what a signal showed before a break in the feed was drawn as how it is now, and the changes made
+    during the break were learned from as if they had just happened."""
+    s = sclass.Signalling()
+    s.clock = lambda: 1_900_009_000.0
+    s.take("SF", {"area_id": AREA, "address": "00", "data": "01"}, 1_900_000_000.0)
+    s.take("SF", {"area_id": AREA, "address": "00", "data": "03"}, 1_900_000_060.0)
+    assert s.value((AREA, 0, 0)) == 1 and len(s.waiting) == 1
+    s.take("SF", {"area_id": "XX", "address": "00", "data": "00"}, 1_900_000_060.0 + sclass.BREAK + 1)
+    assert s.value((AREA, 0, 0)) is None and not s.waiting and not s.changed
+    s.take("SF", {"area_id": AREA, "address": "00", "data": "00"}, 1_900_000_062.0 + sclass.BREAK)
+    assert s.value((AREA, 0, 0)) == 0 and not s.waiting             # (its first value again, not a change)
+
+
+def test_audit5_a_new_berth_step_clears_only_its_own_areas_meanings():
+    """LIV-18: one step never heard before made every area's meanings be worked out again."""
+    got = sclass.Learner()
+    got._cache = {("AA", 0, 0): None, ("BB", 0, 0): None}
+    got.link("AA", "0001", "0002")
+    assert list(got._cache) == [("BB", 0, 0)]

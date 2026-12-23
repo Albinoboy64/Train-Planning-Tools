@@ -2,6 +2,7 @@
 account kept protected, and the real train times kept day by day. Every message here is made up."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import socket
@@ -11,7 +12,7 @@ import time
 
 import pytest
 
-from rstools.livefeed import model, stomp
+from rstools.livefeed import model, schedule, stomp, tsr
 
 
 # ------------------------------------------------------------------------------------------- a fake feed
@@ -1872,3 +1873,138 @@ def test_a_damaged_minute_in_a_recording_does_not_hide_the_rest_of_the_day(tmp_p
     assert len(times) == len(set(times)) and all(m[1:5] == ("ZZ", "CA", "0101", "0103") for m in got)
     path.write_bytes(a + c)                                                     # (an undamaged day, as before)
     assert [m[0] for m in recording.read([str(path)])] == sorted(at_a | at_c)
+
+
+def test_audit5_reports_of_trains_long_gone_are_let_go_in_a_day_of_many():
+    """LIV-6: they were let go only once there were twice as many as trains held, so a day's stayed: 500 MB."""
+    live = model.LiveState(_ref())
+    start = 1765100000
+    live.clock = lambda: start + 3 * 3600
+    for n in range(40):
+        _trust_to(live, "0003", train_id=f"871A{n:02d}MZ07", loc_stanox="87001", event_type="DEPARTURE",
+                  actual_timestamp=str((start + n) * 1000), planned_timestamp=str((start + n) * 1000),
+                  timetable_variation="0", variation_status="ON TIME")
+    _trust_to(live, "0003", train_id="872B45MZ07", loc_stanox="87001", event_type="DEPARTURE",
+              actual_timestamp=str((start + 3 * 3600) * 1000), planned_timestamp=str((start + 3 * 3600) * 1000),
+              timetable_variation="0", variation_status="ON TIME")
+    assert len(live.take_movements()) == 41
+    assert list(live.actuals) == ["872B45MZ07"]
+
+
+def test_audit5_what_cannot_be_kept_is_given_back():
+    """LIV-12: a minute's reports were lost when the day's file could not be written."""
+    live = model.LiveState(_ref())
+    live.recording = ["b"]
+    live.movements = [_movement(2, 1765100060)]
+    live.give_back([_movement(1, 1765100000)], [], ["a"])
+    assert [m.actual for m in live.take_movements()] == [1765100000, 1765100060] and live.take_recording() == ["a", "b"]
+
+
+def test_audit5_any_fault_in_the_feeds_thread_is_tried_again(monkeypatch):
+    """LIV-9: one that was not a connection error ended the thread, with Live still saying Connected."""
+    from rstools import errorlog
+    said, noted, tries = [], [], []
+    monkeypatch.setattr(errorlog, "note_once", lambda words, exc: noted.append(words))
+    monkeypatch.setattr(stomp, "WAITS", (0,))
+    client = stomp.Client("a", "b", [], lambda t, b: None, said.append)
+
+    def session():
+        tries.append(1)
+        if len(tries) == 2:
+            client._stop.set()
+        raise RuntimeError("odd")
+    monkeypatch.setattr(client, "_session", session)
+    client._run()
+    assert len(tries) == 2 and said == ["Connection lost; trying again" + stomp.weekly_break()] and len(noted) == 2
+
+
+def test_audit5_stopping_while_connecting_waits_for_nothing(monkeypatch):
+    """LIV-13: switching Live off while it was connecting held the window for two seconds."""
+    client = stomp.Client("a", "b", [], lambda t, b: None)
+    gone = threading.Event()
+    monkeypatch.setattr(client, "_open", lambda: gone.wait(20) and None)
+    joined = []
+    client.start()
+    monkeypatch.setattr(client._thread, "join", lambda wait=None: joined.append(wait))
+    client.stop(wait=2.0)
+    gone.set()
+    assert joined == []
+
+
+def _bad_block(path, body: bytes):
+    """A gzip file whose compressed data is damaged: Python raises a bare zlib.error for it."""
+    import gzip
+    raw = bytearray(gzip.compress(body, mtime=0))
+    raw[10] = 0xFF                                          # (a block type there is none of)
+    path.write_bytes(bytes(raw))
+    return str(path)
+
+
+def test_audit5_damaged_gzip_files_are_said_in_words(tmp_path):
+    """LIV-10: a bare zlib.error; for the day's timetable that meant none all day."""
+    from rstools.livefeed import reasons, servicecodes
+    from rstools.network import bplan
+    day = dt.date(2026, 12, 21)
+    _bad_block(tmp_path / "timetable-2026-12-21.json.gz", b'{"day":"x","trains":[]}' * 50)
+    assert schedule.load_day(day, str(tmp_path)) is None
+    bad = _bad_block(tmp_path / "x.gz", b"{}" * 100)
+    with pytest.raises(OSError, match="damaged"):
+        list(schedule.lines_of(bad))
+    with pytest.raises(OSError, match="damaged"):
+        model.reference_rows(bad, "BERTHDATA")
+    with pytest.raises(OSError):
+        servicecodes.read(bad)
+    with pytest.raises(OSError, match="damaged"), bplan.open_geography(bad) as fh:
+        fh.read()
+    assert reasons.names(bad) == {}
+
+
+def test_audit5_a_timetable_fetched_before_it_is_published_is_early(tmp_path):
+    """LIV-3: the file fetched just after midnight is the day before's, and it was kept all day."""
+    day = dt.date(2026, 12, 21)
+    path = schedule.save_day([], day, str(tmp_path))
+    for hour, early in ((0, True), (6, True), (7, False)):
+        at = dt.datetime(2026, 12, 21, hour, 5).timestamp()
+        os.utime(path, (at, at))
+        assert schedule.early(day, str(tmp_path)) is early
+    assert schedule.early(day + dt.timedelta(1), str(tmp_path)) is False           # (none kept)
+
+
+def test_audit5_a_restriction_with_a_bad_date_is_left_out(tmp_path):
+    """LIV-15: a date that was text stopped the whole layer from being drawn."""
+    good = dict(tsr_id="1", route="Sussex", reference="SX/1", start="A", end="B", line="Up", direction="Up",
+                passenger=20, freight=20, valid_from=1765000000.0, valid_to=None, reason="", comments="")
+    held = tsr.Restrictions()
+    held.merge({"Sussex": [good, {**good, "tsr_id": "2", "valid_from": "soon"},
+                           {**good, "tsr_id": "3", "valid_to": [1]}]})
+    assert [r.tsr_id for r in held.now(1765100000.0)] == ["1"]
+    _route, rows = tsr.parse(json.dumps({"r": [{"TSRID": "1", "ValidFromDate": "1e400", "ValidToDate": "9" * 30,
+                                                "PassengerSpeed": "inf"}]}).encode())
+    assert (rows[0].valid_from, rows[0].valid_to, rows[0].passenger) == (None, None, None)
+
+
+def test_audit5_only_one_copy_records_the_train_describers(tmp_path):
+    """LIV-19: two copies of the app with Live on each kept every message."""
+    import subprocess
+    from rstools.livefeed import recording
+    now = 1797000000
+    line = f"{now * 1000}\tXX\tCA\t0001\t0002\t1A23"
+    assert recording.append([line], str(tmp_path), now=now) == 1
+    code = ("import sys; from rstools.livefeed import recording; "
+            f"print(recording.append([sys.argv[2]], sys.argv[1], now={now}))")
+    got = subprocess.run([sys.executable, "-c", code, str(tmp_path), line], capture_output=True, text=True,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if sys.platform == "win32":
+        assert got.stdout.strip() == "0", got.stderr
+    assert recording.append([line], str(tmp_path), now=now) == 1
+
+
+def test_audit5_only_timetables_past_midnight_are_held_for_the_next_day():
+    """LIV-8: the whole of the day before's timetables were held, hundreds of MB."""
+    from rstools.livefeed import onmap
+    plans = [schedule.Plan(uid, "1A01", "", "", "", [schedule.Call("A", None, dep, None),
+                                                     schedule.Call("B", dep + 600, None, None)])
+             for uid, dep in (("day", 36000), ("late", 86000), ("next", 88000))]
+    kept = onmap.past_midnight(plans)
+    assert [p.uid for p in kept] == ["late", "next"]
+    assert set(onmap.carried_over({p.uid: p for p in plans}, 0)) == {p.uid for p in kept}

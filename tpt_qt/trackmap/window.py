@@ -3003,7 +3003,7 @@ class MapPage(QWidget):
         self._warm_stop.set()
         self._rest_timer.stop()
         if self.feed is not None:
-            self.feed.stop()
+            self.feed.stop(closing=True)
         self.playing = False
         self.play_timer.stop()
         self.map.stop(settle=False)

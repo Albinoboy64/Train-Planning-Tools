@@ -54,6 +54,7 @@ NEAR_SURE = 0.15                    # many rows either side of it in its table, 
 NEAR_RIVAL = 0.8                    # ... when no other berth there comes within this share of it
 SECTIONS_EVERY = 60.0               # seconds: the sections' berths are worked out again after this, as heard
 MOST_AREA_COUNTS = 4000             # an area's count of sections occupied is halved once it reaches this
+BREAK = 10 * 60.0                   # with nothing heard from any area for this long, the feed had stopped
 AHEAD_MOST = 5 * 60.0               # the feed's time is never taken as more than this past this PC's clock (one
 #                                     message dated in the future would otherwise empty the steps and stall learning)
 MOST_CHANGES = 400                  # a bit's counts are halved once it has changed this often (relearning)
@@ -138,7 +139,8 @@ class Learner:
         got = self.links.setdefault(area, set())
         if (a, b) not in got and len(got) < MOST_LINKS:
             got.add((a, b))
-            self._cache.clear()
+            for key in [k for k in self._cache if k[0] == area]:    # (this area's meanings only: a step heard in
+                del self._cache[key]                                # one says nothing of another's)
 
     def _partners(self, area: str, guess: str) -> set:
         """The meanings that go with a guess on the same bit by how the railway works: a track circuit of berth Y
@@ -493,8 +495,14 @@ class Signalling:
         self._lock = threading.RLock()
 
     def _heard(self, when: float) -> None:
-        """The feed's time moved on to `when`, but never more than AHEAD_MOST past this PC's clock."""
-        self.latest = max(self.latest, min(when, self.clock() + AHEAD_MOST))
+        """The feed's time moved on to `when`, but never more than AHEAD_MOST past this PC's clock. After a break
+        in the feed longer than BREAK, what was heard before it is not taken as how things are now: a signal is
+        known again once it is heard, and a change across the break is not learned from."""
+        now = min(when, self.clock() + AHEAD_MOST)
+        if self.latest and now - self.latest > BREAK:
+            for held in (self.data, self.changed, self.steps, self.trains, self.waiting, self.sections_waiting):
+                held.clear()
+        self.latest = max(self.latest, now)
 
     def take(self, kind: str, m: dict, when: float) -> None:
         """One S-class message (kind 'SF', 'SG' or 'SH') at the feed's time `when` (seconds since 1970)."""

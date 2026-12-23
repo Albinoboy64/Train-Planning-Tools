@@ -356,10 +356,15 @@ def write_json(path: str, data) -> bool:
 
 def read_most(fh, most: int) -> bytes:
     """Up to most + 1 bytes of an open (often gzip) file, read a megabyte at a time: fh.read(most + 1) would set
-    aside the whole limit in memory first, however small the file. More than `most` back means the file is over."""
+    aside the whole limit in memory first, however small the file. More than `most` back means the file is over. A
+    damaged gzip block is an OSError, as every other damage to one is (Python gives a bare zlib.error)."""
+    import zlib
     out = bytearray()
     while len(out) <= most:
-        chunk = fh.read(min(1 << 20, most + 1 - len(out)))
+        try:
+            chunk = fh.read(min(1 << 20, most + 1 - len(out)))
+        except zlib.error as exc:
+            raise OSError(f"The file is damaged ({exc}).") from None
         if not chunk:
             break
         out += chunk

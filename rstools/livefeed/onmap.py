@@ -525,6 +525,11 @@ def carried_over(plans: Dict[str, Any], t: float) -> Dict[str, Any]:
     return {uid: shifted(p, -DAY) for uid, p in plans.items() if p.calls and p.end - DAY + MATCH_AFTER >= t}
 
 
+def past_midnight(plans: List[Any]) -> List[Any]:
+    """The day's timetables that carried_over can still want after midnight."""
+    return [p for p in plans if p.calls and p.end + MATCH_AFTER >= DAY]
+
+
 def add_plans(plans: Dict[str, Any], carried: Iterable[str], waiting: Dict[str, Any],
               new: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """(timetables to use, timetables waiting) with the new day's timetables `new` added: one whose UID is a train

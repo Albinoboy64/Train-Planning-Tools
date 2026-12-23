@@ -49,13 +49,25 @@ class Restriction:
 def _num(v) -> Optional[int]:
     try:
         return int(float(str(v).strip()))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
 def _when(v) -> Optional[float]:
+    """A time in the feed (milliseconds, or seconds) as seconds since 1970; None for one that is no date."""
     n = _num(v)
-    return n / 1000 if n is not None and n > 10 ** 11 else (float(n) if n is not None else None)
+    if n is None or not 0 <= n < 10 ** 15:
+        return None
+    return n / 1000 if n > 10 ** 11 else float(n)
+
+
+def _sound(r: "Restriction") -> bool:
+    """Whether a restriction read back from a file has the values one is made with (audit 5: a date that was text
+    stopped the whole layer from being drawn)."""
+    texts = (r.tsr_id, r.route, r.reference, r.start, r.end, r.line, r.direction, r.reason, r.comments)
+    return (all(isinstance(v, str) for v in texts)
+            and all(v is None or type(v) is int for v in (r.passenger, r.freight))
+            and all(v is None or type(v) in (int, float) and 0 <= v < 10 ** 12 for v in (r.valid_from, r.valid_to)))
 
 
 OPEN_ENDED = 32503680000.0          # seconds (the year 3000): Network Rail writes an open-ended restriction's end as
@@ -167,7 +179,7 @@ class Restrictions:
             if not isinstance(rows, list) or route in ("routes", "received"):
                 continue
             try:
-                kept = [Restriction(**r) for r in rows if isinstance(r, dict)]
+                kept = [x for x in (Restriction(**r) for r in rows if isinstance(r, dict)) if _sound(x)]
                 at = float(when.get(route, 0.0) or 0.0)
             except (TypeError, ValueError):
                 continue

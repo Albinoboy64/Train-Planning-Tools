@@ -266,6 +266,7 @@ def open_geography(path: str) -> TextIO:
         return open(path, encoding="latin-1", newline="")
     import gzip
     import io
+    import zlib
     most = limits.get("BPLAN_MAX_BYTES")
 
     class _Held(io.RawIOBase):
@@ -277,7 +278,10 @@ def open_geography(path: str) -> TextIO:
             return True
 
         def readinto(self, buf) -> int:
-            got = self.raw.readinto(buf)
+            try:
+                got = self.raw.readinto(buf)
+            except zlib.error as exc:
+                raise OSError(f"The BPLAN file {os.path.basename(path)} is damaged ({exc}).") from None
             self.seen += got
             if self.seen > most:
                 raise OSError(f"The BPLAN file {os.path.basename(path)} unpacks to more than "

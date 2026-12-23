@@ -141,15 +141,19 @@ def _runs_on(s: dict, day: dt.date) -> bool:
 def lines_of(path: str) -> Iterator[dict]:
     """Each JSON object of a feed file (gzipped or not), size-checked; unreadable lines are left out."""
     limits.check_size(path, "LIVE_SCHEDULE_MAX_BYTES", "timetable file")
+    import zlib
     opener = gzip.open if _gzipped(path) else open
-    with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            try:
-                got = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(got, dict):
-                yield got
+    try:
+        with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    got = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
+                if isinstance(got, dict):
+                    yield got
+    except (zlib.error, EOFError):
+        raise OSError("Network Rail's timetable file is damaged, so it will be fetched again.") from None
 
 
 def _gzipped(path: str) -> bool:
@@ -270,6 +274,23 @@ def fetch(email: str, password: str, folder: Optional[str] = None, url: str = ""
         if "refused" in str(exc):
             raise OSError(str(exc) + " The timetable is Network Rail's SCHEDULE feed.") from None
         raise
+
+
+PUBLISHED = 6 * 3600 + 1800         # seconds after midnight (06:30): the day's timetable file is out by then
+
+
+def published(day: dt.date) -> dt.datetime:
+    return dt.datetime.combine(day, dt.time()) + dt.timedelta(seconds=PUBLISHED)
+
+
+def early(day: dt.date, folder: Optional[str] = None) -> bool:
+    """Whether the day's timetable kept was fetched before that morning's file was published, so from the day
+    before's file (audit 5: Live fetched it just after midnight and kept it all day)."""
+    try:
+        fetched = dt.datetime.fromtimestamp(os.path.getmtime(day_path(day, folder)))
+    except (OSError, OverflowError, ValueError):
+        return False
+    return fetched < published(day)
 
 
 def today(at: Optional[float] = None) -> dt.date:

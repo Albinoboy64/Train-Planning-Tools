@@ -192,8 +192,6 @@ def _kept_day(day: str, folder: str) -> Dict[str, Any]:
         from rstools.livefeed import schedule
         with quietgc.held():
             got = {p.uid: p for p in schedule.load_day(dt.date.fromisoformat(day), folder or None) or ()}
-        if len(days) >= 3:
-            days.clear()
         days[day] = got
     return got
 
@@ -231,6 +229,7 @@ def step(job: Job) -> Placed:
             if p is not None:
                 plans[uid] = p
         s["plans"] = plans
+    s.pop("days", None)                  # (the day files read for them: only the timetables in use are held)
     net, placing = s["net"], s["placing"]
     if net is None:
         return Placed([], [], None)
@@ -250,6 +249,9 @@ def step(job: Job) -> Placed:
 
 # ------------------------------------------------------------------------------------------- the window's side
 _SESSIONS = itertools.count(1)
+
+
+SENT_MOST = 500                     # changed timetables sent as they are; more are read from the day's file
 
 
 class Apart:
@@ -283,10 +285,7 @@ class Apart:
         """These timetables are those of the day kept in folder (rstools.livefeed.schedule.load_day): the helper
         reads them there, not sent."""
         self.folder = folder
-        for p in plans:
-            self._kept[id(p)] = (day, p.uid, p)
-        if len(self._kept) > 200_000:                    # (days long gone: let go)
-            self._kept = {k: v for k, v in list(self._kept.items())[-120_000:]}
+        self._kept = {id(p): (day, p.uid, p) for p in plans}       # (the day before's, let go)
 
     def _item(self, uid: str, p: Any) -> Any:
         kept = self._kept.get(id(p))
@@ -316,7 +315,9 @@ class Apart:
                 job.plans = [(uid, self._item(uid, p)) for uid, p in plans.items()]
             else:
                 before = self._plans
-                job.changed = [(uid, self._item(uid, p)) for uid, p in plans.items() if before.get(uid) is not p]
+                new = [(uid, p) for uid, p in plans.items() if before.get(uid) is not p]
+                # (a few are sent themselves: the helper need not read the day's file again for them)
+                job.changed = [(uid, self._item(uid, p)) for uid, p in new] if len(new) > SENT_MOST else new
                 job.dropped = [uid for uid in before if uid not in plans]
             self._plans = plans
         return job

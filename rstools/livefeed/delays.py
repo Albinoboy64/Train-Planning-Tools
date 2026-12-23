@@ -31,6 +31,7 @@ import json
 import os
 import re
 import statistics
+import zlib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
@@ -50,6 +51,7 @@ SECTION_RUNS = 3            # runs a section needs to be listed in Section runni
 PPM_SECONDS = 300
 CASL_SECONDS = 1800
 HSP, LIVE = "HSP", "Live"
+SETTLED_DAYS, EMPTY_DAYS = 3, 14    # days after which HSP's answer is kept for good, and one with no trains is
 
 
 class DelayError(Exception):
@@ -457,7 +459,7 @@ class _Cache:
             with gzip.open(path, "rt", encoding="utf-8") as fh:
                 got = json.load(fh)
             return got if isinstance(got, dict) else {}
-        except (OSError, ValueError, EOFError):
+        except (OSError, ValueError, EOFError, RecursionError, zlib.error):
             return {}
 
     def month(self, ym: str) -> Dict[str, dict]:
@@ -549,12 +551,18 @@ def hsp_days(key: str, versions: Sequence[Version], dates: Sequence[_dt.date],
         progress(0.05 + 0.25 * n / max(1, len(queries)),
                  f"Asking HSP for the trains (query {n + 1:,} of {len(queries):,})...")
         k = "|".join((a, b, kind, t1, t2, d1.isoformat(), d2.isoformat()))
-        got = cache.metrics.get(k)
+        # (HSP fills in a day over the days after it: an answer about the last few, or one with no trains about the
+        # last fortnight, is asked for again, not kept for good; audit 5)
+        age = (today - d2).days
+        got = cache.metrics.get(k) if age > SETTLED_DAYS else None
+        if not got and age <= EMPTY_DAYS:
+            got = None
         if got is None:
             svcs = hsp.services(key, a, b, t1, t2, d1, d2, kind, (), opener, stop)
             got = [[s.ptd, s.pta, s.rids] for s in svcs]
-            cache.metrics[k] = got
-            cache.dirty.add("metrics.json.gz")
+            if age > EMPTY_DAYS or got and age > SETTLED_DAYS:
+                cache.metrics[k] = got
+                cache.dirty.add("metrics.json.gz")
             asked += 1
         trains = want[(a, b, kind)]
         for ptd, _pta, rid_list in got:

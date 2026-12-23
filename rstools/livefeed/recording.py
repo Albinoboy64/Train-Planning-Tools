@@ -45,12 +45,43 @@ def line_of(kind: str, m: dict, when_ms: int) -> str:
     return ""
 
 
+_MUTEXES: Dict[str, int] = {}                   # a folder this process records in -> its Windows mutex
+
+
+def _ours(where: str) -> bool:
+    """Whether this process is the one that records in the folder: the first to ask, until it ends. Two copies of
+    the app with Live on hear the same messages, and each kept them (audit 5: the recording was doubled)."""
+    import sys
+    if sys.platform != "win32":
+        return True
+    key = os.path.normcase(os.path.abspath(where))
+    if key in _MUTEXES:
+        return True
+    import ctypes
+    import hashlib
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    name = "Local\\TrainPlanningTools-td-" + hashlib.sha256(key.encode("utf-8", "replace")).hexdigest()[:24]
+    handle = k32.CreateMutexW(None, 0, name)
+    if not handle:
+        return True                                     # (not known: recorded, as before)
+    if ctypes.get_last_error() == 183:                  # ERROR_ALREADY_EXISTS: another copy has it
+        k32.CloseHandle(handle)
+        return False
+    _MUTEXES[key] = handle                              # (held until this process ends)
+    return True
+
+
 def append(lines: Iterable[str], where: Optional[str] = None, keep_days: int = RECORD_DAYS,
            now: Optional[float] = None) -> int:
     """Add lines to their days' files (by each line's time), and remove days older than `keep_days`; the number
     added."""
     where = where or folder()
     os.makedirs(where, exist_ok=True)
+    if not _ours(where):
+        return 0
     now = now if now is not None else time.time()
     cut = time.strftime("%Y-%m-%d", time.gmtime(max(0.0, now - keep_days * 86400.0)))
     by_day: Dict[str, List[str]] = {}

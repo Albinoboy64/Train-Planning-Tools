@@ -20,6 +20,7 @@ from multiprocessing import get_context
 from typing import Any, Callable, List, Optional, Sequence
 
 from rstools.docexport import ext_for
+from rstools.isolate import end_with_app
 from rstools.naming import clip, compare_name, nonzero, plural
 
 MODES = ("timetables", "print_tt", "list_tt", "prints", "lists", "s4docs", "tprs")
@@ -108,7 +109,7 @@ def _read_jobs(jobs: Sequence[tuple], each: Optional[Callable[[int], None]] = No
     workers = _workers(paths, pdfs)
     if workers:
         try:
-            pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
+            pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"), initializer=end_with_app)
         except Exception:
             pool = None
         if pool is not None and not all(_sendable(reader) for reader, _p in jobs):

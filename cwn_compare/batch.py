@@ -149,6 +149,8 @@ _PROGRESS = None                        # in a helper process: the queue its pai
 
 def _helper_start(progress_q) -> None:
     global _PROGRESS
+    from rstools.isolate import end_with_app
+    end_with_app()
     _PROGRESS = progress_q
 
 

@@ -76,8 +76,9 @@ class Railway:
         nearest of all, the nearest first: a station where several routes run side by side (Clapham Junction) is on
         each of them."""
         key = (p, reach, spread, most)
-        if key in self._near:
-            return self._near[key]
+        kept = self._near.get(key)          # (asked once: another thread can clear them in between)
+        if kept is not None:
+            return kept
         if len(self._near) > 50000:
             self._near.clear()
         best: Dict[int, Tuple[int, float, Point, float]] = {}

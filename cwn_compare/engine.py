@@ -19,6 +19,7 @@ from .model import CWNModel, leave_out_unread, parse_workbook, model_to_dict, mo
 from rstools import pools
 from rstools.cancel import Cancelled, finishing
 from rstools.docexport import ext_for
+from rstools.isolate import end_with_app
 from rstools.naming import plural
 
 from .options import Options, default_name
@@ -216,7 +217,8 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         import multiprocessing
         if multiprocessing.parent_process() is None and _read_apart(opts.original):
             try:
-                executor = ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"))
+                executor = ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"),
+                                               initializer=end_with_app)
                 tracking.enter_context(pools.tracked(executor))
                 pending = executor.submit(load_model, opts.original)
             except Exception:
