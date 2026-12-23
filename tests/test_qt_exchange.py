@@ -189,3 +189,45 @@ def test_deleting_waits_for_an_inbox_check_and_holds_the_next_one(window, qtbot,
     assert started == ["tpt-exchange-delete"]
     watch._deleted(2, "")
     assert not watch.busy and said == ["2 files deleted from GitHub."]
+
+
+def test_open_folder_leaves_the_question_about_deleting_open(window, qtbot, monkeypatch, tmp_path):
+    """UXD-14: Open folder closed the box that asks about deleting from GitHub."""
+    opened, deleted = [], []
+    monkeypatch.setattr("tpt_qt.winhost.open_path", lambda p: opened.append(p) or "")
+    watch = window.exchange_watch
+    monkeypatch.setattr(watch, "delete_fetched", lambda: deleted.append(1))
+    watch.ask_delete(2, str(tmp_path))
+    box = watch.box
+    buttons = {b.text(): b for b in box.buttons()}
+    buttons["Open folder"].click()
+    assert opened == [str(tmp_path)] and watch.box is box and box.isVisible()
+    buttons["Delete from GitHub"].click()
+    assert deleted == [1] and watch.box is None and len(opened) == 1
+
+
+def test_settings_deletes_fetched_files_and_says_the_answers_itself(window, qtbot, monkeypatch):
+    """UXD-14, UXD-10: no other place deleted fetched files, and Check now answered on the window behind Settings."""
+    from tpt_qt.settings_window import AccountsPage
+    monkeypatch.setattr(workers, "start", lambda work, name: None)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a: QMessageBox.StandardButton.Yes))
+    watch = window.exchange_watch
+    page = AccountsPage(window)
+    qtbot.addWidget(page)
+    page.check_exchange()
+    assert page.status.text().startswith("Set up the file exchange first")
+    exchange.save(exchange.Setup(repo="someone/x", side="work", token="k", passphrase="p"))
+    page.delete_fetched()
+    assert page.status.text() == "There are no fetched files to delete from GitHub." and not watch.busy
+    exchange.save(exchange.Setup(repo="someone/x", side="work", token="k", passphrase="p", fetched=[4]))
+    watch.busy = True                                       # (the minute's own check under way: it answers)
+    page.check_exchange()
+    assert page.status.text() == "Looking for files from your other PC..."
+    watch._arrived([], "", True)
+    assert page.status.text() == "Nothing new from your other PC."
+    watch._say("Sent 1 file to your other PC.")             # (not asked for here: left on the main window)
+    assert page.status.text() == "Nothing new from your other PC."
+    page.delete_fetched()
+    assert page.status.text() == "Deleting the fetched files from GitHub..." and watch.busy
+    watch._deleted(1, "")
+    assert page.status.text() == "1 file deleted from GitHub."

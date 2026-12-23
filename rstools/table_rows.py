@@ -6,6 +6,7 @@ The rows are plain text. Before saving, a column that holds numbers is checked, 
 control characters a file cannot hold; a value is never turned into a formula (the CSVs are read as text)."""
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 from typing import Dict, List, Sequence
@@ -17,7 +18,9 @@ Rows = List[Dict[str, str]]
 class Column:
     name: str
     width: int = 120                    # pixels at normal text size
-    number: bool = False                # a whole or decimal number, or blank
+    number: bool = False                # a number, 0 or more, or blank
+    whole: bool = False                 # (a number) with no decimals: seats, vehicles, units
+    needed: bool = False                # never blank
 
 
 def clean(value) -> str:
@@ -25,17 +28,43 @@ def clean(value) -> str:
     return " ".join(str(clean_cell(str(value if value is not None else ""))).split())
 
 
-def problems(columns: Sequence[Column], rows: Rows) -> List[str]:
-    """What stops the rows being saved: a number column holding something else (row numbers from 1)."""
+def _number_problem(value: str, whole: bool) -> str:
+    try:
+        n = float(value)
+    except ValueError:
+        n = math.nan
+    if not math.isfinite(n):
+        return "is not a number"
+    if n < 0:
+        return "is less than 0"
+    return "is not a whole number" if whole and not n.is_integer() else ""
+
+
+def problems(columns: Sequence[Column], rows: Rows, keys: Sequence[str] = ()) -> List[str]:
+    """What stops the rows being saved (row numbers from 1, as the table shows them; a blank row is not saved, so it
+    is passed over): a number column holding something else, a blank cell in a column that is needed, and two rows for
+    the same thing (`keys`: the columns that say what a row is for)."""
     out = []
+    seen: Dict[tuple, List[int]] = {}
     for i, r in enumerate(rows, start=1):
+        values = {c.name: clean(r.get(c.name, "")) for c in columns}
+        if not any(values.values()):
+            continue
         for c in columns:
-            v = clean(r.get(c.name, ""))
-            if c.number and v:
-                try:
-                    float(v)
-                except ValueError:
-                    out.append(f"Row {i}, {c.name}: '{v}' is not a number.")
+            v = values[c.name]
+            if c.needed and not v:
+                out.append(f"Row {i}: {c.name} is blank.")
+            wrong = _number_problem(v, c.whole) if c.number and v else ""
+            if wrong:
+                out.append(f"Row {i}, {c.name}: '{v}' {wrong}.")
+        key = tuple(values.get(k, "").casefold() for k in keys)
+        if key and all(key):
+            seen.setdefault(key, []).append(i)
+    for same in seen.values():
+        if len(same) > 1:
+            what = ", ".join(clean(rows[same[0] - 1].get(k, "")) for k in keys)
+            where = ", ".join(map(str, same[:-1])) + f" and {same[-1]}"
+            out.append(f"{what} is in rows {where}. Keep one of them.")
     return out
 
 

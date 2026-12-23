@@ -13,7 +13,8 @@ train movements and recordings (large, and kept only for days), files fetched ag
 timetables, CORPUS, the weekly files), copies of input files, and the error log.
 
 *Restore from a backup...* brings back all or chosen parts, on this PC or the other one; what it replaces is kept
-beside it as NAME.before-restore first; the app is then closed and opened again, so it reads what was restored."""
+beside it as NAME.before-restore first; the app is then closed and opened again, so it reads what was restored.
+*Undo the last restore...* puts those files back (UNDO, in the data folder, lists what the last restore did)."""
 from __future__ import annotations
 
 import fnmatch
@@ -41,7 +42,9 @@ PARTS: Dict[str, Tuple[str, ...]] = {   # the parts, as Restore offers them, and
     "Running record": ("hsp-cache/running-*.json.gz", "hsp-cache/cancelled-*.jsonl"),
 }
 _PROTECTED = re.compile(rb"dpapi:[^\"']*")
-LEFT_OUT = ("exchange.json", "installed.txt", "*.old", "*.before-restore", "*.tmp*")
+UNDO = "last-restore.json"          # what the last restore replaced and added, for undoing it
+KEPT = ".before-restore"            # the end of the name a replaced file is kept under
+LEFT_OUT = ("exchange.json", "installed.txt", UNDO, "*.old", "*" + KEPT, "*.tmp*")
 
 
 class BackupError(Exception):
@@ -116,14 +119,34 @@ def backups(folder: str) -> List[Tuple[str, str]]:
     return sorted(got, reverse=True)
 
 
+def shown_day(day: str) -> str:
+    """'2026-12-23' (a backup's name) as the window shows a date: '23/12/2026'."""
+    return "/".join(reversed(day.split("-")))
+
+
+def last_text(folder: str) -> str:
+    """'Last backup: 23/12/2026 at 14:05.' ('' when the folder holds none; no time when the file is of another
+    day, as a copied one can be)."""
+    got = backups(folder)
+    if not got:
+        return ""
+    day, path = got[0]
+    try:
+        made = time.localtime(os.path.getmtime(path))
+    except (OSError, ValueError, OverflowError):
+        return f"Last backup: {shown_day(day)}."
+    at = f" at {time.strftime('%H:%M', made)}" if time.strftime("%Y-%m-%d", made) == day else ""
+    return f"Last backup: {shown_day(day)}{at}."
+
+
 def due(folder: str, today: str = "") -> bool:
     today = today or time.strftime("%Y-%m-%d")
     return bool(folder) and not any(day == today for day, _p in backups(folder))
 
 
 def make(folder: str, data_dir: str = "", today: str = "") -> str:
-    """Today's backup made in `folder` (and those past the last KEEP removed): its path. Raises BackupError in
-    plain words."""
+    """Today's backup made in `folder`, in place of one made earlier today (and those past the last KEEP removed): its
+    path. Raises BackupError in plain words."""
     from rstools.branding import settings_dir
     from rstools.fsutil import atomic_path, is_network_path
     data_dir = data_dir or settings_dir()
@@ -202,12 +225,24 @@ def restore(got: Contents, parts: Sequence[str], data_dir: str = "",
     """The chosen parts written back into the data folder (each file it replaces kept beside it as
     NAME.before-restore); how many files. Secrets stay as they are on this PC: a JSON file's protected values and
     secret fields are kept from this PC's own copy. A part of the backup that cannot be read (damaged) raises
-    BackupError; what was already put back stays."""
-    global learning_restored
+    BackupError; what was already put back stays. What was done is noted for undo_restore, a part of it included."""
     from rstools.branding import settings_dir
-    from rstools.fsutil import atomic_path
     data_dir = data_dir or settings_dir()
-    count = 0
+    done = Restored(time.strftime("%Y-%m-%d"), [], [])
+    try:
+        _restore_parts(got, parts, data_dir, done)
+    finally:
+        if done.replaced or done.added:
+            _note_restore(data_dir, done)
+    count = len(done.replaced) + len(done.added)
+    say(f"Restored {count} files.")
+    return count
+
+
+def _restore_parts(got: Contents, parts: Sequence[str], data_dir: str, done: "Restored") -> None:
+    """Each file of the parts put in place, noted in `done` as it goes."""
+    global learning_restored
+    from rstools.fsutil import atomic_path
     with zipfile.ZipFile(got.path) as zf:
         for part in parts:
             for name in got.parts.get(part, []):
@@ -218,19 +253,98 @@ def restore(got: Contents, parts: Sequence[str], data_dir: str = "",
                                       "earlier backup.") from None
                 dest = os.path.join(data_dir, *name.split("/"))
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
-                if os.path.isfile(dest):
+                there = os.path.isfile(dest)
+                if there:
                     data = _keep_secrets(name, data, dest)
-                    keep = dest + ".before-restore"
-                    if os.path.exists(keep):
-                        os.remove(keep)
-                    os.replace(dest, keep)
+                    os.replace(dest, dest + KEPT)
+                    done.replaced.append(name)
                 with atomic_path(dest) as tmp, open(tmp, "xb") as fh:
                     fh.write(data)
-                count += 1
+                if not there:
+                    done.added.append(name)
                 if part == "Learned signalling":
                     learning_restored = True
-        say(f"Restored {count} files.")
-    return count
+
+
+# ------------------------------------------------------------------------------------------------- undoing a restore
+@dataclass
+class Restored:
+    on: str                              # the day of the restore (YYYY-MM-DD)
+    replaced: List[str]                  # paths in the data folder whose own file is kept beside them (KEPT)
+    added: List[str]                     # paths that had no file before
+
+
+def _note_restore(data_dir: str, done: Restored) -> None:
+    from rstools.fsutil import write_json
+    write_json(os.path.join(data_dir, UNDO), {"on": done.on, "replaced": done.replaced, "added": done.added})
+
+
+def last_restore(data_dir: str = "") -> Optional[Restored]:
+    """What the last restore did and can still be undone; None when there is nothing to undo."""
+    from rstools.branding import settings_dir
+    from rstools.fsutil import read_json
+    data_dir = data_dir or settings_dir()
+    try:
+        data = read_json(os.path.join(data_dir, UNDO), "SETTINGS_MAX_BYTES")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    def names(key: str, ending: str) -> List[str]:
+        got = data.get(key)
+        return [n for n in (got if isinstance(got, list) else []) if isinstance(n, str) and _safe(n) and _part_of(n)
+                and os.path.isfile(os.path.join(data_dir, *n.split("/")) + ending)]
+    on = str(data.get("on", ""))
+    out = Restored(on if re.fullmatch(r"\d{4}-\d{2}-\d{2}", on) else "", names("replaced", KEPT), names("added", ""))
+    return out if out.replaced or out.added else None
+
+
+def undo_restore(data_dir: str = "") -> List[str]:
+    """The last restore undone: each file it replaced put back, and each it added taken out of use; what was in their
+    place is kept beside them as NAME.before-restore, so nothing is lost. The files changed. Raises BackupError in
+    plain words when one cannot be moved; the rest can then be undone by asking again."""
+    global learning_restored
+    from rstools.branding import settings_dir
+    from rstools.fsutil import temp_path
+    data_dir = data_dir or settings_dir()
+    left = last_restore(data_dir)
+    done: List[str] = []
+    try:
+        for name in list(left.replaced) if left else []:
+            dest = os.path.join(data_dir, *name.split("/"))
+            aside = temp_path(dest)
+            there = os.path.isfile(dest)
+            if there:
+                os.replace(dest, aside)
+            try:
+                os.replace(dest + KEPT, dest)
+            except OSError:
+                if there:
+                    os.replace(aside, dest)
+                raise
+            if there:
+                os.replace(aside, dest + KEPT)
+            left.replaced.remove(name)                          # type: ignore[union-attr]
+            done.append(name)
+        for name in list(left.added) if left else []:
+            dest = os.path.join(data_dir, *name.split("/"))
+            os.replace(dest, dest + KEPT)
+            left.added.remove(name)                             # type: ignore[union-attr]
+            done.append(name)
+    except OSError as exc:
+        if left is not None:
+            _note_restore(data_dir, left)
+        raise BackupError(f"Not every file could be put back ({exc.strerror or 'a file could not be moved'}). Close "
+                          "any program using the settings folder, then undo the restore again.") from None
+    finally:
+        if any(_part_of(name) == "Learned signalling" for name in done):
+            learning_restored = True                            # (Live trains must not write over what came back)
+    try:
+        os.remove(os.path.join(data_dir, UNDO))
+    except OSError:
+        pass                                                    # (its files have gone: nothing left to undo)
+    return done
 
 
 def _keep_secrets(name: str, data: bytes, dest: str) -> bytes:

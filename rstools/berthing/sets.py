@@ -167,6 +167,16 @@ def rows(operator: str, builtin: bool = False) -> List[Dict[str, str]]:
     return out
 
 
+def problems(table: List[Dict[str, str]]) -> List[str]:
+    """What stops edited rows being saved (row numbers from 1, as the table shows them): a row with no sheet or no
+    berth has no place on the chart (sheets_from_rows would leave it out). Blank rows are passed over."""
+    out = []
+    for i, r in enumerate(table, start=1):
+        if any(_clean(r.get(f, "")) for f in FIELDS):
+            out += [f"Row {i}: {f} is blank." for f in ("Sheet", "Berth") if not _clean(r.get(f, ""))]
+    return out
+
+
 def _from_xml(sheet) -> bool:
     """A sheet made from an XML: its berths carry their own TIPLOCs (not the berth list)."""
     return bool(auto.sheet_tiplocs(sheet) or any(b.tiploc for b in getattr(sheet, "blocks", [])))

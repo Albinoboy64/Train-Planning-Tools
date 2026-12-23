@@ -6,7 +6,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Sequence
 
-from rstools.table_rows import Column, header
+from rstools import table_rows
+from rstools.table_rows import Column, Rows, header
 
 
 @dataclass
@@ -16,6 +17,10 @@ class ListPage:
     default: str                               # the built-in file
     numbers: Sequence[str] = ()
     widths: Dict[str, int] = field(default_factory=dict)
+    keys: Sequence[str] = ()                   # what a row is for: never blank, and one row for each
+    needed: Sequence[str] = ()                 # other columns a row is of no use without
+    decimals: Sequence[str] = ()               # the number columns that may have decimals
+    stays_empty: bool = False                  # saved with no rows it stays so (else the built-in list is used)
 
 
 def page(name: str) -> ListPage:
@@ -26,13 +31,15 @@ def page(name: str) -> ListPage:
                         "capacity reports, berthing charts and station working books. GTR Brand (Southern, Gatwick "
                         "Express, Thameslink or Great Northern) colours its trains on the track map and route pane.",
                         fleet.ensure_user_copy, fleet.DEFAULT_CSV,
-                        [c for c in fleet.COLUMNS if c not in fleet.TEXT_COLUMNS])
+                        [c for c in fleet.COLUMNS if c not in fleet.TEXT_COLUMNS], keys=["Class Name"],
+                        decimals=["Unit Length (metres)"])
     if name == "Depots":
         from rstools.statspack import units
         return ListPage("The depots (TIPLOC, the depot each belongs to and its operator), for unit reports and charts. "
                         "The TIPLOC column holds the location as the XML gives it: a TIPLOC, or a name such as Hornsey "
                         "E.M.U.D. where the XML has no TIPLOC. Sidings, yards and stations where units stable are "
-                        "under Stabling locations.", units.ensure_user_depots, units.DEFAULT_DEPOTS)
+                        "under Stabling locations.", units.ensure_user_depots, units.DEFAULT_DEPOTS,
+                        keys=["TIPLOC"])
     if name == "Stabling locations":
         from rstools.statspack import stabling
         return ListPage("Where units stable overnight that is not a depot: sidings, yards and stations. These never "
@@ -40,22 +47,45 @@ def page(name: str) -> ListPage:
                         "XML gives it: a TIPLOC, or a name where the XML has none. A place found in a run's XML or "
                         "TRENT print that is in neither list is added here automatically (with the file and date it "
                         "was found in); change or remove rows as you like.", stabling.ensure_user_stabling,
-                        stabling.DEFAULT_STABLING, widths={"Found": 200, "Location": 200})
+                        stabling.DEFAULT_STABLING, widths={"Found": 200, "Location": 200},
+                        keys=["TIPLOC"])
     if name == "Track map names":
         from rstools.trackmap import mapnames
         return ListPage("What the track maps call a siding or road where the XML names it differently, such as "
                         "Streatham Hill Shed – UP SIDINGS. A row here replaces the app's own for the same location; "
                         "the user guide (F1) explains road numbers and how to put a road on a track.",
                         mapnames.ensure_user_names, mapnames.DEFAULT_NAMES,
-                        widths={"XML location": 240, "Map label": 240, "Notes": 300})
+                        widths={"XML location": 240, "Map label": 240, "Notes": 300},
+                        keys=["XML location"], stays_empty=True)
     from rstools.statspack import seats
     return ListPage("The corridors and service groups of capacity reports: the stations on the route, the stations a "
                     "train must also call at or pass, and the fleets or headcodes it is limited to.",
                     seats.ensure_user_groups, seats.DEFAULT_GROUPS, ["Minimum route stations"],
-                    {"Route stations": 300, "Name": 260})
+                    {"Route stations": 300, "Name": 260}, keys=["Type", "Name"],
+                    needed=["Route stations"], stays_empty=True)
 
 
 LIST_PAGES = ("Fleet data", "Depots", "Stabling locations", "Corridors", "Track map names")
+
+
+def columns_of(spec: ListPage, user_path: str) -> List[Column]:
+    """A page's columns, with what each may hold."""
+    out = columns(user_path, spec.default, spec.numbers, spec.widths)
+    for c in out:
+        c.whole = c.number and c.name not in spec.decimals
+        c.needed = c.name in spec.keys or c.name in spec.needed
+    return out
+
+
+def problems(spec: ListPage, cols: Sequence[Column], rows: Rows) -> List[str]:
+    """What stops a page's rows being saved (rstools.table_rows.problems)."""
+    return table_rows.problems(cols, rows, spec.keys)
+
+
+def empty_question(name: str) -> str:
+    """Asked before a list with no rows left is saved, where the app then uses its built-in list."""
+    return (f"There are no rows left in {name}, and the app uses its built-in list when yours is empty.\n\nPut the "
+            "built-in list back?")
 
 
 def columns(user_path: str, default_path: str, numbers: Sequence[str] = (),

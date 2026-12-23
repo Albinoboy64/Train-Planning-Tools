@@ -1457,3 +1457,30 @@ def test_helpers_ended_by_the_window_closing_stop_the_read_rather_than_read_in_t
     with pytest.raises(Cancelled):
         engine._read_jobs(jobs)
     assert read_here == []
+
+
+def test_a_cancelled_download_leaves_nothing_behind(tmp_path, monkeypatch):
+    """UXD-13: a download cancelled part way, or as it is about to be unpacked, leaves no file and no folder."""
+    from rstools import updater
+    from rstools.cancel import Cancelled
+    from test_install import app_zip
+    body = app_zip()
+    for stop_at in (0.0, 1.0):
+        for dest in ("TrainPlanningTools-update", "new.zip"):
+            seen = []
+
+            def progress(fraction, stop_at=stop_at, seen=seen):
+                seen.append(fraction)
+                if fraction >= stop_at:
+                    raise Cancelled()
+            serve(monkeypatch, Stream([body[:100], body[100:]]))
+            with pytest.raises(Cancelled):
+                updater.download(_release(asset_size=len(body), digest="sha256:" + sha(body)), str(tmp_path / dest),
+                                 "", progress)
+            assert seen and os.listdir(tmp_path) == [], (stop_at, dest)
+    folder = tmp_path / "TrainPlanningTools-update"
+    (folder / "a").mkdir(parents=True)
+    (tmp_path / "x.zip").write_bytes(b"x")
+    for path in (folder, tmp_path / "x.zip", tmp_path / "gone.zip"):
+        updater.discard(str(path))
+    assert os.listdir(tmp_path) == []

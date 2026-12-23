@@ -256,6 +256,7 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
     if not dest.lower().endswith(".zip"):
         from rstools import install
         try:
+            progress(1.0)                      # (a caller that cancels does so here, before anything is unpacked)
             install.unpack(tmp, dest, limits.get("UPDATE_MAX_BYTES"), limits.get("ZIP_MAX_ENTRIES"))
         except install.InstallError as exc:
             raise UpdateError(str(exc))
@@ -278,6 +279,18 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
     from rstools.fsutil import move_new
     move_new(tmp, dest)                        # in Downloads: never over a file already there
     return dest
+
+
+def discard(path: str) -> None:
+    """A download no longer wanted (cancelled as it finished): the folder it was unpacked to, or its zip, removed."""
+    from rstools import install
+    if os.path.isdir(path):
+        install.remove(path)
+        return
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def signature_state(path: str) -> str:

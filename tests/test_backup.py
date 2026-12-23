@@ -237,3 +237,68 @@ def test_audit5_fuzz_a_json_part_nested_too_deeply_is_restored_as_any_bad_json(t
     assert backup.restore(got, ["Settings and lists"], str(here)) == 1
     assert (here / "settings.json").read_bytes() == deep
     assert (here / "settings.json.before-restore").read_text(encoding="utf-8") == '{"theme": "light"}'
+
+
+def test_a_restore_can_be_undone(tmp_path, monkeypatch):
+    """UXD-15: the only way back from a restore was renaming the .before-restore files by hand."""
+    monkeypatch.setattr(backup, "learning_restored", False)
+    data, out = _data(tmp_path), tmp_path / "b"
+    out.mkdir()
+    got = backup.read(backup.make(str(out), str(data), today="2026-12-16"))
+    (data / "settings.json").write_text('{"theme": "light"}', encoding="utf-8")
+    (data / "fleet.csv").unlink()                                        # (in the backup, not on this PC)
+    assert backup.last_restore(str(data)) is None and backup.undo_restore(str(data)) == []
+    assert backup.restore(got, ["Settings and lists"], str(data)) == 4
+    last = backup.last_restore(str(data))
+    assert "settings.json" in last.replaced and last.added == ["fleet.csv"]
+    assert "last-restore.json" not in [rel for rel, _f in backup.files(str(data))]
+    assert sorted(backup.undo_restore(str(data))) == ["fleet.csv", "livefeed.json", "rules/mine.json", "settings.json"]
+    assert (data / "settings.json").read_text(encoding="utf-8") == '{"theme": "light"}'
+    assert json.loads((data / "settings.json.before-restore").read_text(encoding="utf-8"))["theme"] == "dark"
+    assert not (data / "fleet.csv").exists() and (data / "fleet.csv.before-restore").exists()
+    assert backup.last_restore(str(data)) is None and backup.learning_restored is False
+    assert not [p for p in data.rglob("*.tmp")]
+
+
+def test_a_restore_that_stopped_part_way_can_be_undone(tmp_path, monkeypatch):
+    data, out = _data(tmp_path), tmp_path / "b"
+    out.mkdir()
+    got = backup.read(backup.make(str(out), str(data), today="2026-12-16"))
+    (data / "fleet.csv").write_text("mine", encoding="utf-8")
+    got.parts["Settings and lists"] = ["fleet.csv", "settings.json"]
+    real = backup._keep_secrets
+
+    def stops(name, raw, dest):
+        if name == "settings.json":
+            raise backup.BackupError("Part of the backup is damaged.")
+        return real(name, raw, dest)
+    monkeypatch.setattr(backup, "_keep_secrets", stops)
+    with pytest.raises(backup.BackupError):
+        backup.restore(got, ["Settings and lists"], str(data))
+    assert backup.undo_restore(str(data)) == ["fleet.csv"]
+    assert (data / "fleet.csv").read_text(encoding="utf-8") == "mine"
+
+
+def test_undoing_a_restore_moves_only_files_a_backup_holds(tmp_path):
+    """The note of the last restore is a file anyone can write: a path outside the data folder is not followed."""
+    data = _data(tmp_path)
+    outside = tmp_path / "x.json"
+    outside.write_text("now", encoding="utf-8")
+    (tmp_path / "x.json.before-restore").write_text("other", encoding="utf-8")
+    (data / "last-restore.json").write_text(json.dumps({"on": "x", "replaced": ["../x.json", 3], "added": [
+        "../x.json", "error.log", "exchange.json"]}), encoding="utf-8")
+    assert backup.last_restore(str(data)) is None and backup.undo_restore(str(data)) == []
+    assert outside.read_text(encoding="utf-8") == "now" and (data / "error.log").exists()
+
+
+def test_the_last_backup_is_said_with_a_uk_date(tmp_path):
+    """UXD-8: Settings said 2026-12-23."""
+    data, out = _data(tmp_path), tmp_path / "b"
+    out.mkdir()
+    assert backup.last_text(str(out)) == ""
+    path = backup.make(str(out), str(data))
+    import time
+    now = time.localtime(os.path.getmtime(path))
+    assert backup.last_text(str(out)) == time.strftime("Last backup: %d/%m/%Y at %H:%M.", now)
+    os.rename(path, out / "Train Planning Tools backup 2020-02-03.zip")
+    assert backup.last_text(str(out)) == "Last backup: 03/02/2020."

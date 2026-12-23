@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox, QProgr
                                QVBoxLayout)
 
 from rstools import updater
+from rstools.cancel import Cancelled
 from tpt_qt import APP_TITLE, __version__, theme, workers
 
 TITLE = f"{APP_TITLE} - Check for updates"
@@ -55,14 +56,22 @@ class UpdateWindow(QDialog):
         self.install_button = QPushButton("Download and install")
         self.install_button.setProperty("role", "primary")
         self.install_button.setEnabled(False)
+        self.install_button.hide()                    # (shown only when there is a newer version to download)
+        self.again_button = QPushButton("Try again")
+        self.again_button.setProperty("role", "primary")
+        self.again_button.setToolTip("Check for a newer version again.")
+        self.again_button.hide()
+        self.cancel_button = QPushButton("Cancel download")
+        self.cancel_button.setToolTip("Stop the download. The version you have stays as it is.")
+        self.cancel_button.hide()
         self.page_button = QPushButton("Open release page")
         self.page_button.setToolTip("Open the release's page on GitHub.")
         close = QPushButton("Close")
         buttons.addWidget(self.page_button)
         buttons.addStretch(1)
-        for b in (self.install_button, close):
+        for b in (self.cancel_button, self.again_button, self.install_button, close):
             buttons.addWidget(b)
-        for b in (self.install_button, self.page_button, close):
+        for b in (self.install_button, self.again_button, self.cancel_button, self.page_button, close):
             b.setAutoDefault(False)
         for w in (self.head, self.sub):
             lay.addWidget(w)
@@ -72,30 +81,42 @@ class UpdateWindow(QDialog):
         lay.addWidget(self.bar)
         lay.addLayout(buttons)
         self.install_button.clicked.connect(self.download)
+        self.again_button.clicked.connect(self.check)
+        self.cancel_button.clicked.connect(self.cancel)
         self.page_button.clicked.connect(self.open_page)
         close.clicked.connect(self.close)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"found": self.found, "error": self._then_free(self.failed),
                                                       "progress": self.progress,
+                                                      "cancelled": self._then_free(self.cancelled),
                                                       "downloaded": self._then_free(self.downloaded)}, self)
         self.closed_ = False
+        self._stop = threading.Event()                # (the download under way is to be cancelled)
         self.finished.connect(self._closed)
         if release is not None:
             self.found(release)
         else:
-            token, q = _token(window), self.q
+            self.check()
 
-            def work() -> None:
-                try:
-                    q.put(("found", updater.latest_release(token)))
-                except updater.UpdateError as exc:
-                    q.put(("error", str(exc)))
-                except Exception:                        # anything unexpected still ends the check
-                    from rstools import errorlog
-                    errorlog.write("Update check: " + errorlog.format_exc())
-                    q.put(("error", "Check the internet connection, then try again (Help > Check for updates...). "
-                                    "Details are in the error log."))
-            workers.start(work, "tpt-update-check")
+    def check(self) -> None:
+        """Look for the newest release (on a helper thread), when the window opens and with Try again."""
+        self.again_button.hide()
+        self.head.setText("Checking GitHub for a newer version...")
+        self.sub.setText(f"You have version {__version__}.")
+        self.bar.setRange(0, 0)
+        self.bar.show()
+        token, q = _token(self.window_), self.q
+
+        def work() -> None:
+            try:
+                q.put(("found", updater.latest_release(token)))
+            except updater.UpdateError as exc:
+                q.put(("error", str(exc)))
+            except Exception:                        # anything unexpected still ends the check
+                from rstools import errorlog
+                errorlog.write("Update check: " + errorlog.format_exc())
+                q.put(("error", "Check the internet connection, then press Try again. Details are in the error log."))
+        workers.start(work, "tpt-update-check")
 
     def _closed(self) -> None:
         """Closed: the window is freed (Help > Check for updates... makes a new one), unless its download is still
@@ -123,6 +144,7 @@ class UpdateWindow(QDialog):
             plan = updater.install_plan()             # in place, or saved to Downloads (and why)
             self.install_button.setText(plan.button)
             self.sub.setText(f"You have version {__version__}. {plan.how}")
+            self.install_button.show()
             self.install_button.setEnabled(not _DOWNLOADING.is_set())
             if self.install_button.isEnabled():
                 self.install_button.setFocus()
@@ -138,11 +160,27 @@ class UpdateWindow(QDialog):
         self.bar.setRange(0, 1000)
         self.bar.setValue(0)
         self.bar.hide()
+        self.cancel_button.hide()
         self.head.setText("The download failed" if self.downloading else "Could not check for updates")
+        self.again_button.setVisible(not self.downloading)       # (a failed download: its own button starts it again)
         self.downloading = False
         self.sub.setText(text)
         if self.release is not None and updater.is_newer(self.release.version, __version__):
             self.install_button.setEnabled(not _DOWNLOADING.is_set())
+
+    def cancel(self) -> None:
+        """Cancel download: it ends at its next piece, or once unpacked, and what it brought is removed."""
+        if self.downloading:
+            self._stop.set()
+            self.cancel_button.setEnabled(False)
+            self.sub.setText("Cancelling...")
+
+    def cancelled(self) -> None:
+        self.downloading = False
+        self.cancel_button.hide()
+        if self.release is not None:
+            self.found(self.release)
+        self.sub.setText(f"The download was cancelled. You still have version {__version__}.")
 
     def progress(self, fraction: float) -> None:
         self.bar.setValue(int(max(0.0, min(1.0, fraction)) * 1000))
@@ -157,26 +195,49 @@ class UpdateWindow(QDialog):
         self.install_button.setEnabled(False)
         self.downloading = True
         _DOWNLOADING.set()
+        self.bar.setRange(0, 1000)
+        self.bar.setValue(0)
         self.bar.show()
+        self.cancel_button.setEnabled(True)
+        self.cancel_button.show()
         self.sub.setText("Downloading...")
+        self._stop = stop = threading.Event()
         rel, token, q = self.release, _token(self.window_), self.q
         target = updater.download_target(rel)
         again = f"Check the internet connection, then press {self.install_button.text()} again."
 
+        def step(fraction: float) -> None:
+            if stop.is_set():
+                raise Cancelled()                    # (updater.download then removes what it has so far)
+            q.put(("progress", fraction))
+
         def work() -> None:
+            said: tuple = ("cancelled",)
             try:
-                q.put(("downloaded", updater.download(rel, target, token, lambda f: q.put(("progress", f)))))
+                path = updater.download(rel, target, token, step)
+                if stop.is_set():                    # (cancelled while it was unpacked and checked)
+                    updater.discard(path)
+                else:
+                    said = ("downloaded", path)
+            except Cancelled:
+                pass
             except updater.UpdateError as exc:
-                q.put(("error", str(exc)))
+                said = ("error", str(exc))
             except Exception:
                 from rstools import errorlog
                 errorlog.write("Update download: " + errorlog.format_exc())
-                q.put(("error", f"{again} Details are in the error log."))
+                said = ("error", f"{again} Details are in the error log.")
             finally:
-                _DOWNLOADING.clear()
+                _DOWNLOADING.clear()                 # (before the window hears: its button can start another)
+            q.put(said)
         workers.start(work, "tpt-update-download")
 
     def downloaded(self, path: str) -> None:
+        if self._stop.is_set():                      # (Cancel pressed as the last of it came in)
+            updater.discard(path)
+            self.cancelled()
+            return
+        self.cancel_button.hide()
         self.bar.setValue(1000)
         self.bar.hide()
         self.downloading = False

@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeySequence, QShortcut, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                                QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -109,6 +109,49 @@ def _vcard(title: str) -> Tuple[QGroupBox, QVBoxLayout]:
     return box, lay
 
 
+def _link(text: str, url: str) -> QLabel:
+    """A web address as a link, its address in the tooltip."""
+    link = QLabel(f'<a href="{url}">{text}</a>')
+    link.setToolTip(url)
+    link.setAccessibleName(text)
+    link.setOpenExternalLinks(True)
+    link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+    return link
+
+
+def _stamp(*paths: str) -> tuple:
+    """Each file's time and size: another one later says that something else has written it."""
+    out = []
+    for path in paths:
+        try:
+            st = os.stat(path)
+            out.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append((0, 0))
+    return tuple(out)
+
+
+def _changed_outside(parent: QWidget, name: str) -> str:
+    """A list being saved was changed by something else since it was shown (Excel, usually): 'save' the rows on the
+    page over it, show the 'file' as it is now, or 'cancel'."""
+    box = QMessageBox(QMessageBox.Icon.Warning, TITLE, f"The file behind {name} has changed since it was shown here, "
+                      "for example in Excel.\n\nSave this page's rows in place of those changes, or show the changed "
+                      "list and lose the changes made here?", parent=parent)
+    save = box.addButton("Save this page's rows", QMessageBox.ButtonRole.AcceptRole)
+    show = box.addButton("Show the changed list", QMessageBox.ButtonRole.DestructiveRole)
+    cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(cancel)
+    box.exec()
+    return "save" if box.clickedButton() is save else "file" if box.clickedButton() is show else "cancel"
+
+
+def _refused(parent: QWidget, found: Sequence[str], most: int = 8) -> None:
+    """The rows that stop a list being saved, the first few named."""
+    more = f"\n\n{plural(len(found) - most, 'more problem')} not listed." if len(found) > most else ""
+    QMessageBox.warning(parent, TITLE, "The list was not saved. Put these right first:\n\n"
+                        + "\n".join(found[:most]) + more)
+
+
 def _save_button(slot) -> QPushButton:
     save = QPushButton("Save")
     save.setProperty("role", "primary")
@@ -148,6 +191,7 @@ class GeneralPage(QWidget):
         outputs = card("Outputs")
         out_form = Form(outputs, labels)
         from tpt_qt.widgets import FileBox, open_folder
+        self._root_asking, self._root_refused = False, "?"        # (the folder said No to; "?": none)
         self.output_root = FileBox("Save outputs to", self._recent_folders,
                                    open_folder("Choose the folder to save outputs to"))
         self.output_root.set_text(window.opts.output_root)
@@ -208,17 +252,59 @@ class GeneralPage(QWidget):
                       "the last 7 copies kept. Passwords and keys are never copied.").setMaximumWidth(NOTE_MOST)
         self.backup_note = form.add_note()
         self.backup_note.setAccessibleName("Backup status")
+        self.backup_button = QPushButton("Back up now")
+        self.backup_button.setToolTip("Make today's backup now, in place of one made earlier today.")
+        self.backup_button.clicked.connect(self.back_up_now)
         restore = QPushButton("Restore from a backup...")
         restore.setToolTip("Bring back all or chosen parts of a backup, from this PC or your other one.")
         restore.clicked.connect(self.restore_backup)
-        form.add_full(restore, under_label=True)
+        self.undo_button = QPushButton("Undo the last restore...")
+        self.undo_button.setToolTip("Put back the files the last restore replaced. It asks first.")
+        self.undo_button.clicked.connect(self.undo_restore)
+        row = QWidget()
+        buttons = QHBoxLayout(row)
+        buttons.setContentsMargins(0, 0, 0, 0)
+        for b in (self.backup_button, restore, self.undo_button):
+            buttons.addWidget(b)
+        buttons.addStretch(1)
+        form.add_full(row, under_label=True)
+        watch = getattr(self.window_, "backup_watch", None)
+        if watch is not None:
+            watch.done.connect(self._backed_up)
         self._show_last_backup()
         return box
 
     def _show_last_backup(self) -> None:
+        """The last backup's day and time, or why today's was not made; the buttons that can be used."""
         from rstools import backup
-        got = backup.backups(self.window_.opts.backup_folder)
-        self.backup_note.setText(f"Last backup: {got[0][0]}." if got else "")
+        from tpt_qt.widgets import set_warn
+        folder = (self.window_.opts.backup_folder or "").strip()
+        watch = getattr(self.window_, "backup_watch", None)
+        problem = watch.problem if watch is not None and folder else ""
+        last = backup.last_text(folder)
+        set_warn(self.backup_note, bool(problem))
+        self.backup_note.setText(f"Today's backup was not made. {problem} {last}".strip() if problem else last)
+        self.backup_button.setEnabled(bool(folder))
+        self.undo_button.setEnabled(backup.last_restore() is not None)
+
+    def _backed_up(self, _problem: str) -> None:
+        from tpt_qt.widgets import alive
+        if alive(self):
+            self._show_last_backup()
+
+    def back_up_now(self) -> None:
+        watch = getattr(self.window_, "backup_watch", None)
+        if self._apply_backup() and watch is not None and self.window_.opts.backup_folder:
+            self._backing_up(watch, now=True)
+
+    def _backing_up(self, watch: Any, now: bool = False) -> None:
+        """Today's backup made (when due, or `now`), its result shown here."""
+        from tpt_qt.widgets import set_warn
+        watch.check(now=now)
+        if watch.busy:
+            self.backup_button.setEnabled(False)          # (until it is made: _show_last_backup)
+            set_warn(self.backup_note, False)
+            self.backup_note.setText("Backing up...")
 
     def _apply_backup(self) -> bool:
         from tpt_qt.widgets import set_warn
@@ -238,13 +324,22 @@ class GeneralPage(QWidget):
             return False
         watch = getattr(self.window_, "backup_watch", None)
         if watch is not None:
+            watch.problem = ""                            # (of the folder used before)
             watch.start()
         self._show_last_backup()
+        if watch is not None and folder:
+            self._backing_up(watch)                       # (the first is made at once, so it is seen to work)
         return True
 
     def restore_backup(self) -> None:
         from tpt_qt.backup_ui import restore_dialog
         restore_dialog(self.window_, self)
+        self._show_last_backup()
+
+    def undo_restore(self) -> None:
+        from tpt_qt.backup_ui import undo_dialog
+        undo_dialog(self.window_, self)
+        self._show_last_backup()
 
     def _recent_folders(self) -> List[str]:
         """Folders outputs went to lately (Recent outputs' folders), for the box's list."""
@@ -258,19 +353,38 @@ class GeneralPage(QWidget):
     def _root_typed(self, text: str) -> None:
         """A folder chosen with Browse..., or the box emptied with its clear icon, applies at once; typing applies
         when the box is left (or Enter)."""
+        if text.strip() != self._root_refused:
+            self._root_refused = "?"
         if not typing_in(self.output_root.edit) or not text.strip():
             self._apply_root()
 
     def _apply_root(self) -> bool:
-        """Settings > General's 'Save outputs to': kept when it is blank (Downloads) or a folder on this PC that is
-        there; else the note says why and the folder in use stays."""
-        from rstools.fsutil import check_output_folder
+        """Settings > General's 'Save outputs to': kept when it is blank (Downloads) or a folder on this PC, one that
+        is not there yet once the planner says to make it (as a tool page asks); else the note says why and the
+        folder in use stays."""
+        from rstools.fsutil import check_output_folder, make_output_folder
         from tpt_qt.widgets import set_warn
         folder = self.output_root.text()
         if folder == (self.window_.opts.output_root or "").strip():
+            self._root_refused = "?"
+            set_warn(self.root_note, False)
+            self.root_note.setText("")
             return True
-        verdict, _message = check_output_folder(folder)
+        if self._root_asking or folder == self._root_refused:      # (the question itself takes the box's focus; a
+            return False                                           # folder said No to is not asked about again)
+        verdict, message = check_output_folder(folder)
+        if verdict == "ask":
+            self._root_asking = True
+            try:
+                made = QMessageBox.question(self, TITLE, message) == QMessageBox.StandardButton.Yes
+            finally:
+                self._root_asking = False
+            problem = make_output_folder(folder) if made else ""
+            if problem:
+                QMessageBox.warning(self, TITLE, problem)
+            verdict = "ok" if made and not problem else "refuse"
         if verdict != "ok":
+            self._root_refused = folder
             set_warn(self.root_note, True)
             self.root_note.setText("That folder is not there, or is not on this PC. Choose a folder that exists on "
                                    "this PC, or leave the box empty for Downloads.")
@@ -389,25 +503,20 @@ class AccountsPage(QWidget):
         self.test_button = QPushButton("Test the connection")
         self.test_button.setToolTip("Connect to Network Rail with this account for a moment and say what it answered.")
         self.test_button.clicked.connect(self.test)
-        forget = QPushButton("Forget the account and keys")
-        forget.setToolTip("Remove the saved Network Rail open data account, HSP and Knowledgebase keys, and the file "
-                          "exchange's GitHub keys and passphrase from this PC. The days to keep and the signalling "
-                          "tables stay.")
-        forget.clicked.connect(self.forget)
         row = QWidget()
         buttons = QHBoxLayout(row)
         buttons.setContentsMargins(0, 0, 0, 0)
         buttons.addWidget(self.test_button)
-        buttons.addWidget(forget)
         buttons.addStretch(1)
         form.add_full(row, under_label=True)
         form.add_note(
             "Used by Live trains, which shows real trains now on the track map's network and track diagrams, and by "
             "Help > Data updates, which fetches Network Rail's reference files (SMART and CORPUS) with it. It is your "
-            f"own free Network Rail open data account ({account.SIGN_UP}), with the TD, train movements, VSTP and "
-            "SCHEDULE feeds switched on for it. The password is kept protected for your Windows login and is only sent "
-            "to Network Rail. Network Rail's live feeds connect without encryption, so give this account a password "
-            "you use nowhere else.").setMaximumWidth(NOTE_MOST)
+            "own free Network Rail open data account, with the TD, train movements, VSTP and SCHEDULE feeds switched "
+            "on for it. The password is kept protected for your Windows login and is only sent to Network Rail. "
+            "Network Rail's live feeds connect without encryption, so give this account a password you use nowhere "
+            "else.").setMaximumWidth(NOTE_MOST)
+        form.add_full(_link("Sign up for a Network Rail open data account", account.SIGN_UP), under_label=True)
         from PySide6.QtWidgets import QSpinBox
         self.days = QSpinBox()
         self.days.setRange(1, 3650)
@@ -462,6 +571,7 @@ class AccountsPage(QWidget):
             "Service Performance (HSP). Subscribe to HSP at raildata.org.uk and copy the Consumer key from its API "
             "access page. It is kept protected for your Windows login and is only sent to the Rail Data "
             "Marketplace.").setMaximumWidth(NOTE_MOST)
+        form.add_full(_link("Rail Data Marketplace", account.MARKETPLACE), under_label=True)
         body.addWidget(hsp)
 
         keys = card("Knowledgebase keys")
@@ -488,12 +598,19 @@ class AccountsPage(QWidget):
             "Incidents, Knowledgebase Stations, Knowledgebase National Service Indicator), then copy its address and "
             "Consumer key from the product's pages. The keys are kept the same way as the HSP key."
         ).setMaximumWidth(NOTE_MOST)
+        form.add_full(_link("Rail Data Marketplace", account.MARKETPLACE), under_label=True)
         body.addWidget(keys)
         body.addWidget(self._exchange_card(labels))
         body.addWidget(self._sharing_card(labels))
         body.addStretch(1)
         self.status = _note("")
         self.status.setAccessibleName("Accounts and keys status")
+        forget = QPushButton("Forget the account and keys")      # (every card's, so beside Save and in none of them)
+        forget.setToolTip("Remove the saved Network Rail open data account, HSP and Knowledgebase keys, and the file "
+                          "exchange's GitHub keys and passphrase from this PC. The days to keep and the signalling "
+                          "tables stay.")
+        forget.clicked.connect(self.forget)
+        foot.addWidget(forget, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
         foot.addWidget(self.status, 1)
         save = _save_button(self.save)
         save.setToolTip("Keep the account, the HSP key and the Knowledgebase addresses and keys typed here.")
@@ -507,6 +624,10 @@ class AccountsPage(QWidget):
         self.ex_work.toggled.connect(lambda _on: self._typed())
         self.learn_on.toggled.connect(lambda _on: self._typed())
         self._show_tables()
+        self._asked_exchange = False                    # (Check now or Delete pressed: its answer is shown here)
+        watch = getattr(window, "exchange_watch", None)
+        if watch is not None:
+            watch.said.connect(self._exchange_said)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"state": self._tested}, self)
 
@@ -545,7 +666,16 @@ class AccountsPage(QWidget):
         check = QPushButton("Check now")
         check.setToolTip("Look for files from your other PC now (the app also looks every minute while it is open).")
         check.clicked.connect(self.check_exchange)
-        form.add_full(check, under_label=True)
+        delete = QPushButton("Delete fetched files...")
+        delete.setToolTip("Delete from GitHub the files already fetched to this PC. It asks first.")
+        delete.clicked.connect(self.delete_fetched)
+        row = QWidget()
+        buttons = QHBoxLayout(row)
+        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons.addWidget(check)
+        buttons.addWidget(delete)
+        buttons.addStretch(1)
+        form.add_full(row, under_label=True)
         form.add_note(
             "Sends files between your home and work copies of the app through a private GitHub repository of your "
             "own: Recent outputs > Send to my other PC..., or Send on a tool's Open menu. Each file is encrypted on "
@@ -627,8 +757,32 @@ class AccountsPage(QWidget):
             return
         watch = getattr(self.window_, "exchange_watch", None)
         if watch is not None:
-            watch.check(quiet=False)
-            self.status.setText("Looking for files from your other PC: the window's status line says what was found.")
+            self._ask_exchange("Looking for files from your other PC...", lambda: watch.check(quiet=False))
+
+    def delete_fetched(self) -> None:
+        """The files fetched and kept on GitHub for now, deleted there (the small window that offers it may have
+        been closed)."""
+        from rstools import exchange
+        setup = exchange.load()
+        watch = getattr(self.window_, "exchange_watch", None)
+        if watch is None or not setup.ready() or not setup.fetched:
+            self.status.setText("There are no fetched files to delete from GitHub.")
+            return
+        if sure(self, "Delete the files already fetched from GitHub?\n\nOnly the encrypted copies there are deleted. "
+                      f"The files stay in {exchange.FOLDER} on this PC.", TITLE):
+            self._ask_exchange("Deleting the fetched files from GitHub...", watch.delete_fetched)
+
+    def _ask_exchange(self, text: str, do: Callable[[], None]) -> None:
+        """Something asked of the file exchange, its answer shown here: the main window's status line is behind."""
+        self.status.setText(text)
+        self._asked_exchange = True
+        do()
+
+    def _exchange_said(self, text: str) -> None:
+        from tpt_qt.widgets import alive
+        if alive(self) and self._asked_exchange:
+            self._asked_exchange = False
+            self.status.setText(text)
 
     def _show_tables(self) -> None:
         from rstools.livefeed import sclass
@@ -703,8 +857,14 @@ class AccountsPage(QWidget):
 
     def save(self) -> bool:
         from rstools.livefeed import account
+        from rstools.mapdata.kb import PRODUCTS
         email = self.email.text().strip()
         typed = self.password.text()
+        wrong = account.email_problem(email) or next(filter(None, (
+            account.address_problem(PRODUCTS[p], url.text()) for p, (url, _key) in self.kb_boxes.items())), "")
+        if wrong:
+            self.status.setText(f"Nothing was saved. {wrong}")
+            return False
         try:
             account.save(email, typed if typed else None, self.days.value())
             key = self.hsp_key.text().strip()
@@ -730,7 +890,7 @@ class AccountsPage(QWidget):
                 box.clear()
                 box.setPlaceholderText(SAVED_PLACEHOLDER)
         self.dirty = False
-        self.status.setText("Saved." if email else "Saved. Add your account's email to use Live trains.")
+        self.status.setText(account.saved_text(email, self.password.placeholderText() == SAVED_PLACEHOLDER))
         return True
 
     def forget(self) -> None:
@@ -907,7 +1067,7 @@ class ListPage(QWidget):
         self.window_, self.name = window, name
         self.spec = list_pages.page(name)
         self.path = self.spec.user_copy()
-        self.columns = list_pages.columns(self.path, self.spec.default, self.spec.numbers, self.spec.widths)
+        self.columns = list_pages.columns_of(self.spec, self.path)
         self.dirty = False
         lay, foot = _frame(self, scroll=False)
         lay.setSpacing(theme.GAP)
@@ -954,9 +1114,35 @@ class ListPage(QWidget):
             foot.addWidget(b)
         foot.addStretch(1)
         foot.addWidget(_save_button(self.save))
+        self.show_file()
+
+    def show_file(self) -> None:
+        """The file's rows, as it is now (its own columns too: one added in Excel is kept by the next Save)."""
+        from rstools import list_pages
+        self.stamp = _stamp(self.path)
+        columns = list_pages.columns_of(self.spec, self.path)
+        if [c.name for c in columns] != [c.name for c in self.columns]:
+            self.columns = columns
+            self.model.setColumnCount(len(columns))
+            self.model.setHorizontalHeaderLabels([c.name for c in columns])
         self.load(self._read(self.path))
         if self.problem:
             self.status.setText(self.problem)
+
+    def look_again(self) -> None:
+        """Settings came to the front: a list changed since (in Excel, or by a run that found a new place) is shown
+        as it is now. Rows changed here and not saved stay, and Save then asks."""
+        from rstools import csvfile
+        if self.dirty or _stamp(self.path) == self.stamp or \
+                self.table.state() == QAbstractItemView.State.EditingState:
+            return
+        try:
+            csvfile.read(self.path, what=os.path.basename(self.path))
+        except OSError:
+            return                                       # (still open or half saved: looked at again next time)
+        self.show_file()
+        if not self.problem:
+            self.status.setText("The list was changed outside this page, so it is shown as it is now.")
 
     def _read(self, path: str) -> List[Dict[str, str]]:
         """The list's rows; a list that is there but cannot be read is copied aside first (Save would write the
@@ -1005,14 +1191,15 @@ class ListPage(QWidget):
         """The rows shown (their place in the file), in the order shown."""
         return [self.proxy.mapToSource(self.proxy.index(r, 0)).row() for r in range(self.proxy.rowCount())]
 
-    def rows(self) -> List[Dict[str, str]]:
+    def rows(self, blank: bool = False) -> List[Dict[str, str]]:
+        """The list's rows, those with nothing in them only with `blank` (row numbers are then as shown)."""
         out = []
         for r in range(self.model.rowCount()):
             row = {}
             for c, col in enumerate(self.columns):
                 item = self.model.item(r, c)
                 row[col.name] = item.text() if item else ""
-            if any(v.strip() for v in row.values()):
+            if blank or any(v.strip() for v in row.values()):
                 out.append(row)
         return out
 
@@ -1035,27 +1222,55 @@ class ListPage(QWidget):
         if not sure(self, f"Put {self.name} back to the built-in list?\n\nEvery row you added or changed is lost.",
                     TITLE):
             return
+        self._built_in()
+
+    def _built_in(self) -> bool:
         self.load(self._read(self.spec.default))
         self.dirty = True
-        if self.save():
+        ok = self._write(self.rows())
+        if ok:
             self.status.setText("Back to the built-in list.")
+        return ok
 
     def open_file(self) -> None:
+        """The list in Excel, as saved: changes here are saved or left first, as the one of the two saved last is the
+        one kept. Coming back to Settings shows what Excel saved (look_again)."""
+        if self.dirty:
+            answer = ask_save(self, f"Save the changes to {self.name} first?\n\nExcel opens the list as it was last "
+                                    "saved.", TITLE)
+            if answer == "cancel" or answer == "save" and not self.save():
+                return
+            if answer == "discard":
+                self.show_file()
         self.window_.open_outputs([self.path], force=True)
+        self.status.setText("Save and close the list in Excel before you change it here.")
 
     def save(self) -> bool:
-        from rstools.table_rows import problems, write_csv
+        from rstools import list_pages
         rows = self.rows()
-        found = problems(self.columns, rows)
+        found = list_pages.problems(self.spec, self.columns, self.rows(blank=True))
         if found:
-            QMessageBox.warning(self, TITLE, "\n".join(found[:8]))
+            _refused(self, found)
             return False
+        if not rows and not self.spec.stays_empty:
+            return sure(self, list_pages.empty_question(self.name), TITLE) and self._built_in()
+        if _stamp(self.path) != self.stamp:
+            answer = _changed_outside(self, self.name)
+            if answer == "file":
+                self.show_file()
+            if answer != "save":
+                return False
+        return self._write(rows)
+
+    def _write(self, rows: List[Dict[str, str]]) -> bool:
+        from rstools.table_rows import write_csv
         if os.path.abspath(self.path) == os.path.abspath(self.spec.default) or \
                 not write_csv(self.path, self.columns, rows):
             QMessageBox.warning(self, TITLE, f"{self.name} could not be saved. Close the file if it is open in Excel, "
                                              "check the settings folder can be written to, and try again.")
             return False
         self.dirty = False
+        self.stamp = _stamp(self.path)
         self.status.setText(f"Saved: {self.path}")
         return True
 
@@ -1181,7 +1396,8 @@ class BerthingPage(QWidget):
             hidden += miss
         self.shown.setText(f"Showing {total - hidden:,} of {plural(total, 'row')}" if text else "")
 
-    def rows(self) -> List[Dict[str, str]]:
+    def rows(self, blank: bool = False) -> List[Dict[str, str]]:
+        """The table's rows, those with nothing in them only with `blank` (row numbers are then as shown)."""
         from rstools.berthing import sets
         out = []
         for r in range(self.table.rowCount()):
@@ -1189,18 +1405,53 @@ class BerthingPage(QWidget):
             for c, name in enumerate(sets.FIELDS):
                 item = self.table.item(r, c)
                 row[name] = item.text() if item else ""
-            if any(v.strip() for v in row.values()):
+            if blank or any(v.strip() for v in row.values()):
                 out.append(row)
         return out
 
     def reload(self) -> None:
         from rstools.berthing import sets
+        self.stamp = self._files()
         self.load(sets.rows(self._shown))
         self.dirty = False
         self.info.setText(sets.describe(self._shown))
 
-    def _operator(self) -> None:
+    def _files(self) -> tuple:
+        """The files the rows come from, as they are now: the operator's set and, for SNGX, the berth list."""
+        from rstools.berthing import mapping, sets
+        return _stamp(sets.path(self._shown), *([mapping.user_path()] if self._shown == "SNGX" else []))
+
+    def look_again(self) -> None:
+        """Settings came to the front: rows whose files have changed since (the berth list, in Excel) are shown as
+        they are now, unless some were changed here."""
+        if not self.dirty and not self.job.running and self._files() != self.stamp \
+                and self.table.state() != QAbstractItemView.State.EditingState:
+            self.reload()
+            self.status.setText("The berth list was changed outside this page, so the locations are shown as they "
+                                "are now.")
+
+    def _keep(self) -> bool:
+        """The rows shown saved as their operator's set; False, with what to do said, when they are not."""
         from rstools.berthing import sets
+        found = sets.problems(self.rows(blank=True))
+        if found:
+            _refused(self, found)
+            return False
+        if self._files() != self.stamp:
+            answer = _changed_outside(self, f"the {self._shown} locations")
+            if answer == "file":
+                self.reload()
+            if answer != "save":
+                return False
+        if not sets.save_rows(self._shown, self.rows(), self._source or "edited in Settings"):
+            QMessageBox.warning(self, TITLE, f"The {self._shown} locations could not be saved: the settings folder "
+                                             "cannot be written. Your changes are still on screen. " + FOLDER_NEXT)
+            return False
+        self._source = ""
+        self._tell_stock()
+        return True
+
+    def _operator(self) -> None:
         other, wanted = self._shown, _chosen(self.op)
         if wanted == other:
             return
@@ -1210,13 +1461,10 @@ class BerthingPage(QWidget):
                 _choose(self.op, other)
                 return
             if answer == "save":
-                if not sets.save_rows(other, self.rows(), "edited in Settings"):
-                    QMessageBox.critical(self, TITLE, f"The {other} locations could not be saved: the settings "
-                                                      "folder cannot be written. Your changes are still on screen. "
-                                                      + FOLDER_NEXT)
+                if not self._keep():
                     _choose(self.op, other)
                     return
-                self._tell_stock()
+        self._source = ""
         self._shown = wanted
         self.reload()
 
@@ -1234,16 +1482,10 @@ class BerthingPage(QWidget):
         self.filter()
 
     def save(self) -> bool:
-        from rstools.berthing import sets
-        ok = sets.save_rows(self._shown, self.rows(), self._source or "edited in Settings")
-        self._source = ""
-        if not ok:
-            QMessageBox.warning(self, TITLE, f"The {self._shown} locations could not be saved: the settings folder "
-                                             "cannot be written. " + FOLDER_NEXT)
+        if not self._keep():
             return False
         self.reload()
         self.status.setText("Saved.")
-        self._tell_stock()
         return True
 
     def reset(self) -> None:
@@ -1304,8 +1546,22 @@ class BerthingPage(QWidget):
         self.info.setText(sets.made_text(len(sheets), self._source))
 
     def _berth_list(self) -> None:
+        """The berth list in Excel, as saved: Save here writes these berths' TIPLOCs and codes into it, so changes
+        are saved or left first."""
         from rstools.berthing.mapping import ensure_user_copy
-        self.window_.open_outputs([ensure_user_copy()], force=True)
+        if self.dirty:
+            answer = ask_save(self, f"Save the changes to the {self._shown} locations first?\n\nExcel opens the berth "
+                                    "list as it was last saved.", TITLE)
+            if answer == "cancel" or answer == "save" and not self.save():
+                return
+            if answer == "discard":
+                self.reload()
+        same = self._files() == self.stamp
+        path = ensure_user_copy()
+        if same:
+            self.stamp = self._files()                    # (the list just made from the built-in one: no change)
+        self.window_.open_outputs([path], force=True)
+        self.status.setText("Save and close the berth list in Excel before you change the locations here.")
 
     def _tell_stock(self) -> None:
         """Stock Tools' 'Locations:' line, if its tab is built."""
@@ -1572,12 +1828,7 @@ class RulesPage(QWidget):
         latest, ll = _vcard("Latest rules")
         ll.addWidget(_note("The latest Timetable Planning Rules and Engineering Access Statement are on Network "
                            "Rail's website."))
-        link = QLabel(f'<a href="{rules.RULES_URL}">Network Rail\'s operational rules page</a>')
-        link.setToolTip(rules.RULES_URL)
-        link.setAccessibleName("Network Rail's operational rules page")
-        link.setOpenExternalLinks(True)
-        link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        ll.addWidget(link)
+        ll.addWidget(_link("Network Rail's operational rules page", rules.RULES_URL))
         lay.addWidget(latest)
         lay.addStretch(0)
         self.fill()
@@ -1686,6 +1937,18 @@ class RulesPage(QWidget):
             tab.show_rule_set()
 
 
+def _cannot_open(path: str) -> str:
+    """Why a file chosen cannot be read, in plain words ('' when it opens)."""
+    try:
+        with open(path, "rb"):
+            return ""
+    except FileNotFoundError:
+        why = "it is no longer there. Choose it again."
+    except OSError:
+        why = "it could not be opened. Close it in Word, then try again."
+    return f"{os.path.basename(path)} was not read: {why}"
+
+
 class CrewRulesPage(QWidget):
     """The crew diagram compendium's rules, read into editable lists in the data folder (rstools.crew.compendium):
     read again, open a list or the folder."""
@@ -1715,8 +1978,8 @@ class CrewRulesPage(QWidget):
         bar = QHBoxLayout()
         self.read_button = QPushButton("Read compendiums...")
         self.read_button.setToolTip("Read one or more compendium parts saved as Word (the compendium, its taxi "
-                                    "times, walking times). The lists they give replace the ones kept; walking "
-                                    "times replace only those read from the same kind of file.")
+                                    "times, walking times). The lists they give replace the ones kept from the "
+                                    "same operator; walking times replace only those read from the same kind of file.")
         self.read_button.clicked.connect(self.read)
         self.open_button = QPushButton("Open list in Excel")
         self.open_button.setToolTip("Open the list selected, to check or edit it.")
@@ -1740,8 +2003,11 @@ class CrewRulesPage(QWidget):
         bar.addWidget(self.job)
         lay.addWidget(box, 1)
         self.q = workers.SignalQueue()
-        self.dispatcher = workers.Dispatcher(self.q, {"points": self._pointed, "progress": self.job.step,
-                                                      "stopped": self._points_stopped}, self)
+        self.dispatcher = workers.Dispatcher(self.q, {"points": self._pointed, "read": self._read,
+                                                      "progress": self.job.step, "stopped": self._stopped}, self)
+        self._key = ""                                     # the job under way: "points" or "read"
+        self._next: List[Callable[[], None]] = []          # (prints dropped with a compendium: read after it)
+        self._before = ""                                  # what the job before those said
         self.fill()
 
     def points(self) -> None:
@@ -1752,10 +2018,40 @@ class CrewRulesPage(QWidget):
         self.take_prints(prints)
 
     def take_prints(self, prints: Sequence[str]) -> None:
-        """Crew prints chosen or dropped: the Attune XML to link them to is asked for, then they are read."""
-        xml, _f = QFileDialog.getOpenFileName(self, "The Attune XML to link them to (Cancel: no TIPLOCs)", "",
-                                              dialog_filter("xml"))
-        self.work_out(prints, [xml] if xml else [])
+        """Crew prints chosen or dropped: whether to link them to an Attune XML, and which, is asked, then they are
+        read. Cancel at either leaves them."""
+        B = QMessageBox.StandardButton
+        answer = QMessageBox.question(self, TITLE, "Link the relief points to an Attune XML?\n\nYes: choose the XML "
+                                      "next. No: read the prints without TIPLOCs.", B.Yes | B.No | B.Cancel, B.Yes)
+        xml = ""
+        if answer == B.Yes:
+            xml, _f = QFileDialog.getOpenFileName(self, "The Attune XML to link the relief points to", "",
+                                                  dialog_filter("xml"))
+        if answer == B.No or xml:
+            self.work_out(prints, [xml] if xml else [])
+
+    def _begin(self, text: str, key: str, job: Callable[[Callable[[str], None]], object]) -> None:
+        """One job at a time on a helper thread; another asked for meanwhile follows it."""
+        if self.job.running:
+            self._next.append(lambda: self._begin(text, key, job))
+            return
+        self._key = key
+        for b in (self.read_button, self.points_button):
+            b.setEnabled(False)
+        self.job.begin(self.q, text)
+        workers.run_job(self.q, key, job)
+
+    def _ended(self, said: str) -> None:
+        """A job has ended, with what it says; the next one waiting starts, and says this too when it ends."""
+        self.job.end()
+        said = f"{self._before} {said}".strip()
+        self._before = ""
+        self.status.setText(said)
+        for b in (self.read_button, self.points_button):
+            b.setEnabled(True)
+        if self._next:
+            self._before = said
+            self._next.pop(0)()
 
     def work_out(self, prints: Sequence[str], xmls: Sequence[str]) -> None:
         from rstools.crew import reliefs
@@ -1765,26 +2061,22 @@ class CrewRulesPage(QWidget):
                                                           [os.path.normpath(x) for x in xmls], log)
             reliefs.keep("crew_work", work)
             reliefs.keep("crew_turns", turns)
-            return said, len(reliefs.keep("relief_points", rows)), len(work)
-        self.points_button.setEnabled(False)
-        self.job.begin(self.q, "Reading the crew prints...")
-        workers.run_job(self.q, "points", job)
+            return said, len(reliefs.keep("relief_points", rows)), len(reliefs.only_worked(work))
+        self._begin("Reading the crew prints...", "points", job)
 
-    def _points_stopped(self, *_a) -> None:
-        self.job.end()
-        self.points_button.setEnabled(True)
-        self.status.setText("Stopped: the relief points were not changed.")
+    def _stopped(self, *_a) -> None:
+        self._next.clear()
+        self._ended("Stopped: the relief points were not changed." if self._key == "points" else
+                    "Stopped: the crew rules were not changed.")
 
     def _pointed(self, result, error: str) -> None:
-        self.job.end()
-        self.points_button.setEnabled(True)
         if error:
-            self.status.setText(error)
+            self._ended(error)
             return
         said, n, work = result
         self.fill()
-        self.status.setText(f"{said}. The relief points list has {plural(n, 'row')}; "
-                            f"{plural(work, 'train')} worked kept for the date splits report.")
+        self._ended(f"{said}. The relief points list has {plural(n, 'row')}; "
+                    f"{plural(work, 'train')} worked kept for the date splits report.")
 
     def fill(self) -> None:
         from rstools.crew import compendium
@@ -1829,12 +2121,28 @@ class CrewRulesPage(QWidget):
             self.read_files(files)
 
     def read_files(self, files: Sequence[str]) -> None:
+        """Compendiums read into the lists on a helper thread (a long one takes seconds). A file that has gone or
+        cannot be opened is left out and said in plain words."""
         from rstools.crew import compendium
-        kept, errors = compendium.add([os.path.normpath(p) for p in files])
+        paths = [os.path.normpath(p) for p in files]
+
+        def job(log):
+            log(f"Reading {plural(len(paths), 'compendium')}...")
+            closed = {p: _cannot_open(p) for p in paths}
+            kept, errors = compendium.add([p for p in paths if not closed[p]])
+            return kept, [text for text in closed.values() if text] + list(errors)
+        self._begin("Reading the compendiums...", "read", job)
+
+    def _read(self, result, error: str) -> None:
+        from rstools.crew import compendium
         self.fill()
+        if error:
+            self._ended(error)
+            return
+        kept, errors = result
         said = [f"{compendium.LISTS[k][1].split(':')[0]} ({n})" for k, n in kept.items() if n]
-        self.status.setText((f"Read {plural(len(said), 'list')}: {', '.join(said)}." if said else
-                             "No lists were read.") + (" " + " ".join(errors) if errors else ""))
+        self._ended((f"Read {plural(len(said), 'list')}: {', '.join(said)}." if said else "No lists were read.")
+                    + (" " + " ".join(errors) if errors else ""))
 
 
 class SettingsWindow(QDialog):
@@ -1906,10 +2214,22 @@ class SettingsWindow(QDialog):
                 button.setAutoDefault(False)
                 button.setDefault(False)
         self.stack.setCurrentWidget(self.pages[page])
+        self._look_again()
         self.heading.setText(page)
         items = self.nav.findItems(page, Qt.MatchFlag.MatchExactly)
         if items and self.nav.currentItem() is not items[0]:
             self.nav.setCurrentItem(items[0])
+
+    def _look_again(self) -> None:
+        look = getattr(self.stack.currentWidget(), "look_again", None)
+        if callable(look):
+            look()
+
+    def changeEvent(self, event) -> None:
+        """Back from Excel: the list shown is looked at again."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self._look_again()
 
     def unsaved(self) -> List[str]:
         return [name for name, p in self.pages.items() if getattr(p, "dirty", False)]

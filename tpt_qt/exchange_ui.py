@@ -8,7 +8,7 @@ import os
 import time
 from typing import Any, List, Optional, Sequence
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
 
 from tpt_qt import APP_TITLE, workers
@@ -19,6 +19,8 @@ DELETE_RETRY_MS = 2000          # a delete asked for while the inbox is being ch
 class ExchangeWatch(QObject):
     """The shell's one watcher. start() (again after Settings changes) looks now and then every minute; a check
     already under way is never doubled."""
+
+    said = Signal(str)                               # what the status line says, for Settings (in front of it)
 
     def __init__(self, shell: Any) -> None:
         super().__init__(shell)
@@ -31,6 +33,7 @@ class ExchangeWatch(QObject):
         self.dispatcher = workers.Dispatcher(self.q, {"arrived": self._arrived, "sent": self._sent,
                                                       "deleted": self._deleted, "said": self._say}, self)
         self.busy = False
+        self._asked = False                         # (Check now pressed while busy: answered when that ends)
         self._told: set = set()                     # files left in the inbox, said once a session
         self.box: Optional[QMessageBox] = None
         self._ready, self._ready_at = False, -1e9
@@ -61,10 +64,12 @@ class ExchangeWatch(QObject):
         status = getattr(self.shell, "show_status", None)
         if status is not None:
             status(text)
+        self.said.emit(text)
 
     def check(self, quiet: bool = True) -> None:
         """Look in the inbox (on a helper thread); anything there is fetched and decrypted."""
         if self.busy:
+            self._asked = self._asked or not quiet
             return
         from rstools import exchange
         from rstools.livefeed import sharing
@@ -109,6 +114,7 @@ class ExchangeWatch(QObject):
         """`problem`: the check failed (shown only when asked for); `files_left`: files in the inbox that could not
         be fetched or opened (shown once a session, as the rest still arrive)."""
         self.busy = False
+        quiet, self._asked = quiet and not self._asked, False
         from rstools import errorlog
         from rstools.exchange import ExchangeError
         for text in (problem, files_left):
@@ -136,8 +142,9 @@ class ExchangeWatch(QObject):
         self.ask_delete(len(paths), folder)
 
     def ask_delete(self, count: int, folder: str) -> None:
-        """A small window (not blocking the app): open the folder, delete the files from GitHub, or keep them there
-        for now (they are not fetched again; the next arrival asks again)."""
+        """A small window (not blocking the app): open the folder (the window stays), delete the files from GitHub, or
+        keep them there for now (they are not fetched again; the next arrival asks again, and Settings > Accounts and
+        keys deletes them at any time)."""
         from rstools.naming import plural
         if self.box is not None:
             self.box.close()
@@ -150,12 +157,16 @@ class ExchangeWatch(QObject):
         box.addButton("Keep for now", QMessageBox.ButtonRole.RejectRole)
         box.setModal(False)
 
+        def show_folder() -> None:
+            from tpt_qt.winhost import open_path
+            problem = open_path(folder)
+            if problem:
+                self._say(problem)
+        opener.clicked.disconnect()                  # (else the box closes, as it does for every button of its own)
+        opener.clicked.connect(show_folder)
+
         def done(_result: int) -> None:
-            clicked = box.clickedButton()
-            if clicked is opener:
-                from tpt_qt.winhost import open_path
-                open_path(folder)
-            elif clicked is delete:
+            if box.clickedButton() is delete:
                 self.delete_fetched()
             self.box = None
         box.finished.connect(done)
@@ -193,7 +204,11 @@ class ExchangeWatch(QObject):
     def _deleted(self, count: int, problem: str) -> None:
         self.busy = False
         from rstools.naming import plural
-        self._say(problem or f"{plural(count, 'file')} deleted from GitHub.")
+        self._say(problem or (f"{plural(count, 'file')} deleted from GitHub." if count else
+                              "None of the files already fetched were left on GitHub."))
+        if self._asked:
+            self._asked = False
+            self.check(quiet=False)
 
     # ------------------------------------------------------------------------------------------------- sending
     def send(self, paths: Sequence[str], parent: Optional[QWidget] = None) -> bool:

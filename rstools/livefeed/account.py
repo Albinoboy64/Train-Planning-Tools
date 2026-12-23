@@ -5,11 +5,39 @@ train times to keep (Settings > Accounts and keys)."""
 from __future__ import annotations
 
 import os
+import re
 from typing import Optional, Tuple
 
 FILE = "livefeed.json"
 KEEP_DAYS = 90                      # days of real train times kept, unless Settings says otherwise
 SIGN_UP = "https://publicdatafeeds.networkrail.co.uk/"
+MARKETPLACE = "https://raildata.org.uk/"      # the Rail Data Marketplace (HSP and the Knowledgebase feeds)
+
+
+def email_problem(text: str) -> str:
+    """Why this is not an email address ('' when it is one, or blank: no account)."""
+    text = (text or "").strip()
+    if not text or re.fullmatch(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+", text):
+        return ""
+    return f"'{text}' is not an email address. Type the one your Network Rail open data account uses."
+
+
+def address_problem(name: str, text: str) -> str:
+    """Why a feed's address cannot be used ('' when it can, or is blank)."""
+    text = (text or "").strip()
+    if not text or re.fullmatch(r"https://[^/\s.]+(\.[^/\s.]+)+(/\S*)?", text, re.I):
+        return ""
+    return f"The address for {name} must be a web address starting with https://. Copy it from the product's page."
+
+
+def saved_text(email: str, password: bool) -> str:
+    """What Settings says once the page is saved: what Live trains still needs when only half the account is given
+    (someone who keeps only an HSP key has none, and is asked for nothing)."""
+    if email and not password:
+        return "Saved. Live trains also needs the account's password."
+    if password and not email:
+        return "Saved. Live trains also needs the account's email."
+    return "Saved."
 
 
 def _protect(password: str) -> str:
