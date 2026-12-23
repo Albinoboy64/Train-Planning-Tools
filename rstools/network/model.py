@@ -364,12 +364,13 @@ def _draw_lines(net: Network, routes: Sequence, way: Callable[[str, str], Option
     """The lines trains run along between placed points: each one's traffic and its way along the rails."""
     seen = set()
     for r in routes:
+        again = from_the_day_before(r)
         placed = [p.loc for p in r.points if p.loc in net.places]
         for a, b in zip(placed, placed[1:]):
             if a == b:
                 continue
             key = (a, b) if a < b else (b, a)
-            net.traffic[key] += 1
+            net.traffic[key] += not again               # (the day before's trains are counted on their own day)
             if key in seen:
                 continue
             run = way(*key)
@@ -720,6 +721,8 @@ def busiest_hours(net: Network) -> Dict[Tuple[str, str], int]:
     """Each line's trains in its busiest hour of the day (both ways together), by when they leave its first end."""
     hours: Dict[Tuple[str, str], Counter] = {}
     for r in net.routes:
+        if from_the_day_before(r):                       # (counted on its own day)
+            continue
         placed = [p for p in r.points if p.loc in net.places]
         for p, q in zip(placed, placed[1:]):
             if p.loc == q.loc:

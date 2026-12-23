@@ -77,10 +77,12 @@ def passing(routes: Sequence, a: str, b: str, names: Dict[str, str], fleet, star
             day: Optional[int] = None) -> List[Passing]:
     """Each train running from a to b or from b to a (in that order along its way, the first of each) that passes
     the first of the two between `start` and `end` (seconds; a train past midnight counts at its own time), on
-    `day` when given, with its seats."""
+    `day` when given, with its seats. A train of the day before still running after midnight is left out: the network
+    holds it beside the day's own trains, and it is counted on its own day."""
+    from rstools.network.model import from_the_day_before
     out: List[Passing] = []
     for r in routes:
-        if day is not None and hasattr(r, "runs") and not r.runs(day):
+        if day is not None and hasattr(r, "runs") and not r.runs(day) or from_the_day_before(r):
             continue
         ia, ib = _at(r, a), _at(r, b)
         if not ia or not ib:
@@ -111,9 +113,13 @@ def by_hour(rows: Sequence[Passing]) -> List[Hour]:
 def line_seats(routes: Sequence, places: Mapping[str, object], fleet, start: int = 0, end: int = DAY
                ) -> Dict[Tuple[str, str], int]:
     """Each line of the network (a pair of TIPLOCs next to each other on a train's way, both in `places`), the seats
-    of the trains running along it, both ways, between `start` and `end`."""
+    of the trains running along it, both ways, between `start` and `end` (the day before's still running left out, as in
+    `passing`)."""
+    from rstools.network.model import from_the_day_before
     out: Dict[Tuple[str, str], int] = {}
     for r in routes:
+        if from_the_day_before(r):
+            continue
         seats = None
         placed = [p for p in r.points if p.loc in places]
         for p, q in zip(placed, placed[1:]):

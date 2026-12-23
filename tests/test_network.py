@@ -338,6 +338,14 @@ def test_a_places_details_count_a_train_from_the_day_before_once():
     assert beta["First and last"] == "08:11 and 23:52"
     assert dict(model.place_details(net, "CCC", clock=clock_day))["First and last"] == "08:23 and 00:20 +1"
     assert len(model.trains_at(net, 600)) == 1                  # (the copy is still drawn on its way after midnight)
+    # 5.0.32: the lines' widths, their busiest hours and the seats on a stretch counted the copy as well
+    from rstools.mapdata import seats
+    assert net.traffic == plain.traffic and set(net.lines) == set(plain.lines)
+    assert model.busiest_hours(net) == model.busiest_hours(plain) and set(model.busiest_hours(net).values()) == {1}
+    for a, b in (("AAA", "BBB"), ("BBB", "CCC"), ("AAA", "CCC")):
+        assert [(h.hour, h.trains) for h in seats.by_hour(seats.passing(net.routes, a, b, {}, None))] == \
+            [(8, 1), (23, 1)], (a, b)
+    assert seats.line_seats([carried], net.places, None) == {}
 
 
 def test_mileages_between_a_routes_ends_are_taken_from_its_posts():

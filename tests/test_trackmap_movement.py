@@ -300,9 +300,9 @@ def test_a_trains_seats_and_those_on_a_stretch_each_hour():
     info = SimpleNamespace(first=20, standard=200, standing=100)
     fleet = {"377/4": info}
     pt = lambda loc, t: SimpleNamespace(loc=loc, name=loc.title(), time=t, first=t)
-    up = SimpleNamespace(train="1A00XX", unit_fleets=["377/4", "377/4"], fleets=["377/4"], runs=lambda d: True,
-                         points=[pt("AAA", 7 * 3600), pt("BBB", 7 * 3600 + 600)])
-    down = SimpleNamespace(train="1B00XX", unit_fleets=["999"], fleets=["999"], runs=lambda d: True,
+    up = SimpleNamespace(train="1A00XX", start=7 * 3600, unit_fleets=["377/4", "377/4"], fleets=["377/4"],
+                         runs=lambda d: True, points=[pt("AAA", 7 * 3600), pt("BBB", 7 * 3600 + 600)])
+    down = SimpleNamespace(train="1B00XX", start=8 * 3600, unit_fleets=["999"], fleets=["999"], runs=lambda d: True,
                            points=[pt("BBB", 8 * 3600), pt("AAA", 8 * 3600 + 600)])
     s = seats.train_seats(up, fleet)
     assert (s.seats, s.standing, s.units, s.unknown) == (440, 200, 2, [])
