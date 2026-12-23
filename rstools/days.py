@@ -41,6 +41,17 @@ def days_of_tokens(tokens: List[str]) -> Set[int]:
     return {TOKEN_DAY[t.lower()] for t in tokens}
 
 
+def days_in_order(code: str) -> List[int]:
+    """The days (0 = Monday) of day letters run together, in the order they are written: 'TWThF' -> [1, 2, 3, 4],
+    'FS' -> [4, 5], 'SSu' -> [5, 6]. [] when `code` is anything else, names a day twice, or ends in a letter that is
+    not a day ('SX' and 'MO' are days_of_code's)."""
+    tokens = _TOKENS.findall(code.strip())
+    if not tokens or "".join(tokens).lower() != code.strip().lower():
+        return []
+    days = [TOKEN_DAY[t.lower()] for t in tokens]
+    return days if len(set(days)) == len(days) else []
+
+
 def days_of_code(code: str) -> Set[int]:
     """Weekdays (0 = Monday) covered by a days-run code such as WO, ThO, SX, MSX, FSX, Su, MTWThF.
 

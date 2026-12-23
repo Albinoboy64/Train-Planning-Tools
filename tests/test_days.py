@@ -50,3 +50,35 @@ def test_audit5_a_key_to_the_day_codes_on_the_cover_does_not_widen_the_days():
     key = "SO \u2013 Saturdays only SX - Saturdays excepted SuO = Sundays only"
     assert cover(f"Mondays to Fridays {key}") == set(range(5))
     assert cover("Brighton CWN \u2013 Saturdays only") == {5}
+
+
+def test_new3_one_day_code_explained_on_the_cover_is_the_cwns_own_name():
+    """(5.0.30, NEW-3) 'SO – Saturdays only' alone on a Saturday CWN's cover was taken as a key to the day codes
+    (STK-25), so its days were assumed: all seven."""
+    from cwn_compare.days import coverage
+    from cwn_compare.model import Block, CWNModel, SheetModel
+
+    def cover(text, *days):
+        blocks = [Block("BTN", f"1A0{i}", f"1A0{i}", d, False, i, i, {}, {}, [], [], [], [], [])
+                  for i, d in enumerate(days)]
+        sheets = {"BTN": SheetModel("BTN", "BTN", 2, {}, 15, blocks)} if blocks else {}
+        return coverage(CWNModel(sheets, [], [], text))
+    assert cover("SO \u2013 Saturdays only") == ({5}, False)
+    assert cover("Carriage Working Notice SO - Saturdays only 12/12/26 To 15/05/27", "") == ({5}, False)
+    assert cover("SuO = Sundays only SuO = Sundays only") == ({6}, False)       # (said again above each tab)
+    assert cover("FSX \u2013 Fridays and Saturdays excepted", "", "MO") == ({0, 1, 2, 3}, False)
+    # a key still says nothing: several codes, or one code beside trains on other days
+    assert cover("SX = Saturdays excepted SO = Saturdays only") == (set(range(7)), True)
+    assert cover("SO \u2013 Saturdays only", "", "MO", "FO") == (set(range(5)), True)
+    assert cover("Mondays to Fridays SO \u2013 Saturdays only", "") == (set(range(5)), False)
+
+
+def test_day_letters_run_together_are_read_in_the_order_written():
+    """TT-1: Section 4 writes a window's days as letters run together ('0105 TWThF to 0455 TWThF', 'FS to FS');
+    each day is named, in order, so the first list's days pair with the second's."""
+    assert D.days_in_order("TWThF") == [1, 2, 3, 4] and D.days_in_order("MTWTHF") == [0, 1, 2, 3, 4]
+    assert D.days_in_order("FS") == [4, 5] and D.days_in_order("SSu") == [5, 6] and D.days_in_order("SuM") == [6, 0]
+    assert D.days_in_order("TTh") == [1, 3] and D.days_in_order(" WF ") == [2, 4] and D.days_in_order("Th") == [3]
+    # not day letters alone: a code with O or X (days_of_code's), a word, a day named twice
+    for code in ("SX", "MO", "pts", "Down", "TWHFSa", "SS", ""):
+        assert D.days_in_order(code) == [], code

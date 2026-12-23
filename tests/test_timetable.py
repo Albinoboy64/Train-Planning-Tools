@@ -755,10 +755,10 @@ def test_section4_built_in_rule_set(monkeypatch, tmp_path):
     sets = rules.list_sets()
     assert [(s["name"], s["active"], s["built_in"]) for s in sets] == [(rules.BUILT_IN_S4, True, True)]
     b = sets[0]
-    assert (b["possessions"], b["sections"], b["from"], b["to"]) == (5818, 706, "2026-12-13", "2027-12-11")
+    assert (b["possessions"], b["sections"], b["from"], b["to"]) == (6448, 710, "2026-12-13", "2027-12-11")
     assert len(b["files"]) == 5 and all(f.startswith("2027 EAS V4 S4") for f in b["files"])
     st = rules.load_set()
-    assert len(st.possessions) == 5818
+    assert len(st.possessions) == 6448
     routes = {p.route for p in st.possessions}
     assert "SO110 VICTORIA EASTERN TO RAMSGATE" in routes and "EA1110 THORPE-LE-SOKEN TO WALTON-ON-NAZE" in routes
     assert not [r for r in routes if re.search("[a-z]", r)]          # no notes or remarks caught in a title
@@ -771,7 +771,7 @@ def test_section4_built_in_rule_set(monkeypatch, tmp_path):
     rules.add_section4_set("EAS 2028 v1", ["/x/KS.pdf"])
     assert rules.active_set_info()["name"] == "EAS 2028 v1" and len(rules.load_set().possessions) == 1
     rules.use_set(rules.BUILT_IN_S4)
-    assert rules.active_set_info()["built_in"] and len(rules.load_set().possessions) == 5818
+    assert rules.active_set_info()["built_in"] and len(rules.load_set().possessions) == 6448
     rules.remove_set(rules.BUILT_IN_S4)
     assert rules.BUILT_IN_S4 in [s["name"] for s in rules.list_sets()]
     rules.use_set("EAS 2028 v1")
@@ -1517,7 +1517,7 @@ def test_section4_yearless_remark_dates_and_times_in_remarks():
     """TEST-13 (HIGH-04, LOW-68): a January-only possession is a clash for a train from December to May, and a
     time in a remark ('Not before 23.30') is not read as a date."""
     from rstools.timetable import s4remarks as R
-    t = R.TrainView("1A01", [], dt.date(2026, 12, 13), dt.date(2027, 5, 15), 0, lambda hc: None)
+    t = R.TrainView("1A01", [], dt.date(2026, 12, 13), dt.date(2027, 5, 15), 0, lambda hc, near: None)
     rules = R.parse_remarks("Possession only 01/01 to 31/01")
     assert R._date_outcome(rules, t)[0] == R.CHECK                     # not 'exempt': it runs in January 2027
     june = R.parse_remarks("Possession only 20/06 to 30/06")
@@ -1624,7 +1624,7 @@ def test_batch1_follow_ups_dates_scope_windows_and_cells(tmp_path):
     from rstools.timetable.compare import compare_timetables
     from rstools.timetable.parse import Event, Timetable, TTrain
     from rstools.timetable.section4 import parse_windows
-    one_day = R.TrainView("1A01", [], dt.date(2027, 1, 2), dt.date(2027, 1, 2), 0, lambda hc: None)
+    one_day = R.TrainView("1A01", [], dt.date(2027, 1, 2), dt.date(2027, 1, 2), 0, lambda hc, near: None)
     assert R._date_outcome(R.parse_remarks("Not 02/01"), one_day)[0] == R.EXEMPT
     assert R._date_outcome(R.parse_remarks("Not 02/01/2026"), one_day)[0] == R.CHECK
 
@@ -1802,3 +1802,128 @@ def test_audit5_december_change_is_the_sunday_after_the_second_saturday():
                                                                       date(2027, 5, 16)]
     assert rules.timetable_of(date(2030, 12, 14)) == "MAY30" and rules.timetable_of(date(2030, 12, 15)) == "DEC30"
     assert naming.timetable_of(["08/12/2030"]) == "MAY30" and naming.timetable_of(["15/12/2024"]) == "DEC24"
+
+
+def _s4_plan(path, trains):
+    """A made-up Attune XML of trains between Alpha (AAA) and Beta Jn (BBB): (ID, from, time, to, time[, days])."""
+    from rstools import stationbook as SB
+
+    def tr(tid, a, t1, b, t2, days="NNYYYYYNN"):
+        return (f'<train id="{tid}" daysRun="{days}" planType="L" validFrom="2026-12-13" validUntil="2027-05-15">'
+                f'<leg origin="{a}" dep="{t1}" dest="{b}" arr="{t2}" depPlat="1" arrPlat="1"/></train>')
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write('<diagramExchange xmlns="http://www.tracsis.com/TTVP_Interface" version="1.0" plantype="L" '
+                 'startdate="2026-12-13" enddate="2027-05-15"><trainList>' + "".join(tr(*t) for t in trains)
+                 + '</trainList><locationList><location tiploc="AAA" longDesc="Alpha"/>'
+                 '<location tiploc="BBB" longDesc="Beta Jn"/></locationList></diagramExchange>')
+    return SB.read_plan(str(path))
+
+
+def _s4_poss(number, windows, remarks=""):
+    from datetime import date
+    from rstools.timetable import section4 as S4
+    per = S4.Period("Periods A and B", date(2026, 12, 13), date(2027, 2, 14))
+    return S4.Possession("XX100 TEST", "Alpha and Beta Jn", number, ("Alpha", "Beta Jn"), "MID WEEK", [per],
+                         S4.parse_windows(windows), "BLOCKED", remarks, "t")
+
+
+def test_section4_windows_with_day_letters_run_together_are_read():
+    """TT-1: '0105 TWThF to 0455 TWThF' and 'FS to FS' gave no window and no warning, so trains in them were never
+    checked. Each day is read; so is a window with its days once, after the times ('0005 to 0550 TWTh')."""
+    from rstools.timetable.section4 import _segments_of, parse_windows
+    assert [w.text for w in parse_windows("0105 TWThF to 0455 TWThF")] == [
+        "0105 Tue to 0455 Tue", "0105 Wed to 0455 Wed", "0105 Thu to 0455 Thu", "0105 Fri to 0455 Fri"]
+    assert [w.text for w in parse_windows("0030 FS to 0350 FS")] == ["0030 Fri to 0350 Fri", "0030 Sat to 0350 Sat"]
+    assert [(w.start, w.end) for w in parse_windows("2310 MTWThF to 0540 TWThFS")] == [
+        (d * 1440 + 1390, (d + 1) * 1440 + 340) for d in range(5)]
+    assert [w.text for w in parse_windows("2355 MW to 0430 TTh")] == ["2355 Mon to 0430 Tue", "2355 Wed to 0430 Thu"]
+    assert [w.text for w in parse_windows("0100 Sunday to 0600 Sunday")] == ["0100 Sun to 0600 Sun"]
+    assert [w.text for w in parse_windows("0005 to 0550 TWTh")] == [
+        "0005 Tue to 0550 Tue", "0005 Wed to 0550 Wed", "0005 Thu to 0550 Thu"]
+    segs = _segments_of("0010 TWTh to 0515 TWTh Down BLOCKED 0005 to 0550 TWTh 0005 to 0310 FS Up BLOCKED")
+    assert [(len(ws), b) for ws, b in segs] == [(3, "Down BLOCKED"), (5, "Up BLOCKED")]
+    assert [w.text for w in parse_windows("0140 T-F to 0350 T-F")][0] == "0140 Tue to 0350 Tue"     # as before
+    assert parse_windows("13.12.2026 to 14.02.2027") == []                                      # dates, not times
+
+
+def test_a_section4_window_that_cannot_be_read_is_said_not_dropped(tmp_path):
+    """TT-1: text written as a window whose days or times the reader does not know is named in `unread`, and the
+    PDF reader turns each into a warning for the run's log."""
+    from rstools.timetable import section4 as S4
+    for text, shown in (("0100 XYZ to 0400 XYZ BLOCKED", "0100 XYZ to 0400 XYZ"),
+                        ("2310 MTWThF  to 0540 TWHFSa Fasts BLOCKED", "2310 MTWThF to 0540 TWHFSa"),
+                        ("2330 Sat to 2400 Sat BLOCKED", "2330 Sat to 2400 Sat"),
+                        ("0155 S to 0530 SDown BLOCKED", "0155 S to 0530 SDown"),
+                        ("2350 to 0415 S Up BLOCKED", "2350 to 0415 S"),      # the start's day or the end's?
+                        ("2250 Sun to 0545 0550 Mon BLOCKED", "2250 Sun to 0545")):
+        unread: list = []
+        assert S4.parse_windows(text, None, None, unread) == [] and unread == [shown], text
+        unread = []
+        assert S4._segments_of(text, None, None, unread) == [] and unread == [shown], text
+    unread = []
+    assert len(S4.parse_windows("0140 T-F to 0350 T-F BLOCKED", None, None, unread)) == 4 and unread == []
+    pdf = str(tmp_path / "s4.pdf")
+    write_s4_pdf(pdf, [("Alpha and Beta Jn 100.1", "MID WEEK", "0105 TWThF to 0455 TWThF All BLOCKED", ""),
+                       ("Beta Jn and Gamma 100.2", "MID WEEK", "0100 XYZ to 0400 XYZ All BLOCKED", "")])
+    st = S4.read_statement([pdf])
+    assert [(p.number, len(p.windows)) for p in st.possessions] == [("100.1", 4)]
+    assert st.warnings == ["Section 100.2 (s4.pdf p2): the possession window '0100 XYZ to 0400 XYZ' could not be "
+                           "read and was not checked."]
+
+
+def test_section4_passage_remarks_follow_the_night_not_the_clock(tmp_path):
+    """TT-2: a 23:30 to 05:00 possession that 'starts after passage of 5E10' (23:40) made the trains at 00:30 and
+    04:40 Exempt, as their clock times are 'before' 23:40. The train named is the one that passes as the window
+    opens (or, for 'until passage of', as it closes), and times are compared in minutes of the week."""
+    from rstools.timetable import s4remarks as R, section4 as S4
+    plan = _s4_plan(tmp_path / "a.xml", [("5E10XX", "AAA", "23:40:00", "BBB", "23:50:00"),
+                                         ("1A09XX", "AAA", "23:35:00", "BBB", "23:38:00"),
+                                         ("1A01XX", "AAA", "00:30:00", "BBB", "00:40:00"),
+                                         ("5M01XX", "AAA", "04:40:00", "BBB", "04:50:00"),
+                                         ("1A20XX", "AAA", "04:55:00", "BBB", "04:58:00")])
+    res = S4.check(plan, S4.Statement([
+        _s4_poss("1.1", "2330 M-Th to 0500 T-F", "Possession starts after passage of 5E10."),
+        _s4_poss("1.2", "2330 M-Th to 0500 T-F", "Until passage of 5M01.")]))
+
+    def outcome(number, train, day):
+        (c,) = [c for c in res.clashes + res.exempt
+                if (c.possession.number, c.train, c.day) == (number, train, day)]
+        return c.outcome, c.remark
+    # after passage of 5E10 (23:40): only the train before it on the same night runs
+    assert outcome("1.1", "1A09XX", 1) == (R.EXEMPT, "Runs before 5E10 (possession starts after its passage)")
+    for train, day in (("1A01XX", 1), ("5M01XX", 1), ("1A01XX", 4), ("5M01XX", 4)):
+        assert outcome("1.1", train, day) == (R.STANDS, "Runs after 5E10, inside the possession"), (train, day)
+    # until passage of 5M01 (04:40): the trains of the evening before and of the small hours are inside it
+    for train, day in (("1A09XX", 0), ("5E10XX", 0), ("1A01XX", 1), ("1A09XX", 3)):
+        assert outcome("1.2", train, day) == (R.STANDS, "Runs before 5M01, inside the possession"), (train, day)
+    assert outcome("1.2", "1A20XX", 1) == (R.EXEMPT, "Runs after 5M01 (possession ends at its passage)")
+    # a night the named train does not run (5E10 runs Monday to Friday, the window is Saturday night's): nothing
+    # to compare with, so the clash says to check, as before
+    sat = S4.check(_s4_plan(tmp_path / "b.xml", [("5E10XX", "AAA", "23:40:00", "BBB", "23:50:00"),
+                                                 ("1A01XX", "AAA", "00:30:00", "BBB", "00:40:00", "NYNNNNNNN")]),
+                   S4.Statement([_s4_poss("1.3", "2330 Sat to 0500 Sun", "Starts after passage of 5E10.")]))
+    assert [(c.train, c.outcome) for c in sat.clashes] == [("1A01XX", R.CHECK)] and not sat.exempt
+    assert "5E10 (named in the remarks) is not in the XML" in sat.clashes[0].remark
+
+
+def test_section4_trains_sharing_a_headcode_each_keep_their_row(tmp_path):
+    """TT-4: one clash was kept per train ID, day, possession and period, so of two CIF trains with one headcode
+    (or our train and another operator's with the same ID) only the first was listed. A train in two windows of
+    the same night is still listed once."""
+    from others_fixture import make_cif, schedule
+    from rstools import stationbook as SB
+    from rstools.timetable import section4 as S4
+    cif = make_cif(str(tmp_path / "c.cif"), [
+        schedule("Y10001", "2T80", "1111100", "SE", [("AAA", "", "0200", ""), ("BBB", "0210", "", "3")]),
+        schedule("Y10002", "2T80", "1111100", "SE", [("BBB", "", "0300", ""), ("AAA", "0310", "", "3")]),
+        schedule("Y10003", "2T80", "1111100", "SE", [("AAA", "", "0320", ""), ("BBB", "0330", "", "3")]),
+        schedule("Y10004", "1A01", "1111100", "SE", [("AAA", "", "0230", ""), ("BBB", "0240", "", "3")]),
+    ], {"AAA": "Alpha", "BBB": "Beta Jn"})
+    own = _s4_plan(tmp_path / "c.xml", [("1A01", "AAA", "03:00:00", "BBB", "03:10:00")])
+    res = S4.check(own, S4.Statement([_s4_poss("1.1", "0140 M-F to 0350 M-F 0300 M-F to 0340 M-F")]),
+                   others=[SB.read_plan(cif)])
+    tue = sorted((c.train, c.operator, c.at_a, c.direction) for c in res.clashes if c.day == 1)
+    assert tue == [("1A01", "", "Tue 0300", "Down"), ("1A01", "SE", "Tue 0230", "Down"),
+                   ("2T80", "SE", "Tue 0200", "Down"), ("2T80", "SE", "Tue 0310", "Up"),
+                   ("2T80", "SE", "Tue 0320", "Down")]
+    assert len(res.clashes) == 25 and res.other_trains == 2

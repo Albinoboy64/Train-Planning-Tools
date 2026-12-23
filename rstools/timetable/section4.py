@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from rstools.days import DAY_LABELS as DAY_SHORT
+from rstools.days import DAY_LABELS as DAY_SHORT, days_in_order
 from rstools.naming import agree, plural
 
 from . import s4lines as S4L
@@ -32,10 +32,15 @@ from .pdfgrid import (cluster, find_furniture, line_text, lines_of, not_a_pdf, r
 
 DAY_CODES = {"m": 0, "mo": 0, "mon": 0, "t": 1, "tu": 1, "tue": 1, "tues": 1, "w": 2, "we": 2, "wed": 2,
              "th": 3, "thu": 3, "thur": 3, "thurs": 3, "f": 4, "fr": 4, "fri": 4, "s": 5, "sa": 5, "sat": 5,
-             "su": 6, "sun": 6}
+             "su": 6, "sun": 6, "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4,
+             "saturday": 5, "sunday": 6}
 WEEK = 7 * 1440
-_WINDOW = re.compile(r"(\d{2})[.:]?(\d{2})\s*([A-Za-z]{1,5}(?:\s*[-/]\s*[A-Za-z]{1,5})?)\s+to\s+"
-                     r"(\d{2})[.:]?(\d{2})\s*([A-Za-z]{1,5}(?:\s*[-/]\s*[A-Za-z]{1,5})?)\b")
+# a window as written: '0140 T-F to 0350 T-F', or with its days once, after the times ('0005 to 0550 TWTh'). The
+# days are up to nine letters ('Wednesday', 'MTWThFSSu') and may be missing, so that a window the reader cannot
+# read is still seen, and said (parse_windows' `unread`), not passed over
+_DAYS = r"[A-Za-z]{1,9}(?:\s*[-/]\s*[A-Za-z]{1,9})?"
+_WINDOW = re.compile(rf"(?<![\d.:])(\d{{2}})[.:]?(\d{{2}})(?:\s*({_DAYS}))?\s+to\s+"
+                     rf"(\d{{2}})[.:]?(\d{{2}})(?![\d.:])(?:\s*({_DAYS})\b)?")
 _SECTION_NO = re.compile(r"\b(?:[A-Z]{2})?(\d{2,4}\.\d{1,3}[a-z]?)\b")     # '110.3', or with its route: 'EA1390.1'
 _LINE_WORDS = re.compile(r"\b(fast|slow|main|relief|local|suburban|electric|loop|platforms?|reversible|goods|chatham|"
                          r"thameslink|quarry|hendon|bay|siding|no\.?\s*\d|[a-f]\s*&\s*[a-f]|[a-f] lines?)\b", re.I)
@@ -116,8 +121,11 @@ class Statement:
 
 # --------------------------------------------------------------------------- reading the PDF
 def _days(code: str) -> List[int]:
-    """'T-F' -> [1, 2, 3, 4]; 'Sun' -> [6]; 'Th-S' -> [3, 4, 5]; '' / unknown -> []."""
+    """'T-F' -> [1, 2, 3, 4]; 'Sun' -> [6]; 'Th-S' -> [3, 4, 5]; day letters run together, each day named
+    ('TWThF' -> [1, 2, 3, 4], 'FS' -> [4, 5]: rstools.days.days_in_order); '' / unknown -> []."""
     parts = [p.strip().lower() for p in re.split(r"\s*[-/]\s*", code.strip()) if p.strip()]
+    if len(parts) == 1 and parts[0] not in DAY_CODES:
+        return days_in_order(parts[0])
     found = [DAY_CODES.get(p) for p in parts]
     if not found or any(n is None for n in found):
         return []
@@ -132,8 +140,13 @@ MAX_WINDOW = 4 * 1440                  # a possession window longer than this is
 _NEXT_WEEK = re.compile(r"[\s(]*(?:of\s+)?(?:the\s+)?(?:following|next)\s+week\b", re.I)
 
 
-def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional[List[str]] = None) -> List[Window]:
-    """Every '0140 T-F to 0350 T-F' in a cell as windows (one per day: Tue, Wed, Thu, Fri). A window that runs
+def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional[List[str]] = None,
+                  unread: Optional[List[str]] = None) -> List[Window]:
+    """Every '0140 T-F to 0350 T-F' in a cell as windows (one per day: Tue, Wed, Thu, Fri). Text written as a
+    window whose days or times are not read ('0100 XYZ to 0400 XYZ', '2330 Sat to 2400 Sat') gives no window and is
+    added to `unread`, so that the caller can say so. '0005 to 0550 TWTh' (the days once, after the times) is that
+    time on each of those days; where it would run past midnight ('2300 to 0500 Mon') the days could be its start
+    or its end, so it is not read. A window that runs
     into the next week and would be longer than MAX_WINDOW is left out and its text added to `skipped`; one
     within the week that is longer than MAX_WINDOW is kept, and its text added to `long` to be checked. A window
     ending at or before its start on the same day ('2300 Mon to 0500 Mon') runs overnight into the next day, unless
@@ -142,8 +155,12 @@ def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional
     for m in _WINDOW.finditer(text):
         h1, m1, d1, h2, m2, d2 = m.groups()
         t1, t2 = int(h1) * 60 + int(m1), int(h2) * 60 + int(m2)
-        a, b = _days(d1), _days(d2)
+        if d1 is None and d2 and t1 < t2:                     # '0005 to 0550 TWTh'
+            d1 = d2
+        a, b = _days(d1 or ""), _days(d2 or "")
         if not a or not b or t1 >= 1440 or t2 >= 1440:
+            if unread is not None:
+                unread.append(" ".join(m.group(0).split()))
             continue
         if len(a) == len(b):                                  # 'T-F to T-F', 'Sun to Sun', 'T to W'
             pairs = list(zip(a, b))
@@ -381,7 +398,8 @@ def _read_pdf(path: str, st: Statement):
                         continue
                     skipped: List[str] = []
                     long: List[str] = []
-                    for windows, blocked in _segments_of(text, skipped, long):
+                    unread: List[str] = []
+                    for windows, blocked in _segments_of(text, skipped, long, unread):
                         line_of_route = known.get(number.split(".")[0].lstrip("0"), route)
                         st.possessions.append(Possession(line_of_route, section, number, ends,
                                                          night_of(night, windows), covered, windows,
@@ -396,6 +414,9 @@ def _read_pdf(path: str, st: Statement):
                         st.warnings.append(f"Section {number} ({os.path.basename(path)} p{pno + 1}): the possession "
                                            f"window '{w}' is longer than {MAX_WINDOW // 1440} days. It was "
                                            "checked as read: make sure it is right.")
+                    for w in unread:
+                        st.warnings.append(f"Section {number} ({os.path.basename(path)} p{pno + 1}): the possession "
+                                           f"window '{w}' could not be read and was not checked.")
         try:
             _read_notes(pdf, path, boxes, st)
         except Exception as exc:                    # the notes are extra: never lose the possessions over them
@@ -518,8 +539,8 @@ def _by_number(titles: Sequence[Tuple[str, str]], known: Dict[str, str]):
             known[code.lstrip("0")] = title
 
 
-def _segments_of(text: str, skipped: Optional[List[str]] = None,
-                 long: Optional[List[str]] = None) -> List[Tuple[List[Window], str]]:
+def _segments_of(text: str, skipped: Optional[List[str]] = None, long: Optional[List[str]] = None,
+                 unread: Optional[List[str]] = None) -> List[Tuple[List[Window], str]]:
     """A cell can hold several possessions, each a window (or a run of windows) then what it blocks:
     '2350 Sat to 0750 Sun Fast Lines BLOCKED or 0150 Sun to 0750 Sun Slow Lines BLOCKED'."""
     found = list(_WINDOW.finditer(text))
@@ -527,7 +548,7 @@ def _segments_of(text: str, skipped: Optional[List[str]] = None,
     pending: List[Window] = []
     for i, m in enumerate(found):
         upto = found[i + 1].start() if i + 1 < len(found) else len(text)
-        pending += parse_windows(text[m.start():upto], skipped, long)      # (with what follows: '... next week')
+        pending += parse_windows(text[m.start():upto], skipped, long, unread)   # (with what follows: '... next week')
         after = text[m.end():upto]
         after = " ".join(re.sub(r"^\s*(or|and|/)\s+|\s+(or|and)\s*$", " ", after, flags=re.I).split())
         if after.strip(" ,;/") or i + 1 == len(found):      # its own blocked text: one possession
@@ -828,10 +849,13 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                                 c.line = ", ".join(dict.fromkeys(codes))
                         clashes.append(c)
                         found.append((len(clashes) - 1, t, lo))
-    # one row per train, day, possession and period (a train in two windows of the same night once)
+    # one row per train, day, possession and period (a train in two windows of the same night once). Nothing a
+    # reader gives names a train for certain (a CIF file's trains share headcodes; the UID is not kept), so two
+    # trains are one only where the row would read the same: the operator, the ID, the direction and the time at
+    # each end
     seen, unique = set(), []
     for i, c in enumerate(clashes):
-        key = (id(c.possession), c.period.name, c.train, c.day)
+        key = (id(c.possession), c.period.name, c.operator, c.train, c.day, c.direction, c.minutes)
         if key not in seen:
             seen.add(key)
             unique.append(i)
@@ -879,7 +903,7 @@ def _apply_remarks(clashes: List[Clash], info, tips, versions) -> Tuple[List[Cla
     by_head: Dict[str, List[Tuple[Any, Dict[str, List[Tuple[int, int]]]]]] = {}
     for t, times in versions:
         by_head.setdefault(t.id[:4].upper(), []).append((t, times))
-    for c, (t, lo) in zip(clashes, info):
+    for c, (t, _lo) in zip(clashes, info):
         p = c.possession
         if id(p) not in rules:
             rules[id(p)] = R.parse_remarks(p.remarks)
@@ -889,17 +913,25 @@ def _apply_remarks(clashes: List[Clash], info, tips, versions) -> Tuple[List[Cla
             continue
         end_tips = set().union(*(tips(e) for e in p.ends))
 
-        def other_time(hc: str, end_tips=end_tips, day=c.day) -> Optional[int]:
+        def other_time(hc: str, near: int, end_tips=end_tips) -> Optional[int]:
+            """The named train's passage of the section nearest minute `near` of the week (the window's start or
+            end), on whichever day it runs; None when it has none within half a day of it."""
             best = None
             for ot, otimes in by_head.get(hc[:4].upper(), []):
-                if day not in ot.days:
+                at = [tm for tip in end_tips for _n, tm in otimes.get(tip, [])]
+                if not at:
                     continue
-                for tip in end_tips:
-                    for _n, tm in otimes.get(tip, []):
-                        best = tm if best is None else min(best, tm)
+                for day in ot.days:
+                    for k in (-WEEK, 0, WEEK):
+                        m = day * 1440 + min(at) + k
+                        if abs(m - near) <= 720 and (best is None or abs(m - near) < abs(best - near)):
+                            best = m
             return best
-        view = R.TrainView(t.id, [x.loc for x in t.calls], _date(t.valid_from), _date(t.valid_until), lo,
-                           other_time)
+        # the window as the train meets it: in the week the train's own minutes are counted in
+        s, e = c.minutes
+        k = next((k for k in (0, -WEEK, WEEK) if _in_window(s, e, c.window.start + k, c.window.end + k)), 0)
+        view = R.TrainView(t.id, [x.loc for x in t.calls], _date(t.valid_from), _date(t.valid_until), s,
+                           other_time, (c.window.start + k, c.window.end + k))
         v = R.apply(r, view, tips)
         c.remark, c.outcome, c.every_line = v.text, v.outcome, v.every_line
         (exempt if v.outcome == R.EXEMPT else kept).append(c)

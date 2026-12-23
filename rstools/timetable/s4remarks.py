@@ -211,8 +211,10 @@ class TrainView:
     calls: Sequence[str]                    # TIPLOCs in order
     valid_from: Optional[date]
     valid_until: Optional[date]
-    time_at_section: int                    # minutes (the earlier end)
-    other_time: Callable[[str], Optional[int]]   # a named train's time at the section (minutes), or None
+    time_at_section: int                    # minutes from Monday 00:00 on the day it runs (the earlier end)
+    # a named train's passage of the section nearest a minute of the week (minutes from Monday 00:00), or None
+    other_time: Callable[[str, int], Optional[int]]
+    window: Tuple[int, int] = (0, 0)        # the possession window the train is in, in the same minutes
 
 
 def apply(rules: Remarks, t: TrainView, tips: Callable[[str], Set[str]]) -> Verdict:
@@ -252,7 +254,10 @@ def apply(rules: Remarks, t: TrainView, tips: Callable[[str], Set[str]]) -> Verd
     for named, before in ((rules.after_train, True), (rules.until_train, False)):
         if not named:
             continue
-        other = t.other_time(named)
+        # 'after passage of' a train: the one that passes as the window opens; 'until passage of': as it closes.
+        # Both in minutes of the week, so a window over midnight compares the right night's train (TT-2: by the
+        # clock alone, a train at 00:30 was 'before' the 23:40 that starts the possession)
+        other = t.other_time(named, t.window[0] if before else t.window[1])
         if other is None:
             notes.append(f"{named} (named in the remarks) is not in the XML – check the train runs "
                          f"{'before' if before else 'after'} it")
