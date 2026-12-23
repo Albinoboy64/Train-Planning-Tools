@@ -1682,8 +1682,7 @@ class MapPage(QWidget):
         if on and night:
             why = "Overnight berthing is one picture: choose Through the day to move the time."
         groups: List[Tuple[Tuple[QWidget, ...], bool, str]] = [
-            ((self.back, self.fwd, self.slider), on and (net or not night), why),
-            ((self.play_button, self.speed), on and not night, why),
+            ((self.back, self.fwd, self.slider, self.play_button, self.speed), on and (net or not night), why),
             ((self.follow_box, self.follow_button, self.export_button, self.print_button), on,
              "Show a place or the network first.")]
         for widgets, enabled, reason in groups:

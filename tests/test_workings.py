@@ -491,7 +491,7 @@ def test_each_platform_line_can_have_a_hover_note(tmp_path):
     assert any(c.comment and c.comment.text.startswith("In on 1F71 at 23.50 \u2013 out on 1R06")
                for row in trains["MO "].iter_rows() for c in row)
     plain = openpyxl.load_workbook(wb.add_berthing(src, (), str(tmp_path), "plain").chart)["MO "]
-    assert not any(c.comment for row in plain.iter_rows() for c in row)
+    assert all(c.comment.text.startswith("Check the road") for row in plain.iter_rows() for c in row if c.comment)
 
 
 @pytest.mark.parametrize("text, minutes", [("05.34+1", 334 + 1440), ("5.34+1", 334 + 1440), ("5.34 +1", 334 + 1440),

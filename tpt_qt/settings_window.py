@@ -22,7 +22,7 @@ from rstools.naming import plural
 from rstools.palette import TEXT_SIZES
 from rstools.run_texts import SETTINGS_PAGES
 from tpt_qt import APP_TITLE, theme, workers
-from tpt_qt.widgets import (ACCOUNTS_PAGE, Form, JobControls, LabelColumn, Pills, card, fit_table,
+from tpt_qt.widgets import (ACCOUNTS_PAGE, Form, JobControls, LabelColumn, Pills, ask_save, card, fit_table, sure,
                             note, search_box, typing_in)
 
 START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
@@ -669,7 +669,6 @@ class AccountsPage(QWidget):
 
     def remove_tables(self) -> None:
         from rstools.livefeed import sclass
-        from tpt_qt.widgets import sure
         if not sure(self, "Remove every signalling table you have added?\n\nLive trains goes on learning signals "
                           "itself. To use a table again, add its file again.", TITLE):
             return
@@ -737,12 +736,10 @@ class AccountsPage(QWidget):
     def forget(self) -> None:
         from rstools import exchange
         from rstools.livefeed import account
-        if QMessageBox.question(
-                self, TITLE, "Forget the Network Rail open data account, the HSP and Knowledgebase keys, and the file "
-                "exchange's GitHub keys and passphrase on this PC?\n\nLive trains, the delay check and the file "
-                "exchange need them typed again. The days to keep and the signalling tables stay.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+        if not sure(self, "Forget the Network Rail open data account, the HSP and Knowledgebase keys, and the file "
+                          "exchange's GitHub keys and passphrase on this PC?\n\nLive trains, the delay check and the "
+                          "file exchange need them typed again. The days to keep and the signalling tables stay.",
+                    TITLE):
             return
         try:
             account.forget()
@@ -892,7 +889,6 @@ class LimitsPage(QWidget):
     def reset(self) -> None:
         from rstools import limits
         from rstools.limits_edit import _is_mb, _show
-        from tpt_qt.widgets import sure
         if not sure(self, "Put every file limit back to the built-in one?", TITLE):
             return
         for name, box in self.boxes.items():
@@ -1036,7 +1032,6 @@ class ListPage(QWidget):
         self.filter()
 
     def reset(self) -> None:
-        from tpt_qt.widgets import sure
         if not sure(self, f"Put {self.name} back to the built-in list?\n\nEvery row you added or changed is lost.",
                     TITLE):
             return
@@ -1210,14 +1205,11 @@ class BerthingPage(QWidget):
         if wanted == other:
             return
         if self.dirty:
-            answer = QMessageBox.question(self, TITLE, f"Save the changes to the {other} locations first?\n\nYes "
-                                                       f"saves them, No leaves them out, Cancel stays on {other}.",
-                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-                                          | QMessageBox.StandardButton.Cancel)
-            if answer == QMessageBox.StandardButton.Cancel:
+            answer = ask_save(self, f"Save the changes to the {other} locations first?", TITLE)
+            if answer == "cancel":
                 _choose(self.op, other)
                 return
-            if answer == QMessageBox.StandardButton.Yes:
+            if answer == "save":
                 if not sets.save_rows(other, self.rows(), "edited in Settings"):
                     QMessageBox.critical(self, TITLE, f"The {other} locations could not be saved: the settings "
                                                       "folder cannot be written. Your changes are still on screen. "
@@ -1256,7 +1248,6 @@ class BerthingPage(QWidget):
 
     def reset(self) -> None:
         from rstools.berthing import sets
-        from tpt_qt.widgets import sure
         if not sure(self, sets.reset_question(self._shown), TITLE):
             return
         try:
@@ -1413,13 +1404,10 @@ class NotesPage(QWidget):
         name = self._at[2]
         self._busy = True
         try:
-            answer = QMessageBox.question(self, TITLE, f"Save the changes to the notes for {name} first?\n\nYes saves "
-                                                       f"them, No leaves them out, Cancel stays on {name}.",
-                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-                                          | QMessageBox.StandardButton.Cancel)
-            if answer == QMessageBox.StandardButton.Yes:
+            answer = ask_save(self, f"Save the changes to the notes for {name} first?", TITLE)
+            if answer == "save":
                 return self._keep(self._typed())
-            return answer == QMessageBox.StandardButton.No
+            return answer == "discard"
         finally:
             self._busy = False
 
@@ -1509,7 +1497,6 @@ class NotesPage(QWidget):
         self._store(notes.entry(removed=True))
 
     def reset(self) -> None:
-        from tpt_qt.widgets import sure
         if sure(self, "Put this location's notes back to the built-in ones for this timetable?", TITLE):
             self._store(None)
 
@@ -1636,8 +1623,8 @@ class RulesPage(QWidget):
     def add_files(self, name: str, pdfs: Sequence[str], ask: bool = False) -> None:
         from rstools import rules
         stored = rules.stored_name(name)          # the name it is kept under ('/' and the like replaced)
-        if ask and stored in {s["name"] for s in rules.list_sets()} and QMessageBox.question(
-                self, TITLE, f"Replace the rule set '{stored}'?") != QMessageBox.StandardButton.Yes:
+        if ask and stored in {s["name"] for s in rules.list_sets()} and not sure(
+                self, f"Replace the rule set '{stored}'?", TITLE):
             return
         self.add_button.setEnabled(False)
         self.job.begin(self.q, "Reading the Section 4 PDFs...")
@@ -1668,7 +1655,11 @@ class RulesPage(QWidget):
         from rstools import rules
         name = self.selected()
         if name:
-            rules.use_set(name)
+            try:
+                rules.use_set(name)
+            except OSError as exc:
+                self.status.setText(str(exc))
+                return
             self.fill(name)
             self.status.setText(f"'{name}' is now the Section 4 rule set in use.")
             self._tell_timing()
@@ -1678,9 +1669,13 @@ class RulesPage(QWidget):
         name = self.selected()
         if not name or name == rules.BUILT_IN_S4:            # the built-in set cannot be removed
             return
-        if not ask or QMessageBox.question(self, TITLE, f"Remove the rule set '{name}'? The PDFs it was read from "
-                                                        "are not touched.") == QMessageBox.StandardButton.Yes:
-            rules.remove_set(name)
+        if not ask or sure(self, f"Remove the rule set '{name}'?\n\nThe PDFs it was read from are not touched.",
+                           TITLE):
+            try:
+                rules.remove_set(name)
+            except OSError as exc:
+                self.status.setText(str(exc))
+                return
             self.fill()
             self._tell_timing()
 
@@ -1923,16 +1918,13 @@ class SettingsWindow(QDialog):
         about first, and Cancel, or a save that fails, keeps the window open."""
         left = self.unsaved()
         if left:
-            answer = QMessageBox.question(self, TITLE, f"Save the changes to {', '.join(left)}?",
-                                          QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
-                                          | QMessageBox.StandardButton.Cancel)
-            if answer == QMessageBox.StandardButton.Cancel:
+            answer = ask_save(self, f"Save the changes to {', '.join(left)}?", TITLE)
+            if answer == "cancel":
                 return
-            if answer == QMessageBox.StandardButton.Save:
+            if answer == "save":
                 for name in left:
                     if not self.pages[name].save():              # type: ignore[attr-defined]
                         return
-        from tpt_qt.widgets import sure
         jobs = [job for job in (getattr(p, "job", None) for p in self.pages.values())
                 if isinstance(job, JobControls) and job.running]
         if jobs and not sure(self, "Files are still being read. Stop, and close Settings?\n\nStopping changes "

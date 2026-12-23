@@ -173,6 +173,10 @@ class DataWindow(QDialog):
             return False
         try:
             said = dataupdates.set_own_file(key, chosen)
+        except dataupdates.NotThatList as exc:
+            self.own[key].set_text(dataupdates.own_file(key))
+            self.sub.setText(str(exc))
+            return False
         except OSError as exc:
             from rstools import errorlog
             errorlog.note_once("Choosing your own reference file", exc)
@@ -235,7 +239,7 @@ class DataWindow(QDialog):
         self.show_state()
         mark(self.window_, bool(found))
         if not found:
-            self.head.setText("Every list is up to date")
+            self.head.setText("Some lists could not be checked" if problems else "Every list is up to date")
             self.sub.setText("Nothing newer was found." + ("" if problems else " For train service codes, download "
                              "the newest file from the Marketplace to your Downloads folder, then check again."))
         if problems:

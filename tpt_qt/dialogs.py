@@ -486,8 +486,8 @@ class ErrorLogDialog(QDialog):
         open_path(os.path.dirname(self.errorlog.log_path()))
 
     def clear(self) -> None:
-        if QMessageBox.question(self, APP_TITLE, "Delete every entry in the error log?") == \
-                QMessageBox.StandardButton.Yes:
+        from tpt_qt.widgets import sure
+        if sure(self, "Delete every entry in the error log?"):
             self.errorlog.clear()
             self.close()
 

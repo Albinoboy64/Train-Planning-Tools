@@ -6,7 +6,7 @@ jobs do."""
 from __future__ import annotations
 
 import time
-from typing import Any, Optional, cast
+from typing import Any, Optional, Sequence, Tuple, cast
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -25,6 +25,7 @@ class RunPage:
     whose list is its result) leaves it None; one whose runs are short and refresh by themselves keeps its task
     list free (LOCKS_TASK False)."""
     run_bar: Any
+    action_bar: Any
     task_box: Any
     status: Any
     log: Any = None
@@ -33,6 +34,7 @@ class RunPage:
     window_: Any
     running: bool = False
     _started: float = 0.0
+    _took: float = 0.0
 
     def file_keys(self, output: Optional[FileBox] = None) -> None:
         """Alt+F goes to the first file box the task shows and Alt+O to the output folder (UI-27; the page's own
@@ -95,6 +97,59 @@ class RunPage:
             self.run_bar.stop.setEnabled(False)
             self.status.setText("Stopping...")
 
+    # ------------------------------------------------------------------------------------------- the last run's traces
+    def forget_run(self, status: str = run_texts.READY) -> None:
+        """Nothing of the last run left on the page: its result, its log (and Details closed), its status and the
+        files Open would open. For another task or another set, and for a run that was refused (`status` then says
+        so): what is on the page is never another run's."""
+        bar = getattr(self, "action_bar", None)
+        if self.running or bar is None:               # (a run going, or the page still being built)
+            return
+        bar.result.hide()
+        bar.show_details(False)
+        if self.log is not None:
+            self.log.clear()
+        if bar.open_button is not None:
+            bar.open_button.clear_files()
+        self.status.setText(status)
+
+    def tell(self, title: str, summary: str, look: Sequence[str] = (), *, details: str = "", failed: bool = False,
+             check: bool = False, actions: Sequence[Tuple[str, Any]] = ()) -> str:
+        """How a run that ended is said, the same on every page (the rule is rstools.run_texts.result_state's): the
+        result bar, the status line and the notification. `look`: what needs looking at, the most important first
+        (nothing measured, warnings, things found to check); the first few go before the summary, and the page's log
+        holds them all. `check`: the summary itself is of things to check (rules broken, clashes), so it comes
+        first. The state shown."""
+        look = run_texts.look_lines(look)
+        state = run_texts.result_state(["check"] if check else look, failed)
+        self.status.setText(run_texts.took(self._took, state))
+        words = [summary, *look] if check else [*look, summary]
+        self.window_.notify_done(title, " ".join([*look[:0 if check else 1], summary]), state != "error")
+        self.action_bar.result.say(title, run_texts.result_words([*words, details]), state=state, actions=actions)
+        return state
+
+    def stopped_run(self, saved: Sequence[str] = ()) -> None:
+        """A run ended by Stop: what it had saved by then is said and Open opens it; else that nothing was saved."""
+        self._finish("stopped")
+        self.status.setText(run_texts.stopped(saved))
+        if self.action_bar.open_button is not None and saved:
+            self.action_bar.open_button.set_files(list(saved))
+        for path in saved:
+            self.log_line("Saved before the stop: " + path, "warn")
+        if not saved:
+            self.log_line("Stopped: nothing was saved.", "warn")
+
+    def refused(self, text: str, box: str = "") -> None:
+        """A run that did not start: nothing of the run before is left on the page, and `text` says why (`box`: the
+        box it is about, for a page that puts the cursor there)."""
+        self.forget_run(run_texts.NOT_RUN)
+        self.say_problem(text, box)
+
+    def say_problem(self, text: str, box: str = "") -> None:
+        """What stops a run, or files that cannot be used, said in the result bar and not in a box to close."""
+        first, rest = run_texts.problem_parts(text)
+        self.action_bar.result.say(first, rest, state="warn")
+
     def _finish(self, how: str = "done") -> None:
         """The page after a run: 'done', 'stopped' or 'failed', said in the status line (with the time it took)."""
         self.running = False
@@ -105,10 +160,12 @@ class RunPage:
         self.run_bar.stop.setEnabled(False)
         if how == "done":
             self.run_bar.bar.setValue(1000)
-        for note in formats.take():     # what the run's files had that the app does not read
-            if self.log is not None:
+        notes = formats.take()          # what the run's files had that the app does not read (said of a file that was
+        if self.log is not None and how == "done":        # read to its end: not after a failure or a stop)
+            for note in notes:
                 self.log_line(note)
         self.window_.host.running(False)
         self.window_.host.clear(keep_failed=how == "failed")
-        self.status.setText({"done": run_texts.took(time.monotonic() - self._started), "stopped": run_texts.STOPPED,
+        self._took = time.monotonic() - self._started
+        self.status.setText({"done": run_texts.took(self._took), "stopped": run_texts.STOPPED,
                              "failed": run_texts.FAILED}[how])

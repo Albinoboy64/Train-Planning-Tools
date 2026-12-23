@@ -486,13 +486,14 @@ def test_timing_tools_settings_checks_and_summaries(tmp_path):
     assert choices.check_associations({}) == "Choose the associations tracker."
     assert choices.compare_summary(0) == "No differences found."
     assert choices.compare_summary(2) == "2 differences found."
-    res = SimpleNamespace(clashes=[], checked=4, periods=[], warnings=[], by_line=0, exempt=[], skipped=[], trains=0)
+    res = SimpleNamespace(clashes=[], checked=4, periods=[], warnings=[], by_line=0, exempt=[], skipped=[], trains=0,
+                          nothing=str)
     lines, summary, nwarn = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=["w"]))
     assert summary == "No train runs in a Section 4 possession window." and nwarn == 1 and lines[-1] == "Warning: w"
     # counts of 0 are left out of the summary (the user run's T7)
     clash = SimpleNamespace(all_lines=False)
     res = SimpleNamespace(clashes=[clash, clash], checked=4, periods=[], warnings=[], by_line=0, exempt=[],
-                          skipped=[1], trains=1)
+                          skipped=[1], trains=1, nothing=str)
     _lines, summary, _n = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=[]))
     assert summary == ("1 train runs in a Section 4 possession window: 2 clashes where only some lines are blocked "
                        "(check the line used). 1 train not checked (runs as required or MAINT).")
@@ -673,15 +674,13 @@ def test_stats_pack_checks_options_after_the_folder_and_keeps_options_when_clear
 
 
 def test_result_bar_words_day_picks_and_the_merge_counts():
-    """K19: the result bar keeps to three paragraphs (the rest under Details). K20: Weekend is not offered for a
+    """K19: the result bar keeps to a few lines (the rest under Details). K20: Weekend is not offered for a
     weekday CWN. K21: with merging the trains counted were put in order or merged; nothing to do says both. K16:
     '(More in ... Notes sheet.)' only for a chart."""
     from cwn_compare import stock_jobs
     from rstools import run_texts
-    text = "\n\n".join(["Saved: x", "a", "b", "c", "d", "(More in the run log and on the chart's Notes sheet.)"])
-    assert stock_state.short_result(text) == ("Saved: x\n\na\n\nb\n\n(2 more notes under Details and on the chart's "
-                                              "Notes sheet.)")
-    assert stock_state.short_result("Saved: x\n\na") == "Saved: x\n\na"
+    assert run_texts.look_lines(["a", "", "b", "c", "d", "e"]) == ["a", "b", "c", "(2 more under Details.)"]
+    assert run_texts.look_lines(["a", "b", "c", "d"]) == ["a", "b", "c", "d"]       # (one more: shown, not counted)
     picks = dict(run_texts.DAY_PICKS)
     assert not stock_state.pick_offered({0, 1, 2, 3, 4}, picks["Weekend"])
     assert stock_state.pick_offered({0, 1}, picks["None"]) and stock_state.pick_offered({5}, picks["Weekend"])
@@ -690,6 +689,3 @@ def test_result_bar_words_day_picks_and_the_merge_counts():
                                                              "or merged; 8 variants were merged")
     assert stock_jobs.reorder_text(0, 0, 0, True) == ("Every train's day variants are already in order and none can "
                                                       "be merged, so no copy was saved.")
-    notes = ["n1", "n2", "n3", "n4", "n5"]
-    assert stock_jobs.chart_message("s", "c.xlsx", "", notes).endswith("Notes sheet.)")
-    assert stock_jobs.chart_message("s", "c.xlsx", "", notes, notes_sheet=False).endswith("(More in the run log.)")

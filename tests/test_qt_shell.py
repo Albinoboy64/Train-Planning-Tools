@@ -390,10 +390,17 @@ def _no_questions(monkeypatch, answer=QMessageBox.StandardButton.Yes):
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: answer))
 
 
+def _by_text(monkeypatch):
+    """Yes to 'sure?' questions, and Save where the unsaved changes are asked about."""
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(
+        lambda _p, _t, _text, buttons=QMessageBox.StandardButton.Yes, *_a: QMessageBox.StandardButton.Save
+        if buttons & QMessageBox.StandardButton.Save else QMessageBox.StandardButton.Yes))
+
+
 def test_berthing_locations_are_edited_saved_and_put_back(window, qtbot, monkeypatch):
     from rstools.berthing import sets
     from tpt_qt.settings_window import open_settings
-    _no_questions(monkeypatch)
+    _by_text(monkeypatch)
     win = open_settings(window, "Berthing locations")
     qtbot.waitExposed(win)
     page = win.pages["Berthing locations"]
@@ -404,7 +411,7 @@ def test_berthing_locations_are_edited_saved_and_put_back(window, qtbot, monkeyp
     assert sets.info("SNGX")["saved"] and sets.rows("SNGX")[0]["Capacity"] == "7"
     assert page.info.text().startswith("Your SNGX locations")
     page.table.item(0, 3).setText("8")
-    page.set_operator("TLGN")                                       # unsaved: Yes saves them first
+    page.set_operator("TLGN")                                       # unsaved: Save saves them first
     assert page.operator() == "TLGN" and sets.rows("SNGX")[0]["Capacity"] == "8"
     assert page.table.rowCount() == 0 and "TLGN has no location set yet" in page.info.text()
     page.set_operator("SNGX")
@@ -419,7 +426,7 @@ def test_audit5_changed_berthing_notes_are_asked_about_before_they_go(window, qt
     from rstools.berthing import notes
     from tpt_qt.settings_window import open_settings
     asked = []
-    answers = [QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No,
+    answers = [QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Save, QMessageBox.StandardButton.Discard,
                QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Discard]
 
     def answer(_parent, _title, text, *_a, **_k):
@@ -441,13 +448,13 @@ def test_audit5_changed_berthing_notes_are_asked_about_before_they_go(window, qt
     choose(1)                                                        # Cancel: still there
     assert first in asked[0] and page.location.currentText() == first
     assert page.dirty and page.text.toPlainText() == "Shunt to Sdg 2"
-    choose(1)                                                        # Yes: saved for the first location
+    choose(1)                                                        # Save: saved for the first location
     assert page.location.currentText() == second and not page.dirty
     assert notes.load()[page._tt()][page.berths[first][0]]["notes"] == ["Shunt to Sdg 2"]
     assert page.berths[second][0] not in notes.load()[page._tt()]
     page.side.setText("(no water)")
     page.timetable.setCurrentIndex(1)
-    page.timetable.activated.emit(1)                                 # No: left out
+    page.timetable.activated.emit(1)                                 # Discard: left out
     assert not page.dirty and page.berths[second][0] not in notes.load()[page.timetables[0]]
     page.text.setPlainText("Keep clear")
     assert win.unsaved() == ["Berthing notes"]
@@ -484,7 +491,7 @@ def test_berthing_notes_are_changed_removed_and_put_back_per_timetable(window, q
     page.timetable.activated.emit(1)
     page.copy()
     assert page.state.text().startswith("Copied from")
-    _no_questions(monkeypatch, QMessageBox.StandardButton.No)        # (the copied notes were not saved)
+    _no_questions(monkeypatch, QMessageBox.StandardButton.Discard)   # (the copied notes were not saved)
     page.op.buttons["TLGN"].click()                                  # TLGN has no location set yet
     assert page.location.count() == 0 and "TLGN has no location set yet" in page.state.text()
     win.close()
@@ -1096,8 +1103,13 @@ def test_a_newer_service_codes_list_is_chosen_in_data_updates(window, qtbot, tmp
     assert account.service_codes_file() == "" and "kept or built-in list" in win.sub.text()
     assert servicecodes.service_text("24747000") == "Service 24747000: LONDON - BRIGHTON (SOUTHERN)"
     smart = win.own[dataupdates.SMART]
-    smart.set_text(newer)
-    assert account.files()[0] == newer and win.table.item(1, 1).text() == "Your own file"
+    smart.set_text(newer)                                                 # (another list's file: refused, and said)
+    assert account.files() == ("", "") and smart.text() == "" and "not Network Rail's SMART file" in win.sub.text()
+    import json
+    own = tmp_path / "SMARTExtract.json"
+    own.write_text(json.dumps({"BERTHDATA": [{"TD": "QQ", "FROMBERTH": "0101", "TOBERTH": "0102", "STANOX": "99901"}]}))
+    smart.set_text(str(own))
+    assert account.files()[0] == str(own) and win.table.item(1, 1).text() == "Your own file"
     smart.set_text("")
     assert account.files() == ("", "")
     from tpt_qt.settings_window import open_settings

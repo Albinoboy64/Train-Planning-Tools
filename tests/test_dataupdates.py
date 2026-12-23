@@ -118,6 +118,8 @@ def test_an_own_file_chosen_in_settings_is_left_alone_until_a_newer_list_replace
     own = tsc_file(tmp_path / "TSC20261218.xml.gz", [item("11111111", 2026, "MINE", "SN")])
     account.set_service_codes_file(own)
     account.set_files("", str(tmp_path / "my-corpus.json.gz"))
+    assert du.in_use_text(du.CORPUS) == "Your own file is not there"          # (UXD-3: it said "Your own file")
+    (tmp_path / "my-corpus.json.gz").write_bytes(b"x")
     found, _ = du.check("me@example.com", "pw", downloads=[str(tmp_path)])
     assert [f.key for f in found] == [du.SMART]                               # (own CORPUS: not fetched)
     assert du.in_use_text(du.CORPUS) == "Your own file"

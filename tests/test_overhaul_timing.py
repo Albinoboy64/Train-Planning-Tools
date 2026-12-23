@@ -15,6 +15,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QDateEdit, QGroupBox, QMessageBox, QPushButton, QWidget
 
 from cwn_compare.options import Options
+from rstools import run_texts
 from rstools.timetable import choices
 from tpt_qt import app as qt_app, shell, widgets
 
@@ -174,10 +175,11 @@ def test_finish_titles_are_the_settled_ones(tab):
     assert tab._title() == "Check the GTR timetable against Network Rail finished"
     tab.set_mode(choices.TOVR)
     tab._finished([os.path.join("C:\\", "x", "changes \u2013 Changes sheet.xlsx")], "42 rows.",
-                  choices.warnings_note(2))
+                  [choices.warnings_note(2)])
     said = _said(tab)
-    assert said.startswith("Changes sheet created 42 rows.") and "Saved: changes \u2013 Changes sheet.xlsx" in said
-    assert "2 warnings: see the log." in said
+    assert said.startswith("Changes sheet created 2 warnings: see the log.\n42 rows.")
+    assert "Saved: changes \u2013 Changes sheet.xlsx" in said
+    assert tab.action_bar.result.state == "warn"
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open", "Open folder"]
     assert tab.open_button.entries()[0][:2] == ("Open output", True) and "Run the task first" not in \
         tab.open_button.toolTip()
@@ -214,8 +216,8 @@ def test_the_station_rules():
     assert choices.check_running(state, True) == \
         "Pick the first station from the list, or type its three-letter code, e.g. BTN."
     assert choices.running_inputs({**state, "rn_from": "Brighton (BTN)"})["frm"] == "BTN"
-    assert choices.problem_parts("Short.\nMore") == ("Short.", "More")
-    head, rest = choices.problem_parts(choices.check_running(state, False))
+    assert run_texts.problem_parts("Short.\nMore") == ("Short.", "More")
+    head, rest = run_texts.problem_parts(choices.check_running(state, False))
     assert head == "Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys."
     assert rest.startswith("Subscribe")
     assert choices.settings_page(head) == "Accounts and keys" and choices.settings_page("Choose the XML.") == ""

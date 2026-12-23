@@ -29,7 +29,7 @@ from rstools.naming import file_label
 from tpt_qt import workers
 from tpt_qt import theme
 from tpt_qt.runpage import RunPage
-from tpt_qt.widgets import (ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
+from tpt_qt.widgets import (LABEL_MOST, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
                             open_settings_at, page_header, search_box, seems_file, set_enabled)
 from tpt_qt.widgets import note as _small, remote, share_other_files, typing_in
@@ -251,6 +251,7 @@ class SideTab(RunPage, QWidget):
         ol.setContentsMargins(0, 0, 0, 0)
         ol.setHorizontalSpacing(theme.GAP * 3)
         self._opts_stacked: Optional[bool] = None
+        self._opts_first = 1                             # (the form's column they start in: _reflow)
         self.ignore = QCheckBox("Leave out trains only in the first file (the original or reference)")
         self.check = QCheckBox("Check for differences (untick to pair trains for checking by eye)")
         self.check.setChecked(True)
@@ -609,8 +610,22 @@ class SideTab(RunPage, QWidget):
         row2 = [w for w in (self.pax, self.hdr, self.tim) if not w.isHidden()]
         wide = max(sum(w.sizeHint().width() for w in ticks) + gap * 3 * len(ticks),
                    sum(w.sizeHint().width() for w in row2) + gap * 3 * len(row2))
-        room = self.files_card.width() - self.label_column.width - 2 * theme.CARD_PAD - gap * 2
+        # (the page's width, never the card's own: ticks too wide for it made the card wider than the page, and the
+        # boxes' Browse... buttons went off its edge)
+        across = min(self.files_card.width(), self.page_scroll.viewport().width() - 2 * theme.PAGE_PAD)
+        inside = across - 2 * theme.CARD_PAD - gap * 2
+        self.label_column.fit(LABEL_MOST, inside, self.days.days.sizeHint().width())
+        room = inside - self.label_column.width
         self._place_options(room < wide)
+        least = max(self.ignore.sizeHint().width(), self.check.sizeHint().width(),
+                    self.hdr.sizeHint().width() + self.tim.sizeHint().width() + gap * 3)
+        grid = self.files_grid
+        first = 0 if room < least else 1                 # (still too wide in line with the boxes: from the card's edge)
+        if first != self._opts_first:
+            self._opts_first = first
+            row = grid.getItemPosition(grid.indexOf(self.opts_box))[0]  # type: ignore[index]
+            grid.removeWidget(self.opts_box)
+            grid.addWidget(self.opts_box, row, first, 1, 3 - first)
 
     @staticmethod
     def _divider() -> QFrame:
@@ -986,7 +1001,9 @@ class SideTab(RunPage, QWidget):
             running, problem = self._running_query(mode)
         if problem:
             if kind == choices.COMPARED:                # said on the page, the cursor put in the box at fault
-                from rstools.run_texts import problem_parts, settings_page_in
+                from rstools.run_texts import NOT_RUN, problem_parts, settings_page_in
+                self._clear()                               # (the list was another run's)
+                self.status.setText(NOT_RUN)
                 first, rest = problem_parts(problem)
                 page = settings_page_in(problem)                 # (the HSP key: Settings > Accounts and keys)
                 acts = [("Open Settings...", lambda: open_settings_at(self, page))] if page else []
@@ -1142,9 +1159,11 @@ class SideTab(RunPage, QWidget):
         self._fill_list()
         if kind == choices.COMPARED:
             title, summary = finish_title(self.task_name()), choices.finish_summary(mode, len(res.items), diffs)
-            self.window_.notify_done(title, summary)
+            look = choices.to_look_at(mode, res)
+            said = self.status.text()
             # the next step: the same files in the tool that writes this comparison as a report (not run there)
-            self.result_bar.say(title, summary, actions=self.window_.report_action(mode, self._result_box_texts()))
+            self.tell(title, summary, look, actions=self.window_.report_action(mode, self._result_box_texts()))
+            self.status.setText(said)                  # (its own words: when, how many, what differs)
 
     def _failed(self, msg: str, refresh: bool, stamps) -> None:
         self._finished("failed")

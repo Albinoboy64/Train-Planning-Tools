@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from rstools.fsutil import there
 from tpt_qt import workers
+from tpt_qt.widgets import sure
 from tpt_qt.trackmap.common import (
     TITLE, _UPKEEP, _stopped_text)
 
@@ -118,6 +119,10 @@ def _ask_trim(self: MapPage) -> None:
     if not there(xml):
         self.tell("Choose the Attune XML first: the maps are trimmed to the pages its trains use.")
         return
+    from rstools.trackmap.pdfmap import stored_maps
+    if not stored_maps():
+        self.tell("There are no track maps to trim yet: drop track diagram PDFs on the map, or use Maps > Add PDFs...")
+        return
     vpt = [self._vpt] if self._vpt else []
     from rstools.trackmap.trim import plan_trim
     self._maps_work("trim_plan", "Finding the pages the trains use...",
@@ -155,7 +160,7 @@ def _maps_done(self: MapPage, value, error: str) -> None:
                        if plan.copies else "")
                     + "?\n\nA place another timetable uses may then not be found: Trim maps > Include all pages "
                       "again... brings every page back from the PDFs.")
-        if QMessageBox.question(self, TITLE, question) == QMessageBox.StandardButton.Yes:
+        if sure(self, question, TITLE):
             from rstools.trackmap.trim import apply_trim
             self._maps_work("trimmed", "Trimming the track maps...", lambda _p, _s: apply_trim(plan))
         else:

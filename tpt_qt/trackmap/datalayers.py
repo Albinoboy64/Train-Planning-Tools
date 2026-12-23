@@ -8,10 +8,11 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, Tuple
 
-from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QMenu
 
 from rstools.filetypes import dialog_filter
 from tpt_qt import workers
+from tpt_qt.widgets import sure
 from tpt_qt.trackmap.common import (
     TITLE, LOAD_NAMES, LAYER_OFF)
 
@@ -644,9 +645,8 @@ def add_appendix(self: MapPage, pdfs: Sequence[str]) -> None:
 
 
 def _forget_appendix(self: MapPage) -> None:
-    if QMessageBox.question(self, TITLE, "Forget the line speeds and signalling read from Sectional Appendix "
-                                         "PDFs? The PDFs themselves are not changed.") == \
-            QMessageBox.StandardButton.Yes:
+    if sure(self, "Forget the line speeds and signalling read from Sectional Appendix PDFs?\n\nThe PDFs themselves "
+                  "are not changed.", TITLE):
         from rstools.network.appendix import forget
         try:
             forget()

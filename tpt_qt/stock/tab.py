@@ -48,7 +48,6 @@ LABELS_MOST = 170                              # px: the label column (a longer 
 ONE_COLUMN = 760                               # px: a task with nothing for the right-hand column, at most this wide
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
          "berthing charts.")
-PARAS = "\n\n"
 OTHERS_SAVE_MS = 600                           # the other operators' files are shared once their box is still this long
 CATS_EDIT, CATS_DONE = "Edit...", "Done"       # the folded 'Changes to include' card's button, folded and open
 
@@ -521,7 +520,7 @@ class StockTab(RunPage, QWidget):
                                        "belongs to, as in a chart. Tick to show it as a part of its own.")
         self.split_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
         self.split_ops.setToolTip("The operators whose diagrams the report covers. None chosen: all of them.")
-        self.split_report_row = form.add_full(_row(self.split_staggers, self.split_ops))
+        self.split_report_row = form.add_full(_row(self.split_staggers, _small("Operators"), self.split_ops))
         self.merge_days = Pills(list(stock_specs.MERGE_DAYS), exclusive=True, label="Day groups")
         self.merge_days.setToolTip(stock_specs.MERGE_DAYS_TIP)
         self.merge_row = form.add_full(_row(_small("Day groups"), self.merge_days))
@@ -607,7 +606,7 @@ class StockTab(RunPage, QWidget):
                 add(heading)
             for row in rows:
                 add(row)
-            if add is not form.add_full:
+            if add != form.add_full:                 # (a bound method is a new object each time: never `is`)
                 self.more_chart.members += rows
         form.add_full(self.more_chart)
 
@@ -942,7 +941,6 @@ class StockTab(RunPage, QWidget):
         self.task_box.show_mode(self._mode)
 
     def _task_picked(self) -> None:
-        self.action_bar.result.hide()             # (the last run's result is another task's)
         mode = self.task_box.mode()
         if mode and mode != self.mode():
             self.set_mode(mode)
@@ -963,6 +961,7 @@ class StockTab(RunPage, QWidget):
             self.tokens["prev"] += 1
             self.tokens["book"] += 1
             self._run_when_days_known = False
+            self.forget_run()                        # (the last run's result and files are another task's)
         self._last_mode = mode
         self._last[stock_state.section_of(mode)] = mode
         self.cmp_card.setVisible("compare" in look.cards)
@@ -993,8 +992,6 @@ class StockTab(RunPage, QWidget):
         self.out_card.setTitle(look.out_card)
         self.swap_row.setVisible(look.swap)
         self.prev_info.setVisible(mode in ("cumulative", "batch"))   # (else an empty row under Swap)
-        if not self.running:
-            self.status.setText(run_texts.READY)
         self._operator_changed()
         self._place_cards()
         if mode == "cumulative":
@@ -1594,7 +1591,7 @@ class StockTab(RunPage, QWidget):
         from tpt_qt.stock.locations import LocationsDialog
         self.places.setEnabled(True)
         if sheets is None:
-            self._problem(error)
+            self.say_problem(error)
             return
         rows = auto.initial_choices(op, sheets, self.berth_leave_out.get(op, []), self.berth_add.get(op, []))
         find = (lambda log: engine.find_places(xmls, op, layout, log=log)) if xmls else None
@@ -1617,7 +1614,7 @@ class StockTab(RunPage, QWidget):
         return [p for f in picked for p in split_paths(f) if p and os.path.isfile(p)]
 
     def _ask_for_xml(self, words: str) -> None:
-        self._problem(words, f"berth:{self._xml_rows()[0]}")
+        self.say_problem(words, f"berth:{self._xml_rows()[0]}")
 
     def _marks_changed(self) -> None:
         """Activity colours... only with its tick box; the date-split marks only with Split tabs by date."""
@@ -1657,14 +1654,14 @@ class StockTab(RunPage, QWidget):
         from tpt_qt.stock.nextday_dialogs import RoadEndsDialog
         set_enabled(self.road_ends, True)
         if roads is None:
-            self._problem(error)
+            self.say_problem(error)
             return
         dlg = RoadEndsDialog(self, roads)
         chosen = dlg.result_ if dlg.exec() else None
         dlg.deleteLater()
         if chosen is not None and not nextday.save_ends(nextday.merge_ends(nextday.load_ends(), chosen)):
-            self._problem("The road ends could not be saved. Check the settings folder can be written to, then try "
-                          "again.")
+            self.say_problem("The road ends could not be saved. Check the settings folder can be written to, then try "
+                             "again.")
 
     def _name_date_splits(self) -> None:
         xmls = self._timetable_xmls()
@@ -1683,7 +1680,7 @@ class StockTab(RunPage, QWidget):
         from tpt_qt.stock.nextday_dialogs import DateSplitsDialog
         set_enabled(self.name_splits, True)
         if found is None:
-            self._problem(error)
+            self.say_problem(error)
             return
         spans, details = found
         kept = datesplit.load_names()
@@ -1697,8 +1694,8 @@ class StockTab(RunPage, QWidget):
         dlg.deleteLater()
         if typed and not (datesplit.save_names(datesplit.merge_names(kept, typed, spans))
                           and datesplit.save_colours(datesplit.merge_names(colours, chosen or {}, spans))):
-            self._problem("The names and colours could not be saved. Check the settings folder can be written to, "
-                          "then try again.")
+            self.say_problem("The names and colours could not be saved. Check the settings folder can be written to, "
+                             "then try again.")
 
     # ================================================================================================ drops
     def take_files(self, paths: Sequence[str], target) -> None:
@@ -1714,7 +1711,7 @@ class StockTab(RunPage, QWidget):
         if drop.action == "berth":
             xmls, charts = stock_drop.berth_files(drop.paths)
             if not xmls and not charts:
-                self._problem(stock_drop.BERTH_NOTHING)
+                self.say_problem(stock_drop.BERTH_NOTHING)
                 return
             mode = stock_drop.berth_mode_for(self.mode(), xmls, charts)
             self.set_mode(mode)
@@ -1736,7 +1733,7 @@ class StockTab(RunPage, QWidget):
             self.set_mode(drop.action)
             self._use_first(drop.paths)
         elif drop.action == "warn":
-            self._problem(drop.message)
+            self.say_problem(drop.message)
         elif drop.action == "batch":
             self.set_mode("batch")
             slots = self._slots([self.orig, self.upd], os.path.isdir, [None, lambda p: True])
@@ -1842,19 +1839,24 @@ class StockTab(RunPage, QWidget):
                  "output_dir": self.out_dir.edit}
         return found.get(key)
 
-    def _problem(self, words: str, box: str = "") -> None:
+    def say_problem(self, text: str, box: str = "") -> None:
         """Something to put right before a task can run (or a button can do its work): said in the result bar (no
         message box to close), with the cursor put in the box it is about."""
-        head, _sep, rest = words.strip().partition("\n")
-        self.action_bar.result.say(head.strip(), rest.strip(), state="warn")
+        super().say_problem(text)
         widget = self.box_for(box) if box else None
         if widget is not None and widget.isVisibleTo(self):
             self.page_scroll.ensureWidgetVisible(widget)
             widget.setFocus(Qt.FocusReason.OtherFocusReason)
 
+    def forget_run(self, status: str = run_texts.READY) -> None:
+        super().forget_run(status)
+        if not self.running:
+            self.result = {}
+
     def _warn(self, problem: str) -> bool:
+        """Whether a run was refused, `problem` saying why ('' when nothing stops it)."""
         if problem:
-            self._problem(problem, stock_checks.box_of(problem))
+            self.refused(problem, stock_checks.box_of(problem))
             return True
         return False
 
@@ -1866,13 +1868,14 @@ class StockTab(RunPage, QWidget):
         if kind == "ok":
             return True
         if kind == "refuse":
-            self._problem(message, "output_dir")
+            self.refused(message, "output_dir")
             return False
         if QMessageBox.question(self, APP_TITLE, message) != QMessageBox.StandardButton.Yes:
+            self.forget_run()
             return False
         problem = make_output_folder(folder)
         if problem:
-            self._problem(problem, "output_dir")
+            self.refused(problem, "output_dir")
             return False
         return True
 
@@ -1951,15 +1954,16 @@ class StockTab(RunPage, QWidget):
         """A typed output name lasts one run: once the run has saved, the box is empty again and shows its hint."""
         self.out_card.name_used()
 
-    def _say(self, text: str, warn: bool = False, opens: Sequence[str] = ()) -> None:
-        """A run's closing message, said in the result bar above the action bar under '<task> finished' (a Windows
-        notification says it when the window is not in front), with Open and Open folder for what it made, and
-        Browse side by side for a comparison Side by side also has (the files this run used)."""
+    def _tell(self, summary: str, look: Sequence[str] = (), opens: Sequence[str] = (), *, details: str = "",
+              failed: bool = False, check: bool = False) -> None:
+        """A run's closing message (RunPage.tell), titled '<task> finished' or '<task> failed', with Open and Open
+        folder for what it made, and Browse side by side for a comparison Side by side also has (the files this run
+        used)."""
         mode, files = self._ran
-        self.action_bar.result.say(finish_title(self._run_task),
-                                   stock_state.short_result(text.strip(), stock_state.RESULT_PARAGRAPHS + 1), warn,
-                                   actions=open_actions([p for p in opens if p], self.window_)
-                                   + self.window_.browse_action("stock", mode, files))
+        self.tell(f"{self._run_task} failed" if failed else finish_title(self._run_task), summary, look,
+                  details=details, failed=failed, check=check,
+                  actions=open_actions([p for p in opens if p], self.window_)
+                  + self.window_.browse_action("stock", mode, files))
 
     def _warning_lines(self, warnings: Sequence[str]) -> None:
         for w in warnings:
@@ -1968,16 +1972,15 @@ class StockTab(RunPage, QWidget):
     # the jobs' answers (stock_jobs), one handler for each kind of message
     def _compare_done(self, r: dict) -> None:
         from rstools.fsutil import excel_warning
-        from rstools.naming import plural
         self._finish()
         self._result({"cwn": r["cwn"], "report": r.get("report")})
         self._name_used()
-        self.window_.notify_done(finish_title(self._run_task), f"{plural(r['changes'], 'change')} found.")
         self.window_.open_outputs([r["cwn"]])
         warn = excel_warning([r["cwn"], r.get("report")])
         if warn:
             self._warning_lines([warn])
-        self._say(stock_jobs.comparison_message(r, warn), bool(warn), [r["cwn"]])
+        self._tell(stock_jobs.comparison_words(r), [r.get("look", ""), warn], [r["cwn"]],
+                   details=stock_jobs.saved_words(r["cwn"], r.get("report") or ""))
 
     def _book_done(self, path: str, warnings, summary: str) -> None:
         self._finish()
@@ -1985,9 +1988,8 @@ class StockTab(RunPage, QWidget):
         self._name_used()
         self._warning_lines(warnings)
         self.log_line(summary)
-        self.window_.notify_done(finish_title(self._run_task), summary)
         self.window_.open_outputs([path])
-        self._say(f"{summary}\n\nSaved: {path}" + "".join(f"\n\n{w}" for w in warnings[:4]), bool(warnings), [path])
+        self._tell(summary, warnings, [path], details=stock_jobs.saved_words(path))
 
     def _berth_needs(self, text: str) -> None:
         """A dated chart whose nights run past the XMLs' dates: said, and the planner asked for the XMLs of the
@@ -2006,47 +2008,44 @@ class StockTab(RunPage, QWidget):
     def _berth_done(self, res) -> None:
         from rstools.fsutil import excel_warning
         self._finish()
-        from rstools.berthing.engine import log_lines, needs_eye
+        from rstools.berthing.engine import log_lines, to_look_at
         for line in log_lines(res):               # (notes that only inform as Note:, the rest Warning:)
             self.log_line(line)
         self.log_line(res.summary)
         if not res.chart:                         # (nothing to save: e.g. a CWN with no date splits)
-            self._say(PARAS.join([res.summary, *res.warnings[:3]]), needs_eye(res))
+            self._tell("", to_look_at(res) or [res.summary])
             return
         self._result({"cwn": res.chart, "report": res.report})
         self._name_used()
-        self.window_.notify_done(finish_title(self._run_task), res.summary)
         self.window_.open_outputs([res.chart])
         warn = excel_warning([res.chart, res.report])
-        informs = getattr(res, "notes", ())
-        notes = ([w for w in res.warnings if w not in informs] + ([warn] if warn else [])
-                 + [w for w in res.warnings if w in informs])            # (what needs checking first)
-        self._say(stock_jobs.chart_message(res.summary, res.chart, res.report, notes,
-                                           self.mode() not in ("work_berth", "work_check", "add_others")),
-                  needs_eye(res) or bool(warn), [res.chart])
+        if warn:
+            self._warning_lines([warn])
+        informs = [w for w in res.warnings if w in getattr(res, "notes", ())]
+        self._tell(res.summary, [warn, *to_look_at(res)], [res.chart], check=res.check,
+                   details="\n".join([stock_jobs.saved_words(res.chart, res.report), *informs[:2]]))
 
     def _books_done(self, results) -> None:
         from rstools.naming import plural
         made = [r for r in results if r[1]]
         failed = [r for r in results if r[4]]
-        self._finish("done" if made else "failed")
+        self._finish("failed" if failed else "done")
         if made:
             self._result({"cwn": made[0][1]})
             self._name_used()
+        look = []
         for station, _p, warns, summary, err in results:
             self.log_line(f"{station}: {summary or 'not made (' + err + ')'}")
             for w in warns:
                 self.log_line(f"  Warning: {w}", "warn")
-        text = (f"{plural(len(made), 'station working book')} made." if made
-                else "No station working book was made.")
-        title = finish_title(self._run_task) if made else f"{self._run_task} failed"
-        self.window_.notify_done(title, text, bool(made))
+                look.append(f"{station}: {w}")
         self.window_.open_outputs([r[1] for r in made])
-        why = "".join(f"\n\n{st}: {err}" for st, _p, _w, _s, err in failed[:6])
-        if not made:
-            self.action_bar.result.fail(title, text + why)
-            return
-        self._say(text + f"\n\nSaved in: {os.path.dirname(made[0][1])}" + why, bool(failed), [r[1] for r in made])
+        why = [f"{st}: {err}" for st, _p, _w, _s, err in failed]
+        if failed and made:
+            why.insert(0, f"{plural(len(failed), 'station working book')} could not be made.")
+        self._tell(f"{plural(len(made), 'station working book')} made." if made
+                   else "No station working book was made.", why or look, [r[1] for r in made], failed=bool(failed),
+                   details=f"Saved in: {os.path.dirname(made[0][1])}" if made else "")
 
     def _reorder_done(self, res: dict) -> None:
         from rstools.fsutil import excel_warning
@@ -2055,17 +2054,15 @@ class StockTab(RunPage, QWidget):
         text = stock_jobs.reorder_text(n, tabs, res.get("merged", 0), bool(res.get("merge")))
         if res.get("merge"):
             text += stock_jobs.apart_text(res.get("apart_timings", []), res.get("apart_diagrams", []))
-        self.window_.notify_done(finish_title(self._run_task), text)
         notes = list(res["warnings"])
         if path:
             self._result({"cwn": path})
             self._name_used()
             self.log_line(text)
             self.window_.open_outputs([path])
-            warn = excel_warning([path])
-            notes += [warn] if warn else []
-            text += f"\n\nSaved: {path}"
-        self._say(text + "".join(f"\n\n{w}" for w in notes[:5]), bool(notes), [path] if path else [])
+            notes.insert(0, excel_warning([path]))
+        self._tell(text, notes, [path] if path else [],
+                   details=stock_jobs.saved_words(path) if path else "")
 
     def _batch_paired(self, o: Options, found, error: str) -> None:
         """The folders paired: the batch starts at once with the pairs as found (no question); the log lists them
@@ -2076,13 +2073,13 @@ class StockTab(RunPage, QWidget):
         saved, self._batch_saved = self._batch_saved or o, None
         try:
             if found is None:
-                self._problem(error, "original")
+                self.refused(error, "original")
                 return
             if self.running:
                 return
             pairs, left, right = found
             if not pairs:
-                self._problem(stock_state.NO_PAIRS, "original")
+                self.refused(stock_state.NO_PAIRS, "original")
                 return
         finally:
             self._pairing = False
@@ -2100,8 +2097,10 @@ class StockTab(RunPage, QWidget):
         self.status.setText(f"Compared {n} of {total}")
         if res:
             self.log_line(f"{os.path.basename(b)}: {plural(res['changes'], 'change')} -> {res['cwn']}")
+            if res.get("look"):
+                self.log_line(f"Warning: {os.path.basename(b)}: {res['look']}")
         else:
-            self.log_line(f"{os.path.basename(b)}: not compared ({err})")
+            self.log_line(f"Error: {os.path.basename(b)}: not compared ({err})")
 
     def _batch_stopped(self, n: int, total: int) -> None:
         from rstools.naming import plural
@@ -2115,39 +2114,35 @@ class StockTab(RunPage, QWidget):
 
     def _batch_done(self, all_results) -> None:
         from rstools.fsutil import excel_warning
-        self._finish()
         results = [r for r in all_results if r]
         failed = len(all_results) - len(results)
+        self._finish("failed" if failed else "done")
         folder = os.path.dirname(results[0]["cwn"]) if results else ""
         if results:
             self._result({"folder": folder})
-        warn = excel_warning([r["cwn"] for r in results])
-        summary = stock_jobs.batch_summary(results, failed, warn)
+        summary = stock_jobs.batch_summary(results)
         self.log_line(summary)
-        self.window_.notify_done(finish_title(self._run_task), summary, not failed)
         if results:
             self.window_.open_outputs([folder], saved=[r["cwn"] for r in results])
         pairs, left, right = self._paired
         note = stock_state.pairing_note(pairs, left, right) if pairs else ""
-        self._say(summary + (PARAS + note if note else ""), bool(failed or warn or left or right),
-                  [folder] if folder else [])
+        self._tell(summary, [stock_jobs.not_compared(failed),
+                             stock_jobs.nothing_matched(sum(1 for r in results if r.get("look"))),
+                             note if left or right else "", excel_warning([r["cwn"] for r in results])],
+                   [folder] if folder else [], failed=bool(failed), details="" if left or right else note)
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
-        self._finish("stopped")
+        self.stopped_run(saved)
         if saved:                                 # (the stop came after the run had saved these)
             self._name_used()
-            self.status.setText(run_texts.stopped(saved))
-            for path in saved:
-                self.log_line("Saved before the stop: " + path)
-        else:
-            self.log_line("Stopped: nothing was saved.")
+            self.result = {"cwn": saved[0]}
 
     def _failed(self, text: str) -> None:
         self._finish("failed")
         self.log_line("Error: " + text)
         title = f"{self._run_task} failed"
         self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
-        self.action_bar.result.fail(title, stock_state.short_result(text.strip(), stock_state.RESULT_PARAGRAPHS + 1))
+        self.action_bar.result.fail(title, text.strip())
 
     def close_page(self) -> None:
         if self.running:

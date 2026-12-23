@@ -649,6 +649,10 @@ class LogView(QPlainTextEdit):
         self.setTextCursor(cursor)
         self.ensureCursorVisible()
 
+    def has(self, line: str) -> bool:
+        """Whether the log already holds this line."""
+        return line in self.toPlainText()
+
 
 class RunBar(QWidget):
     """The action bar's row: the run button (the page's one primary button), Stop, the progress bar (shown only while
@@ -701,13 +705,18 @@ class RunBar(QWidget):
     def set_run_text(self, text: str) -> None:
         self.run.setText(text)
         self.run.setAccessibleName(text)
-        self.run.setToolTip(f"{text} (F5)")
+        set_tip(self.run, f"{text} (F5)")
         self._fit()
 
     def _fit(self) -> None:
         """The run button as wide as its words need (it never shrinks below them for a long status line)."""
         self.run.setMinimumWidth(self.run.fontMetrics().horizontalAdvance(self.run.text()) + 40)
         self.run.updateGeometry()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and hasattr(self, "stop"):
+            self._fit()                              # (another text size: the words' width has changed)
 
 
 class JobControls(QWidget):
@@ -1139,6 +1148,13 @@ class ActionBar(QFrame):
             self.details_button.hide()
         lay.addWidget(run_bar)
         self.buttons = list(buttons)
+        self.more = QWidget(self)                    # where the page's buttons go when the run bar is too narrow
+        more = QHBoxLayout(self.more)
+        more.setContentsMargins(0, 0, 0, 0)
+        more.setSpacing(theme.GAP)
+        more.addStretch(1)
+        self.more.hide()
+        lay.addWidget(self.more)
         self.paint_icons(self.palette().color(QPalette.ColorRole.ButtonText).name())
 
     def paint_icons(self, ink: str) -> None:
@@ -1147,6 +1163,34 @@ class ActionBar(QFrame):
         self.run_bar.set_ink(ink)
         if self.open_button is not None:
             self.open_button.setIcon(icons.icon("open", ink, 16, 4))
+
+    def event(self, event) -> bool:
+        done = super().event(event)
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest) and hasattr(self, "more"):
+            self._arrange()
+        return done
+
+    def _arrange(self) -> None:
+        """The page's own buttons on the run bar, or in a row under it where the bar has not the width for them (the
+        smallest window with Extra large text cut the run button's words and drew Stop over them)."""
+        row, more = self.run_bar.row, self.more.layout()
+        assert isinstance(more, QHBoxLayout)
+        shown = [w for w in (self.run_bar.run, self.run_bar.stop, *self.buttons, self.details_button)
+                 if not w.isHidden()]
+        need = sum(max(w.sizeHint().width(), w.minimumWidth()) + row.spacing() for w in shown)
+        under = bool(self.buttons) and need > self.width() - 2 * theme.PAGE_PAD
+        if under == (not self.more.isHidden()):
+            return
+        for i, b in enumerate(self.buttons):
+            hidden = b.isHidden()
+            if under:
+                row.removeWidget(b)
+                more.addWidget(b)
+            else:
+                more.removeWidget(b)
+                row.insertWidget(row.indexOf(self.status) + 1 + i, b)
+            b.setHidden(hidden)
+        self.more.setHidden(not under)
 
     def show_details(self, on: bool) -> None:
         self.details_button.setChecked(on)
@@ -1212,8 +1256,15 @@ def card(title: str, layout: str = "") -> QGroupBox:
     return box
 
 
+def ask_save(parent: Optional[QWidget], text: str, title: str = "Train Planning Tools") -> str:
+    """What to do with unsaved changes: 'save', 'discard' or 'cancel', on the same three buttons everywhere."""
+    B = QMessageBox.StandardButton
+    got = QMessageBox.question(parent, title, text, B.Save | B.Discard | B.Cancel, B.Save)
+    return "save" if got == B.Save else "discard" if got == B.Discard else "cancel"
+
+
 def sure(parent: Optional[QWidget], text: str, title: str = "Train Planning Tools") -> bool:
-    """A yes or no question before something is put back or forgotten: No unless Yes is pressed."""
+    """A yes or no question before something is deleted, replaced, put back or forgotten: Enter means No."""
     yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
     return QMessageBox.question(parent, title, text, yes | no, no) == yes
 
@@ -1330,6 +1381,9 @@ class FormLabel(QLabel):
 QWIDGETSIZE_MAX = (1 << 24) - 1    # Qt's 'no maximum' width
 
 
+LABEL_LEAST = 130            # px: a form's label column never narrower than this in a small window (its labels wrap)
+
+
 class LabelColumn:
     """The label column every form on a page shares: as wide as the widest label any of its forms holds (whichever
     task shows it, so switching task never moves a box), never wider than `most` (a longer label wraps)."""
@@ -1358,6 +1412,16 @@ class LabelColumn:
         self.width = wide
         for grid in self.grids:
             grid.setColumnMinimumWidth(0, wide)
+
+    def fit(self, most: int, room: int, boxes: int) -> None:
+        """The column as wide as `most` where the page has `room` for it beside `boxes` px of boxes, else narrower
+        with its longer labels wrapped (a small window with large text)."""
+        wide = max((min(lab.fontMetrics().horizontalAdvance(plain_label(lab.text()) + ":") + 2, most)
+                    for lab in self.labels if alive(lab)), default=0)
+        now = most if wide + boxes <= room else max(LABEL_LEAST, room - boxes)
+        if now != self.most:
+            self.most = now
+            self.refit()
 
 
 class Form:
@@ -1500,6 +1564,17 @@ def set_enabled(widget: QWidget, on: bool, why: str = "") -> None:
     widget.setAccessibleDescription("" if on else why)
 
 
+def set_tip(widget: QWidget, text: str) -> None:
+    """A control's own tooltip changed, also while it is greyed: the words saying why stay until it can be used, and
+    then these are its tooltip (never the one it had before it was first greyed)."""
+    greyed = widget.property("tpt_tip") is not None and not widget.isEnabled() \
+        and widget.toolTip() != widget.property("tpt_tip")
+    if widget.property("tpt_tip") is not None:
+        widget.setProperty("tpt_tip", text)
+    if not greyed:
+        widget.setToolTip(text)
+
+
 def search_box(placeholder: str, name: str, parent: Optional[QWidget] = None) -> QLineEdit:
     """A search box: the search icon at its start, its clear button at the end, wide enough to read."""
     from tpt_qt import icons
@@ -1570,7 +1645,9 @@ def dialog_buttons(dialog: QDialog, ok: str = "OK", cancel: str = "Cancel",
                    on_ok: Optional[Callable[[], object]] = None) -> QDialogButtonBox:
     """A dialog's buttons as Windows orders them: the main one (`ok`, the dialog's one primary button, pressed by
     Enter) then Cancel ('' leaves it out). `on_ok` in place of accept()."""
-    box = QDialogButtonBox()
+    # in the dialog before its button is made the default: else that default is not the dialog's, and Enter pressed
+    # whichever button the dialog was given first
+    box = QDialogButtonBox(dialog)
     main = box.addButton(ok, QDialogButtonBox.ButtonRole.AcceptRole)
     main.setProperty("role", "primary")
     main.setDefault(True)

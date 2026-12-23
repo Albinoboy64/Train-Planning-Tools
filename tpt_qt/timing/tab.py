@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime as _dt
 import os
 from functools import partial
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from PySide6.QtCore import QDate, QEvent, QStringListModel, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QCompleter, QDateEdit, QFileDialog, QHBoxLayout,
@@ -59,6 +59,7 @@ class TimingTab(RunPage, QWidget):
         self.outputs: List[str] = []
         self._mode = "timetables"
         self._last_cmp = "timetables"
+        self._shown_mode = ""                       # the task the page last showed (another: the last run's traces go)
         self._last_dir = ""
         self._ran: Tuple[str, Dict[str, str]] = ("", {})   # the last run's task and files (box_texts)
         self._started = 0.0
@@ -989,7 +990,6 @@ class TimingTab(RunPage, QWidget):
 
     # ================================================================================================ the task
     def _task_picked(self) -> None:
-        self.action_bar.result.hide()             # (the last run's result is another task's)
         mode = self.task_box.mode()
         if mode:
             self.set_mode(mode)
@@ -1026,8 +1026,9 @@ class TimingTab(RunPage, QWidget):
         self.hl.setVisible(look.highlight)
         self.run_bar.set_run_text(look.run_text)
         self.task_box.show_mode(self._mode)
-        if not self.running:
-            self.status.setText(run_texts.READY)
+        if self._mode != self._shown_mode:            # (what is on the page is never another task's run)
+            self._shown_mode = self._mode
+            self.forget_run()
         self.show_rule_set()
         if look.section == "running":
             self.show_hsp_key()
@@ -1253,10 +1254,11 @@ class TimingTab(RunPage, QWidget):
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
-            self.say_problem(problem)
+            self.refused(problem)
             return
         folder = self.window_.opts.save_folder(state["output_dir"].strip().strip('"'))     # (blank: the default one)
         if not folder_ready(self, TITLE, folder):
+            self.forget_run(run_texts.NOT_RUN)
             return
         from rstools.fsutil import output_folder
         from rstools.naming import output_stem
@@ -1310,7 +1312,7 @@ class TimingTab(RunPage, QWidget):
                                                  progress=lambda f, m: q.put(("prog", f, m)),
                                                  log=lambda m: q.put(("log", m, None)))
                 lines, summary, nwarn = choices.section4_summary(res, st)
-                q.put(("s4done", path, lines, summary, nwarn, start))
+                q.put(("s4done", path, lines, summary, nwarn, start, bool(res.clashes or res.nothing())))
             except Exception as exc:          # shown (choices.readable_error)
                 q.put(("error", choices.readable_error(exc, readers=False)))
         return work
@@ -1372,7 +1374,7 @@ class TimingTab(RunPage, QWidget):
                                   (cs["old_s4"], cs["new_s4"]), cs["loadings"], cs["reasons"], real,
                                   log=lambda m: q.put(("log", m, None)),
                                   progress=lambda f, m: q.put(("prog", f, m)), view=view)
-                said, warns = res.summary, [w.removeprefix("Warning: ") for w in res.warnings]
+                said, warns = res.summary, choices.plain_warnings(res.warnings)
                 if for_crew:
                     from rstools.crewchanges import CrewChangesError, run as run_crew
                     try:
@@ -1380,7 +1382,7 @@ class TimingTab(RunPage, QWidget):
                         said += f" Crew: {got.summary}"
                     except CrewChangesError as exc:
                         warns.append(f"The changes for crew were not saved: {exc}")
-                q.put(("csdone", res.path, said, "; ".join(warns)))
+                q.put(("csdone", res.path, said, warns))
             except SummaryError as exc:
                 q.put(("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
@@ -1403,7 +1405,7 @@ class TimingTab(RunPage, QWidget):
                                 loadings=(cc["old_load"], cc["new_load"]),
                                 log=lambda m: q.put(("log", m, None)),
                                 progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
-                q.put(("ccdone", res.path, res.summary, ""))
+                q.put(("ccdone", res.path, res.summary, res.look))
             except (CheckError, DelayError, HspError) as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
@@ -1426,7 +1428,7 @@ class TimingTab(RunPage, QWidget):
                 res = run_crowding(crowd, out_dir, name, key,
                                    log=lambda m: q.put(("log", m, None)),
                                    progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
-                q.put(("crdone", res.path, res.workbook, res.summary))
+                q.put(("crdone", res.path, res.workbook, res.summary, res.look))
             except (CrowdingError, DelayError, HspError) as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
@@ -1450,7 +1452,7 @@ class TimingTab(RunPage, QWidget):
                 res = run_robust(robust_q, out_dir, name, key,
                                  log=lambda m: q.put(("log", m, None)),
                                  progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
-                q.put(("rbdone", res.path, res.workbook, res.summary))
+                q.put(("rbdone", res.path, res.workbook, res.summary, res.look))
             except (RobustError, DelayError, HspError) as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
@@ -1472,7 +1474,7 @@ class TimingTab(RunPage, QWidget):
                 res = run_work(wk["xml"], out_dir, name, wk["prints"], [periods], weights,
                                log=lambda m: q.put(("log", m, None)),
                                progress=lambda f, m: q.put(("prog", f, m)))
-                q.put(("wkdone", res.path, res.summary, "; ".join(res.warnings)))
+                q.put(("wkdone", res.path, res.summary, choices.plain_warnings(res.warnings)))
             except WorkError as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
@@ -1493,7 +1495,7 @@ class TimingTab(RunPage, QWidget):
                 res = run_rsids(rs["file"], rs["earlier"], out_dir, name,
                                 log=lambda m: q.put(("log", m, None)),
                                 progress=lambda f, m: q.put(("prog", f, m)))
-                q.put(("rsdone", res.path, res.summary, "; ".join(res.warnings)))
+                q.put(("rsdone", res.path, res.summary, choices.plain_warnings(res.warnings), bool(res.issues)))
             except RsidError as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
@@ -1541,7 +1543,7 @@ class TimingTab(RunPage, QWidget):
                 res = run_assoc(files["base"], files["xml"], files["vpt"], out_dir, name,
                                 log=lambda m: q.put(("log", m, None)),
                                 progress=lambda f, m: q.put(("prog", f, m)))
-                q.put(("asdone", res.path, res.summary, choices.associations_issues(res)))
+                q.put(("asdone", res.path, res.summary, res.issues, res.look))
             except Exception as exc:          # shown (choices.readable_error)
                 q.put(("error", choices.readable_error(exc)))
         return work
@@ -1577,57 +1579,56 @@ class TimingTab(RunPage, QWidget):
         page = choices.settings_page(text)
         return [("Open Settings...", lambda: self.window_.open_settings(page))] if page else []
 
-    def say_problem(self, text: str) -> None:
-        """What stops a run, or files that cannot be used, said in the result bar (with Open Settings when the words
-        name a Settings page), not in a box to close."""
-        first, rest = choices.problem_parts(text)
+    def say_problem(self, text: str, box: str = "") -> None:
+        """As every page (RunPage), with Open Settings when the words name a Settings page."""
+        first, rest = run_texts.problem_parts(text)
         self.action_bar.result.say(first, rest, state="warn", actions=self._settings_actions(text))
 
     def _title(self) -> str:
         return choices.done_title(self._mode) or finish_title(choices.task_name(self._mode))
 
-    def _finished(self, outputs: List[str], summary: str, note: str = "") -> None:
+    def _finished(self, outputs: List[str], summary: str, look: Sequence[str] = (), check: bool = False) -> None:
+        """A run that saved `outputs`, said as every page says it (RunPage.tell: `look` is what needs looking at,
+        `check` that the summary itself is)."""
         self.outputs = outputs
         if outputs:
             self.out.name_used()                     # (a typed name is for one run: the hint shows again)
         self.open_button.set_files(outputs)
         self.window_.open_outputs(outputs)
-        title = self._title()
-        self.window_.notify_done(title, summary)
         shown = [os.path.basename(p) for p in outputs[:6]] + ([f"and {len(outputs) - 6} more"] if outputs[6:] else [])
-        details = "\n".join([summary] + (["Saved: " + ", ".join(shown)] if shown else []) + ([note] if note else []))
         mode, files = self._ran
-        self.action_bar.result.say(title, details, bool(note), actions=open_actions(outputs, self.window_)
-                                   + self.window_.browse_action("timing", mode, files))
+        self.tell(self._title(), summary, look, check=check, details="Saved: " + ", ".join(shown) if shown else "",
+                  actions=open_actions(outputs, self.window_) + self.window_.browse_action("timing", mode, files))
 
     def _done(self, res) -> None:
         from rstools.fsutil import excel_warning
         self._finish("done")
         for line in res.lines:
             self.log_line(line)
-        summary = res.summary or choices.compare_summary(res.differences)
-        self.log_line(summary, "ok")
+        summary = "" if res.look and not res.differences else res.summary or choices.compare_summary(res.differences)
+        if summary:
+            self.log_line(summary, "ok")
         self.log_line(f"Saved: {res.path}", "ok")
-        notes = [choices.warnings_note(len(res.warnings))]
+        look = list(res.look) + [choices.warnings_note(len(res.warnings))]
         long_warn = excel_warning([res.path])
         if long_warn:
             self.log_line("Warning: " + long_warn, "warn")
-            notes.append(long_warn)
-        self._finished([res.path] + list(res.extra), summary, "\n".join(n for n in notes if n))
+            look.append(long_warn)
+        self._finished([res.path] + list(res.extra), summary, look, res.check)
 
-    def _s4_done(self, path: str, lines: List[str], summary: str, nwarn: int, start) -> None:
+    def _s4_done(self, path: str, lines: List[str], summary: str, nwarn: int, start, check: bool = False) -> None:
         self._finish("done")
         for line in lines:
             self.log_line(line)
-        self.log_line(summary, "ok")
+        self.log_line(summary, "warn" if check else "ok")
         self.log_line(f"Saved: {path}", "ok")
-        self._finished([path], summary, choices.warnings_note(nwarn))
+        self._finished([path], summary, [choices.section4_unchecked(nwarn)], check)
         self.window_.rules_reminder(start)
 
-    def _as_done(self, path: str, summary: str, _issues: int) -> None:
+    def _as_done(self, path: str, summary: str, issues: int, nothing: str = "") -> None:
         self._finish("done")
         self.log_line(summary, "ok")              # (the check's own log already said where it saved)
-        self._finished([path], summary)
+        self._finished([path], summary, [nothing], check=bool(issues))
 
     # ------------------------------------------------------------------------------------- the changes sheet's notes
     def read_report(self) -> None:
@@ -1739,34 +1740,33 @@ class TimingTab(RunPage, QWidget):
     def _tv_done(self, path: str, summary: str, nwarn: int) -> None:
         self._finish("done")
         self.log_line(summary, "ok")              # (the run's own log already said where it saved)
-        self._finished([path], summary, choices.warnings_note(nwarn))
+        self._finished([path], summary, [choices.warnings_note(nwarn)])
 
-    def _rn_done(self, path: str, summary: str, warning: str = "") -> None:
+    def _rn_done(self, path: str, summary: str, warnings: Union[str, Sequence[str]] = (),
+                 check: bool = False) -> None:
         self._finish("done")
+        look = [warnings] if isinstance(warnings, str) else list(warnings)
         self.log_line(summary, "ok")
-        if warning:
-            self.log_line("Warning: " + warning, "warn")
+        for w in look:
+            if w and not self.log.has("Warning: " + w):         # (a run may have logged it as it went)
+                self.log_line("Warning: " + w, "warn")
+        if len(look) > 3:                         # (each is in the log: the bar keeps to the first)
+            look = look[:1] + [choices.warnings_note(len(look))]
         self.log_line("Saved: " + path)
-        self._finished([path], summary, warning)
+        self._finished([path], summary, look, check)
 
-    def _cr_done(self, path: str, workbook: str, summary: str) -> None:
+    def _cr_done(self, path: str, workbook: str, summary: str, look: Sequence[str] = ()) -> None:
         """The crowding or robustness check's Word report (opened by Open) and its workbook."""
         self._finish("done")
         self.log_line(summary, "ok")
         for saved in (path, workbook):
             self.log_line("Saved: " + saved)
-        self._finished([path, workbook], summary)
+        self._finished([path, workbook], summary, look)
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
-        self._finish("stopped")
+        self.stopped_run(saved)
         if saved:                                 # (the stop came after the run had saved these)
             self.out.name_used()
-            self.open_button.set_files(list(saved))
-            self.status.setText(run_texts.stopped(saved))
-            for path in saved:
-                self.log_line("Saved before the stop: " + path, "warn")
-        else:
-            self.log_line("Stopped: nothing was saved.", "warn")
 
     def _failed(self, text: str) -> None:
         self._finish("failed")

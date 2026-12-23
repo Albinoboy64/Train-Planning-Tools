@@ -190,7 +190,7 @@ def test_what_was_read_of_a_loadings_workbook_is_kept_until_it_changes(tmp_path,
     path = _loads(tmp_path / "loads.xlsx")
     reads = []
     real = LD.read_file
-    monkeypatch.setattr(LD, "read_file", lambda p, *a: reads.append(p) or real(p, *a))
+    monkeypatch.setattr(LD, "read_file", lambda p, *a, **k: reads.append(p) or real(p, *a, **k))
 
     def again():
         with filecache._LOCK:                                 # (as a new run of the app)

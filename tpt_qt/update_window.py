@@ -182,9 +182,9 @@ class UpdateWindow(QDialog):
         self.downloading = False
         rel = self.release
         if rel is not None and updater.can_replace_in_place() and path == updater.download_target(rel):
-            if QMessageBox.question(self, TITLE, f"Version {rel.version} is ready.\n\n{APP_TITLE} closes, updates "
-                                                 "and opens again. Close any other copies of it that are open "
-                                                 "first.") != QMessageBox.StandardButton.Yes:
+            if QMessageBox.question(self, TITLE, f"Install version {rel.version} now?\n\n{APP_TITLE} closes, "
+                                                 "updates and opens again. Close any other copies of it that are "
+                                                 "open first.") != QMessageBox.StandardButton.Yes:
                 self.sub.setText(f"Version {rel.version} is downloaded. Press Download and install to update when "
                                  "you are ready.")
                 self.install_button.setEnabled(True)

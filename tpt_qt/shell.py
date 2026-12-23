@@ -689,6 +689,7 @@ class MainWindow(QMainWindow):
 
     def save_settings_as(self, replace: str = "") -> None:
         from rstools import saved_settings as ss
+        from tpt_qt.widgets import sure
         key = self.current_tool()
         if not self._has_state(key):
             return
@@ -696,8 +697,7 @@ class MainWindow(QMainWindow):
         name = menus.TAB_NAMES[tab]
         if replace:
             label = ss.name_of(self.opts.saved, replace)
-            if QMessageBox.question(self, APP_TITLE, f"Replace '{label}' with {name}'s current files and "
-                                                     "options?") != QMessageBox.StandardButton.Yes:
+            if not sure(self, f"Replace '{label}' with {name}'s current files and options?"):
                 return
             self.opts.saved.pop(replace, None)
             chosen = label
@@ -708,8 +708,7 @@ class MainWindow(QMainWindow):
                 return
             clash = ss.clash(self.opts.saved, tab, chosen)
             if clash:
-                if QMessageBox.question(self, APP_TITLE, f"Replace the saved {name} settings '{chosen}'?") != \
-                        QMessageBox.StandardButton.Yes:
+                if not sure(self, f"Replace the saved {name} settings '{chosen}'?"):
                     return
                 self.opts.saved.pop(clash, None)
         ss.store(self.opts.saved, tab, chosen, page.get_state())                  # type: ignore[attr-defined]
@@ -733,9 +732,9 @@ class MainWindow(QMainWindow):
 
     def delete_saved(self, key: str) -> None:
         from rstools import saved_settings as ss
+        from tpt_qt.widgets import sure
         name = ss.name_of(self.opts.saved, key)
-        if QMessageBox.question(self, APP_TITLE, f"Delete the saved settings '{name}'? (The files are not touched.)") \
-                == QMessageBox.StandardButton.Yes:
+        if sure(self, f"Delete the saved settings '{name}'?\n\nThe files are not touched."):
             self.opts.saved.pop(key, None)
             self.save_app_settings()
 
@@ -778,11 +777,12 @@ class MainWindow(QMainWindow):
 
     def clear_remembered(self, ask: bool = True) -> bool:
         from rstools import remembered
+        from tpt_qt.widgets import sure
         if self.running():
             QMessageBox.information(self, APP_TITLE, "A run is in progress. Wait for it to finish (or stop it), then "
                                                      "clear the inputs.")
             return False
-        if ask and QMessageBox.question(self, APP_TITLE, remembered.question()) != QMessageBox.StandardButton.Yes:
+        if ask and not sure(self, remembered.question()):
             return False
         remembered.clear_options(self.opts)
         for key in ("stats", "timing"):                # (pages not opened yet keep theirs in their own files:
@@ -935,8 +935,8 @@ class MainWindow(QMainWindow):
                 win.close()
 
     def closeEvent(self, event) -> None:
-        if self.running() and QMessageBox.question(self, APP_TITLE, "A run is in progress. Stop it and close?") != \
-                QMessageBox.StandardButton.Yes:
+        from tpt_qt.widgets import sure
+        if self.running() and not sure(self, "A run is in progress. Stop it and close?"):
             event.ignore()
             return
         self._close_map_windows()

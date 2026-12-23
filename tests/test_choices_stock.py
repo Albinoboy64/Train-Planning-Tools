@@ -208,7 +208,7 @@ def test_changes_to_include_is_folded_to_a_line(tab):
     for k in HAS_OLD:                                            # every type off: the run's check opens the grid
         tab.cat_grid.set_value(k, "cwn", False)
         tab.cat_grid.set_value(k, "report", False)
-    tab._problem("Every change type is switched off.", "categories")
+    tab.say_problem("Every change type is switched off.", "categories")
     assert tab.cats_body.isVisibleTo(tab)
 
 

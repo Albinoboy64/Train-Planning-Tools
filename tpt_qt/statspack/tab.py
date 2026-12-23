@@ -529,7 +529,7 @@ class StatsTab(RunPage, QWidget):
     def fill_boxes(self, files: Dict[str, str]) -> None:
         """Files put in the boxes by key (choices.BOXES), as Side by side's 'Make the report...' gives them; the last
         run's result goes (it was another run's)."""
-        self.action_bar.result.hide()
+        self.forget_run()
         for key, text in files.items():
             if key in self.boxes:
                 self.boxes[key].set_text(text)
@@ -684,7 +684,6 @@ class StatsTab(RunPage, QWidget):
 
     # ================================================================================================ the task
     def _task_picked(self) -> None:
-        self.action_bar.result.hide()             # (the last run's result is another task's)
         mode = self.task_box.mode()
         if mode and mode != self._mode:
             self._mode = mode
@@ -694,6 +693,8 @@ class StatsTab(RunPage, QWidget):
     def _mode_changed(self) -> None:
         if self._quiet:
             return
+        self.forget_run()                          # (the last run was another task's)
+        self._said_error = {}                      # (its log is empty now: a file that cannot be read is said again)
         look = choices.layout(self._mode)
         report = choices.report_of(self._mode)
         shown = dict(look.boxes)
@@ -737,8 +738,6 @@ class StatsTab(RunPage, QWidget):
         self.task_box.show_mode(self._mode)
         self._update_day_note()
         self._update_name_hint()
-        if not self.running:
-            self.status.setText(run_texts.READY)
         if self._mode != "packs":
             self._read_inputs()
 
@@ -801,7 +800,7 @@ class StatsTab(RunPage, QWidget):
         held = {k: b.text() for k, b in (*self.boxes.items(), *self.extra_boxes.items())}
         plan = choices.drop_plan(found, self._mode, held, key)
         if plan.warning:
-            self._say_problem(plan.warning)
+            self.say_problem(plan.warning)
             return
         self.action_bar.result.hide()
         if plan.mode != self._mode:
@@ -815,11 +814,9 @@ class StatsTab(RunPage, QWidget):
         if "consists" in plan.files and choices.report_of(self._mode) == "units":
             self.unit_ticks["ran"].setChecked(True)      # (PTAC days dropped on the unit reports: Diagrams run)
 
-    def _say_problem(self, text: str, box: str = "") -> None:
-        """What stops a run or a drop, said in the result bar (its first line in bold), the cursor put in the box it
-        is about."""
-        first, _sep, rest = text.strip().partition("\n")
-        self.action_bar.result.say(first, rest.strip(), state="warn")
+    def say_problem(self, text: str, box: str = "") -> None:
+        """What stops a run or a drop, said in the result bar, the cursor put in the box it is about."""
+        super().say_problem(text)
         target = self.boxes.get(box) or self.extra_boxes.get(box)
         if target is not None and target.isVisibleTo(self) and target.isEnabled():
             target.edit.setFocus()
@@ -1115,15 +1112,16 @@ class StatsTab(RunPage, QWidget):
         fleets = self.fleets()
         problem = choices.check(state, fleets, "before")
         if problem:
-            self._say_problem(problem, choices.problem_box(state, "before"))
+            self.refused(problem, choices.problem_box(state, "before"))
             return
         own = state["output_dir"].strip().strip('"')
         folder = self.window_.opts.save_folder(own)   # (left blank: the output folder in Settings > General)
         if not folder_ready(self, TITLE, folder):
+            self.refused("Choose another output folder, then run again.")
             return
         problem = choices.check(state, fleets, "after")
         if problem:
-            self._say_problem(problem, choices.problem_box(state, "after"))
+            self.refused(problem, choices.problem_box(state, "after"))
             return
         files, opts, extra = choices.run_args(dict(state, output_dir=folder), fleets)
         mode = self._run_mode = state["mode"]
@@ -1176,34 +1174,26 @@ class StatsTab(RunPage, QWidget):
         from rstools.fsutil import excel_warning
         self._finish("done")
         self.outputs = list(outs)
-        self.log_line(summary, "ok")
+        look = choices.to_look_at(warnings, self._missing_days)
+        self.log_line(summary, None if look else "ok")
         for p in outs:
             self.log_line(f"Saved: {p}", "ok")
         self.open_button.set_files(outs)
         if outs:
             self.out.name_used()                       # (a typed name lasts one run)
             self._update_name_hint()
-        note = f"\n\n{choices.missing_days_text(self._missing_days)}" if self._missing_days else ""
-        note += f"\n\n{plural(len(warnings), 'warning')}, listed under Details." if warnings else ""
         long_warn = excel_warning(outs)
         if long_warn:
             self.log_line("Warning: " + long_warn, "warn")
-            note += f"\n\n{long_warn}"
+            look.append(long_warn)
         self.window_.open_outputs(outs)
         title = finish_title(choices.FINISHED.get(self._run_mode, "Stats Pack"))
-        self.window_.notify_done(title, summary)
-        self.action_bar.result.say(title, "\n".join([summary, *outs]) + note, bool(note),
-                                   actions=open_actions(outs, self.window_)
-                                   + self.window_.browse_action("stats", self._run_mode, self._ran))
+        self.tell(title, "\n".join([summary, *outs]), look,
+                  actions=open_actions(outs, self.window_)
+                  + self.window_.browse_action("stats", self._run_mode, self._ran))
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
-        self._finish("stopped")
-        if saved:                                 # (the stop came after the run had saved these)
-            self.status.setText(run_texts.stopped(saved))
-            for path in saved:
-                self.log_line("Saved before the stop: " + path, "warn")
-        else:
-            self.log_line("Stopped: nothing was saved.", "warn")
+        self.stopped_run(saved)
 
     def _failed(self, text: str) -> None:
         """A run that failed: said in the result bar (no message box), and as a notification when the window is not

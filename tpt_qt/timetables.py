@@ -18,7 +18,7 @@ from tpt_qt import APP_TITLE, workers
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import (ActionBar, FileBox, Form, LabelColumn, LogView, OpenButton, RunBar, StatusLine,
                             TwoColumns, card, fit_table, note, open_actions, open_many, page_header, set_enabled,
-                            typing_in)
+                            set_warn, sure, typing_in)
 
 ABOUT = ("Choose a period's files once. Every tool fills its boxes from the set chosen at the top of its page; a box "
          "you change applies to that run only.")
@@ -33,9 +33,7 @@ START = ("Keep a period's files together, and every tool fills its boxes from th
          "You can also use any tool without a set, by choosing its files on its own page.")
 PARTS_NOTE = ("Worked out once when the XML was added. Rename or recolour a part here and every tool uses the new "
               "name.")
-FILTERS = {"xmls": ("xml",), "stp_xmls": ("xml",), "vpts": ("vpt",), "trent": ("trent",),
-           "crew_prints": ("crew_print",), "compendiums": ("compendium",), "cwns": ("cwn",),
-           "loadings": ("loadings", "train_list"), "section4": ("section4",), "trackers": ("workbook",)}
+NO_CHECKS = "Tick at least one check."
 
 
 def _lay(box) -> QVBoxLayout:
@@ -55,6 +53,7 @@ class TimetablesPage(RunPage, QWidget):
         self.setAccessibleName("Timetables")
         self.running = False
         self._title = "Check everything"           # what the run is called in its result (checkall.run_title)
+        self._shown_set = ""                       # the set on show (its last result is forgotten with it)
         self._showing = False                  # the boxes being filled from a set (not the planner's change)
         self.sets, self.parts = ttset.load()
         self.q = workers.SignalQueue()
@@ -119,7 +118,7 @@ class TimetablesPage(RunPage, QWidget):
         self.boxes: Dict[str, FileBox] = {}
         for key, label in ttset.FILES:
             box = FileBox(label, partial(self._recent, key),
-                          open_many(f"Choose the {label.lower()}", dialog_filter(*FILTERS[key])), multi=True)
+                          open_many(f"Choose the {label.lower()}", dialog_filter(*ttset.KINDS[key])), multi=True)
             box.changed.connect(partial(self._edited, key))
             box.edit.editingFinished.connect(partial(self._edited, key, None, True))
             box.dropped.connect(partial(self._dropped, key))
@@ -189,7 +188,7 @@ class TimetablesPage(RunPage, QWidget):
 
     def _recent(self, key: str) -> List[str]:
         """The recent files a box offers: its file type's (an Attune XML used on any page) and its own."""
-        return self.window_.recent_files("ttset_" + key, exts(*FILTERS[key]))
+        return self.window_.recent_files("ttset_" + key, exts(*ttset.KINDS[key]))
 
     def new_set(self) -> None:
         name = self._ask_name("New timetable set")
@@ -220,26 +219,38 @@ class TimetablesPage(RunPage, QWidget):
             QMessageBox.warning(self, APP_TITLE, str(exc))
             return False
         self._save()
+        if was and self._shown_set == was:         # (renamed: the same set, so its last result stays)
+            self._shown_set = new.name
         self._fill_list(new.name)
         return True
 
     def remove_set(self) -> None:
         tset = self.current()
-        if tset is None or QMessageBox.question(
-                self, APP_TITLE, f"Remove the timetable set {tset.name}?\n\nIts list of files, date split parts and "
-                "last check are forgotten. The files themselves are left where they are.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+        if tset is None or not sure(
+                self, f"Remove the timetable set {tset.name}?\n\nIts list of files, date split parts and last check "
+                      "are forgotten. The files themselves are left where they are."):
             return
         self.sets = ttset.remove(self.sets, tset.name)
         self.parts.pop(tset.name, None)
         self._save()
-        self.status.setText(f"Removed the timetable set {tset.name}. Its files are left as they are.")
         self._fill_list()
+        self.status.setText(f"Removed the timetable set {tset.name}. Its files are left as they are.")
+
+    def forget_run(self, status: str = run_texts.READY) -> None:
+        super().forget_run(self._ready() if status == run_texts.READY else status)
+
+    def _ready(self) -> str:
+        """The status line before a run: ready, or what is needed first."""
+        from rstools import checkall
+        tset = self.current()
+        return NO_SET if tset is None else run_texts.READY if checkall.chosen(tset) else NO_CHECKS
 
     def _show_set(self) -> None:
         tset = self.current()
         have = tset is not None
+        if (tset.name if tset is not None else "") != self._shown_set or not have:
+            self._shown_set = tset.name if tset is not None else ""
+            self.forget_run()                      # (the last run was another set's)
         self.start_card.setVisible(not self.sets)
         self.sets_card.setVisible(bool(self.sets))
         for w in (self.files_card, self.checks_card, self.rename_button, self.remove_button, self.name_parts):
@@ -286,19 +297,30 @@ class TimetablesPage(RunPage, QWidget):
         lab.optional = not earlier                                                  # type: ignore[attr-defined]
         lab.setText("Earlier timetable")
         before = next((s for s in self.sets if tset is not None and s.name == tset.earlier), None)
-        self.needs.setText(checkall.needs_text(tset, before) if tset is not None else "")
+        gone = ttset.missing_words(tset) if tset is not None else ""
+        self.needs.setText("\n".join(t for t in (gone, checkall.needs_text(tset, before)) if t)
+                           if tset is not None else "")
+        set_warn(self.needs, bool(gone))
         have = tset is not None
         if not self.running:
             self.run_bar.set_run_text(checkall.run_words(keys))
+            if self.status.text() in (run_texts.READY, NO_SET, NO_CHECKS):
+                self.status.setText(self._ready())
         set_enabled(self.run_bar.run, have and bool(keys) and not self.running,
-                    "" if have and keys else NO_SET if not have else "Tick at least one check.")
+                    "" if have and keys else NO_SET if not have else NO_CHECKS)
 
     def _edited(self, key: str, _text: Optional[str] = None, finished: bool = False) -> None:
         """A box changed: kept at once when chosen, dropped or cleared; typed, when the typing ends."""
         tset = self.current()
         if tset is None or self._showing or (not finished and typing_in(self.boxes[key].edit)):
             return
-        files = _paths(self.boxes[key].text())
+        files, wrong = ttset.fitting(key, _paths(self.boxes[key].text()))
+        if wrong:                                  # (kept out of the set, and said: they cannot be what the box asks)
+            self._showing = True
+            self.boxes[key].set_text("; ".join(files))
+            self._showing = False
+            if not self.running:
+                self.say_problem(wrong)
         if files == tset.files(key):
             return
         added = [p for p in files if p not in tset.files(key)]
@@ -418,6 +440,10 @@ class TimetablesPage(RunPage, QWidget):
                 earlier = None
         folder = self.window_.opts.save_folder()
         from rstools import checkall
+        problem = checkall.cannot_run(tset, earlier)
+        if problem:                                # (nothing it could check: no folder and no checklist are made)
+            self.refused(problem)
+            return
         self._title = checkall.run_title(checkall.chosen(tset))
         self.action_bar.result.hide()
         self.begin_run(f"Checking {tset.name}...")
@@ -439,31 +465,36 @@ class TimetablesPage(RunPage, QWidget):
         workers.start(work)
 
     def _checked(self, name: str, done) -> None:
-        self._finish("done")
-        self._show_needs()
+        self._finish("stopped" if done.stopped else "failed" if done.failed else "done")
         summary = done.summary()
         ttset.record_check(name, summary, done.checklist)
         self.sets, self.parts = ttset.load()
         self._fill_list(name)
         for o in done.outcomes:
             self.log_line(o.line())
-        self.log_line(summary, "ok")
+            if o.look and o.look not in o.found:
+                self.log_line(f"Warning: {o.check}: {o.look}")
+        self.log_line(summary, "ok" if not done.look() else None)
         self.log_line("Saved: " + done.checklist)
         self.open_button.set_files([done.checklist])
         self.window_.open_outputs([done.checklist])
-        self.window_.notify_done(f"{self._title} finished", summary)
-        self.action_bar.result.say(f"{self._title} finished", summary, actions=open_actions([done.checklist],
-                                                                                              self.window_))
+        ended = "stopped" if done.stopped else "finished"
+        self.tell(f"{self._title} {ended}" + (": some checks failed" if done.failed else ""), summary, done.look(),
+                  failed=done.failed, actions=open_actions([done.checklist], self.window_))
+        if done.stopped:
+            self.status.setText("Stopped: the checklist lists what was checked")
 
-    def _stopped(self) -> None:
-        self._finish("stopped")
+    def _stopped(self, saved: Sequence[str] = ()) -> None:
+        self.stopped_run(saved)
         self._show_needs()
 
     def _failed(self, text: str) -> None:
         self._finish("failed")
         self._show_needs()
         self.log_line("Error: " + text, "error")
-        self.action_bar.result.fail(f"{self._title} failed", text)
+        title = f"{self._title} failed"
+        self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
+        self.action_bar.result.fail(title, text)
 
     def _open_checklist(self) -> None:
         tset = self.current()

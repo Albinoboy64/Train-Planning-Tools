@@ -363,7 +363,7 @@ def test_the_crew_rules_command_reads_a_compendium_into_the_data_folder(tmp_path
     assert os.path.exists(os.path.join(where, "full_berth.csv"))
     T.crew_rules_cli([])
     said = capsys.readouterr().out
-    assert "Full berth locations: 2" in said and "Taxi times in minutes (day 06" in said and "not read" in said
+    assert "Full berth locations: 2" in said and "Taxi times in minutes: not read" in said and "not read" in said
     with pytest.raises(SystemExit):
         T.crew_rules_cli([str(tmp_path / "missing.docx")])
 

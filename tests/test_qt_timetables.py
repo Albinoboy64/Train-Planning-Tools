@@ -74,14 +74,15 @@ def test_check_everything_runs_and_keeps_its_result(window, qtbot, monkeypatch, 
     out = tmp_path / "out"
     out.mkdir()
     window.opts.output_root = str(out)
-    monkeypatch.setattr("rstools.checkall.steps", lambda s, e, k=None: [("Merge check", "an Attune XML", None)])
+    monkeypatch.setattr("rstools.checkall.steps", lambda s, e, k=None: [
+        ("Date splits", "", lambda *a: ("", "No date splits.")), ("Merge check", "an Attune XML", None)])
     monkeypatch.setattr(window, "open_outputs", lambda *a, **k: None)
     page = window.page("timetables")
     _named(monkeypatch, "May 27")
     page.new_set()
     page.run()
     qtbot.waitUntil(lambda: not page.running, timeout=20000)
-    assert page.last.text().endswith(": 1 check not run for want of files.")
+    assert page.last.text().endswith(": 1 check done, 1 not run for want of files.")
     assert page.open_checklist.isEnabled() and page.current().checklist.endswith("Checklist.xlsx")
     assert os.path.isfile(page.current().checklist)
 

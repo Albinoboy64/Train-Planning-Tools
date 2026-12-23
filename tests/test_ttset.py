@@ -139,11 +139,12 @@ def test_the_command_makes_shows_checks_and_removes_a_set(tmp_path, monkeypatch)
     assert run("list")[1].splitlines() == ["May 27: 1 file, compared with Dec 26; 2 parts: 16/05/27 to 03/10/27, "
                                            "04/10/27 to 11/12/27", "Dec 26: no files"]
     assert f"Attune XML: {xml}" in run("show", "May 27")[1]
-    monkeypatch.setattr("rstools.checkall.steps", lambda s, e, k=None: [("Merge check", "an Attune XML", None)])
+    monkeypatch.setattr("rstools.checkall.steps", lambda s, e, k=None: [
+        ("Date splits", "", lambda *a: ("", "No date splits.")), ("Merge check", "an Attune XML", None)])
     code, said = run("check", "May 27", "--out", str(out))
     assert "Merge check: not run. Needs an Attune XML." in said and "Checklist.xlsx" in said
     kept = T.find(T.load()[0], "May 27")
-    assert kept.checked.endswith(": 1 check not run for want of files.")
+    assert kept.checked.endswith(": 1 check done, 1 not run for want of files.")
     assert kept.checklist.endswith("Checklist.xlsx") and not T.record_check("Nobody", "x", "y")
     code, said = run("save", "May 27", "--checks", "merges", "date-splits")
     assert code is None and T.find(T.load()[0], "May 27").left_out == ["section4", "associations", "change-summary",

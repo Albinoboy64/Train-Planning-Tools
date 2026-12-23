@@ -14,6 +14,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from cwn_compare.options import Options
+from rstools import run_texts
 from rstools.timetable import choices
 from shared_fixtures import ROOT
 
@@ -119,7 +120,7 @@ def test_the_pdf_and_word_notes_use_an_en_dash_between_their_parts():
 def test_the_hsp_messages_name_settings_accounts_and_keys():
     from rstools.livefeed import hsp
     state = {**choices.defaults(), "mode": choices.RUNNING}
-    head, _rest = choices.problem_parts(choices.check_running(state, False))
+    head, _rest = run_texts.problem_parts(choices.check_running(state, False))
     assert head == "Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys."
     assert choices.settings_page(head) == "Accounts and keys"
     with pytest.raises(hsp.HspError, match="Settings > Accounts and keys"):
@@ -161,7 +162,7 @@ def _fake_compare(monkeypatch, tmp_path, seen):
         with open(path, "w"):
             pass
         return SimpleNamespace(lines=[], summary="1 difference found.", differences=1, path=path, warnings=[],
-                               extra=[])
+                               extra=[], look=[], check=False)
     monkeypatch.setattr(engine, "run", run)
     gtr, nr = tmp_path / "gtr.xlsx", tmp_path / "nr.xlsx"
     for p in (gtr, nr):

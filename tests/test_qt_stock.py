@@ -4,6 +4,7 @@ gives the same files, cell for cell (date stamps and the folder aside), as the s
 cwn_compare.stock_jobs with the Options stock_state makes.
 Synthetic data only; skipped where PySide6 is not installed."""
 import os
+import shutil
 import sys
 
 import pytest
@@ -110,6 +111,8 @@ def _inputs(d: str) -> dict:
     trains, diagrams = tb.base_plan()
     with open(f["berth"], "w") as fh:
         fh.write(tb.xml(trains, diagrams))
+    f["berth_new"] = os.path.join(d, "berth_new.xml")      # (the updated timetable: the same plan in its own file)
+    shutil.copy(f["berth"], f["berth_new"])
     tb.make_chart(f["chart"])
     tb.make_chart(f["chart2"])
     wb = openpyxl.load_workbook(f["chart2"])
@@ -138,7 +141,7 @@ def _tasks(f: dict, d: str):
     the next-day choice (Attune's notes or the berths) and Split tabs by date of the tasks that take them."""
     by_berths = dict(berth_next="berths", berth_split=True)
     berth = [("berth_make", [f["berth"], "", "", ""], {}), ("berth_blank", ["", ""], {}),
-             ("berth_round", [f["chart"], f["berth"], f["berth"], ""], {}),
+             ("berth_round", [f["chart"], f["berth"], f["berth_new"], ""], {}),
              ("berth_compare", [f["chart"], f["chart2"]], {}),
              ("work_berth", [f["wk"], "", ""], {}), ("work_check", [f["wk"]], {}),
              ("add_others", [f["wk"], f["cif"]], {}),

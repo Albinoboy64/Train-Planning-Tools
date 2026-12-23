@@ -67,7 +67,9 @@ def test_stop_ends_the_run_before_the_next_check(tmp_path, monkeypatch):
 
     def one(s, e, folder, log):
         ran.append(1)
-        return "", "Done."
+        path = os.path.join(folder, "Splits.xlsx")
+        open(path, "w").close()
+        return path, "Done."
     monkeypatch.setattr(C, "steps", lambda s, e, k=None: [("Date splits", "", one), ("Merge check", "", one)])
     got = C.run(TimetableSet("May 27", xmls=["a.xml"]), None, str(tmp_path), stop=lambda: bool(ran))
     assert ran == [1] and [o.state for o in got.outcomes] == [C.DONE, C.NOT_RUN]
@@ -128,7 +130,7 @@ def test_audit5_the_earlier_timetables_loadings_and_crew_prints_and_both_stp_xml
     def keep(name):
         def run(old, new, folder, **kw):
             given[name] = (old, new, kw.get("loadings"), kw.get("prints"))
-            return SimpleNamespace(path="", summary="")
+            return SimpleNamespace(path="", summary="", warnings=[], look=[])
         return run
     monkeypatch.setattr(changesummary, "run", keep("summary"))
     monkeypatch.setattr(crewchanges, "run", keep("crew"))
