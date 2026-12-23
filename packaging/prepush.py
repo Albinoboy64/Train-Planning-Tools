@@ -205,6 +205,10 @@ if [ ! -x "$py" ]; then
     echo "pre-push: no .venv in $top, so the quick checks did not run"
     exit 0
 fi
+if [ ! -f "$top/packaging/prepush.py" ]; then
+    echo "pre-push: this branch has no packaging/prepush.py (Classic), so the quick checks did not run"
+    exit 0
+fi
 exec "$py" "$top/packaging/prepush.py" --quick
 """
 
