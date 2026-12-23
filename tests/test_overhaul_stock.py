@@ -79,10 +79,17 @@ def test_one_open_button_with_a_menu_of_what_the_last_run_made(tab, monkeypatch,
     assert not {"Open output", "Open report", "Open folder"} & set(texts)
 
 
-def test_the_options_card_sits_in_the_column_its_task_puts_it_in(tab):
+@pytest.mark.parametrize("width", [1280, 900])
+def test_the_options_card_sits_in_the_column_its_task_puts_it_in(tab, qtbot, width):
+    """At both widths, whatever the screen's own (GitHub's is 1,024 wide): where the columns stand one above the
+    other, a task with only its options on the right has the output under them (UXS-3)."""
     cols = tab.page_scroll
+    tab.window_.resize(width, 800)
+    tab.set_mode("berth_dated")
+    qtbot.waitUntil(lambda: cols.side_by_side() == (width == 1280), timeout=5000)
     for mode, _label in STOCK_TASKS:
         tab.set_mode(mode)
+        cols.reflow()
         left, right = stock_state.columns(mode, tab.operator.value() or "SNGX")
         if "options" in right:
             assert cols.right.indexOf(tab.opts_card) >= 0, mode
@@ -93,6 +100,9 @@ def test_the_options_card_sits_in_the_column_its_task_puts_it_in(tab):
         if "output" in right:                                    # (UI-25: above a comparison's change types)
             assert cols.left.indexOf(tab.out_card) < 0, mode
             assert 0 <= cols.right.indexOf(tab.out_card) < cols.right.indexOf(tab.cats_card), mode
+        elif tuple(right) == ("options",) and not cols.side_by_side():
+            assert cols.left.indexOf(tab.out_card) < 0, mode
+            assert 0 <= cols.right.indexOf(tab.opts_card) < cols.right.indexOf(tab.out_card), mode
         else:
             assert cols.right.indexOf(tab.out_card) < 0 <= cols.left.indexOf(tab.out_card), mode
         assert ("output" in right) == ("categories" in stock_state.layout(mode).cards), mode
