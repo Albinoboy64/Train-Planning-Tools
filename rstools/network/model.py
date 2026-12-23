@@ -117,6 +117,8 @@ class Network:
     lines: List[Tuple[str, str]] = field(default_factory=list)    # the pairs of points trains run between
     routes: List = field(default_factory=list)                    # the trains (route.Route)
     unplaced: List[str] = field(default_factory=list)             # points left out (trains run past them)
+    guessed: Dict[str, Tuple[str, bool]] = field(default_factory=dict)   # a place not on the map -> the place it
+    #                                                    is drawn at instead, and whether just past it (guess_text)
     timelines: List[Tuple[List[float], List[Point]]] = field(default_factory=list)   # per route: times, places
     north: float = 0.0                                            # the grid northing the places' y counts down from
     traffic: Counter = field(default_factory=Counter)             # line -> trains of the day running along it
@@ -319,6 +321,7 @@ def _place_beyond(net: Network, routes: Sequence) -> None:
     """A route's first or last points beyond its placed ones put just past the end of the line."""
     # a route's first or last points beyond its placed ones (a depot or sidings): just past the end of the line
     beyond: Dict[str, List[float]] = {}
+    after: Dict[str, str] = {}                      # each one -> the last placed point before it
     for r in routes:
         pts = r.points
         known = [i for i, p in enumerate(pts) if p.loc in net.places]
@@ -337,6 +340,7 @@ def _place_beyond(net: Network, routes: Sequence) -> None:
                 tip = pts[k].loc
                 if tip in net.places:
                     continue
+                after.setdefault(tip, pts[inner].loc)
                 s = beyond.setdefault(tip, [0.0, 0.0, 0.0])
                 s[0] += ix + (ix - ox) / length * END_STEP * step
                 s[1] += iy + (iy - oy) / length * END_STEP * step
@@ -344,6 +348,7 @@ def _place_beyond(net: Network, routes: Sequence) -> None:
     for tip, (sx, sy, n) in beyond.items():
         if tip not in net.places and n:
             net.places[tip] = (sx / n, sy / n)
+            net.guessed[tip] = (after[tip], True)
 
 
 def _place_short_moves(net: Network, routes: Sequence) -> None:
@@ -357,7 +362,24 @@ def _place_short_moves(net: Network, routes: Sequence) -> None:
                 continue
             near = sorted((abs(i - k), i) for i, q in enumerate(pts) if q.loc in net.places)
             if near:
-                net.places[p.loc] = net.places[pts[near[0][1]].loc]
+                at = pts[near[0][1]].loc
+                net.places[p.loc] = net.places[at]
+                net.guessed[p.loc] = net.guessed.get(at, (at, False))
+
+
+def guess_text(net: Network, tip: str) -> str:
+    """What is said of a place the map does not know, drawn at (or just past) the nearest one on its trains' way;
+    '' for a place that is where it is drawn."""
+    if tip not in net.guessed:
+        return ""
+    at, past = net.guessed[tip]
+    return (f"{net.names.get(tip, tip)} is not on the map: it is drawn {'just past' if past else 'at'} "
+            f"{net.names.get(at, at)}.")
+
+
+def guesses_of(net: Network, route) -> List[str]:
+    """guess_text for each place of a train's journey that needs it, in order."""
+    return [guess_text(net, tip) for tip in dict.fromkeys(p.loc for p in route.points) if tip in net.guessed]
 
 
 def _draw_lines(net: Network, routes: Sequence, way: Callable[[str, str], Optional[List[Point]]]) -> None:
@@ -1243,6 +1265,8 @@ def place_details(net: Network, tip: str, mileages=None, clock: Callable[[int], 
     rows: List[Tuple[str, str]] = [("Place", name), ("TIPLOC", tip),
                                    ("Kind", "Station" if net.stations.get(tip) else "Junction, siding or other "
                                                                                  "timing point")]
+    if tip in net.guessed:
+        rows.append(("On the map", guess_text(net, tip)))
     place = net.places.get(tip)
     if place is not None:
         found = _mileages_at(net, place, mileages)
@@ -1390,6 +1414,7 @@ def card(net: Network, spot: Spot, t: float, clock: Callable[[int], str] = str) 
         rows.append((formation_text(r), ""))
     if getattr(r, "operator", ""):
         rows.append((f"Operator {r.operator}", ""))
+    rows += [(said, "") for said in guesses_of(net, r)]
     return rows
 
 
@@ -1442,6 +1467,7 @@ def journey_rows(net: Network, index: int, t: float, clock: Callable[[int], str]
         lines.append(formation_text(r))
     if getattr(r, "operator", ""):
         lines.append(f"Operator {r.operator}")
+    lines += guesses_of(net, r)
     rows = []
     for p in pts:
         if p.stops and p.first is not None and p.time is not None and p.first != p.time:

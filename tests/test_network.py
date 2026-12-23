@@ -1318,3 +1318,59 @@ def test_a_live_signal_takes_the_tps_signal_of_its_own_number_some_way_off():
     assert model.signal_dots(tps, [], far, plates)[1] == set()
     assert [model.signal_number(n) for n in ("T273", "TW0273", "0273", "A021", "1021B", "", "0000")] == \
         ["273", "273", "273", "21", "1021B", "", ""]
+
+
+def test_a_place_the_map_does_not_know_says_where_it_is_drawn():
+    """UXM-20: a place not on the map was drawn at another place, or past it, and nothing said so."""
+    net = model.build(_routes(), STATIONS)
+    assert model.guess_text(net, "DEP") == "Lovers Walk T&RSMD is not on the map: it is drawn just past Alpha."
+    assert model.guess_text(net, "AAA") == model.guess_text(net, "JNC") == model.guess_text(net, "BBBSID") == ""
+    h = 3600
+    short = model.build([_route("5Z01XX", [("AAA", "Alpha", None, 8 * h), ("ZZNO", "Nowhere", 8 * h + 200, None)])],
+                        STATIONS)
+    assert short.places["ZZNO"] == short.places["AAA"]
+    assert model.guess_text(short, "ZZNO") == "Nowhere is not on the map: it is drawn at Alpha."
+    assert model.guesses_of(short, short.routes[0]) == ["Nowhere is not on the map: it is drawn at Alpha."]
+
+
+def test_find_on_the_network():
+    """UXM-17: stations were not offered, an unclear name went to one place without saying of others, a train not
+    running now was only told of, and unit diagrams were not found."""
+    from rstools.trackmap.find import find_on_network, network_suggestions
+    from rstools.trackmap.follow import index_in
+    h = 3600
+    st = dict(STATIONS, VIC=("London Victoria", 530000.0, 100000.0), MAN=("Manchester Victoria", 400000.0, 400000.0))
+    late = _route("1A01YY", [("AAA", "Alpha", None, 12 * h), ("VIC", "London Victoria", 13 * h, None)],
+                  units=("BI104",))
+    lost = _route("9Z99XX", [("ZZA", "Zed", None, 9 * h), ("ZZB", "Zee", 10 * h, None)], units=("SU104",))
+    north = _route("9M01XX", [("MAN", "Manchester Victoria", None, 21 * h), ("VIC", "London Victoria", 22 * h, None)])
+    net = model.build(_routes() + [north, late, lost], st)
+    words = network_suggestions(net)
+    assert {"Alpha", "Manchester Victoria", "Diagram BI104"} <= set(words) and words[-1] == lost.label()
+    assert words.index("Manchester Victoria") < words.index("Diagram BI104") < words.index(late.label())
+
+    got = find_on_network(net, "1a01", 8 * h + 60)
+    assert (got.kind, got.index, got.when, got.text) == ("train", 0, None, "1A01 is running now.")
+    got = find_on_network(net, "1A01", 10 * h)                       # neither runs now: the next to run
+    assert (got.index, got.when) == (3, 12 * h) and got.text.endswith("The map has moved to 12:00.")
+    assert find_on_network(net, "1A01", 20 * h).index == 3           # none left: the last
+    assert find_on_network(net, net.routes[0].label(), 12 * h + 60).index == 0       # the very train picked
+    got = find_on_network(net, "1A01", 10 * h, live=True)
+    assert got.when is None and got.text == "1A01 runs from 12:00 to 13:00, so it is not on the map now."
+    assert "tick its operator" in find_on_network(net, "1A01", 8 * h + 60, hidden={0}).text
+    assert find_on_network(net, "9Z99", 8 * h).text == "9Z99 cannot be drawn: none of its places are on the map."
+    assert find_on_network(net, "1Z99", 8 * h).text == "No train 1Z99 runs on this day."
+
+    got = find_on_network(net, "victoria", 8 * h)
+    assert got.place == "VIC" and got.text == "London Victoria. 1 other place matches: Manchester Victoria."
+    assert find_on_network(net, "manchester victoria", 8 * h).text == "Manchester Victoria."
+    assert find_on_network(net, "Lovers Walk", 8 * h).text.startswith("Lovers Walk T&RSMD is not on the map")
+
+    assert find_on_network(net, "bi 104", 8 * h).unit == find_on_network(net, "Diagram BI104", 8 * h).unit == "BI104"
+    assert find_on_network(net, "1", 8 * h).unit == "BI1"
+    assert find_on_network(net, "104", 8 * h).text == ("2 diagrams are numbered 104: BI104 and SU104. Type one in "
+                                                       "full.")
+    assert find_on_network(net, "nowhere", 8 * h).text == ("No train, place or diagram called nowhere is on the "
+                                                           "network.")
+    assert index_in(net.routes, late) == 3 and index_in(net.routes, _routes()[1]) == 1
+    assert index_in(net.routes, _route("5X00XX", [("AAA", "Alpha", None, 1)])) == -1

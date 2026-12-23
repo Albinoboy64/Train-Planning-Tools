@@ -40,6 +40,49 @@ def read_places(xml: str, day: str, chosen: bool, vpt: str):
     return found, trains, d, (matched[1] if matched else None), note
 
 
+def network_text(running: int, t: int, routes: Sequence, hidden: int = 0, lost: int = 0, day: str = "") -> str:
+    """The network's status line: how many trains are running at t and, when none is, when trains do run. `routes`:
+    the day's trains that can be drawn; `hidden`: how many more belong to operators unticked in the key; `lost`: how
+    many call at no place on the map; `day`: the day's name."""
+    from .engine import clock_day
+    text = f"Network: {plural(running, 'train')} running at {clock_day(t)}."
+    if running:
+        return f"{text} Right-click a place to open its track diagram."
+    if not routes:
+        if hidden:
+            return "Network: every train is hidden. Tick an operator under the map to see its trains."
+        if lost:
+            return "Network: no trains can be drawn. None of the plan's places are on the map."
+        return f"Network: the plan has no trains on {day}. Choose another day."
+    before = [int(r.end) for r in routes if r.end < t]
+    after = [int(r.start) for r in routes if r.start > t]
+    if before and after:
+        return f"{text} The last train finished at {clock_day(max(before))} and the next starts at " \
+               f"{clock_day(min(after))}."
+    if after:
+        return f"{text} The first train starts at {clock_day(min(after))}."
+    return f"{text} The last train finished at {clock_day(max(before))}." if before else text
+
+
+def sample_time(routes: Sequence, t: int) -> int:
+    """The time to open the sample plan at: t while a train is running then, else the middle of the time the most of
+    its trains run together (its few trains run at night, and the map opens at 08:00)."""
+    from .playclock import clamp
+    if not routes or any(r.start <= t <= r.end for r in routes):
+        return t
+    edges = sorted({r.start for r in routes} | {r.end for r in routes})
+    most = max(((sum(1 for r in routes if r.start <= a and b <= r.end), -a, b) for a, b in zip(edges, edges[1:])
+                if a >= 0), default=None)
+    return t if most is None else clamp((most[2] - most[1]) // 2)
+
+
+def not_found_text(path: str) -> str:
+    """A file typed in a box of the map that is not there."""
+    import os
+    path = path.strip().strip('"')
+    return f"{os.path.basename(path) or path} could not be found. Check its path, or choose the file with Browse..."
+
+
 def build_view(xml: str, place: str, day: str, night: bool, page: Optional[Tuple[str, int]] = None,
                extra: Optional[Dict[str, str]] = None, extra_keys: Sequence[Tuple[str, str]] = (),
                only: bool = False, ghost_xml: str = ""):

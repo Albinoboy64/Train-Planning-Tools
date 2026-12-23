@@ -23,6 +23,14 @@ def route_only(cmp) -> bool:
     return cmp is not None and not cmp.xml_a and not cmp.xml_b
 
 
+def index_in(routes: Sequence, route) -> int:
+    """Where a train is among the network's: the same one, else the one with its ID and start (the plan read again for
+    another day, or the train read by itself, gives it afresh); -1 when it is not there."""
+    same = next((i for i, r in enumerate(routes) if r is route), -1)
+    return same if same >= 0 else next((i for i, r in enumerate(routes)
+                                        if (r.train, r.start) == (route.train, route.start)), -1)
+
+
 def extra(routes: Sequence) -> Tuple[Dict[str, str], List[Tuple[str, str]]]:
     """The timing points of the trains followed or compared: TIPLOC -> name, and their (TIPLOC, platform)s (to be
     found on the page as well as the units' own)."""

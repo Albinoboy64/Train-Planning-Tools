@@ -192,6 +192,7 @@ class NetworkView(QWidget):
         self.big_trains = False                          # Show > Larger trains
         self.show_moving = True                          # trains between stations, not only standing ones (Show)
         self.hidden_ops: frozenset = frozenset()         # operators whose trains are hidden (the map's key)
+        self.followed: Optional[int] = None              # the plan's train followed through its journey (its route)
         self._hidden_idx: Tuple[int, frozenset, set] = (0, frozenset(), set())   # (net, hidden) -> route indices
         self.restrictions: list = []                     # temporary speed restrictions (rstools.livefeed.tsr.Placed)
         self.national: Any = None                        # the day's national timetable (rstools.mapdata.national)
@@ -398,10 +399,12 @@ class NetworkView(QWidget):
         was_empty = not self.net.places
         old = self.net.routes
         picked = old[self.picked] if self.picked is not None and self.picked < len(old) else None
+        followed = old[self.followed] if self.followed is not None and self.followed < len(old) else None
         shown = old[self.route_shown] if self.route_shown is not None and self.route_shown < len(old) else None
         unit_trains = [old[i] for i in self.unit_routes if i < len(old)]
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
         self.net = net                                   # (every station of GB, the plan's or not)
+        self.spots = []                                  # (the last network's: placed again once it is all set)
         self._wide = {}
         net_now, gone = self.net, self._gone
 
@@ -425,6 +428,7 @@ class NetworkView(QWidget):
         workers.start(index_tracks)
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
         self.route_shown = next((i for i, r in enumerate(self.net.routes) if r is shown), None)
+        self.followed = next((i for i, r in enumerate(self.net.routes) if r is followed), None)
         if self.unit_routes:                             # the unit's trains found again in the new list (by
             now = {id(r): i for i, r in enumerate(self.net.routes)}   # the train, not its old place); gone ones
             self.unit_routes = [now[id(r)] for r in unit_trains if id(r) in now]   # left out
@@ -1321,8 +1325,10 @@ class NetworkView(QWidget):
         self.hidden_ops = frozenset(hidden)
         self.set_time(self.t)
 
-    def _hidden_routes(self) -> set:
+    def hidden_routes(self) -> set:
         """The routes (net.routes indices) of the operators hidden, worked out once for each network and choice."""
+        if not self.hidden_ops:
+            return set()
         from rstools.trackmap.operators import route_key
         net_id, hidden, got = self._hidden_idx
         if net_id != id(self.net) or hidden != self.hidden_ops:
@@ -1336,13 +1342,16 @@ class NetworkView(QWidget):
         self.t = t
         self.spots = model.trains_at(self.net, t)
         if self.hidden_ops:                              # (operators ticked off in the key under the map)
-            hidden = self._hidden_routes()
+            hidden = self.hidden_routes()
             self.spots = [s for s in self.spots if s.index not in hidden]
         if self.unit_routes:                             # the unit's train now picked (and kept in view)
             from rstools.mapdata.marks import on_now
             self.picked = on_now(self.net, [i for i in self.unit_routes if i < len(self.net.routes)], t)
             if self.follow_unit:
                 self._keep_in_view()
+        if self.followed is not None and self.live_picked is None and not self.unit_routes:
+            self.picked = self.followed                  # (the train followed through its journey, kept in view)
+            self._keep_in_view()
         if self.picked is not None and self.live_picked is None and not self.panel.isHidden():
             self._show_panel()
         if self.live and not self.live_show_plan:        # (Live without the plan's trains: drawn when the real
@@ -1369,8 +1378,15 @@ class NetworkView(QWidget):
         m = self.map
         m.set_view(m.scale_, m.dx + w / 2 - x, m.dy + h / 2 - y)
 
-    def running(self) -> int:
-        return len(self.spots)
+    def status(self, day: str) -> str:
+        """The page's status line for the network at the time shown (rstools.trackmap.session.network_text)."""
+        from rstools.trackmap.session import network_text
+        if self.spots:                                   # (asked for each frame while it plays)
+            return network_text(len(self.spots), int(self.t), [])
+        hidden = self.hidden_routes()
+        drawn = [i for i, (times, _where) in enumerate(self.net.timelines) if times]
+        shown = [self.net.routes[i] for i in drawn if i not in hidden]
+        return network_text(0, int(self.t), shown, len(hidden), len(self.net.routes) - len(drawn), day)
 
     def set_live(self, found: list) -> None:
         """The real trains now (onmap.LiveSpot; [] takes them off). With `live_glide` (Show > Move smoothly between
@@ -1678,7 +1694,9 @@ class NetworkView(QWidget):
                         "No train calls here today" if self.national is not None else "No train of the plan calls here")
             else:
                 said = f"{plural(calls, 'call')} on this day" if calls else "Trains pass without stopping"
-            rows = [(name, "title"), (said, "")] + self.place_extra_rows(tip, short=True)
+            rows = [(name, "title"), (said, "")]
+            guess = model.guess_text(self.net, tip)      # (a place the map does not know: where it is drawn instead)
+            rows += ([(guess, "")] if guess else []) + self.place_extra_rows(tip, short=True)
             rows.append(("Right-click to open its track diagram, and more", HINT) if self.has_page(name) else
                         RIGHT_CLICK)
             self.card.show_at(("place", tip), rows, x, y, self.colours)
@@ -1909,22 +1927,28 @@ class NetworkView(QWidget):
         return (f"{tr.headcode} (live)" + (f" near {where}" if where else "") + f": {late_text(tr.late).lower()}."
                 + more + " Its journey is beside the map; Keep in view follows it.")
 
-    def find_on_network(self, text: str) -> str:
-        """Glide to the train or place typed in Find; what it found, in words."""
-        kind, what = model.find(self.net, text, self.t, None)
-        if kind == "train" and isinstance(what, model.Spot):
-            self.pick(what.index)
-            self.map.fly_to(QRectF(what.x - 30, what.y - 20, 60, 40))
-            return f"{self.net.routes[what.index].headcode} is running now."
-        if kind == "route" and isinstance(what, int):
-            r = self.net.routes[what]
-            self.pick(what)
-            from rstools.trackmap.engine import clock
-            return f"{r.headcode} runs from {clock(r.start)} to {clock(r.end)}: move the time to see it."
-        if kind == "place" and isinstance(what, str):
-            self.fly_to_place(what)
-            return f"{self.net.names.get(what, what)}."
-        return str(what)
+    def show_train(self, index: int) -> None:
+        """A train of the plan picked and glided to: where it is at the time shown, else where it starts (before it
+        leaves) or ends."""
+        self.pick(index)
+        times, where = self.net.timelines[index]
+        if not times:
+            return
+        spot = next((s for s in self.spots if s.index == index), None)
+        x, y = (spot.x, spot.y) if spot is not None else where[0] if self.t < times[0] else where[-1]
+        self.map.fly_to(QRectF(x - 30, y - 20, 60, 40))
+
+    def follow_train(self, index: Optional[int]) -> None:
+        """A train of the plan followed: it stays picked, and in view, as the time moves (None: no longer)."""
+        if index is None:
+            if self.followed is not None and self.picked == self.followed:
+                self.pick(None)
+            self.followed = None
+            return
+        if self.unit_routes:                             # (one thing kept in view at a time)
+            self.show_unit("", [])
+        self.followed = index
+        self.show_train(index)
 
 
 __all__ = ["NetworkView"]

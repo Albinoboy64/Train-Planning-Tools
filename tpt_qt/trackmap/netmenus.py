@@ -74,7 +74,7 @@ def network_menu_for(self: MapPage, what) -> QMenu:
         ours = any(x is r for x in self._routes)
         follow = menu.addAction(f"Follow {r.headcode} through its journey")
         follow.setEnabled(ours)                    # (a train of another plan or operator is not in this XML)
-        follow.triggered.connect(lambda _c=False: self._follow_from_network(r.train))
+        follow.triggered.connect(lambda _c=False: self.follow(r))      # (it stays on the network)
         fleets = list(getattr(r, "fleets", ())) + [""] * len(r.units or ())
         for unit, fleet in zip(r.units or (), fleets):
             if unit:
@@ -111,6 +111,9 @@ def network_menu_for(self: MapPage, what) -> QMenu:
         menu.addSeparator()
     if net.route_shown is not None:
         menu.addAction("Hide the route shown").triggered.connect(lambda _c=False: net.show_route(None))
+    if self.following is not None:
+        menu.addAction(f"Stop following {self.following.headcode}").triggered.connect(
+            lambda _c=False: self.stop_following())
     if net.unit_shown:
         menu.addAction(f"Stop showing diagram {net.unit_shown}'s day").triggered.connect(
             lambda _c=False: self.show_unit_day(""))

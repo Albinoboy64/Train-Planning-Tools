@@ -60,6 +60,11 @@ def play_real_time(self: MapPage) -> None:
     self._restart_play()
 
 
+def _speed_picked(self: MapPage) -> None:
+    self.window_.opts.trackmap_speed = self.speed.currentText()     # (chosen by hand: remembered)
+    self._speed_changed()
+
+
 def _speed_changed(self: MapPage) -> None:
     if self.playing:
         self._restart_play()
@@ -108,6 +113,8 @@ def _frame(self: MapPage) -> None:
         part = self.clock.carry
     if playclock.past_end(self.t + gone):
         self.toggle_play()
+        self.set_time(playclock.DAY_END)
+        self.status.setText(playclock.END_TEXT)
         return
     if self.view is None and not self.network_shown():
         self.t += gone
@@ -151,6 +158,22 @@ def _network_time(self: MapPage) -> None:
     self.network.set_time(self.t + self.part)
     self._network_status()
     self.time_label.setText(clock_day(self.t))
+    if self.following is not None and self.compare is None:
+        self.follow_label.setText(self._follow_text())
+
+
+def _time_typed(self: MapPage, text: str) -> None:
+    """A time typed in the time box: the map moves there; what is not a time is said, and the time stays."""
+    if self._live_running():
+        return
+    t = playclock.typed_time(text)
+    if t is None:
+        self.tell(f"{text} {playclock.TYPE_TEXT}")
+        return
+    self.clock.reset()                               # (while playing, it plays on from there)
+    self.set_time(t)
+    if self.time_label.hasFocus():                   # (Space and the arrow keys then work the map again)
+        (self.network.container if self.network_shown() else self.container).setFocus()
 
 
 def step(self: MapPage, direction: int) -> None:
@@ -263,6 +286,13 @@ def follow(self: MapPage, route, t: Optional[int] = None, xml: Optional[str] = N
         self.follow_box.setCurrentText(route.label())
         self.follow_label.setText(f"Following {route.label()}: {route.describe(t)}")
     self.t = playclock.clamp(t)
+    if self.network_shown() and self.compare is None:   # (the network: it moves to the train and marks it there; its
+        self._follow_place = ""                      # place's page is found if the network is left)
+        if keep and self.mode.currentText() == style.NIGHT_MODE:
+            self.mode.setCurrentText(style.DAY_MODE)
+        self.set_time(self.t)
+        self.network.when_made(lambda: self._train_on_network(route, keep))
+        return
     self._follow_place = place
     v = self.view
     if v is not None and not v.night and v.day == day and place == self.place.currentText().strip():
@@ -275,6 +305,54 @@ def follow(self: MapPage, route, t: Optional[int] = None, xml: Optional[str] = N
     self._want = route.train
     self.place.setCurrentText(place)
     self.show_place()
+
+
+def _train_on_network(self: MapPage, route, keep: bool) -> None:
+    """A train of the plan shown on the network: glided to and picked, and with `keep` followed as the time moves;
+    why it cannot be seen is said."""
+    from rstools.trackmap.find import not_drawn
+    from rstools.trackmap.follow import index_in
+    net = self.network
+    if keep and self.following is not route or not self.network_shown():   # (let go, or the network left, since)
+        return
+    i = index_in(net.net.routes, route)
+    if i < 0:                                        # (another day's trains are being read: found once they are in)
+        return
+    if keep:
+        net.follow_train(i)
+    else:
+        net.follow_train(None)
+        net.show_train(i)
+    unseen = not_drawn(net.net, i, net.hidden_routes())
+    if unseen:
+        self.status.setText(unseen)
+
+
+def _follow_on_network(self: MapPage) -> None:
+    """The train followed found again on the network: opened while one is followed, or its trains read again."""
+    if self.following is not None and self.compare is None and self.network is not None:
+        route = self.following
+        self.network.when_made(lambda: self._train_on_network(route, True))
+
+
+def find_on_network(self: MapPage, text: str) -> None:
+    """Find on the network (rstools.trackmap.find.find_on_network): the train, unit diagram or place glided to, the
+    time moved to when the train runs."""
+    from rstools.trackmap.find import find_on_network as find
+    net = self.network
+    got = find(net.net, text, self.t, net.hidden_routes(), self._live_running())
+    if got.kind == "unit":
+        self.show_unit_day(got.unit)                 # (it says what the diagram works)
+        return
+    if got.kind == "train":
+        if self.following is not None:               # (another train asked for: the one followed is let go)
+            self.stop_following()
+        if got.when is not None:
+            self.set_time(got.when)
+        net.show_train(got.index)
+    elif got.kind == "place":
+        net.fly_to_place(got.place)
+    self.status.setText(got.text)
 
 
 def _follow_check(self: MapPage) -> None:
@@ -309,6 +387,8 @@ def stop_following(self: MapPage) -> None:
     self.stop_button.setText("Stop following")
     self.stop_button.setEnabled(False)
     self.follow_label.setText("")
+    if self.network is not None:
+        self.network.follow_train(None)
     if self.view is not None:
         self._draw_units()
 

@@ -2802,3 +2802,184 @@ def test_a_train_is_compared_between_two_plans_on_the_map(page, qtbot, world):
     assert isinstance(page._ghost_trains(), list) and "Original as a pale ghost" in page.follow_label.text()
     page.stop_following()
     assert page.compare is None and page.stop_button.text() == "Stop following"
+
+
+# ------------------------------------------------------------------------------------- the interface review (5.0.33)
+def _type_time(page, text):
+    from PySide6.QtTest import QTest
+    page.time_label.setFocus()
+    page.time_label.selectAll()
+    QTest.keyClicks(page.time_label, text)
+    QTest.keyClick(page.time_label, Qt.Key.Key_Return)
+
+
+def _network_on(page, qtbot, world):
+    page.xml.setText(str(world / "plan.xml"))
+    qtbot.waitUntil(lambda: bool(page._routes), timeout=30000)
+    page.network_button.setChecked(True)
+    qtbot.waitUntil(lambda: bool(page._plan_routes) and bool(page.network.net.routes), timeout=30000)
+    return page.network
+
+
+def test_a_time_is_typed_on_the_map(page, qtbot, world):
+    """UXM-15: the time shown is a box to type in; a slip is said and changes nothing; Esc puts the time back; in
+    Live the time is now, and the box is only read."""
+    from PySide6.QtTest import QTest
+    net = _network_on(page, qtbot, world)
+    _type_time(page, "10:15")
+    assert page.t == 10 * 3600 + 900 == net.t and page.time_label.text() == "10:15"
+    assert page.window().focusWidget() is not page.time_label          # (Space plays again)
+    _type_time(page, "0110 +1")
+    assert page.t == 25 * 3600 + 600 and page.time_label.text() == "01:10 +1"
+    _type_time(page, "teatime")
+    assert _told(page).startswith("teatime is not a time on this map.")
+    assert page.t == 25 * 3600 + 600 and page.time_label.text() == "01:10 +1"
+    page.time_label.setFocus()
+    page.time_label.selectAll()
+    QTest.keyClicks(page.time_label, "09")
+    page.set_time(9 * 3600 + 60)                                         # (what plays on does not write over it)
+    assert page.time_label.text() == "09"
+    QTest.keyClick(page.time_label, Qt.Key.Key_Escape)
+    assert page.time_label.text() == "09:01" and page.t == 9 * 3600 + 60
+
+
+def test_play_says_when_the_day_has_ended(page, qtbot, world):
+    """UXM-16: Play at 06:00 +1 did nothing and said nothing."""
+    from rstools.trackmap import playclock
+    _network_on(page, qtbot, world)
+    page.set_time(playclock.DAY_END)
+    page.toggle_play()
+    qtbot.waitUntil(lambda: not page.playing, timeout=5000)
+    assert page.status.text() == playclock.END_TEXT and page.time_label.text() == "06:00 +1"
+
+
+def test_find_on_the_network_moves_to_the_train_and_offers_stations(page, qtbot, world):
+    """UXM-17: stations and unit diagrams are offered, and a train not running now is moved to."""
+    net = _network_on(page, qtbot, world)
+    page._find_suggestions()
+    assert "Brighton" in page._find_words.stringList() and "London Victoria" in page._find_words.stringList()
+    i = next(i for i, r in enumerate(net.net.routes) if r.start > 3600 and net.net.timelines[i][0])
+    route = net.net.routes[i]
+    page.set_time(route.start - 1800)
+    page.find_on_map(route.label())
+    assert net.picked == i and page.t == route.start and "The map has moved to" in page.status.text()
+    unit = next(u for r in net.net.routes for u in r.units if u)
+    page.find_on_map(unit)
+    assert net.unit_shown == unit and unit in page.status.text()
+    page.find_on_map("no such thing at all")
+    assert page.status.text() == "No train, place or diagram called no such thing at all is on the network."
+
+
+def test_a_train_is_followed_on_the_network(page, qtbot, world):
+    """UXM-18: Follow on the network moved the time only, and the right-click one left for an empty page."""
+    net = _network_on(page, qtbot, world)
+    i = next(i for i, r in enumerate(net.net.routes) if r.start > 3600 and net.net.timelines[i][0])
+    route = net.net.routes[i]
+    page.set_time(route.start + 60)
+    menu = page.network_menu_for(("train", i))
+    next(a for a in menu.actions() if a.text().startswith("Follow ")).trigger()
+    assert page.network_shown() and page.following is route and net.followed == net.picked == i
+    assert page.follow_label.text().startswith("Following " + route.headcode) and page.stop_button.isEnabled()
+    net.pick(None)
+    page.set_time(route.start + 120)                                     # it stays marked as the time moves
+    assert net.picked == i
+    page._refresh_network()                                              # ... and when the trains are read again
+    assert net.followed is not None and net.net.routes[net.followed].train == route.train
+    texts = [a.text() for a in page.network_menu_for(("place", "BRGHTN")).actions()]
+    assert "Stop following " + route.headcode in texts
+    page.stop_following()
+    assert net.followed is None and net.picked is None and page.network_shown()
+    page.follow(route)
+    page.network_button.setChecked(False)                                # left: its place's page, as before
+    page.set_time(route.start + 60)
+    qtbot.waitUntil(lambda: page.view is not None, timeout=30000)
+    assert page.following is route
+
+
+def test_an_xml_that_is_not_there_is_said_and_its_trains_go(page, qtbot, world):
+    """UXM-19: a mistyped path said nothing and left the last plan's trains, as if they were the new one's."""
+    page.xml.setText(str(world / "gone.xml"))
+    qtbot.waitUntil(lambda: page.empty_hint.title == "Attune XML not found", timeout=5000)
+    assert page.empty_hint.text.startswith("gone.xml could not be found.")
+    net = _network_on(page, qtbot, world)
+    page.xml.setText(str(world / "gone.xml"))
+    qtbot.waitUntil(lambda: _told(page).startswith("gone.xml could not be found."), timeout=5000)
+    assert page._routes == [] and net.net.routes == [] and page.follow_box.count() == 0
+    page.network_button.setChecked(False)
+    _shown(page, qtbot, world)
+    page.xml.setText(str(world / "gone.xml"))                            # a page shown: its units go, the page stays
+    qtbot.waitUntil(lambda: _told(page).startswith("gone.xml could not be found."), timeout=30000)
+    qtbot.waitUntil(lambda: page.view is None or not page.scene or not page.scene.trains, timeout=30000)
+
+
+def test_the_networks_status_is_about_the_network(page, qtbot, world):
+    """UXM-8 and UXM-14: reading an XML on the network spoke of the Place box, and trains of operators unticked in
+    the key were still counted."""
+    page.network_button.setChecked(True)
+    page.xml.setText(str(world / "plan.xml"))
+    qtbot.waitUntil(lambda: bool(page._routes) and not page._loads, timeout=30000)
+    assert page.status.text().startswith("Network: ") and "type or pick one" not in page.status.text()
+    net = page.network
+    qtbot.waitUntil(lambda: bool(net.net.routes), timeout=30000)
+    route = next(r for i, r in enumerate(net.net.routes) if r.start > 3600 and net.net.timelines[i][0])
+    page.set_time(route.start + 30)
+    assert net.spots and f"{len(net.spots)} train" in page.status.text()
+    from rstools.trackmap.operators import route_key
+    page._ops_hidden({route_key(r) for r in net.net.routes})
+    assert not net.spots and "Tick an operator under the map" in page.status.text()
+
+
+def test_the_first_visit_and_the_sample_plan_show_the_network(qtbot, tmp_path, monkeypatch):
+    """UXM-6: the first hint spoke only of PDFs, and the sample plan's trains (at night) were not there at 08:00."""
+    from tpt_qt import workers
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    qt_app.make_app()
+    w = shell.MainWindow(Options(output_root=str(tmp_path)), save_settings=False)
+    qtbot.addWidget(w)
+    w.resize(1300, 900)
+    w.show()
+    w.show_tool("trackmap")
+    page = w.page("trackmap")
+    qtbot.waitUntil(lambda: page.empty_hint.title == "No track maps yet", timeout=5000)
+    assert page.empty_hint.text.startswith("Press Network") and "it needs no PDFs" in page.empty_hint.text
+    assert page.timetable_line.try_samples()
+    qtbot.waitUntil(lambda: bool(page._routes), timeout=60000)
+    page.network_button.setChecked(True)
+    qtbot.waitUntil(lambda: bool(page.network.net.routes) and not page._loads, timeout=60000)
+    assert page.network.spots and "0 trains" not in page.status.text()
+    page.set_time(8 * 3600)                                              # moved once only: the time is yours after
+    page._read_places()
+    qtbot.waitUntil(lambda: not page._loads and not workers.busy(), timeout=60000)
+    assert page.t == 8 * 3600
+
+
+def test_the_map_page_remembers_on_close_and_clears_when_told(page, qtbot, world):
+    """PG-10 and remember on close: an XML seen only on the network, the speed and the view were forgotten; Clear
+    remembered inputs left the plan drawn."""
+    net = _network_on(page, qtbot, world)
+    opts = page.window_.opts
+    assert opts.trackmap_xml == ""
+    page.speed.setCurrentIndex(page.speed.count() - 1)
+    page.speed.activated.emit(page.speed.count() - 1)
+    page.mode.setCurrentIndex(1)
+    page.mode.activated.emit(1)
+    assert opts.trackmap_speed == page.speed.currentText() and opts.trackmap_night is True
+    page._remember_plan()
+    assert opts.trackmap_xml == str(world / "plan.xml")
+    page.find_box.setText("2C08")
+    page.clear_inputs()
+    assert page._routes == [] and net.net.routes == [] and page.find_box.text() == "" == page.xml.text()
+    assert page.follow_box.count() == 0 and _told(page) == ""
+    page._remember_plan()
+    assert opts.trackmap_xml == ""
+    odd = Options(trackmap_speed=5, trackmap_night="x")                  # (a damaged settings file)
+    odd.clean()
+    assert odd.trackmap_speed == "" and odd.trackmap_night is False
+
+
+def test_the_time_box_does_not_widen_the_page(page, qtbot, world):
+    """The bar is full at 1,024 wide: the box is as wide as the time shown was."""
+    assert page.time_label.minimumWidth() == page.time_label.maximumWidth() == 110
+    page.window_.resize(1024, 768)
+    qtbot.waitUntil(lambda: page.window_.width() == 1024, timeout=5000)
+    qtbot.waitUntil(lambda: page.minimumSizeHint().width() <= page.width(), timeout=5000)      # (the bars folded)

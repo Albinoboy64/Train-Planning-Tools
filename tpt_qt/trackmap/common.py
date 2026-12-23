@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QFont, QFontMetricsF
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QWidget
 
@@ -116,6 +116,48 @@ class _StatusLine(QLabel):
             set_warn(self, warn)
         if self._said is not None:
             self._said(text)
+
+
+class TimeBox(QLineEdit):
+    """The time shown, and a time typed in its place: `typed(text)` on Enter, or when the box is left with something
+    typed in it. What the map writes meanwhile (setText, each second while it plays) waits until then; Esc puts the
+    time shown back."""
+
+    typed = Signal(str)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._shown = ""
+        self.editingFinished.connect(self._entered)
+
+    def setText(self, text: Optional[str]) -> None:
+        self._shown = text or ""
+        if not self.isModified():
+            super().setText(self._shown)
+
+    def put_back(self) -> None:
+        """What was typed forgotten: the time shown again."""
+        self.setModified(False)
+        super().setText(self._shown)
+
+    def _entered(self) -> None:
+        if self.isModified():
+            text = self.text().strip()
+            self.put_back()
+            if text and text != self._shown:
+                self.typed.emit(text)
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ShortcutOverride and event.key() == Qt.Key.Key_Escape and self.isModified():
+            event.accept()                       # (the page's own Esc leaves it to the box)
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key.Key_Escape and self.isModified():
+            self.put_back()
+            return
+        super().keyPressEvent(event)
 
 
 def one_paragraph(text: str) -> str:

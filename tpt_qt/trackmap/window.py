@@ -38,7 +38,7 @@ from tpt_qt.trackmap.common import (  # noqa: F401 (the parts' and the tests')
     LOAD_LOOK_MS, LOAD_GRACE, KEY_EVERY, LOAD_ORDER, LOAD_NAMES, LAYER_OFF, NET_STEPS, _UPKEEP, _ShortenedLabel,
     _StatusLine, one_paragraph, map_others, save_failed, _keeps_up_down, _keeps_space, _pass_key, REST_AFTER_MS,
     _stopped_text, _font, _METRICS, _WIDTHS, WIDTHS_KEPT, _metrics, _advance, _legible, _point, _fill, _narrow,
-    _TwoRowBar)
+    _TwoRowBar, TimeBox)
 from tpt_qt.trackmap import unitdraw as _unitdraw
 from tpt_qt.trackmap import liveview as _liveview
 from tpt_qt.trackmap import netmenus as _netmenus
@@ -131,6 +131,10 @@ class MapPage(QWidget):
         self._plans_req = 0
         self._plans_day = -1               # the day the plans' trains were read for (-1: read them again)
         self._from_network: Optional[str] = None   # the network place whose page is shown (zoom out: back to it)
+        self._xml_missing = ""                  # a file typed in the XML box that is not there
+        self._plan_read = ""                    # the XML whose trains are shown ('': none)
+        self._sample_timed = ""                 # the sample plan the time was moved for (once: _sample_opened)
+        self._net_words: Tuple[Any, List[str]] = (None, [])   # (a network, what Find offers on it)
         self._pages_for: Dict[str, bool] = {}   # a network place's name -> it has a track diagram page (found once)
         opts = window.opts
         self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and there(opts.trackmap_vpt) \
@@ -366,7 +370,8 @@ class MapPage(QWidget):
         self.mode = QComboBox()
         self.mode.setAccessibleName("Through the day or overnight")
         self.mode.addItems([style.DAY_MODE, style.NIGHT_MODE])
-        self.mode.activated.connect(lambda _i: self._mode_changed())
+        self.mode.setCurrentIndex(1 if self.window_.opts.trackmap_night else 0)
+        self.mode.activated.connect(lambda _i: self._mode_picked())
 
     def _build_menu_buttons(self) -> None:
         """The Maps and Reports buttons with their menus, and New window (or Move to the main window)."""
@@ -403,7 +408,8 @@ class MapPage(QWidget):
         from tpt_qt.widgets import search_box
         # Find: a train or a place, and the map glides there (the search box every page has)
         self.find_box = search_box("Find a train or place", "Find a train or place")
-        self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map moves there (Ctrl+F).")
+        self.find_box.setToolTip("A headcode (e.g. 2C08), a place or, on the network, a unit diagram: the map moves "
+                                 "there (Ctrl+F).")
         self.find_box.setMinimumWidth(160)               # (the bar is full: narrower than a list's search box)
         self._find_words = QStringListModel(self)
         finder = QCompleter(self._find_words, self.find_box)
@@ -558,15 +564,19 @@ class MapPage(QWidget):
         self.speed.setAccessibleName("Speed")
         self.speed.addItems(style.SPEED_CHOICES)
         self.speed.setCurrentText("5 min / s")
-        self.speed.activated.connect(lambda _i: self._speed_changed())
+        if self.window_.opts.trackmap_speed in style.SPEED_CHOICES:
+            self.speed.setCurrentText(self.window_.opts.trackmap_speed)
+        self.speed.activated.connect(lambda _i: self._speed_picked())
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setAccessibleName("Time of day")
         self.slider.setRange(0, playclock.DAY_END)
         self.slider.setValue(self.t)
         self.slider.valueChanged.connect(self._slid)
-        self.time_label = QLabel("")
-        self.time_label.setMinimumWidth(110)
+        self.time_label = TimeBox()                      # (the time shown, and typed in; as wide as its words need)
+        self.time_label.setFixedWidth(110)
         self.time_label.setAccessibleName("Time shown")
+        self.time_label.setToolTip("The time shown. Type another, such as 07:30, and press Enter.")
+        self.time_label.typed.connect(self._time_typed)
         self.follow_box = QComboBox()
         self.follow_box.setEditable(True)
         self.follow_box.setAccessibleName("Train to follow")
@@ -938,20 +948,35 @@ class MapPage(QWidget):
     # ================================================================================================ the XML
     def _hint(self) -> None:
         from rstools.trackmap.pdfmap import stored_maps
-        if not stored_maps():
-            title, text = ("No track maps yet", "Drop track diagram PDFs on the map (or Maps > Add PDFs...) to "
-                           "keep their track maps, then choose the Attune XML and a place.")
-        elif not there(self.xml.text().strip()):
+        from rstools.trackmap.session import not_found_text
+        xml = self.xml.text().strip()
+        chosen, missing = there(xml), ""
+        if xml and not chosen and waiting_for(xml):
+            title, text = "Waiting for the network drive", ("The drive the Attune XML is on has not answered yet. "
+                                                            "It is tried again every few seconds.")
+            self.xml_timer.start(ASK_AGAIN_MS)
+        elif xml and not chosen:
+            title, text = "Attune XML not found", not_found_text(xml)
+            missing = text
+        elif not stored_maps():
+            title = "No track maps yet"
+            first = ("Press Network to see every train of the plan on the whole railway" if chosen else
+                     "Press Network to see the whole railway, and choose the Attune XML to see its trains on it")
+            text = (f"{first}: it needs no PDFs. To see units at a station, drop its track diagram PDF here (or "
+                    "Maps > Add PDFs...).")
+        elif not chosen:
             title, text = "Choose a timetable", "Choose the Attune XML (Browse..., or drop it here), then a place."
-            if waiting_for(self.xml.text().strip()):
-                title, text = "Waiting for the network drive", ("The drive the Attune XML is on has not answered yet. "
-                                                                "It is tried again every few seconds.")
-                self.xml_timer.start(ASK_AGAIN_MS)
         else:
             title, text = "Choose a place", "Type or pick a place, or open the network to see every train."
         if self.view is None:
             self.empty_hint.show_hint(title, text, self.colours(), *self._hint_look())
             self.status.setText("")                   # (said once, on the map)
+        if self.network_shown():                      # (the network's own line, not the Place box's)
+            self._network_status()
+        elif self.view is None:
+            pass
+        elif missing:
+            self.tell(missing)
         else:
             self.status.setText(text)
         self._controls_state()
@@ -988,8 +1013,12 @@ class MapPage(QWidget):
     def _read_places(self, then_show: bool = True) -> None:
         from rstools.naming import plain_file_name
         xml = self.xml.text().strip()
+        self._xml_missing = xml if xml and not there(xml) and not waiting_for(xml) else ""
         if not there(xml):
-            self._hint()
+            if self._plan_read and not waiting_for(xml):  # (emptied, or a file that is not there: what is drawn is
+                self._forget_plan()                       # not left as if it were the box's)
+            else:
+                self._hint()
             return
         self.status.setText("")                         # (the loading bar says what is read, and how far)
         self._places_req += 1
@@ -1022,8 +1051,11 @@ class MapPage(QWidget):
         if error:
             self.tell(error)
             return
+        from rstools.trackmap.pdfmap import stored_maps
         _r, places, trains, day, matched, note, then_show = value
         self._routes = trains
+        self._plan_read = self.xml.text().strip()
+        self._sample_opened()
         self._remember_files(matched is not None)
         self._pages_for = {}
         self._legend()
@@ -1061,13 +1093,63 @@ class MapPage(QWidget):
         elif not typed.strip():
             from rstools.naming import plural
             busy = sum(1 for _p, n in places if n)
-            self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one.")
+            if self.network_shown():                   # (the Place box is for the track diagrams)
+                self._network_status()
+            elif self.view is None and not stored_maps():
+                self._hint()                           # (no page to show a place on: what to do is on the map)
+            else:
+                if self.view is None:
+                    self._hint()
+                self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one.")
         self._sticky_status = ""
         if note:                                       # (the VPT could not be found or read: said, not in a box)
             if then_show and typed.strip():
                 self._said_before_view, self._said_warn = note.rstrip(".") + ".", True
             else:
                 self.tell(note)
+
+    def _sample_opened(self) -> None:
+        """The sample plan just put in the box (Try it with sample files): the time moved, once, to when its trains
+        run."""
+        from rstools.samplefill import is_sample
+        if self._plan_read == self._sample_timed or not is_sample(self._plan_read) or self._live_running():
+            return
+        from rstools.trackmap.session import sample_time
+        self._sample_timed = self._plan_read
+        self.t = sample_time(self._routes, self.t)
+        self.part = 0.0
+
+    def _forget_plan(self) -> None:
+        """The timetable shown let go: the XML box was emptied, or names a file that is not there. Its trains,
+        places, the train followed and its units on the page shown go with it (a page stays, without them)."""
+        self._places_req += 1                            # (one still being read is not wanted)
+        self._loading_end("xml")
+        self._plan_read = self._sample_timed = ""
+        self._routes, self._plan_routes, self._plans_day = [], [], -1
+        self._pages_for = {}
+        self._page_routes = None
+        if self.following is not None and not self._route_only():
+            self.stop_following()
+        if self.playing and not self.network_shown():
+            self.toggle_play()
+        _fill(self.follow_box, [])
+        self.follow_box.setCurrentText("")
+        typed = self.place.currentText()
+        _fill(self.place, sorted(set(self._all_names().values()), key=lambda n: (n.casefold(), n))
+              if self._live_on() else [])                # (Live, with no plan: every station, as show_live gives)
+        self.place.setCurrentText(typed)
+        self._legend()
+        if self.view is not None and not self._route_only():
+            if typed.strip():
+                self.show_place()                        # (the page without the plan's units)
+            else:
+                self._clear_view("")
+        if self.network_shown():
+            self._read_plans()                           # (the more plans' trains stay)
+            self._refresh_network()
+        self._hint()
+        if self.view is not None:                        # (said in front of the page's own report)
+            self._said_before_view, self._said_warn = self.status.text() if self.status.warn else "", self.status.warn
 
     def _remember_files(self, vpt_read: bool) -> None:
         """The XML read (and the VPT, when its running lines were read) first in the recent files of their boxes and
@@ -1085,6 +1167,10 @@ class MapPage(QWidget):
         self._day_chosen = True
         self._read_places(then_show=False)
         self.show_place()
+
+    def _mode_picked(self) -> None:
+        self.window_.opts.trackmap_night = self.mode.currentText() == style.NIGHT_MODE    # (remembered)
+        self._mode_changed()
 
     def _mode_changed(self) -> None:
         night = self.mode.currentText() == style.NIGHT_MODE
@@ -1130,7 +1216,6 @@ class MapPage(QWidget):
             self._hint()
             return
         names, keys = extra(self._shown_routes())
-        plan_xml = xml
         if alone:
             names, xml, only = {**self._all_names(), **names}, "", True
         night = self.mode.currentText() == style.NIGHT_MODE
@@ -1139,8 +1224,7 @@ class MapPage(QWidget):
         self.status.setText("")                         # (said on the loading bar)
         self._loading_set("place", f"Finding {place} on the track maps")
         self.setCursor(Qt.CursorShape.BusyCursor)
-        opts = self.window_.opts
-        opts.trackmap_xml, opts.trackmap_place = plan_xml, place
+        self._remember_plan()
         cmp = self.compare
         ghost_xml = cmp.xml_a if cmp is not None and cmp.a is not None and cmp.xml_a != xml else ""
 
@@ -1177,16 +1261,11 @@ class MapPage(QWidget):
                 self.status.setText(f"No track diagram kept shows {name}: add the PDF that does (Maps > Add "
                                     "PDFs...).")
                 return
-            self.status.setText(first)
-            self.view = self.ghost = self.scene = None
-            self.map.set_page([], [], QRectF())
-            self.map.overlay.set_items([], [], [], [])
-            self.info.setPlainText(first)
-            self.table.setRowCount(0)
-            self._choices, self._pages = [], []          # (nothing left of the last place: its pages, overview and
-            self.page_box.clear()                        # heading went with its map)
-            self.minimap.set_page(None, self.colours())
-            self.side_head.setText("")
+            if self.network_shown():                     # (the network's own line, not a page's)
+                self._network_status()
+            else:
+                self.status.setText(first)
+            self._clear_view(first)
             return
         from rstools.trackmap.session import page_labels
         if pages is not None:
@@ -1233,9 +1312,23 @@ class MapPage(QWidget):
             if not self.playing and not view.night:
                 self.toggle_play()
 
+    def _clear_view(self, said: str) -> None:
+        """No page shown: nothing left of the last place (its pages, overview and heading went with its map)."""
+        self.view = self.ghost = self.scene = None
+        self.map.set_page([], [], QRectF())
+        self.map.overlay.set_items([], [], [], [])
+        self.info.setPlainText(said)
+        self.table.setRowCount(0)
+        self._choices, self._pages = [], []
+        self.page_box.clear()
+        self.minimap.set_page(None, self.colours())
+        self.side_head.setText("")
+
     def _report(self) -> None:
         from rstools.trackmap.follow import report_text
-        if self.view is not None:
+        if self.network_shown():
+            self._network_status()
+        elif self.view is not None:
             self.status.setText(report_text(self.view, self.compare, self._route_only()))
 
     def fit(self) -> None:
@@ -1597,9 +1690,15 @@ class MapPage(QWidget):
 
     def _find_suggestions(self) -> None:
         from rstools.livefeed.onmap import live_headcodes
-        from rstools.trackmap.find import suggestions
-        words = suggestions(self.scene, self._routes, [t for _w, t in self._page_names()], self._places(),
-                            self.day.currentIndex())
+        from rstools.trackmap.find import network_suggestions, suggestions
+        if self.network_shown():
+            net = self.network.net
+            if self._net_words[0] is not net:            # (made once for each network: it has every station)
+                self._net_words = (net, network_suggestions(net))
+            words = self._net_words[1]
+        else:
+            words = suggestions(self.scene, self._routes, [t for _w, t in self._page_names()], self._places(),
+                                self.day.currentIndex())
         if self._live_on() and self.network is not None:     # (the real trains' headcodes too)
             live = live_headcodes(self.network.live)
             seen = set(live)
@@ -1615,7 +1714,7 @@ class MapPage(QWidget):
         if self._live_on() and self._find_live(text):
             return
         if self.network_shown():
-            self.status.setText(self.network.find_on_network(text))
+            self.find_on_network(text)
             return
         got = find(text, self.scene, self._routes, self._page_names(), self._places(), self.day.currentIndex())
         self.status.setText(got.text)
@@ -1682,7 +1781,8 @@ class MapPage(QWidget):
         if on and night:
             why = "Overnight berthing is one picture: choose Through the day to move the time."
         groups: List[Tuple[Tuple[QWidget, ...], bool, str]] = [
-            ((self.back, self.fwd, self.slider, self.play_button, self.speed), on and (net or not night), why),
+            ((self.back, self.fwd, self.slider, self.play_button, self.speed, self.time_label),
+             on and (net or not night), why),
             ((self.follow_box, self.follow_button, self.export_button, self.print_button), on,
              "Show a place or the network first.")]
         for widgets, enabled, reason in groups:
@@ -1784,6 +1884,7 @@ class MapPage(QWidget):
             self.network.set_time(self.t + self.part)
             self._network_status()
             self._network_loading()
+            self._follow_on_network()
 
     def _fill_plans_menu(self) -> None:
         m = self.plans_menu
@@ -1857,6 +1958,7 @@ class MapPage(QWidget):
             self.network.set_time(self.t + self.part)
             if reading:                        # (another message shown meanwhile, e.g. a check's result, stays)
                 self._network_status()
+            self._follow_on_network()
         if problems:
             self.status.setText("Not read: " + "; ".join(problems))
 
@@ -1896,6 +1998,7 @@ class MapPage(QWidget):
             self.network.container.setFocus()
             if plans:
                 self._read_plans()
+            self._follow_on_network()
         else:
             if self.network is None or self.network.isHidden():
                 return
@@ -1940,16 +2043,18 @@ class MapPage(QWidget):
     _live_mark_under = _liveview._live_mark_under
 
     def _network_status(self) -> None:
-        from rstools.naming import plural
-        from rstools.trackmap.engine import clock_day
-        if self.network_shown() and not self._routes:
+        if not self.network_shown():
+            return
+        if self._plan_read or self.network.net.routes:
+            self.status.setText(self.network.status(self._day_name()))
+        elif "xml" in self._loads:
+            self.status.setText("")                     # (the loading bar says what is read)
+        elif self._xml_missing:
+            from rstools.trackmap.session import not_found_text
+            self.tell(not_found_text(self._xml_missing))
+        else:
             self.status.setText("The railway of Great Britain. Choose the Attune XML to see its trains, or press "
                                 "Live trains for the real trains now.")
-            return
-        if self.network_shown():
-            n = self.network.running()
-            self.status.setText(f"Network: {plural(n, 'train')} running at {clock_day(self.t)}. Right-click a "
-                                "place to open its track diagram.")
 
     def _has_page(self, name: str) -> bool:
         """A place of the network has a place of the track map to open (rstools.trackmap.find); in Live, or with no
@@ -2014,10 +2119,6 @@ class MapPage(QWidget):
     def _network_menu(self, x: float, y: float, what) -> None:
         menu = self.network_menu_for(what)
         menu.exec(self.network.container.mapToGlobal(_point(x, y)))
-
-    def _follow_from_network(self, train: str) -> None:
-        self.show_network(False)
-        self.follow_train(train)
 
     def _copy(self, text: str) -> None:
         from PySide6.QtGui import QGuiApplication
@@ -2266,6 +2367,8 @@ class MapPage(QWidget):
         if not got:
             self.status.setText(f"Diagram {unit} works no train on this day.")
             return
+        if self.following is not None:                   # (one thing kept in view at a time)
+            self.stop_following()
         first, last = net.net.routes[got[0]], net.net.routes[got[-1]]
         if not first.start <= self.t <= last.end:
             self.set_time(int(first.start))
@@ -2546,6 +2649,7 @@ class MapPage(QWidget):
         if self.network is not None:
             self.network.set_hidden(self._hidden_ops)
             self._live_shown()
+            self._network_status()                       # (it counts the trains shown)
         self._page_routes = None
         self._draw_units()
 
@@ -2568,6 +2672,7 @@ class MapPage(QWidget):
     toggle_play = _playback.toggle_play
     play_real_time = _playback.play_real_time
     _speed_changed = _playback._speed_changed
+    _speed_picked = _playback._speed_picked
     _restart_play = _playback._restart_play
     _swapped = _playback._swapped
     _play_watch = _playback._play_watch
@@ -2575,6 +2680,7 @@ class MapPage(QWidget):
     _frame = _playback._frame
     _slid = _playback._slid
     set_time = _playback.set_time
+    _time_typed = _playback._time_typed
     _network_time = _playback._network_time
     step = _playback.step
     follow_train = _playback.follow_train
@@ -2582,6 +2688,9 @@ class MapPage(QWidget):
     show_train = _playback.show_train
     _train_in = _playback._train_in
     follow = _playback.follow
+    _train_on_network = _playback._train_on_network
+    _follow_on_network = _playback._follow_on_network
+    find_on_network = _playback.find_on_network
     _follow_check = _playback._follow_check
     stop_following = _playback.stop_following
     _end_compare = _playback._end_compare
@@ -2603,7 +2712,11 @@ class MapPage(QWidget):
         if not path:
             if self._vpt:                                # (emptied by hand; not when the page emptied it)
                 self._set_vpt("", by_hand=True)
-        elif there(path) and os.path.normpath(path) != self._vpt:
+        elif not there(path):
+            if not waiting_for(path):                    # (said; the running lines stay as they are)
+                from rstools.trackmap.session import not_found_text
+                self.tell(not_found_text(path))
+        elif os.path.normpath(path) != self._vpt:
             self._set_vpt(os.path.normpath(path), by_hand=True)
 
     def clear_inputs(self) -> None:
@@ -2616,7 +2729,8 @@ class MapPage(QWidget):
         self._others_note()
         self._other_routes = []
         self.window_.opts.network_plans = []
-        self._plan_routes = []
+        self.find_box.clear()
+        self._forget_plan()                              # (what they drew goes too)
 
     def _set_vpt(self, path: str, by_hand: bool = True, read: bool = True) -> None:
         self._vpt, self._vpt_by_hand = path, by_hand and bool(path)
@@ -3077,6 +3191,15 @@ class MapPage(QWidget):
         self.window_.open_outputs([path], force=True)
         self.say_saved(path, f"Map speed check saved: {path}")
 
+    def _remember_plan(self) -> None:
+        """The XML and place in the boxes remembered: as a place is shown, and as the page closes (an XML seen only
+        on the network). The sample plan, a path mistyped and a file on a drive that is away change nothing."""
+        from rstools.samplefill import is_sample
+        opts, xml = self.window_.opts, self.xml.text().strip()
+        if (is_sample(xml) or not there(xml)) if xml else (opts.trackmap_xml and not there(opts.trackmap_xml)):
+            return
+        opts.trackmap_xml, opts.trackmap_place = xml, self.place.currentText().strip()
+
     def close_page(self) -> None:
         if self._speed is not None:
             self._speed.stop()
@@ -3089,6 +3212,8 @@ class MapPage(QWidget):
         self._rest_timer.stop()
         if self.feed is not None:
             self.feed.stop(closing=True)
+        if self._started and not self.in_window:         # (not before the page was first shown: its boxes are empty)
+            self._remember_plan()
         self.playing = False
         self.play_timer.stop()
         self.map.stop(settle=False)

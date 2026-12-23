@@ -103,6 +103,7 @@ def _live_layout(self: MapPage, on: bool) -> None:
         self._live_hid = []
         if self.network_shown():
             self.plans_button.setVisible(True)
+    self.time_label.setReadOnly(on)                  # (the time shown stays, and is now)
     self._legend()                                   # (Live's trains are coloured by lateness)
 
 
