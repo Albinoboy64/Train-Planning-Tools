@@ -275,3 +275,36 @@ def test_cwn1_calls_one_after_another_at_one_tabs_places_are_one_visit(tmp_path)
     tabs = [("HOV", "Hove (HOV)", frozenset({"HOVE", "HOVEYD"}))]
     (tab,) = FX.build(read_xml(str(path)), None, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={}, tabs=tabs)
     assert [b.content.time for b in tab.blocks] == ["06.06"]
+
+
+def _twice_over(tmp_path):
+    """The out-and-back plan, and an earlier CWN of it that gives each of 5C01BS's visits to Brighton lines of its
+    own (written with the first a few minutes off the XML's time)."""
+    from cwn_compare.loader import load_any
+    from cwn_compare.model import parse_workbook
+    _out_and_back(tmp_path, [LEGS])
+
+    def row(time, loc, frm, *lines):
+        return FX.Block(FX.Content("5C01BS", loc, time, "4", "Hove", (FX.Unit("387/3", "1"),), frm=frm, lines=lines),
+                        set(range(5)))
+    earlier = str(tmp_path / "earlier.xlsx")
+    FX.write([FX.Tab("BTN", "Brighton (BTN)", frozenset({"BRGHTN"}), [
+        row("09/13", "P", "Hove (via Portslade)", "(via Lovers Walk)"),
+        row("09/30", "P", "Hove (via Lovers Walk)", "(via Hove Yard)")])], FX.WEEKDAYS, ["SX Test"], earlier)
+    xml_ = read_xml(str(tmp_path / "back.xml"))
+    return xml_, parse_workbook(load_any(earlier)), earlier
+
+
+def test_cwn1_each_visit_learns_its_own_route_lines(tmp_path):
+    """(5.0.32) An earlier CWN's '(via ...)' lines were learned for a train's first visit to a place only, and its
+    second visit's lines counted as the first's."""
+    xml_, model, _path = _twice_over(tmp_path)
+    crs = {"BTN": ["BRGHTN"]}
+    learned = FX.learn(model, xml_, {"BTN": "Brighton (BTN)"}, crs)
+    assert learned.dest_lines == {("BRGHTN", "LOVRSWS", "BRGHTN", "HOVE"): ("(via Lovers Walk)",),
+                                  ("BRGHTN", "HOVE"): ("(via Hove Yard)",)}
+    assert learned.from_via == {("HOVE", "BRGHTN"): "(via Portslade)",
+                                ("HOVE", "BRGHTN", "LOVRSWS", "BRGHTN"): "(via Lovers Walk)"}
+    (tab,) = FX.build(xml_, None, learned, MONDAY, FX.WEEKDAYS, crs=crs)
+    at = [b.content for b in tab.blocks if b.content.id == "5C01BS"]
+    assert [(c.time, c.lines) for c in at] == [("09+10", ("(via Lovers Walk)",)), ("09+30", ("(via Hove Yard)",))]

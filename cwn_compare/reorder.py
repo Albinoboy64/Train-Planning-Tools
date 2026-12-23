@@ -72,7 +72,7 @@ def _order(blocks: List[Block], base, by_time: bool, days: Optional[Dict[str, Se
 MAX_GAP = 240                   # minutes: variants of one train usually depart within a few hours of each other
 
 
-def _gap(a: int, b: int) -> int:
+def time_gap(a: int, b: int) -> int:
     """Minutes between two times of day, across midnight too (23.50 and 00.10 are 20 minutes apart)."""
     d = abs(a - b) % 1440
     return min(d, 1440 - d)
@@ -90,7 +90,7 @@ def _trains(blocks: List[Block], base) -> List[List[Block]]:
         t = b.sort_time
 
         def near(c, t=t) -> int:
-            return min((_gap(t, x) for x in c[1]), default=0) if t is not None else 0
+            return min((time_gap(t, x) for x in c[1]), default=0) if t is not None else 0
         free = [c for c in clusters if not (c[0] & days)]
         fits = [c for c in free if near(c) <= MAX_GAP] or free
         if fits:

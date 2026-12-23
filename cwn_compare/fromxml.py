@@ -176,10 +176,10 @@ def learn(model, xml, titles: Optional[Dict[str, str]] = None, crs: Optional[Dic
                 f = re.sub(r"\(via .*?\)", "", frm).strip()
                 if f:
                     votes[t.calls[0].loc][f] += 1
-            at = [i for i, c in enumerate(t.calls[:-1]) if c.loc in tips]
+            at = [i for _tab, i in _visits(t, dict.fromkeys(tips, 0))]
             if not at:
                 continue
-            i = at[0]
+            i = _nearest_visit(t, at, b.sort_time)
             lines = tuple(n for _r, _k, n in b.notes if n.startswith(("(via ", "(Reverses at ")))
             dest[tuple(c.loc for c in t.calls[i:])][lines] += 1
             if _clean(b.raw.get("loc")).upper() != "S":
@@ -381,6 +381,21 @@ def _visits(t, where: Dict[str, int]) -> List[Tuple[int, int]]:
             out.append((at, i))
         before = at
     return out
+
+
+def _nearest_visit(t, at: Sequence[int], when: Optional[int]) -> int:
+    """Which of train `t`'s visits to a place (`at`, the call each starts at) a CWN's row there is for: the one
+    nearest the row's time (minutes), as each visit has its own route ahead and behind; the first without a
+    time."""
+    if len(at) == 1 or when is None:
+        return at[0]
+    from .reorder import time_gap
+
+    def gap(i: int) -> int:
+        c = t.calls[i]
+        secs = c.dep if c.dep is not None else c.arr
+        return time_gap(int(secs) // 60, when) if secs is not None else 1440
+    return min(at, key=gap)
 
 
 def _off_train(dg, k: int) -> str:

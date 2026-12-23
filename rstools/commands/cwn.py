@@ -291,7 +291,7 @@ def cwn_periods_cli(argv):
     except PeriodsError as exc:
         _fail(exc)
     print(res["summary"])
-    for w in res["warnings"]:
+    for w in [*res["look"], *res["warnings"]]:
         print("Warning:", w)
 
 

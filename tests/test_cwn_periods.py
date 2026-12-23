@@ -327,3 +327,277 @@ def test_audit5_the_combined_cwn_never_writes_over_a_file(pair, monkeypatch):
         P.combine(may, [sep], out_dir=str(out), name="taken")
     assert (out / "taken.xlsx").read_bytes() == b"someone else's file"
     assert sorted(os.listdir(out)) == before
+
+
+# --------------------------------------------------------------------------- #
+# Phase 3 of the plan after 5.0.29 (CWN-2 to CWN-6)
+# --------------------------------------------------------------------------- #
+def _versions(path, versions):
+    """1A02BS Brighton – Worthing in a version for each of `versions`: (from, until, its time out of Brighton)."""
+    from test_berthing import diagram, train, xml
+    days = "NNYYYYYNN"
+    trains, diagrams = [], []
+    for n, (frm, to, dep) in enumerate(versions, start=1):
+        leg = [("BRGHTN", f"{dep}:00", "WRTHING", "06:50:00", "2", "3")]
+        trains.append(train("1A02BS", str(n), leg, days).replace(
+            '<train ', f'<train validFrom="{frm}" validUntil="{to}" '))
+        diagrams.append(diagram(n, "387/3", [("BRGHTN", f"{dep}:00", "WRTHING", "06:50:00", "1A02BS", str(n), [])],
+                                "Stabld", days).replace(
+            '<unitDiagram ', f'<unitDiagram startdate="{frm}" enddate="{to}" '))
+    path.write_text(xml(trains, diagrams))
+    return str(path)
+
+
+THREE = [("2026-12-13", "2027-02-06", "05:20"), ("2027-02-07", "2027-03-27", "05:30"),
+         ("2027-03-28", "2027-05-15", "05:40")]
+
+
+def _laid(path, sheet="BTN"):
+    rows, _ws = _rows(path, sheet)
+    return [(r[2], r[15]) for r in rows if r[0]]
+
+
+@pytest.mark.parametrize("name, dates, time, diag", [
+    ("the week the app made it for", None, "", ""),                      # (its cover has the whole timetable's dates)
+    ("four-figure years", "08/02/2027 To 26/03/2027", "05.30", "2"),
+    ("TO in capitals", "08/02/27 TO 26/03/27", "05.30", "2"),
+    ("no dates, its trains tell", "no dates here", "05.30", "2"),
+    ("the whole timetable's dates, its trains tell", "13/12/26 To 15/05/27", "05.30", "2")])
+@pytest.mark.parametrize("layout", P.LAYOUTS)
+def test_cwn2_the_part_the_first_cwn_is_for_is_worked_out(tmp_path, name, dates, time, diag, layout):
+    """It was taken as the first part, so its 05.30 row was noted 'Time 05.30 (was 05.20)'."""
+    plan = _versions(tmp_path / "plan.xml", THREE)
+    if dates is None:
+        cwn = X.create_cwn(plan, "", "", "SX", "2027-02-08", str(tmp_path), name="own", title="SX Test")["path"]
+    else:
+        cwn = write_period(tmp_path / "SX second.xlsx", "SX Feb 27", dates,
+                           [_block("1A02BS", time, "Worthing", diag=diag)])
+    r = P.combine(cwn, [], xml_path=plan, layout=layout, out_dir=str(tmp_path), name="parts")
+    note = "28/03/27 to 15/05/27 (every day): Time 05.40 (was 05.30); Diagram 3 (was 2)"
+    assert r["summary"].endswith("28/03/27 to 15/05/27: 1 train change.") and "07/02/27" not in r["summary"]
+    assert _laid(r["path"]) == [("05.30", note)] + ([("05.40", note)] if layout == "merged" else [])
+
+
+def test_cwn2_a_part_that_cannot_be_told_is_said_and_nothing_is_noted(tmp_path, capsys):
+    from cwn_compare import stock_jobs
+    from cwn_compare.options import Options
+    from rstools.berthing.engine import needs_eye
+    from rstools.cancel import StopQueue
+    from rstools.commands.cwn import cwn_periods_cli
+    plan = _versions(tmp_path / "plan.xml", THREE)
+    cwn = write_period(tmp_path / "x.xlsx", "SX Test", "no dates here", [_block("1A02BS", "09.00", "Worthing")])
+    before = sorted(os.listdir(tmp_path))
+    r = P.combine(cwn, [], xml_path=plan, out_dir=str(tmp_path))
+    assert (r["path"], r["summary"]) == ("", "Nothing was combined.") and sorted(os.listdir(tmp_path)) == before
+    assert r["look"] == ["It cannot be told which part of the Attune XML the first period's CWN is for (13/12/26 to "
+                         "06/02/27 or 07/02/27 to 27/03/27 or 28/03/27 to 15/05/27) from its cover or its trains, so "
+                         "nothing was combined. Put the dates of its part on its cover, on the row under its name, "
+                         "and combine them again."]
+    cwn_periods_cli([cwn, "--xml", plan, "--out", str(tmp_path)])           # (amber, not an error: no exit code)
+    assert "Warning: It cannot be told which part" in capsys.readouterr().out
+    q = StopQueue()
+    o = Options(mode="cwn_periods", output_dir=str(tmp_path))
+    stock_jobs.berthing("cwn_periods", [cwn, "", plan, ""], o, q)
+    kind, res = _last(q)
+    assert kind == "berth_done" and not res.chart and needs_eye(res)
+
+
+def test_cwn2_dates_over_several_parts_start_in_its_part_unless_its_trains_say_otherwise(tmp_path):
+    plan = _versions(tmp_path / "plan.xml", THREE)
+    said = []
+
+    def run(dates, *times):
+        cwn = write_period(tmp_path / f"SX {times[-1]}.xlsx", "SX Test", dates, [
+            _block("1A02BS", time, "Worthing", days={day}) for day, time in enumerate(times)])
+        return P.combine(cwn, [], xml_path=plan, out_dir=str(tmp_path), log=said.append)
+    r = run("14/12/26 To 14/05/27", *["09.00"] * 5)                    # (retimed since: no part has it)
+    assert len(r["counts"]) == 2 and any("06/02/27 of the XML, going by the first date" in s for s in said)
+    r = run("14/12/26 To 14/05/27", "05.30", "05.30", "05.30", "05.40", "05.40")
+    assert not r["path"] and "It cannot be told" in r["look"][0]
+
+
+def test_cwn2_a_train_the_cwn_does_not_have_tells_its_part_too(tmp_path):
+    """The second part adds a train and changes no other: a CWN without it is the first part's."""
+    from test_berthing import diagram, train, xml
+    days = "NNYYYYYNN"
+    leg = [("BRGHTN", "05:20:00", "WRTHING", "05:40:00", "2", "3")]
+    new = [("BRGHTN", "07:20:00", "WRTHING", "07:40:00", "2", "3")]
+    plan = tmp_path / "plan.xml"
+    plan.write_text(xml([train("1A02BS", "1", leg, days), train("1A04BS", "2", new, days).replace(
+        '<train ', '<train validFrom="2027-02-28" validUntil="2027-05-15" ')], [
+        diagram(1, "387/3", [(*leg[0][:4], "1A02BS", "1", [])], "Stabld", days),
+        diagram(2, "387/3", [(*new[0][:4], "1A04BS", "2", [])], "Stabld", days).replace(
+            '<unitDiagram ', '<unitDiagram startdate="2027-02-28" enddate="2027-05-15" ')]))
+    own = X.create_cwn(str(plan), "", "", "SX", "2026-12-14", str(tmp_path), name="SX own", title="SX")["path"]
+    wb = load_workbook(own)
+    wb["Cover"].delete_rows(4, 2)                                       # (its dates and week)
+    wb.save(own)
+    r = P.combine(own, [], xml_path=str(plan), out_dir=str(tmp_path), name="out")
+    assert r["summary"].endswith("27/02/27 to 15/05/27: 1 added train.")
+
+
+def _last(q):
+    import queue
+    found = None
+    while True:
+        try:
+            m = q.get_nowait()
+        except queue.Empty:
+            return found
+        if m[0] not in ("log", "progress"):
+            found = m
+
+
+def test_cwn2_a_cwn_of_the_last_part_is_not_said_to_have_no_date_splits(tmp_path):
+    plan = _versions(tmp_path / "plan.xml", THREE)
+    cwn = write_period(tmp_path / "x.xlsx", "SX Apr", "29/03/27 To 14/05/27", [_block("1A02BS", "05.40", "Worthing")])
+    with pytest.raises(P.PeriodsError, match="for the last part of the Attune XML \\(28/03/27 to 15/05/27\\)"):
+        P.combine(cwn, [], xml_path=plan, out_dir=str(tmp_path))
+
+
+@pytest.mark.parametrize("layout", P.LAYOUTS)
+def test_cwn3_periods_with_the_same_name_are_told_apart(tmp_path, layout):
+    base = write_period(tmp_path / "a.xlsx", "SX May 27", "17/05/27 To 10/12/27",
+                        [_block("1A01", "06.00", "Victoria"), _block("1A03", "07.00", "Victoria")])
+    one = write_period(tmp_path / "b.xlsx", "SX Dec 27", "20/09/27 To 10/12/27",
+                       [_block("1A01", "06.05", "Victoria"), _block("1A03", "07.00", "Victoria")])
+    two = write_period(tmp_path / "c.xlsx", "SX Dec 27", "18/10/27 To 10/12/27", [_block("1A01", "06.00", "Victoria")])
+    three = write_period(tmp_path / "d.xlsx", "SX Dec 27 (2)", "15/11/27 To 10/12/27",
+                         [_block("1A01", "06.00", "Victoria"), _block("1A03", "07.00", "Victoria"),
+                          _block("1A05", "08.00", "Victoria")])
+    r = P.combine(base, [one, two, three], layout=layout, out_dir=str(tmp_path), name="out")
+    assert r["summary"].endswith("SX Dec 27: 1 train change; SX Dec 27 (3): 1 train not running; "
+                                 "SX Dec 27 (2): 1 added train.")
+    assert {n: sum(c.values()) for n, c in r["counts"].items()} == {"SX Dec 27": 1, "SX Dec 27 (3)": 1,
+                                                                    "SX Dec 27 (2)": 1}
+    notes = [n for _t, n in _laid(r["path"]) if n]
+    assert "SX Dec 27 (every day): Time 06.05 (was 06.00)" in notes
+    assert "SX Dec 27 (3) (every day): Does not run" in notes
+
+
+def _named(tmp_path, stem, name, blocks, base=BASE):
+    path = str(tmp_path / f"{stem}.xlsx")
+    X.write([X.Tab("BTN", "Brighton (BTN)", frozenset({"BRGHTN"}), list(blocks))], base,
+            ["Operator", "Carriage Working Notice", name, "17/05/27 To 10/12/27"], path)
+    return path
+
+
+@pytest.mark.parametrize("layout", P.LAYOUTS)
+def test_cwn4_a_cwn_for_other_days_is_not_said_to_have_no_changes(tmp_path, layout, capsys):
+    sx = _named(tmp_path, "sx", "SX May 27", [_block("1A01", "06.00", "Victoria")])
+    sep = _named(tmp_path, "sep", "SX Sep 27", [_block("1A01", "06.05", "Victoria")])
+    so = _named(tmp_path, "so", "SO May 27", [_block("1A01", "09.00", "Victoria", days={5})], frozenset({5}))
+    r = P.combine(sx, [sep, so], layout=layout, out_dir=str(tmp_path), name="out")
+    assert r["look"] == ["SO May 27 is for Sat and SX May 27 for Mon-Fri, so nothing was compared with it."]
+    assert r["summary"].endswith("SX Sep 27: 1 train change; SO May 27: nothing compared.")
+    from rstools.commands.cwn import cwn_periods_cli
+    cwn_periods_cli([sx, so, "--layout", layout, "--out", str(tmp_path)])
+    assert "Warning: SO May 27 is for Sat and" in capsys.readouterr().out
+
+
+def test_cwn4_days_only_one_of_two_cwns_covers_are_said(tmp_path):
+    sx = _named(tmp_path, "sx", "SX May 27", [_block("1A01", "06.00", "Victoria")])
+    six = _named(tmp_path, "six", "Mondays to Saturdays Sep 27", [_block("1A01", "06.00", "Victoria", days=range(6))],
+                 frozenset(range(6)))
+    r = P.combine(sx, [six], out_dir=str(tmp_path), name="out")
+    assert r["look"] == [] and r["warnings"] == [
+        "SX May 27 does not cover Sat, so Mondays to Saturdays Sep 27 was compared on Mon-Fri only."]
+    r = P.combine(six, [sx], out_dir=str(tmp_path), name="out")
+    assert r["warnings"] == ["SX May 27 does not cover Sat, so SX May 27 was compared on Mon-Fri only."]
+
+
+def _berth(hc, arrives, days=BASE):
+    c = X.Content("", "S", "", "2", "Berth", (X.Unit("377", "20"),), frm="Victoria", inwards=arrives, in_id=hc,
+                  berth=True)
+    return X.Block(c, set(days))
+
+
+def test_cwn5_trains_added_around_midnight_go_in_time_order(tmp_path):
+    """'00.40+1' was read as 00.40: put at the top, and 23.30 after the trains past midnight."""
+    def period(stem, *blocks):
+        return write_period(tmp_path / f"{stem}.xlsx", stem, "17/05/27 To 10/12/27", blocks)
+
+    def t(hc, time):
+        return _block(hc, time, "Victoria")
+    a = period("a", t("1A00", "00.10"), t("1A01", "06.00"), t("1A03", "22.00"), _berth("5V03", "00.05+1"),
+               t("1A09", "00.20+1"))
+    b = period("b", t("1A00", "00.10"), t("1A02", "00.15"), t("1A01", "06.00"), t("1A03", "22.00"),
+               t("1A07", "23.30"), _berth("5V03", "00.05+1"), t("1A09", "00.20+1"))
+    c = period("c", t("1A00", "00.10"), t("1A01", "06.00"), t("1A03", "22.00"), _berth("5V03", "00.05+1"),
+               _berth("5V05", "00.12+1"), t("1A09", "00.20+1"), t("1A11", "00.40+1"))
+    rows, _ws = _rows(P.combine(a, [b, c], out_dir=str(tmp_path), name="out")["path"], "BTN")
+    assert [r[0] or r[13] for r in rows] == ["1A00", "1A02", "1A01", "1A03", "1A07", "5V03", "5V05", "1A09", "1A11"]
+
+
+def test_cwn5_a_tab_with_its_berths_last_or_no_plus_ones_keeps_its_order(tmp_path):
+    """A CWN made from the XML lists its berths after its trains, and a CWN may end with 00.20 with no '+1'."""
+    def t(hc, time):
+        return _block(hc, time, "Victoria")
+    a = write_period(tmp_path / "a.xlsx", "a", "17/05/27 To 10/12/27", [
+        t("1A01", "06.00"), t("1A03", "22.00"), t("1A09", "00.20"), _berth("5V01", "05.00"), _berth("5V03", "21.00")])
+    b = write_period(tmp_path / "b.xlsx", "b", "17/05/27 To 10/12/27", [
+        t("1A01", "06.00"), t("1A03", "22.00"), t("1A07", "23.30"), t("1A09", "00.20"), t("1A11", "00.40"),
+        _berth("5V01", "05.00"), _berth("5V02", "10.00"), _berth("5V03", "21.00")])
+    rows, _ws = _rows(P.combine(a, [b], out_dir=str(tmp_path), name="out")["path"], "BTN")
+    assert [r[0] or r[13] for r in rows] == ["1A01", "1A03", "1A07", "1A09", "1A11", "5V01", "5V02", "5V03"]
+
+
+def _moved(path, order, heads=()):
+    """The CWN with its location tab's columns in `order` (the numbers they had), `heads` given new headings."""
+    wb = load_workbook(path)
+    ws = wb["BTN"]
+    rows = [[c.value for c in r] for r in ws.iter_rows(min_row=2)]
+    ws.delete_rows(2, ws.max_row)
+    for n, row in enumerate(rows):
+        for c, was in enumerate(order, start=1):
+            v = row[was - 1] if was else None
+            ws.cell(n + 2, c, dict(heads).get(v, v) if n == 0 else v)
+    wb.save(path)
+    return path
+
+
+@pytest.mark.parametrize("layout", P.LAYOUTS)
+def test_cwn6_columns_are_compared_by_their_headings(tmp_path, layout):
+    """PL before TIME: every train read 'Time 2 (was 06.00); Platform 06.00 (was 2)'."""
+    def period(stem, *blocks):
+        return write_period(tmp_path / f"{stem}.xlsx", stem, "17/05/27 To 10/12/27", blocks)
+    a = period("a", _block("1A01", "06.00", "Victoria"), _block("1A03", "07.00", "Victoria"))
+    b = _moved(period("b", _block("1A01", "06.00", "Victoria"), _block("1A03", "07.05", "Victoria"),
+                      _block("1A05", "08.00", "Victoria")), [1, 2, 4, 3, *range(5, 16)], {"TIME": "DEP"}.items())
+    c = period("c", _block("1A01", "06.00", "Victoria"), _block("1A03", "07.00", "Victoria"))
+    r = P.combine(a, [b, c], layout=layout, out_dir=str(tmp_path), name="out")
+    assert r["warnings"] == [] and r["summary"].endswith("b: 1 train change, 1 added train; c: no changes.")
+    rows, ws = _rows(r["path"], "BTN" if layout == "merged" else "BTN b")
+    assert [ws.cell(2, c).value for c in (3, 4)] == ["TIME", "PL"]
+    assert ("1A03", "07.05", "2") in [(row[0], row[2], row[3]) for row in rows]
+    assert ("1A05", "08.00", "2") in [(row[0], row[2], row[3]) for row in rows]
+
+
+def test_cwn6_a_column_only_one_cwn_has_is_said_not_a_change(tmp_path):
+    a = write_period(tmp_path / "a.xlsx", "a", "17/05/27 To 10/12/27", [_block("1A01", "06.00", "Victoria")])
+    b = write_period(tmp_path / "b.xlsx", "b", "17/05/27 To 10/12/27", [_block("1A01", "06.00", "Victoria")])
+    _moved(b, [1, 2, 3, 4, 5, 6, 7, *range(9, 16)])                 # (no PM column)
+    r = P.combine(a, [b], out_dir=str(tmp_path), name="out")
+    assert r["summary"].endswith("b: no changes.")
+    assert r["warnings"] == ["b and a do not both have 1 column, so it was left out of the comparison: PM berth."]
+
+
+def test_cwn6_the_xmls_parts_are_laid_out_in_the_cwns_columns(tmp_path):
+    plan = _versions(tmp_path / "plan.xml", THREE)
+    cwn = X.create_cwn(plan, "", "", "SX", "2026-12-14", str(tmp_path), name="own", title="SX Test")["path"]
+    _moved(cwn, [1, 2, 4, 3, *range(5, 16)])
+    r = P.combine(cwn, [], xml_path=plan, out_dir=str(tmp_path), name="parts")
+    rows, ws = _rows(r["path"], "BTN")
+    assert [(row[2], row[3]) for row in rows if row[0]] == [("2", t) for t in ("05.20", "05.30", "05.40")]
+    assert ws.cell(4, 4).fill.fgColor.rgb.endswith("00B0F0") and not ws.cell(4, 3).fill.fgColor.rgb.endswith("00B0F0")
+
+
+def test_cwn4_an_xml_with_no_trains_on_the_cwns_days_is_not_said_to_have_no_changes(tmp_path):
+    plan = _versions(tmp_path / "plan.xml", THREE)                  # (Mondays to Fridays)
+    so = str(tmp_path / "so.xlsx")
+    X.write([X.Tab("BTN", "Brighton (BTN)", frozenset({"BRGHTN"}), [_block("1A02BS", "05.20", "Worthing", days={5})])],
+            frozenset({5}), ["Operator", "Carriage Working Notice", "SO Dec 26", "19/12/26 To 30/01/27"], so)
+    r = P.combine(so, [], xml_path=plan, out_dir=str(tmp_path), name="out")
+    assert r["look"] == ["The Attune XML has no trains at the locations of SO Dec 26 on its days (Sat), so nothing "
+                         "was compared."]
+    assert r["summary"].endswith("07/02/27 to 27/03/27: nothing compared; 28/03/27 to 15/05/27: nothing compared.")

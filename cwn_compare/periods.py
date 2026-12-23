@@ -26,9 +26,10 @@ import re
 import shutil
 import tempfile
 from collections import defaultdict
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from dataclasses import dataclass, field, replace
+from typing import AbstractSet, Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
+from rstools.clock import CWN_DAY_FROM
 from rstools.naming import nonzero, plural
 
 from .model import TWO_KINDS
@@ -45,6 +46,11 @@ class PeriodsError(Exception):
     """CWNs that cannot be combined (shown as it is)."""
 
 
+class PartNotKnown(Exception):
+    """Which part of the XML the first period's CWN is for cannot be told, so nothing is combined (its words are
+    what the run says to look at)."""
+
+
 @dataclass
 class Period:
     path: str
@@ -54,6 +60,10 @@ class Period:
     wb: Any
     cover: Set[int]
     colour: str = ""
+    assumed: bool = False               # its days had to be assumed (days.coverage)
+    week: Optional[datetime.date] = None        # the Monday of the week the app made it for from an XML
+    heads: Dict[str, List[str]] = field(default_factory=dict)   # tab -> its heading row, where a heading is not known
+    without: Dict[str, Set[int]] = field(default_factory=dict)  # tab -> the base's columns this period's has not
 
 
 @dataclass
@@ -94,6 +104,7 @@ def _period_of(path: str, wb, model, coverage) -> Period:
         raise PeriodsError(f"No CWN location tabs (with an ID / TIME heading row) were found in "
                            f"'{os.path.basename(path)}'.")
     name, dates = "", ""
+    week: Optional[datetime.date] = None
     if model.other_sheets:
         ws = wb[model.other_sheets[0]]
         lines = [_clean(ws.cell(r, 1).value) for r in range(1, 8)]
@@ -101,12 +112,38 @@ def _period_of(path: str, wb, model, coverage) -> Period:
         found = [i for i, t in enumerate(lines) if dated.match(t)]
         if found and found[0] > 0:
             name, dates = lines[found[0] - 1], lines[found[0]]
+        week = _made_for(lines)
     cover, guessed = coverage(model, path)
     if guessed and name:                          # the cover's name says which days ('SX May 27')
-        cover, still = coverage(model, name + ".xlsx")
-        if still:
+        cover, guessed = coverage(model, name + ".xlsx")
+        if guessed:
             cover = coverage(model, path)[0]
-    return Period(path, name or os.path.splitext(os.path.basename(path))[0], dates, model, wb, cover)
+    return Period(path, name or os.path.splitext(os.path.basename(path))[0], dates, model, wb, cover,
+                  assumed=guessed, week=week, heads=_heads(wb, model))
+
+
+def _made_for(lines: Sequence[str]) -> Optional[datetime.date]:
+    """The Monday a CWN this app made from an XML was made for ('Made from the Attune XML, week of 01/03/2027'); its
+    cover's dates are the whole timetable's."""
+    for line in lines:
+        m = re.match(r"Made from the Attune XML\b.*\bweek of (\d{2}/\d{2}/\d{4})$", line)
+        if m:
+            try:
+                return datetime.datetime.strptime(m.group(1), "%d/%m/%Y").date()
+            except ValueError:
+                return None
+    return None
+
+
+def _heads(wb, model) -> Dict[str, List[str]]:
+    """The heading row of each tab with a column the CWN reader has no name for."""
+    out: Dict[str, List[str]] = {}
+    for key, sm in model.sheets.items():
+        if len(set(sm.cols.values())) < sm.max_col:
+            row = next(iter(wb[sm.title].iter_rows(min_row=sm.header_row, max_row=sm.header_row, max_col=sm.max_col,
+                                                   values_only=True)), ())
+            out[key] = [_clean(v) for v in row]
+    return out
 
 
 def _clean(v) -> str:
@@ -124,6 +161,75 @@ def days_of(b, cover: Set[int], on: Optional[int] = None) -> Set[int]:
     if on is not None:
         return {on}
     return block_days(_clean(b.raw.get("days")) or b.variant or "", cover)
+
+
+# --------------------------------------------------------------------------- #
+# Columns: a period's laid out as the base period's, by their headings
+# --------------------------------------------------------------------------- #
+def _column_map(sm, to, heads: Sequence[str] = (), to_heads: Sequence[str] = ()) -> Dict[int, int]:
+    """Which column of tab `to` each column of tab `sm` is: by what its heading means ('TIME' or 'DEP'), else by the
+    heading's own words; a column with no heading, by its place."""
+    out = {c: to.cols[f] for f, c in sm.cols.items() if f in to.cols}
+    free = [c for c in range(1, to.max_col + 1) if c not in to.cols.values()]
+
+    def head(texts: Sequence[str], c: int) -> str:
+        return texts[c - 1].casefold() if c <= len(texts) else ""
+    for c in range(1, sm.max_col + 1):
+        if c in sm.cols.values():
+            continue
+        own = head(heads, c)
+        hit = next((f for f in free if head(to_heads, f) == own and (own or f == c)), None)
+        if hit is not None:
+            out[c] = hit
+            free.remove(hit)
+    return out
+
+
+def _as_base(sm, to, heads: Sequence[str] = (), to_heads: Sequence[str] = ()
+             ) -> Tuple[Any, Set[int], List[str]]:
+    """Tab `sm` with its columns in the places of the base period's tab `to` (itself when they are there already),
+    the columns of `to` it does not have, and the headings of the columns with anything in them that only one of
+    the two has (nothing to compare them with; DAYS is never compared as a cell)."""
+    from .model import FIELD_LABELS, SheetModel
+    there = _column_map(sm, to, heads, to_heads)
+
+    missing = {c for c in range(1, to.max_col + 1) if c not in there.values()}
+
+    def alone(tab, texts: Sequence[str], columns: Set[int]) -> List[str]:
+        used = {c for c in columns if c != tab.cols.get("days")
+                and any(c <= len(r["v"]) and _clean(r["v"][c - 1]) for b in tab.blocks for r in b.rows)}
+        known = {at: FIELD_LABELS.get(f, f) for f, at in tab.cols.items()}
+        return [known.get(c) or (texts[c - 1] if c <= len(texts) else "") or f"column {c}" for c in sorted(used)]
+    lone = list(dict.fromkeys(alone(sm, heads, {c for c in range(1, sm.max_col + 1) if c not in there})
+                              + alone(to, to_heads, missing)))
+    if sm.max_col == to.max_col and all(a == b for a, b in there.items()) and len(there) == sm.max_col:
+        return sm, missing, lone
+    blocks = []
+    for b in sm.blocks:
+        rows = []
+        for r in b.rows:
+            values: List[Any] = [""] * to.max_col
+            for c, at in there.items():
+                if c <= len(r["v"]):
+                    values[at - 1] = r["v"][c - 1]
+            rows.append({**r, "v": values})
+        blocks.append(replace(b, rows=rows))
+    cols = {f: to.cols[f] for f in sm.cols if f in to.cols}
+    return SheetModel(sm.key, sm.title, sm.header_row, cols, to.max_col, blocks, sm.footer), missing, lone
+
+
+def _line_up(base: Period, p: Period) -> List[str]:
+    """Lays period `p`'s tabs out in the base period's columns. Returns the headings only one of them has."""
+    lone: List[str] = []
+    sheets = {}
+    for key, sm in p.model.sheets.items():
+        if key in base.model.sheets:
+            sm, p.without[key], only = _as_base(sm, base.model.sheets[key], p.heads.get(key, ()),
+                                                base.heads.get(key, ()))
+            lone += only
+        sheets[key] = sm
+    p.model = replace(p.model, sheets=sheets)
+    return list(dict.fromkeys(lone))
 
 
 # --------------------------------------------------------------------------- #
@@ -216,9 +322,10 @@ def _describe(a, b, what: List[str], cols: Dict[str, int]) -> Tuple[str, str]:
 
 
 def compare_tab(base_sm, other_sm, base_cover: Set[int], other_cover: Set[int], period: int,
-                count_diagrams: bool = True) -> List[Diff]:
-    """Every difference between a base tab and a period's, train by train and day by day."""
-    skip = {base_sm.cols.get("days")}
+                count_diagrams: bool = True, without: AbstractSet[int] = frozenset()) -> List[Diff]:
+    """Every difference between a base tab and a period's (its columns in the base's places: _as_base), train by
+    train and day by day. `without`: the base's columns the period does not have, which are not compared."""
+    skip = {base_sm.cols.get("days"), *without}
     if not count_diagrams:
         skip.add(base_sm.cols.get("diag"))
     skip.discard(None)
@@ -348,6 +455,85 @@ def _monday_in(span) -> "datetime.date":
     return span.start - dt.timedelta(days=span.start.weekday())
 
 
+def _cover_dates(base: Period) -> Any:
+    """The dates the base CWN is for (a datesplit.Span): the week the app made it for, else those on its cover; None
+    without any that can be read."""
+    from rstools import datesplit as DS
+    if base.week is not None and base.cover:
+        return DS.Span(base.week + datetime.timedelta(days=min(base.cover)),
+                       base.week + datetime.timedelta(days=max(base.cover)))
+    text = re.sub(r"(\d{2}/\d{2}/)\d{2}(\d{2})\b", r"\1\2", base.dates)
+    return DS.span_of(re.sub(r"\s+to\s+", " to ", text, flags=re.I)) if text else None
+
+
+Facts = Dict[tuple, FrozenSet[tuple]]
+
+
+def _facts(model, cover: Set[int]) -> List[Facts]:
+    """What a CWN says of each train on each tab on each day, for telling which part it is for: its times; its times
+    and platforms; its times and unit diagrams."""
+    from .model import norm_bracket
+    out: List[Dict[tuple, Set[tuple]]] = [defaultdict(set) for _ in range(3)]
+    for key, sm in model.sheets.items():
+        for b in sm.blocks:
+            at = _sort_minutes(b)
+            at = at if at == NO_TIME else at % 1440
+            diags = tuple(sorted(norm_bracket(_clean(u.raw.get("diag"))) for u in b.units))
+            for day in days_of(b, cover):
+                for facts, fact in zip(out, ((at,), (at, _clean(b.raw.get("plat")).casefold()), (at, *diags))):
+                    facts[(key, ident(b), day)].add(fact)
+    return [{k: frozenset(v) for k, v in facts.items()} for facts in out]
+
+
+CLEARLY = 2         # the CWN's trains tell its part when they agree with it at least this many times for each time they
+#                     agree with another part instead
+
+
+def _agrees(mine: List[Facts], one: List[Facts], other: List[Facts], listed: bool) -> int:
+    """How often the base CWN agrees with one part where another differs: on the trains it lists, or (not `listed`)
+    on those it does not have either."""
+    none: FrozenSet[tuple] = frozenset()
+    return sum((k in m) == listed and a.get(k, none) != b.get(k, none) and m.get(k, none) == a.get(k, none)
+               for m, a, b in zip(mine, one, other) for k in a.keys() | b.keys())
+
+
+def _leaning(mine: List[Facts], facts: List[List[Facts]]) -> Tuple[Optional[int], bool]:
+    """(The part, as its place in `facts`, the base CWN's trains agree with clearly more than with every other, or
+    None; whether they agree with another more than with the first.) The trains it lists tell first; those it does
+    not have only where they say nothing, as a CWN may leave some out."""
+    parts = range(len(facts))
+    for listed in (True, False):
+        by = [[_agrees(mine, a, b, listed) if a is not b else 0 for b in facts] for a in facts]
+        for n in parts:
+            if all(by[n][m] > 0 and by[n][m] >= CLEARLY * by[m][n] for m in parts if m != n):
+                return n, False
+        if any(any(row) for row in by):
+            return None, any(by[m][0] > by[0][m] for m in parts)
+    return None, False
+
+
+def _part_of(base: Period, spans: Sequence[Any], week: Callable[[Any], Any], log: Log) -> Any:
+    """The part of the XML the base CWN is for: the only one its dates touch; else the one its trains agree with
+    clearly more than with any other (`week` builds a part's week from the XML); else, where nothing speaks against
+    it, the one its dates start in. PartNotKnown when none of these tells."""
+    dates = _cover_dates(base)
+    near = [s for s in spans if dates is not None and s.start <= dates.end and s.end >= dates.start]
+    if len(near) == 1:
+        return near[0]
+    among = near or list(spans)
+    n, against_first = _leaning(_facts(base.model, base.cover), [_facts(week(s), base.cover) for s in among])
+    if n is not None:
+        log(f"The first period's CWN is for {among[n].dates()} of the XML, going by its trains.")
+        return among[n]
+    if near and dates.start >= near[0].start and not against_first:
+        log(f"The first period's CWN is for {near[0].dates()} of the XML, going by the first date on its cover.")
+        return near[0]
+    raise PartNotKnown(
+        "It cannot be told which part of the Attune XML the first period's CWN is for "
+        f"({' or '.join(s.dates() for s in among)}) from its cover or its trains, so nothing was combined. Put the "
+        "dates of its part on its cover, on the row under its name, and combine them again.")
+
+
 def _built(tabs, cover: Set[int], folder: str, name: str):
     """The tabs the XML builder made, written and read back as a CWN (its blocks as any CWN's)."""
     from . import fromxml as X
@@ -388,7 +574,7 @@ def _onto(diffs: List[Diff], against_sm, sm, cover: Set[int]) -> Tuple[List[Diff
                 out.append(d)
             continue
         at = _sort_minutes(d.base)
-        cands = [(abs(_sort_minutes(b) - at), b, bd) for b, bd in by.get(ident(d.base), []) if bd & d.days]
+        cands = [(_apart(_sort_minutes(b), at), b, bd) for b, bd in by.get(ident(d.base), []) if bd & d.days]
         if not cands:
             missed += 1
             continue
@@ -571,10 +757,48 @@ def _base_marks(diffs: List[Diff], periods: Sequence[Period], whole: bool, highl
     return marks, None
 
 
+NO_TIME = 99999
+
+
 def _sort_minutes(b) -> int:
+    """A row's time (a berth's arrival) in minutes, '+1' counted on past midnight; NO_TIME without one."""
     t = _clean(b.raw.get("time")) or _clean(b.raw.get("inwards"))
-    m = re.match(r"(\d{1,2})\D(\d{2})", t)
-    return int(m.group(1)) * 60 + int(m.group(2)) if m else 99999
+    m = re.match(r"(\d{1,2})\D(\d{2})\s*(\+\s*1)?", t)
+    return int(m.group(1)) * 60 + int(m.group(2)) + (1440 if m.group(3) else 0) if m else NO_TIME
+
+
+def _apart(a: int, b: int) -> int:
+    """Minutes between two rows' times, the way round midnight that is shorter."""
+    from .reorder import time_gap
+    return abs(a - b) if NO_TIME in (a, b) else time_gap(a, b)
+
+
+def _run_on(blocks: Sequence[Any]) -> List[int]:
+    """The rows' times as they run down a tab: one before 03:00 with no '+1' is after midnight when it follows a train
+    over six hours later (at the top of a tab it is the morning's), and a row with no time goes with the one above
+    it."""
+    out: List[int] = []
+    for b in blocks:
+        m = _sort_minutes(b)
+        if m == NO_TIME:
+            m = out[-1] if out else 0
+        elif m < CWN_DAY_FROM and out and out[-1] - m > 360:
+            m += 1440
+        out.append(m)
+    return out
+
+
+def _places(sm) -> Tuple[Dict[str, Tuple[int, int]], bool]:
+    """Where each of a tab's rows belongs in it: {block key: (0, or 1 for a berth on a tab that lists its berths
+    after its trains, minutes)}, and whether the tab is one of those (a CWN made from the XML; TRENT's lists them
+    among the trains by time)."""
+    times = _run_on(sm.blocks)
+    trains = [b for b in sm.blocks if not b.is_berth]
+    berths = sm.blocks[len(trains):]
+    apart = times != sorted(times) and all(b.is_berth for b in berths)
+    if apart:
+        times = _run_on(trains) + _run_on(berths)
+    return {b.key: (int(apart and b.is_berth), m) for b, m in zip(sm.blocks, times)}, apart
 
 
 @dataclass(frozen=True)
@@ -668,6 +892,7 @@ def _named_others(base: Period, periods: List[Period], names: Optional[Sequence[
         if n < len(periods) and given.strip():
             periods[n].name = given.strip()
     others = periods[1:]
+    _told_apart(others)
     if not others:
         raise PeriodsError("The Attune XML has no date splits: the whole timetable is one part, so there is "
                            "nothing to lay onto the CWN.")
@@ -682,6 +907,58 @@ def _named_others(base: Period, periods: List[Period], names: Optional[Sequence[
     return others
 
 
+def _say_columns(base: Period, others: Sequence[Period], warnings: List[str]) -> None:
+    """Lays each later CWN out in the base's columns; warns of columns only one of the two has."""
+    for p in others:
+        lone = _line_up(base, p)
+        if lone:
+            warnings.append(f"{p.name} and {base.name} do not both have {plural(len(lone), 'column')}, so "
+                            f"{'it was' if len(lone) == 1 else 'they were'} left out of the comparison: "
+                            f"{', '.join(lone)}.")
+
+
+def _told_apart(others: Sequence[Period]) -> None:
+    """Later periods with the same name numbered from the second on ('SX Dec 27 (2)'), so the notes, tabs, counts and
+    summary say which is meant."""
+    given = {p.name.casefold() for p in others}
+    used: Set[str] = set()
+    for p in others:
+        if p.name.casefold() in used:
+            p.name = next(name for name in (f"{p.name} ({n})" for n in range(2, len(others) + 2 + len(given)))
+                          if name.casefold() not in used | given)
+        used.add(p.name.casefold())
+
+
+def _same_days(base: Period, others: Sequence[Period], warnings: List[str]) -> List[str]:
+    """What to say first of a later CWN with no tab or no day in common with the base's (nothing is compared); warns of
+    days only one of the two covers. Platform workings have a tab for each day, so their tabs say it."""
+    from .days import label
+    look = []
+    for p in others:
+        if not set(p.model.sheets) & set(base.model.sheets):
+            look.append(f"{p.name} has no tab in common with {base.name}, so nothing was compared with it.")
+        elif base.model.workings():
+            continue
+        elif not base.cover & p.cover:
+            look.append(f"{p.name} is for {label(p.cover)} and {base.name} for {label(base.cover)}, so nothing was "
+                        "compared with it.")
+        elif base.cover != p.cover and not base.assumed and not p.assumed:
+            only = [f"{a.name} does not cover {label(b.cover - a.cover)}" for a, b in ((base, p), (p, base))
+                    if b.cover - a.cover]
+            warnings.append(f"{' and '.join(only)}, so {p.name} was compared on {label(base.cover & p.cover)} only.")
+    return look
+
+
+def _no_trains(base: Period, others: Sequence[Period], against: Sequence[Any]) -> List[str]:
+    """What to say first when the weeks built from the XML hold no trains on the base CWN's tabs and days."""
+    from .days import label
+    if any(sm.blocks for model in [*against, *(p.model for p in others)] if model is not None
+           for sm in model.sheets.values()):
+        return []
+    return [f"The Attune XML has no trains at the locations of {base.name} on its days ({label(base.cover)}), so "
+            "nothing was compared."]
+
+
 def _tab_diffs(base: Period, others: List[Period], against: List[object],
                full: List[Dict[str, List[Tuple[Set[int], str, str]]]], count_diagrams: bool,
                warnings: List[str]) -> Dict[str, List[Diff]]:
@@ -693,7 +970,8 @@ def _tab_diffs(base: Period, others: List[Period], against: List[object],
         for n, p in enumerate(others):
             ag = against[n]
             if ag is None:
-                found += compare_tab(sm, p.model.sheets.get(key), base.cover, p.cover, n, count_diagrams)
+                found += compare_tab(sm, p.model.sheets.get(key), base.cover, p.cover, n, count_diagrams,
+                                     p.without.get(key, frozenset()))
                 continue
             asm = ag.sheets.get(key)          # type: ignore[attr-defined]
             if asm is None:
@@ -722,11 +1000,19 @@ def _base_tab_rows(sm, diffs: List[Diff], base: Period, others: List[Period], lo
     added = [d for d in diffs if d.kind == "added"]
     rows: list = []
     days_col = sm.cols.get("days")
-    inserts = sorted(added, key=lambda d: (_sort_minutes(d.other), d.period))
+    place, berths_last = _places(sm)
+    theirs = {}
+    for n in {d.period for d in added}:
+        for blk, (_group, minutes) in _places(others[n].model.sheets[sm.key])[0].items():
+            theirs[(n, blk)] = minutes
+
+    def goes(d: Diff) -> Tuple[int, int]:
+        return int(berths_last and d.other.is_berth), theirs[(d.period, d.other.key)]
+    inserts = sorted(added, key=lambda d: (goes(d), d.period))
     k = 0
     for b in sm.blocks:
         if layout == "merged":
-            while k < len(inserts) and _sort_minutes(inserts[k].other) < _sort_minutes(b):
+            while k < len(inserts) and goes(inserts[k]) < place[b.key]:
                 rows += _added_rows(inserts[k], others, base.cover, highlight, detailed, days_col)
                 k += 1
         mine = on_base.get(b.key, [])
@@ -780,15 +1066,20 @@ def _period_tabs(w: _Writer, key: str, sm, diffs: List[Diff], base: Period, othe
               p.name + (" (changes only)" if only_changes else ""))
 
 
-def _summary(base: Period, others: List[Period], counts: Dict[str, Dict[str, int]], layout: str) -> str:
-    """The run's summary: the periods combined and each later period's counts in words."""
-    def said(c: dict) -> str:
+def _summary(base: Period, others: List[Period], counts: Dict[str, Dict[str, int]], layout: str,
+             nothing: bool = False) -> str:
+    """The run's summary: the periods combined and each later period's counts in words (`nothing`: nothing could be
+    compared with any of them)."""
+    def none(p: Period) -> str:
+        return "no changes" if base.cover & p.cover and not nothing else "nothing compared"
+
+    def said(p: Period, c: dict) -> str:
         return nonzero([(c["changed"], lambda n: "train change" if n == 1 else "train changes"),
                         (c["added"], lambda n: "added train" if n == 1 else "added trains"),
                         (c["gone"], lambda n: "train not running" if n == 1 else "trains not running"),
                         (c["elsewhere"], lambda n: ("train" if n == 1 else "trains")
-                         + " changed only where the CWN does not show")], "no changes")
-    parts = [f"{p.name}: {said(c)}" for p, c in zip(others, counts.values())]
+                         + " changed only where the CWN does not show")], none(p))
+    parts = [f"{p.name}: {said(p, c)}" for p, c in zip(others, counts.values())]
     return (f"{base.name} combined with {', '.join(p.name for p in others)} ({layout}). " +
             "; ".join(parts) + ".")
 
@@ -803,15 +1094,24 @@ def combine(base_path: str, other_paths: Sequence[str], names: Optional[Sequence
     with `xml_path`, with each date-split part of that Attune XML (`vpt_path` its VPT, for the builder's
     activities). names: the periods' names, base first ('' keeps the cover's or the part's dates).
     all_changes: also mark trains that change only where the CWN does not show, from each period's VPT (`vpts`,
-    base first) or the XML's parts. Returns {'path', 'summary', 'warnings', 'counts'}."""
+    base first) or the XML's parts. Returns {'path', 'summary', 'warnings', 'counts', 'look'}: 'look' is what to
+    look at first; no path when nothing could be combined."""
     from rstools.fsutil import output_folder, save_output, unique_stem
     from rstools.naming import output_stem
     _check_choices(layout, base_path, other_paths, xml_path, vpt_path, vpts, all_changes)
     periods = _read_periods(base_path, other_paths, reorder, log, progress)
     base = periods[0]
     warnings: List[str] = []
-    against, full = _later_parts(base, periods, xml_path, vpt_path, vpts, all_changes, log, progress, warnings)
+    try:
+        against, full = _later_parts(base, periods, xml_path, vpt_path, vpts, all_changes, log, progress, warnings)
+    except PartNotKnown as exc:
+        return {"path": "", "summary": "Nothing was combined.", "warnings": [], "counts": {}, "look": [str(exc)]}
     others = _named_others(base, periods, names, colours, xml_path, warnings)
+    if xml_path:
+        say_first = _no_trains(base, others, against)
+    else:
+        say_first = _same_days(base, others, warnings)
+        _say_columns(base, others, warnings)
     progress(0.6, "Comparing the periods...")
     by_tab = _tab_diffs(base, others, against, full, count_diagrams, warnings)
     w = _Writer(base)
@@ -837,10 +1137,8 @@ def combine(base_path: str, other_paths: Sequence[str], names: Optional[Sequence
     for (n, kind), hcs in trains.items():
         counts[others[n].name][kind] = len(hcs)
     return {"path": out, "warnings": warnings, "counts": counts,
-            "summary": _summary(base, others, counts, layout),
-            "look": [] if xml_path else
-            [f"{p.name} has no tab in common with {base.name}, so nothing was compared with it."
-             for p in others if not set(p.model.sheets) & set(base.model.sheets)]}
+            "summary": _summary(base, others, counts, layout, nothing=bool(xml_path and say_first)),
+            "look": say_first}
 
 
 def _elsewhere(sm, found: List[Diff], changes: Dict[str, List[Tuple[Set[int], str, str]]], period: int,
@@ -875,7 +1173,6 @@ def _xml_periods(base: Period, xml_path: str, vpt_path: str, all_changes: bool, 
 
     from rstools.berthing.engine import shown_parts
     from rstools.berthing.xmlread import BerthingError, read_xml
-    from rstools import datesplit as DS
     from . import fromxml as X
     try:
         xml = read_xml(xml_path)
@@ -884,8 +1181,6 @@ def _xml_periods(base: Period, xml_path: str, vpt_path: str, all_changes: bool, 
     spans, _hidden = shown_parts([xml])
     if len(spans) < 2:
         return []
-    start = DS.span_of(base.dates.replace("To", "to")) if base.dates else None
-    first = next((s for s in spans if start is not None and s.start <= start.start <= s.end), spans[0])
     acts = None
     if vpt_path:
         from rstools.timetable import vpt as V
@@ -900,22 +1195,30 @@ def _xml_periods(base: Period, xml_path: str, vpt_path: str, all_changes: bool, 
     crs = X._crs()
     titles = {k: str(base.wb[sm.title].cell(1, 1).value or "") for k, sm in base.model.sheets.items()}
     learned = X.learn(base.model, xml, titles, crs)
-    later = [s for s in spans if s.start > first.start]
     out = []
     with tf.TemporaryDirectory(prefix="tpt-periods-") as folder:
-        log(f"Building the week of {_monday_in(first):%d/%m/%Y} from the XML")
-        progress(0.3, "Building the first week from the XML...")
-        ag_model, _wb = _built(X.build(xml, acts, learned, _monday_in(first), frozenset(base.cover), crs),
-                               base.cover, folder, "first")
+        done: Dict[Any, Period] = {}
+
+        def week(s) -> Period:
+            """A part's week built from the XML, in the base CWN's columns (built once)."""
+            if s not in done:
+                monday = _monday_in(s)
+                log(f"Building {s.label()} (the week of {monday:%d/%m/%Y}) from the XML")
+                progress(0.3 + 0.3 * len(done) / len(spans), f"Building {s.label()} from the XML...")
+                model, wb = _built(X.build(xml, acts, learned, monday, frozenset(base.cover), crs), base.cover,
+                                   folder, f"part {len(done)}")
+                done[s] = Period(xml_path, s.label(), s.dates(), model, wb, set(base.cover))
+                _line_up(base, done[s])
+            return done[s]
+        first = _part_of(base, spans, lambda s: week(s).model, log)
+        later = [s for s in spans if s.start > first.start]
+        if not later:
+            raise PeriodsError(f"The first period's CWN is for the last part of the Attune XML ({first.dates()}), so "
+                               "there is no later part to lay onto it.")
         first_runs = xml_runs([xml], first) if all_changes else {}
-        for n, s in enumerate(later):
-            monday = _monday_in(s)
-            log(f"Building {s.label()} (the week of {monday:%d/%m/%Y}) from the XML")
-            progress(0.3 + 0.3 * (n + 1) / (len(later) + 1), f"Building {s.label()} from the XML...")
-            model, wb = _built(X.build(xml, acts, learned, monday, frozenset(base.cover), crs), base.cover, folder,
-                               f"part {n}")
+        for s in later:
             full = full_changes(first_runs, xml_runs([xml], s), base.cover) if all_changes else {}
-            out.append((Period(xml_path, s.label(), s.dates(), model, wb, set(base.cover)), ag_model, full))
+            out.append((week(s), week(first).model, full))
     return out
 
 

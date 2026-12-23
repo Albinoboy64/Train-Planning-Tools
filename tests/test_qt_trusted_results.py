@@ -108,6 +108,26 @@ def test_checks_that_checked_nothing_are_amber_on_the_page(window, qtbot, tmp_pa
     assert _state(tab) == "warn" and "Nothing was checked" in _said(tab), _said(tab)
 
 
+def test_cwns_for_different_days_or_an_unknown_part_are_amber_on_the_page(window, qtbot, tmp_path):
+    """CWN-2 and CWN-4 (5.0.32): combining CWNs by period ended green, 'no changes'."""
+    import test_cwn_periods as cp
+    window.show_tool("stock")
+    tab = window.page("stock")
+    tab.set_mode("cwn_periods")
+    tab.out_dir.set_text(str(tmp_path))
+    sx = cp._named(tmp_path, "sx", "SX May 27", [cp._block("1A01", "06.00", "Victoria")])
+    so = cp._named(tmp_path, "so", "SO May 27", [cp._block("1A01", "09.00", "Victoria", days={5})], frozenset({5}))
+    undated = cp.write_period(tmp_path / "x.xlsx", "SX Test", "no dates", [cp._block("1A02BS", "09.00", "Worthing")])
+    plan = cp._versions(tmp_path / "plan.xml", cp.THREE)
+    for files, words in (([sx, so, "", ""], "so nothing was compared with it"),
+                         ([undated, "", plan, ""], "It cannot be told which part")):
+        for box, text in zip(tab.berth_boxes["cwn_periods"], files):
+            box.set_text(text)
+        tab.run()
+        qtbot.waitUntil(lambda: not tab.running, timeout=60000)
+        assert _state(tab) == "warn" and words in _said(tab), _said(tab)
+
+
 def test_check_everything_on_an_empty_set_makes_nothing(window, tmp_path):
     """UXW-3."""
     out = tmp_path / "out"
