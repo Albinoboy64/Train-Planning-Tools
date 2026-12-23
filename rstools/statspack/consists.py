@@ -28,6 +28,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from rstools.plainerror import because
 from .fleet import diagrammed_as
 
 SOURCE = "Passenger Train Allocation and Consist archive (OpenTrainTimes, Rail Data Marketplace)"
@@ -191,7 +192,7 @@ def read_file(path: str, cancel: Callable[[], None] = lambda: None) -> Consists:
                 else:
                     book.replaced += 1
     except (OSError, EOFError, zlib.error) as exc:
-        raise ConsistsError(f"{name} could not be read as a PTAC archive file ({exc}).") from None
+        raise ConsistsError(f"{name} could not be read as a PTAC archive file ({because(exc)}).") from None
     if not lines or (not book.messages and b"PassengerTrainConsistMessage" not in _head(path, gz)):
         raise ConsistsError(f"{name} is not a PTAC archive file: it holds no PassengerTrainConsistMessage. Choose a "
                             "day's file from the Passenger Train Allocation and Consist archive.")

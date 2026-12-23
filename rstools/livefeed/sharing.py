@@ -16,6 +16,7 @@ from typing import Callable, Optional
 
 from rstools import exchange
 from rstools.livefeed import shared
+from rstools.naming import plural
 
 TAG = "learned"
 ABOUT = ("What Train Planning Tools' Live has learned of the train describer's signalling on the owner's PCs, one "
@@ -74,5 +75,6 @@ def share(setup: exchange.Setup, folder: str = "", client: Optional[exchange.Cli
             os.rmdir(os.path.dirname(tmp))
         except OSError:
             pass
-    say(f"Shared what Live learned: {len(got.meanings)} signalling bits and {len(got.sections)} track sections.")
+    say(f"Shared what Live learned: {plural(len(got.meanings), 'signalling bit')} and "
+        f"{plural(len(got.sections), 'track section')}.")
     return len(got.meanings) + len(got.sections)

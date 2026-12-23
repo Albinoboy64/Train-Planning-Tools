@@ -302,8 +302,10 @@ def test_the_smaller_windows_open_once_each(window, qtbot):
         assert opener(window) is first and getattr(window, attr) is first
         if attr == "about_win":                     # (how new the map data is, the track model's date its own)
             from PySide6.QtWidgets import QLabel
+
+            from rstools.network import datadates
             texts = [w.text() for w in first.findChildren(QLabel)]
-            assert "Map data" in texts and any(t.startswith("extract of ") for t in texts)
+            assert "Map data" in texts and datadates.rows()[0][2] in texts
         first.close()
     win = dialogs.guide_window(window, "Stock Tools")
     assert len(win.items()) > 10 and "Stock Tools" in win.page.toHtml()
@@ -350,9 +352,9 @@ def test_the_error_log_shows_each_kind_once_with_what_it_means(window, qtbot):
     qtbot.waitExposed(win)
     assert win.summary.topLevelItemCount() == 2
     first, second = win.summary.topLevelItem(0), win.summary.topLevelItem(1)
-    assert first.text(0) == "ValueError: boom" and first.text(1) == "1"
+    assert first.text(0) == "Fault in the app" and first.text(1) == "1"
     assert second.text(1) == "2" and second.text(3) == dialogs.__version__
-    assert "fault in the app" in win.advice.text() and "tpt_qt\\x.py (go)" in win.advice.text()
+    assert "fault in the app" in win.advice.text() and "x.py" not in win.advice.text()
     win.summary.setCurrentItem(second)
     assert "Accounts and keys" in win.advice.text()
     assert win.box.textCursor().block().text().startswith("===== ")

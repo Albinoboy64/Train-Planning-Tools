@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 
+from rstools.plainerror import because
 from rstools import coupling
 from rstools.naming import plural
 from rstools.clock import DAY_SECONDS as DAY
@@ -407,9 +408,9 @@ def read_plan(path: str) -> Plan:
                     locations[loc[0]] = loc[1]
                 el.clear()
     except ET.ParseError as exc:
-        raise RouteError(f"'{name}' could not be read as XML ({exc}). Check it is a complete Attune export.")
+        raise RouteError(f"'{name}' could not be read as XML ({because(exc)}). Check it is a complete Attune export.")
     except OSError as exc:
-        raise RouteError(f"'{name}' could not be opened: {exc}")
+        raise RouteError(f"'{name}' could not be opened: {because(exc)}")
     if not seen and not raw:
         raise RouteError(f"'{name}' is not an Attune diagram XML.")
     names = _names(locations)

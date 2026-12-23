@@ -755,6 +755,8 @@ class MapPage(QWidget):
         self.table = QTableWidget(0, 4)
         self.table.setAccessibleName("Trains at the place")
         self.table.setHorizontalHeaderLabels(["Road", "Train", "Units", "Length"])
+        self.table.setToolTip("Train: the working the units came in as > the one they leave as, then the times they "
+                              "stand there. 'start' and 'end': their day starts or ends here; '..': no time.")
         self.table.setSortingEnabled(True)
         self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -2505,7 +2507,7 @@ class MapPage(QWidget):
                 self.status.setText(f"Section 4: no possession of the rule set in use applies today. Its periods "
                                     f"start on {starts:%A} {starts.day} {starts:%B %Y}.")
                 return
-            text = f"Section 4 today: {plural(len(bands), 'possession section')} on the network"
+            text = f"Section 4 today: {plural(len(bands), 'possession')} on the network"
             if lost:
                 text += f" ({lost} could not be placed)"
             self.status.setText(text + ". Amber: in force now. Live trains are not checked against them.")
@@ -2514,7 +2516,10 @@ class MapPage(QWidget):
         net.bands = plan_bands(value, net.net)
         net.day = self.day.currentIndex()
         net._draw()
-        self.status.setText(f"Section 4: {plural(len(net.bands), 'possession section')} on the network, "
+        if not net.bands:
+            self.status.setText("Section 4: no possession of the rules chosen is on the network on this day.")
+            return
+        self.status.setText(f"Section 4: {plural(len(net.bands), 'possession')} on the network, "
                             f"{plural(len(value.clashes), 'clash', 'clashes')}. Amber: in force at the time shown; "
                             "red: a train runs through it then.")
 
@@ -2584,7 +2589,7 @@ class MapPage(QWidget):
         name = v.map_name.split(":", 1)[-1] if v.map_name.startswith("joined:") else v.map_name
         pdf = map_source(name)[1]
         if not pdf or not there(pdf):
-            self.status.setText("The page as drawn can't be shown: the PDF this map was read from is not where it "
+            self.status.setText("The page as drawn cannot be shown: the PDF this map was read from is not where it "
                                 "was. Add it again from Maps > Add PDFs...")
             return
 
@@ -2775,7 +2780,7 @@ class MapPage(QWidget):
     def _fill_others_menu(self) -> None:
         self.sync_others()
         self.others_menu.clear()
-        self.others_menu.addAction("Add files...").triggered.connect(self._add_others)
+        self.others_menu.addAction("Add...").triggered.connect(self._add_others)
         if self._others:
             self.others_menu.addSeparator()
             for p in self._others:

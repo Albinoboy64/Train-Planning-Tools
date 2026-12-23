@@ -19,6 +19,8 @@ from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from typing import List, Optional, Sequence, Tuple
 
+from rstools.naming import plural
+
 RULES_URL = "https://www.networkrail.co.uk/industry-and-commercial/information-for-operators/operational-rules/"
 REMIND_FROM = "DEC27"           # the first timetable the new-timetable reminder applies to
 BUILT_IN = [
@@ -459,8 +461,9 @@ def built_in_lines(today: Optional[date] = None) -> List[str]:
         until = parse_date(s4.get("to", ""))
         stale = until is not None and today > until
         out.append(f"{BUILT_IN_S4.replace(' (built in)', '')} Section 4 (Standard Possession Opportunities) – the "
-                   f"Section 4 check. {s4.get('possessions', 0):,} possession rows from {len(s4.get('files', []))} "
-                   f"route PDFs; {show_date(s4.get('from', ''))} to {show_date(s4.get('to', ''))}."
+                   f"Section 4 check. {plural(s4.get('possessions', 0), 'possession row')} from "
+                   f"{plural(len(s4.get('files', [])), 'route PDF')}; {show_date(s4.get('from', ''))} to "
+                   f"{show_date(s4.get('to', ''))}."
                    + (" Out of date: add the new Section 4 PDFs below." if stale else ""))
     from rstools.berthing.layout import default_info
     from rstools.naming import plain_file_name
@@ -479,8 +482,8 @@ def set_row(s: dict) -> Tuple[str, str, str, str, str, str]:
 
 
 def added_text(info: dict) -> str:
-    return (f"Added '{info['name']}': {info['possessions']} possession rows in {info['sections']} sections, now the "
-            "rule set in use.")
+    return (f"Added '{info['name']}': {plural(info['possessions'], 'possession row')} in "
+            f"{plural(info['sections'], 'section')}, now the rule set in use.")
 
 
 if __name__ == "__main__":                       # rebuild the built-in Section 4 rule set from new PDFs

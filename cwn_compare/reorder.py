@@ -26,6 +26,7 @@ from copy import copy
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
+from rstools.run_texts import warned
 from rstools.days import code_within, only_code as _only_code, split_code
 
 from .days import coverage, code_days
@@ -598,7 +599,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
             if len(items) > APART_SHOWN:
                 log(f"  ... and {len(items) - APART_SHOWN} more")
     for w in warnings:
-        log("Warning: " + w)
+        log(warned(w))
     if not trains:
         log("Every train's day variants are already in order" + (" and none can be merged" if merge else "")
             + " – no copy was saved.")

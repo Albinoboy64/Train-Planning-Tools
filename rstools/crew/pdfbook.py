@@ -13,6 +13,8 @@ import os
 import re
 from typing import Dict, List, Optional, Tuple
 
+from rstools.plainerror import sentence
+
 HEADINGS = ("location", "from", "to", "mins")
 
 
@@ -104,7 +106,7 @@ def _read_one(path: str, limit_values=None) -> List[Dict[str, str]]:
     try:
         limits.check_pdf(path)
     except OSError as exc:
-        raise PdfBookError(str(exc))
+        raise PdfBookError(sentence(exc))
     try:
         pdf = pdfium.PdfDocument(path)
     except Exception as exc:
@@ -119,8 +121,8 @@ def _read_one(path: str, limit_values=None) -> List[Dict[str, str]]:
     except limits.TooLargeError as exc:
         raise PdfBookError(str(exc))
     except pdfium.PdfiumError as exc:
-        raise PdfBookError(f"a page could not be read ({exc}). It may be damaged: try saving or printing it to a "
-                           "new PDF.")
+        raise PdfBookError("a page could not be read. It may be damaged: try saving or printing it to a new "
+                           "PDF.") from exc
     finally:
         pdf.close()
     return out

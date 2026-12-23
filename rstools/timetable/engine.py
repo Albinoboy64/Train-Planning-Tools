@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from multiprocessing import get_context
 from typing import Any, Callable, List, Optional, Sequence
 
+from rstools.run_texts import warned
 from rstools.docexport import ext_for
 from rstools.isolate import end_with_app
 from rstools.naming import clip, compare_name, nonzero, plural
@@ -227,10 +228,10 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         lines = [f"{plural(cmp.trains, 'train')} checked against {plural(len(cmp.rules), 'headway')}"]
         notes = tpr_notes(cmp)
         for n in notes:
-            lg("Warning: " + n)
+            lg(warned(n))
         look = tpr_look(cmp)
         for n in look:
-            lg("Warning: " + n)
+            lg(warned(n))
         return RunResult(path, lines, notes, len(cmp.breaches), summary=tpr_summary(cmp), look=look,
                          check=bool(cmp.breaches))
     if mode == "prints":
@@ -271,7 +272,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         look = [] if same else [
             "Nothing is in both sides, so nothing was compared: check the files are the right ones."]
         for n in look:
-            lg("Warning: " + n)
+            lg(warned(n))
         return RunResult(path, doc_lines(cmp), list(cmp.warnings) + list(cmp.read_warnings), diffs, extra, look=look)
     from .output import build_workbook as timetable_workbook, document_sections, output_name, summary_lines
     path = _out(out_dir, clip(name or output_name(cmp)), fmt)
@@ -288,7 +289,7 @@ def _matched(pairs: Sequence, lg: Callable[[str], None]) -> List[str]:
     if pairs:
         return []
     text = "No train is in both sides, so nothing was compared: check the files are the right ones."
-    lg("Warning: " + text)
+    lg(warned(text))
     return [text]
 
 
@@ -315,7 +316,7 @@ def _cmp_timetables(gtr_path, nr_path, p, lg):
     p(0.45, "Matching trains...")
     cmp = compare_timetables(gtr, nr)
     for w in cmp.warnings:
-        lg("Warning: " + w)
+        lg(warned(w))
     return cmp
 
 
@@ -338,7 +339,8 @@ def _cmp_prints(first, second, p, lg, passenger_only=False):
                             "printed on to the station name), so those calls are not compared – check them by eye "
                             "(e.g. " + "; ".join(f"{tid}: '{line}'" for tid, line in lost[:3]) + ").")
     if not orig or not upd:
-        raise TimetableRunError("No trains were recognised on one side of the comparison.\n\n"
+        none = "either side" if not orig and not upd else "the Updated side" if orig else "the Original side"
+        raise TimetableRunError(f"No trains were recognised on {none} of the comparison.\n\n"
                                 + "\n".join(warnings))
     if {bool(t.kind) for t in orig} != {bool(t.kind) for t in upd}:
         if any(not t.kind and not t.info for t in orig + upd):
@@ -350,7 +352,7 @@ def _cmp_prints(first, second, p, lg, passenger_only=False):
     p(0.5, "Comparing trains...")
     cmp = compare_prints(orig, upd, warnings, passenger_only)
     for w in cmp.warnings:
-        lg("Warning: " + w)
+        lg(warned(w))
     return cmp
 
 
@@ -366,7 +368,7 @@ def _cmp_lists(a_path, b_path, p, lg):
         cmp.warnings.append("Columns in only one list are not compared: "
                             + ", ".join(cmp.only_original + cmp.only_updated))
     for w in cmp.warnings:
-        lg("Warning: " + w)
+        lg(warned(w))
     return cmp
 
 
@@ -434,7 +436,7 @@ def _cmp_docs(mode, first, second, p, lg):
         cmp = compare_tprs(sides[0], sides[1])
     cmp.read_warnings = read_warnings
     for w in cmp.warnings + read_warnings:
-        lg("Warning: " + w)
+        lg(warned(w))
     return cmp
 
 
@@ -478,7 +480,7 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
         lost = skipped_note(atrains)
         if lost:
             notes.append(lost)
-            lg("Warning: " + lost)
+            lg(warned(lost))
         base_label, base_name = "Print", "train prints"
     else:
         lg(describe(results[0]))
@@ -503,5 +505,5 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
     cmp = compare_timetables(other, base, base_label=base_label, other_label=other_label, base_name=base_name,
                              other_name=other_name)
     for w in cmp.warnings:
-        lg("Warning: " + w)
+        lg(warned(w))
     return cmp

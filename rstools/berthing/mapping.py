@@ -11,6 +11,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
+from rstools.plainerror import because
 
 DEFAULT_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "berth_locations_default.csv")
 USER_NAME = "berth_locations.csv"
@@ -115,7 +116,8 @@ def load(path: Optional[str] = None) -> Locations:
         try:
             mine = _parse(_read(path))
         except OSError as exc:
-            mine, warning = {}, f"Your berth list ({path}) could not be read ({exc}); the built-in list was used."
+            mine = {}
+            warning = f"Your berth list ({path}) could not be read ({because(exc)}); the built-in list was used."
         for sheet, rows in mine.items():
             sheets.setdefault(sheet, {}).update(rows)
     return Locations(sheets, path, warning)

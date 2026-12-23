@@ -11,6 +11,7 @@ from contextlib import ExitStack
 from multiprocessing import get_context
 from typing import Callable, Optional
 
+from rstools.run_texts import warned
 from .days import coverage, filter_model, label as day_label
 from .compare import CATEGORY_LABELS, Change, compare_models, workings_tab_pairs
 from .loader import load_any
@@ -253,7 +254,7 @@ def _readable_tabs(m_old: CWNModel, m_new: CWNModel, lg):
     """Logs both CWNs' warnings and returns the two with only the tabs read in both; a RunError when either has
     no tabs, or none are left."""
     for w in m_old.warnings + m_new.warnings:
-        lg("Warning: " + w)
+        lg(warned(w))
     if not m_old.sheets:
         raise RunError(NO_TABS.format("the first file"))
     if not m_new.sheets:
@@ -262,7 +263,7 @@ def _readable_tabs(m_old: CWNModel, m_new: CWNModel, lg):
         raise RunError(TWO_KINDS)
     m_old, m_new, unread = leave_out_unread(m_old, m_new)
     for w in unread:
-        lg("Warning: " + w)
+        lg(warned(w))
     if not m_old.sheets or not m_new.sheets:
         raise RunError(NOTHING_LEFT)
     return m_old, m_new
@@ -294,10 +295,11 @@ def _chosen_days(opts: Options, m_old: CWNModel, m_new: CWNModel, lg):
                 lg(f"Warning: the {label} CWN does not cover {day_label(missing)}.")
         full_old, full_new = m_old, m_new
         m_old, m_new = filter_model(m_old, chosen, base_old), filter_model(m_new, chosen, base_new)
-        lg(f"Checking {day_label(chosen)} only: {sum(len(s.blocks) for s in m_new.sheets.values())} of "
-           f"{sum(len(s.blocks) for s in full_new.sheets.values())} train entries in the updated CWN run then")
-    lg(f"Found {len(m_new.sheets)} location tabs, "
-       f"{sum(len(s.blocks) for s in m_new.sheets.values())} train entries")
+        lg(f"Checking {day_label(chosen)} only: {sum(len(s.blocks) for s in m_new.sheets.values()):,} of "
+           f"{plural(sum(len(s.blocks) for s in full_new.sheets.values()), 'train entry', 'train entries')} in the "
+           "updated CWN run then")
+    lg(f"Found {plural(len(m_new.sheets), 'location tab')}, "
+       f"{plural(sum(len(s.blocks) for s in m_new.sheets.values()), 'train entry', 'train entries')}")
     return m_old, m_new, full_old, full_new, base_old, base_new
 
 

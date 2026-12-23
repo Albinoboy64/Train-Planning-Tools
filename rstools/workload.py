@@ -32,6 +32,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import because
 from rstools.naming import plural
 
 Log = Callable[[str], None]
@@ -125,7 +126,7 @@ def _header(path: str) -> Dict[str, str]:
             if event == "start" and tag not in ("diagramExchange",):
                 break
     except (OSError, SyntaxError, ValueError) as exc:
-        raise WorkError(f"{os.path.basename(path)} could not be read as an Attune XML: {exc}") from None
+        raise WorkError(f"{os.path.basename(path)} could not be read as an Attune XML: {because(exc)}") from None
     raise WorkError(f"{os.path.basename(path)} is not an Attune diagram XML (no export header found).")
 
 
@@ -170,7 +171,7 @@ def place_prints(tts: Sequence[Timetable], print_paths: Sequence[str], log: Log 
         try:
             got = read_print(p)
         except (OSError, ValueError, PrintError) as exc:
-            raise WorkError(f"{os.path.basename(p)} could not be read as a crew print: {exc}") from None
+            raise WorkError(f"{os.path.basename(p)} could not be read as a crew print: {because(exc)}") from None
         votes = Counter(n for v in got.versions if v.start for n, t in enumerate(tts) if t.start <= v.start <= t.end)
         if not votes:
             log(f"Warning: {os.path.basename(p)}'s turns fall in none of the timetables' dates, so it is left out.")

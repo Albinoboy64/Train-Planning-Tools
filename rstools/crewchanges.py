@@ -14,6 +14,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Sequence, Set
 
+from rstools.plainerror import sentence
 from rstools.naming import plural
 
 Log = Callable[[str], None]
@@ -84,7 +85,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
         try:
             rows, work, _turns, said = reliefs.read_prints(list(prints), list(old_paths), log)
         except (OSError, ValueError, PrintError) as exc:
-            raise CrewChangesError(str(exc)) from None
+            raise CrewChangesError(sentence(exc)) from None
         log(f"Note: {said}.")
         crew = SC.Crew({str(r["TIPLOC"]) for r in rows if r["TIPLOC"]}, work)
     else:

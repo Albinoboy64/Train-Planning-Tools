@@ -27,6 +27,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field, replace
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple, cast
+from rstools.plainerror import because, sentence
 
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -132,7 +133,7 @@ def _docx_lines(path: str) -> List[List[str]]:
         from rstools.fsutil import word_body
         root = word_body(path)          # (sizes, no part with a declaration, safe XML)
     except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as exc:
-        raise PrintError(f"'{os.path.basename(path)}' could not be read as a Word document ({exc}).")
+        raise PrintError(f"'{os.path.basename(path)}' could not be read as a Word document ({because(exc)}).")
     body = root.find(f"{W}body")
     pages: List[List[str]] = [[]]
 
@@ -331,7 +332,7 @@ def _pdf_lines(path: str) -> List[List[str]]:
     try:
         limits.check_pdf(path)
     except OSError as exc:
-        raise PrintError(str(exc))
+        raise PrintError(sentence(exc))
     fast = _pdfium_lines(path)
     if fast is not None:
         return fast

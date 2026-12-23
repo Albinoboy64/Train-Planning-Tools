@@ -914,7 +914,7 @@ def prints(cmp, header: bool = True, timing: bool = True) -> SideResult:
         changes = compare_pair(a, b, pax, header, timing, dates)
         items.append(SideItem(f"pair|{a.label()}|{a.days}|{a.first_time}", a.source, f"{a.label()} {a.days}".strip(),
                               CHANGED if changes else SAME, kinds_text(changes),
-                              rows, [f"{c.location}: {c.change} ({c.original} -> {c.updated})" for c in changes]
+                              rows, [f"{c.location}: {c.change} ({c.original} to {c.updated})" for c in changes]
                               + [f"Paired by {how}"], len(items), (a, b), ("Original", "Updated")))
     for t, state, word in [(t, REMOVED, "Removed") for t in cmp.removed] + [(t, ADDED, "Added") for t in cmp.added]:
         a, b = (t, None) if state == REMOVED else (None, t)
@@ -1099,7 +1099,7 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
         rows_after, _counts = M.check_after(x, y, ops)
         for first, last, day, n, what, which, gone, new in rows_after:
             items.append(SideItem(f"A|{what}|{which}|{day}|{first}", "Check after the merges", f"{what} {which}",
-                                  ISSUE, f"{day}s {first:%d/%m/%y} to {last:%d/%m/%y} ({n} dates)",
+                                  ISSUE, f"{day}s {first:%d/%m/%y} to {last:%d/%m/%y} ({plural(n, 'date')})",
                                   [SideRow(["Before", gone, ""], ISSUE), SideRow(["After", "", new], ISSUE)], [],
                                   len(items)))
         notes.append("After the merges: " + ("every train and diagram runs the same on every date." if not rows_after

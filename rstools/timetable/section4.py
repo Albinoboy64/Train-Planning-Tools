@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from rstools.run_texts import warned
+from rstools.plainerror import because, sentence
 from rstools.days import DAY_LABELS as DAY_SHORT, DAY_LETTERS, days_in_order
 from rstools.naming import agree, plural
 
@@ -369,7 +371,7 @@ def _read_one(path: str, limit_values=None) -> Statement:
     try:
         _read_pdf(path, one)
     except pdfium.PdfiumError as exc:            # audit 2: a damaged page, said in the reader's own words
-        raise Section4Error(f"'{os.path.basename(path)}' has a page that could not be read ({exc}). It may be "
+        raise Section4Error(f"'{os.path.basename(path)}' has a page that could not be read ({because(exc)}). It may be "
                             "damaged: try saving or printing it to a new PDF.")
     return one
 
@@ -398,7 +400,7 @@ def _read_pdf(path: str, st: Statement):
     try:
         limits.check_pdf(path)
     except OSError as exc:
-        raise Section4Error(str(exc))
+        raise Section4Error(sentence(exc))
     try:
         pdf = pdfium.PdfDocument(path)
     except Exception as exc:
@@ -525,7 +527,7 @@ def _read_pdf(path: str, st: Statement):
         try:
             _read_notes(pdf, path, boxes, st)
         except Exception as exc:                    # the notes are extra: never lose the possessions over them
-            st.warnings.append(f"The notes in '{os.path.basename(path)}' could not be read ({exc}).")
+            st.warnings.append(f"The notes in '{os.path.basename(path)}' could not be read ({because(exc)}).")
     finally:
         pdf.close()
 
@@ -1337,7 +1339,7 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
             log(f"Reading {os.path.basename(o)} (another operator)")
             theirs.append(plan_of(o))
             for w in theirs[-1].warnings:
-                log(f"Warning: {w}")
+                log(warned(w))
     except (StationBookError, PrintError) as exc:
         raise Section4Error(str(exc))
     progress(0.6, "Checking...")

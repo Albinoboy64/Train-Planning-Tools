@@ -68,7 +68,7 @@ def _get(url: str, opener: Optional[Callable], timeout: float):
         # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
         raise FloodError(UNREACHABLE) from exc
     if len(raw) > most:
-        raise FloodError("The flood warnings are larger than the File limits allow.")
+        raise FloodError(f"The flood warnings are {limits.over('WEB_LAYER_MAX_BYTES')}.")
     try:
         return json.loads(raw.decode("utf-8"))
     except (UnicodeError, ValueError, RecursionError):

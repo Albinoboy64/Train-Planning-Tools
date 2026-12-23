@@ -3,11 +3,43 @@ day picks under a row of days, how long a run took, and the Settings page a mess
 from __future__ import annotations
 
 import re
-from typing import List, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 
 DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend", lambda d: d >= 5),
              ("None", lambda d: False))
+
+
+# Words of the lines a tool returns with its warnings that only inform: nothing in them needs looking at (UXR-12)
+INFORMS = ("MAINT diagrams (runs to and from maintenance)", "by the siding road or platform where",
+           "as the only unit of", "0 links were inferred", "so compared there: ",
+           "A VPT export has no public times", "hold the possession rows only")
+MARKED = ("Warning: ", "Note: ", "Error: ")
+
+
+def informs(text: str) -> bool:
+    """True for a line returned as a warning that only informs."""
+    return text.startswith("Note: ") or any(words in text for words in INFORMS)
+
+
+def warned(text: str, mark: str = "Warning: ") -> str:
+    """A warning as the log says it: 'Warning: ...', or 'Note: ...' for one that only informs; one that carries its
+    mark already keeps it (never 'Warning: Note: ...'). `mark`: another mark for the rest."""
+    return text if text.startswith(MARKED) else ("Note: " if informs(text) else mark) + text
+
+
+def to_heed(warnings: Sequence[str]) -> List[str]:
+    """The warnings that need looking at, less those that only inform."""
+    return [w for w in warnings if not informs(w)]
+
+
+def by_day(said: Sequence[Tuple[int, str]]) -> List[str]:
+    """(weekday, warning) pairs as lines, one for a warning several days share ('Mon–Fri: ...'), in order."""
+    from rstools.days import DAY_NAMES, weekdays_text
+    days: Dict[str, List[int]] = {}
+    for day, text in said:
+        days.setdefault(text, []).append(day)
+    return [f"{DAY_NAMES[on[0]] if len(on) == 1 else weekdays_text(on)}: {text}" for text, on in days.items()]
 
 
 READY = "Ready. Press F5 to run."

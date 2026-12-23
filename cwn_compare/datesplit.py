@@ -432,9 +432,9 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     progress(1.0, "Done")
     return {"path": out, "paths": [out], "spans": spans, "warnings": warnings, "notes": notes,
             "summary": f"Date splits: {', '.join(s.label() for s in spans)}. {plural(len(changed), 'tab')} "
-                       f"{agree(len(changed), 'differs', 'differ')} between them, so each keeps its base tab, with "
-                       "the parts that run it the same, and has a tab beside it for each other way the parts run it, "
-                       "changed diagrams highlighted."}
+                       f"{agree(len(changed), 'is', 'are')} not the same in every part. Each keeps its own tab for the "
+                       "base timetable and has another beside it for every different version, with the changed "
+                       "diagrams highlighted."}
 
 
 def _plan_key(part: Optional[TabPlan]):
@@ -508,9 +508,9 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
     return {"path": outs[0], "paths": outs, "spans": spans, "warnings": warnings,
             "summary": f"Date splits: {', '.join(s.label() for s in spans)}. "
                        f"{plural(len(outs), 'copy', 'copies')} of the CWN saved, one for the base timetable "
-                       "and one for each other way the parts run, "
-                       f"{plural(len(changed), 'tab')} as that part runs "
-                       f"{agree(len(changed), 'it', 'them')}, changed diagrams highlighted."}
+                       "and one for each different version. "
+                       f"{plural(len(changed), 'tab')} {agree(len(changed), 'is', 'are')} not the same in every "
+                       "part; the changed diagrams are highlighted."}
 
 
 def default_stem(path: str) -> str:

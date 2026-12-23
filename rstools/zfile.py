@@ -20,19 +20,19 @@ def _reader_class() -> Any:
             try:
                 return super().read(size)
             except zstd.ZstdError as exc:
-                raise OSError(f"The file is damaged: {exc}") from exc
+                raise OSError("The file is damaged") from exc
 
         def read1(self, size: Optional[int] = -1) -> bytes:
             try:
                 return super().read1(size)
             except zstd.ZstdError as exc:
-                raise OSError(f"The file is damaged: {exc}") from exc
+                raise OSError("The file is damaged") from exc
 
         def readinto(self, b: Any) -> int:
             try:
                 return super().readinto(b)
             except zstd.ZstdError as exc:
-                raise OSError(f"The file is damaged: {exc}") from exc
+                raise OSError("The file is damaged") from exc
     return Reading
 
 

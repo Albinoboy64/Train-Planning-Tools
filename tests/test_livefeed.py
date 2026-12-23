@@ -844,7 +844,7 @@ def test_the_weekly_file_is_fetched_from_a_web_address(monkeypatch):
     with pytest.raises(OSError, match="HTTP 503"):
         tsr.fetch_weekly(into, "https://example.invalid/down.json")
     monkeypatch.setattr(limits, "get", lambda name: 10)
-    with pytest.raises(OSError, match="larger than the File limits"):
+    with pytest.raises(OSError, match="larger than the .* the File limits allow"):
         tsr.fetch_weekly(tsr.Restrictions())
 
 

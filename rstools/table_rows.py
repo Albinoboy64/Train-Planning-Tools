@@ -23,6 +23,13 @@ class Column:
     needed: bool = False                # never blank
 
 
+def shown_heading(name: str) -> str:
+    """A list's column heading as the window shows it, in sentence case ('First Class Seated Capacity' -> 'First
+    class seated capacity'); the file keeps its own."""
+    first, sep, rest = name.partition(" ")
+    return first + sep + " ".join(w if w.isupper() else w.lower() for w in rest.split(" "))
+
+
 def clean(value) -> str:
     from rstools.fsutil import clean_cell
     return " ".join(str(clean_cell(str(value if value is not None else ""))).split())

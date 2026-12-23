@@ -10,6 +10,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from rstools.run_texts import to_heed, warned
 from rstools.fsutil import given_twice, no_file, split_paths
 from rstools.naming import agree, file_label, nonzero, plural
 from rstools.filetypes import dialog_filter
@@ -494,7 +495,7 @@ def warnings_note(count: int) -> str:
 
 def plain_warnings(warnings: Sequence[str]) -> List[str]:
     """Warnings without the log's 'Warning: ', for the result bar."""
-    return [w.removeprefix("Warning: ") for w in warnings]
+    return [w.removeprefix("Warning: ") for w in to_heed(warnings)]
 
 
 def section4_unchecked(count: int) -> str:
@@ -1589,7 +1590,7 @@ def section4_summary(res: Any, st: Any) -> Tuple[List[str], str, int]:
     every = sum(1 for c in res.clashes if c.all_lines)
     lines = [f"{plural(len(st.possessions), 'possession row')} read; {res.checked:,} checked against the XML "
              f"(periods: {', '.join(p.name for p in res.periods) or 'none'})."]
-    lines += [f"Warning: {w}" for w in st.warnings + res.warnings]
+    lines += [warned(w) for w in st.warnings + res.warnings]
     clashes = nonzero([(every, lambda n: "clash" + "es" * (n != 1) + " where every line is blocked"),
                        (len(res.clashes) - every, lambda n: "clash" + "es" * (n != 1) + " where only some lines are "
                         "blocked (check the line used)")])

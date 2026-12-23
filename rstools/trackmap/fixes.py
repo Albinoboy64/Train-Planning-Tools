@@ -18,6 +18,7 @@ import functools
 import os
 from dataclasses import dataclass
 from typing import Dict, List, Tuple
+from rstools.plainerror import because
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXES = os.path.join(HERE, "map_fixes.csv")
@@ -105,7 +106,7 @@ def _read(path: str, _stamp: Tuple[int, int]) -> Tuple[Tuple[Fix, ...], Tuple[st
     try:
         _cols, rows = csvfile.read(path, what="track map fixes")
     except OSError as exc:
-        return (), (f"it could not be read ({exc})",)
+        return (), (f"it could not be read ({because(exc)})",)
     out, bad = [], []
     for line, r in enumerate(rows, start=2):                  # (line 1: the headings)
         if not any(str(v).strip() for v in r.values()):

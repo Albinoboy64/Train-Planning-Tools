@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from rstools.plainerror import sentence
 from rstools.clock import cell_hhmm, typed_secs
 from rstools.fsutil import clean_cell
 
@@ -193,7 +194,7 @@ def read(path: str) -> Tracker:
     try:
         wb = load_any(path)
     except (LoadError, OSError) as exc:
-        raise TrackerError(str(exc))
+        raise TrackerError(sentence(exc))
     days = [ws for ws in wb.worksheets if sheet_of(ws.title)[0]]
     if not any(_text(ws.cell(1, 7).value).lower().startswith("headcode") for ws in days):
         # another workbook chosen (a CWN, whose station tabs may include 'SUO', or a train list): not a tracker

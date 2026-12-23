@@ -252,7 +252,7 @@ def test_other_operator_xml_merged(tmp_path, monkeypatch):
     # K14: said when the file is added, not only when the book is made
     assert SB.merge_problems(x, [other]) == []
     problems = SB.merge_problems(x, [late, os.path.join(d, "gone.xml")])        # (a file not there: left to the run)
-    assert len(problems) == 1 and "late.xml covers 2028-" in problems[0] and "does not overlap" in problems[0]
+    assert len(problems) == 1 and "late.xml covers 01/01/2028" in problems[0] and "does not overlap" in problems[0]
 
 
 def test_station_names_network_rail_and_attune():

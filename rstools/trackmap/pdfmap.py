@@ -17,6 +17,7 @@ from collections import Counter, OrderedDict
 from functools import cached_property
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
+from rstools.plainerror import because, sentence
 
 Point = Tuple[float, float]
 
@@ -2369,15 +2370,17 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
     try:
         limits.check_pdf(pdf_path)
     except OSError as exc:
-        raise TrackMapError(str(exc))
+        raise TrackMapError(sentence(exc))
     log(f"Reading the track layout from {os.path.basename(pdf_path)}...")
     try:
         pages = (run(_read_all, pdf_path, name=os.path.basename(pdf_path)) if progress is None
                  else _read_book(pdf_path, progress))
     except OSError as exc:
-        raise TrackMapError(f"'{os.path.basename(pdf_path)}' could not be read as a track diagram PDF ({exc}).")
+        raise TrackMapError(f"'{os.path.basename(pdf_path)}' could not be read as a track diagram PDF "
+                            f"({because(exc)}).")
     except Exception as exc:                  # PDFium's own errors: not a PDF, password protected...
-        raise TrackMapError(f"'{os.path.basename(pdf_path)}' could not be read as a track diagram PDF ({exc}).")
+        raise TrackMapError(f"'{os.path.basename(pdf_path)}' could not be read as a track diagram PDF "
+                            f"({because(exc)}).")
     if not any(p["tracks"] for p in pages):
         raise TrackMapError(f"'{os.path.basename(pdf_path)}' has no track drawn as lines that the app can read "
                             "(a scanned or picture-only PDF cannot be used).")
@@ -2388,7 +2391,7 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
     try:
         os.makedirs(store_dir(), exist_ok=True)
     except OSError as exc:
-        raise TrackMapError(f"The settings folder could not be written ({exc}).")
+        raise TrackMapError(f"The settings folder could not be written ({because(exc)}).")
     keep = kept_pages(name)                  # trimmed to the pages a timetable uses (trim_map): still trimmed
     if keep is not None:
         pages = [p for p in pages if p.get("index") in keep]
@@ -2408,7 +2411,7 @@ def _write_map(name: str, pdf_path: str, pages: List[dict]) -> None:
                        FAMILY: family, FAMILY_FORMAT_KEY: FAMILY_FORMAT.get(family, 0), "pages": pages}, fh,
                       separators=(",", ":"))
     except OSError as exc:
-        raise TrackMapError(f"The track map '{name}' could not be kept in the settings folder ({exc}).")
+        raise TrackMapError(f"The track map '{name}' could not be kept in the settings folder ({because(exc)}).")
     with _LOAD_LOCK:
         _LOADED.pop(path, None)
     _write_info(path, (FORMAT, os.path.abspath(pdf_path), family, FAMILY_FORMAT.get(family, 0)))
@@ -2441,7 +2444,7 @@ def trim_map(name: str, keep: set) -> Tuple[int, int]:
     try:
         data = _read_capped(path)
     except (OSError, ValueError, EOFError) as exc:
-        raise TrackMapError(f"The track map '{name}' could not be read ({exc}).")
+        raise TrackMapError(f"The track map '{name}' could not be read ({because(exc)}).")
     pages = [p for p in data.get("pages", []) if isinstance(p, dict)]
     kept = [p for p in pages if p.get("index") in keep]
     if not kept:
@@ -2449,7 +2452,7 @@ def trim_map(name: str, keep: set) -> Tuple[int, int]:
     try:
         write_json(_trim_path(name), {"keep": sorted(keep)})
     except OSError as exc:
-        raise TrackMapError(f"The settings folder could not be written ({exc}).")
+        raise TrackMapError(f"The settings folder could not be written ({because(exc)}).")
     if len(kept) < len(pages):
         _write_map(name, str(data.get("path") or data.get("source") or name), kept)
     return len(kept), len(pages) - len(kept)
@@ -2469,7 +2472,7 @@ def untrim_map(name: str) -> str:
             aside = temp_path(note)
             os.replace(note, aside)
     except OSError as exc:
-        raise TrackMapError(f"The settings folder could not be written ({exc}).")
+        raise TrackMapError(f"The settings folder could not be written ({because(exc)}).")
     try:
         done = import_map(path, name=name)
     except BaseException:
@@ -2617,7 +2620,7 @@ def _load(name: str) -> Tuple[List[MapPage], Info]:
         info = (int(data.get("format") or 1), str(data.get("path") or ""), str(data.get(FAMILY) or ""),
                 int(data.get(FAMILY_FORMAT_KEY) or 0))
     except (OSError, ValueError, EOFError) as exc:
-        raise TrackMapError(f"The track map '{name}' could not be read ({exc}). Add the PDF again.")
+        raise TrackMapError(f"The track map '{name}' could not be read ({because(exc)}). Add the PDF again.")
     except (KeyError, TypeError, AttributeError, IndexError) as exc:
         from rstools.errorlog import note_once
         note_once(f"Reading the kept track map '{name}'", exc)    # (the detail for the error log, not the message)

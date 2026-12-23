@@ -227,7 +227,7 @@ class BerthingRulesDialog(QDialog):
         self.files.setAccessibleName("TPRs and rule books")
         self.files.addItems(list(files))
         lay.addWidget(self.files)
-        add = QPushButton("Add files...")
+        add = QPushButton("Add...")
         add.clicked.connect(self._add)
         remove = QPushButton("Remove")
         remove.clicked.connect(self._remove)

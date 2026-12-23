@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field, replace
 from typing import Dict, Iterable, List, Optional, Set, Tuple, cast
 
+from rstools.plainerror import because
 from rstools.days import days_of_mask
 from rstools.attune_xml import Record as AttuneRecord
 from rstools.stationbook import Call, _calls
@@ -90,9 +91,10 @@ def _read(path: str) -> BerthXML:
     try:
         return from_records(path, AX.records(path), 0)
     except ET.ParseError as exc:
-        raise BerthingError(f"'{name}' could not be read as XML ({exc}). Check it is a complete Attune export.")
+        raise BerthingError(f"'{name}' could not be read as XML ({because(exc)}). Check it is a "
+                            "complete Attune export.")
     except OSError as exc:
-        raise BerthingError(f"'{name}' could not be opened: {exc}")
+        raise BerthingError(f"'{name}' could not be opened: {because(exc)}")
 
 
 def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) -> BerthXML:

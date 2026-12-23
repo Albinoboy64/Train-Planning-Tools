@@ -19,6 +19,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, List, Optional, Tuple, cast
 
+from rstools.plainerror import because
 from rstools.attune_xml import RawDiagram, RawTrain, plan_type, records, secs
 from rstools.clock import DAY_SECONDS as DAY, clock, unroll
 from rstools.days import days_of_mask
@@ -185,9 +186,9 @@ def find(path: str, log=lambda _m: None) -> Found:
                 m = cast(Dict[str, str], rec)
                 dates = (m.get("startdate", ""), m.get("enddate", ""))
     except (ET.ParseError, ValueError) as exc:
-        raise AssociationsError(f"{os.path.basename(path)} could not be read as an Attune XML ({exc}).")
+        raise AssociationsError(f"{os.path.basename(path)} could not be read as an Attune XML ({because(exc)}).")
     except OSError as exc:
-        raise AssociationsError(f"{os.path.basename(path)} could not be read ({exc}).")
+        raise AssociationsError(f"{os.path.basename(path)} could not be read ({because(exc)}).")
     if not diagrams:
         raise AssociationsError(f"{os.path.basename(path)} has no LTP unit diagrams, so no attaches or detaches "
                                 "can be found. Export the XML from Attune with its unit diagrams.")

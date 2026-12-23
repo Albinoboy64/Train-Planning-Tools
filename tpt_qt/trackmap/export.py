@@ -61,8 +61,8 @@ def default_stem(self: MapPage) -> str:
 
 def title_text(self: MapPage, for_file: bool = False) -> str:
     """What the map shows: the place (or the network), the day and the time, as a printed page is headed."""
-    from rstools.trackmap.engine import clock
-    when = clock(self.t).replace(":", "") if for_file else clock(self.t)
+    from rstools.trackmap.engine import clock_day
+    when = clock_day(self.t).replace(":", "") if for_file else clock_day(self.t)
     if self.network_shown():
         return f"Network – {DAY_NAMES[self.day.currentIndex()][:3]} {when}"
     v = self.view
@@ -100,7 +100,7 @@ def save_picture(self: MapPage, path: str) -> Optional[str]:
     from rstools.fsutil import atomic_new_path, unique_stem
     folder, name = os.path.split(path)
     stem, ext = os.path.splitext(name)
-    ext = ext.lower() if ext.lower() in (".png", ".pdf") else ".png"
+    asked, ext = ext, ext.lower() if ext.lower() in (".png", ".pdf") else ".png"
     final = os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
     image = self.picture()
     if image.isNull():
@@ -120,7 +120,8 @@ def save_picture(self: MapPage, path: str) -> Optional[str]:
         elif not image.save(str(tmp), "PNG"):  # type: ignore[call-overload]  # (its stub says bytes)
             raise OSError(f"The picture could not be saved: {final}")
     self.window_.open_outputs([final])
-    self.say_saved(final, f"Saved: {final}")
+    other = f"Saved as a PNG picture, not {asked}: " if asked and asked.lower() != ext else "Saved: "
+    self.say_saved(final, other + final)
     return final
 
 

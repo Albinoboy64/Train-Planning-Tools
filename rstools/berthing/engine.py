@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools.run_texts import warned
 from rstools import naming
 from rstools.fsutil import given_twice, output_folder, same_file, unique_stem
 
@@ -38,11 +39,19 @@ class Result:
     check: bool = False                                 # the summary itself is of things to check (clashes found)
 
 
+LISTED = "each listed below"                          # (below, on the chart's own Notes sheet)
+
+
+def _in_window(text: str) -> str:
+    """A warning as the window and the log say it: the list the chart's Notes sheet has under it is not there."""
+    return text.replace(LISTED, "each listed on the chart's Notes sheet")
+
+
 def log_lines(res) -> List[str]:
     """A run's warnings for its log: 'Note: ...' for those that only inform (Result.notes), else 'Warning: ...'."""
     notes = getattr(res, "notes", ())
-    return (["Warning: " + w for w in getattr(res, "look", ())]
-            + [("Note: " if w in notes else "Warning: ") + w for w in res.warnings])
+    return ([warned(_in_window(w)) for w in getattr(res, "look", ())]
+            + [warned(_in_window(w), "Note: " if w in notes else "Warning: ") for w in res.warnings])
 
 
 def needs_eye(res) -> bool:
@@ -54,7 +63,7 @@ def to_look_at(res) -> List[str]:
     """What a run leaves to look at, the most important first: what it says first (Result.look), then its warnings
     that do more than inform."""
     notes = getattr(res, "notes", ())
-    return [*getattr(res, "look", ()), *(w for w in res.warnings if w not in notes)]
+    return [_in_window(w) for w in (*getattr(res, "look", ()), *(w for w in res.warnings if w not in notes))]
 
 
 def _table():
@@ -236,7 +245,7 @@ def _mark_next(berthing, worked, names: dict, by_berths=None) -> None:
         line = "Attune's next-day workings were checked against the berths."
     n = flagged + len(worked.flags)
     line += (f" {plural(n, 'working')} {naming.agree(n, 'does', 'do')} not work at the berth: units marked in light "
-             "orange, each listed below." if n else " Every one works at the berth.")
+             f"orange, {LISTED}." if n else " Every one works at the berth.")
     berthing.warnings.append(line)
     if detail:
         berthing.notes.extend(["Next-day workings:"] + detail)
@@ -1974,7 +1983,7 @@ def make_location_set(xml_paths: Sequence[str], operator: str = "TLGN", leave_ou
     layout = load_default()
     warnings = choose_sheets(layout, xmls, berthing, operator, _table(), leave_out, add, from_xml=True, blank=True)
     for w in warnings:
-        log("Warning: " + w)
+        log(warned(w))
     for sheet in layout.sheets:
         if isinstance(sheet, GridSheet):
             for blk in sheet.blocks:

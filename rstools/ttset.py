@@ -10,6 +10,7 @@ import datetime as _dt
 import os
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from rstools.plainerror import because
 
 VERSION = 1
 NAME_MOST = 60                              # characters in a set's name
@@ -333,7 +334,7 @@ def _causes(xmls: Sequence[str], spans, log: Callable[[str], None]) -> Dict[str,
     try:
         found = SC.details(SC.from_xml(list(xmls)), spans)
     except Exception as exc:                # the parts stand without their causes
-        log(f"Note: the date split parts' likely causes could not be worked out ({exc}).")
+        log(f"Note: the date split parts' likely causes could not be worked out ({because(exc)}).")
         return {}
     out = {}
     for span in spans:

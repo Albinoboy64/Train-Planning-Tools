@@ -545,7 +545,7 @@ def test_the_size_github_states_is_capped_by_the_file_limits(tmp_path, monkeypat
     from rstools import limits, updater
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "UPDATE_MAX_BYTES": 1000})
     serve(monkeypatch, error=AssertionError("nothing is asked for"))
-    with pytest.raises(updater.UpdateError, match="larger than the File limits"):
+    with pytest.raises(updater.UpdateError, match="larger than the .* the File limits allow"):
         updater.download(_release(asset_size=50 * 1024 ** 3, digest="sha256:" + "0" * 64), str(tmp_path / "a.zip"))
     assert os.listdir(tmp_path) == []
     serve(monkeypatch, Stream([b"x" * 600, b"x" * 600]))                 # (no size stated: the limit alone)

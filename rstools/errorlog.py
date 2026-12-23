@@ -284,6 +284,25 @@ class Kind:
     at: List[int] = field(default_factory=list)   # where each entry starts in the log text
 
 
+# the part of the app a fault came from, for the list of errors: the folder or file its place in the code is in
+_PARTS = (("berthing", "berthing charts"), ("statspack", "the Stats Pack"), ("trackmap", "the track map"),
+          ("livefeed", "Live"), ("network", "the track map's network"), ("mapdata", "the track map's data"),
+          ("sidebyside", "Side by side"), ("crew", "crew tasks"), ("timing", "Timing Tools"),
+          ("timetable", "Timing Tools"), ("associations", "the associations check"), ("stock", "Stock Tools"),
+          ("cwn_compare", "Stock Tools"), ("stationbook", "station working books"), ("settings", "Settings"),
+          ("updater", "updates"), ("exchange", "the file exchange"))
+
+
+def plain_what(kind: Kind) -> str:
+    """A kind of error in the list, for a planner: 'Fault in berthing charts' in place of 'IndexError: list index out
+    of range' (which its tooltip and the log keep); an error that is not a fault loses only its class's name."""
+    if kind.fault:
+        where = next((words for key, words in _PARTS if key in kind.where.lower()), "")
+        return f"Fault in {where}" if where else "Fault in the app"
+    head, sep, rest = kind.what.partition(": ")
+    return rest if sep and rest and re.fullmatch(r"[\w.]*(Error|Exception)", head) else kind.what
+
+
 def _version(text: str) -> tuple:
     try:
         return tuple(int(x) for x in text.split("."))
@@ -313,9 +332,10 @@ def _advice(what: str, last_version: str, version: str) -> Tuple[str, bool]:
                 "to, or a full disk. Close the file or choose another folder, then try again.", False)
     if _version(last_version) and _version(version) and _version(last_version) < _version(version):
         return (f"A fault in the app, last seen in version {last_version}. It has not happened since, so an update "
-                "may have mended it. If it happens again, copy the log and send it with what you were doing.", True)
-    return ("A fault in the app. Copy the log (with the privacy ticks on) and send it with what you were doing, so "
-            "it can be mended.", True)
+                "may have mended it. If it happens again, press Copy and send the log to whoever gave you the app, "
+                "with what you were doing.", True)
+    return ("A fault in the app. Press Copy (with the privacy ticks on) and send the log to whoever gave you the app, "
+            "with what you were doing, so it can be mended.", True)
 
 
 def summary(raw: str, version: str = "") -> List[Kind]:

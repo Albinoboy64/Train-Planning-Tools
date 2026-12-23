@@ -453,7 +453,7 @@ def test_a_batch_shows_only_what_it_uses_and_a_station_book_says_what_is_wrong_w
     bad = tmp_path / "bad.xml"
     bad.write_text("not xml", encoding="utf-8")
     tab.util.set_text(str(bad))
-    qtbot.waitUntil(lambda: tab.book_note.text().startswith("The XML could not be read"), timeout=10000)
+    qtbot.waitUntil(lambda: "could not be read as XML" in tab.book_note.text(), timeout=10000)
     assert tab.book_note.text().count("could not be read") == 1, tab.book_note.text()
 
 

@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import sentence
 from rstools import naming, others as O
 from rstools.berthing.engine import Result  # (chart: the saved copy; one result type for the berthing-like tasks)
 from rstools.clock import cwn_day_minutes
@@ -262,7 +263,7 @@ def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", n
     try:
         wb = load_any(path, rich_text=True)
     except (LoadError, OSError) as exc:
-        raise OtherTrainsError(str(exc))
+        raise OtherTrainsError(sentence(exc))
     try:
         model = parse_workbook(wb)
     except Exception as exc:

@@ -18,6 +18,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Dict, Optional
 
+from rstools.plainerror import because
 from rstools import limits
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -68,7 +69,8 @@ def read(path: str) -> Dict[str, Service]:
                                    (el.findtext(NS + "TOCCode") or "").strip(), _sector(el.findtext(NS + "Sector")))
                 el.clear()
     except (ET.ParseError, EOFError, zlib.error, gzip.BadGzipFile, safexml.UnsafeXMLError) as exc:
-        raise OSError(f"{name} could not be read as Network Rail's train service codes list ({exc}).") from None
+        raise OSError(f"{name} could not be read as Network Rail's train service codes list "
+                      f"({because(exc)}).") from None
     if not found:
         raise OSError(f"{name} has no train service codes: choose Network Rail's TSC file "
                       "(CORPUS Train Service Codes, TSCyyyymmdd.xml.gz).")

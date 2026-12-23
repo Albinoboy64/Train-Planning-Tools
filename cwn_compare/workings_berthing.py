@@ -25,6 +25,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools.run_texts import warned
+from rstools.plainerror import sentence
 from rstools import naming
 from rstools.fsutil import clean_cell, output_folder, unique_stem
 
@@ -553,7 +555,7 @@ def roads_from_xml(paths: Sequence[str], lay: Layout, log: Log) -> Dict[Tuple[in
     from rstools.berthing.engine import timetable_keep
     keep, notes = timetable_keep(xmls)
     for n in notes:
-        log("Note: " + n)
+        log(warned(n, "Note: "))
     berthing = build(xmls, keep=keep)
     found: Dict[Tuple[int, int, str, int, int], int] = {}
     for s in berthing.stays:
@@ -659,11 +661,11 @@ def _with_others(path: str, others: Sequence[str], log: Log):
         plans = O.load(others, log)
         wb2 = load_any(path)
     except (O.OthersError, LoadError, OSError) as exc:
-        raise WorkingsError(str(exc))
+        raise WorkingsError(sentence(exc))
     model2 = parse_workbook(wb2)
     added, warnings = add_to_workbook(wb2, model2, plans, set(range(7)))
     for w in warnings:
-        log(f"Note: {w}")
+        log(warned(w, "Note: "))
     log(f"Other operators: {plural(added, 'train')} taken into the berthing arrangements")
     return parse_workbook(wb2)
 
@@ -691,7 +693,7 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     try:
         wb = load_any(path)
     except (LoadError, OSError) as exc:
-        raise WorkingsError(str(exc))
+        raise WorkingsError(sentence(exc))
     try:
         model = parse_workbook(wb)
     except Exception as exc:                   # an unexpected layout: a message, not a traceback

@@ -12,6 +12,7 @@ import datetime
 import os
 import threading
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
+from rstools.plainerror import because
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_STABLING = os.path.join(HERE, "stabling_default.csv")
@@ -106,8 +107,8 @@ def learn(places: Iterable[Tuple[str, str, str]], is_depot: Callable[[str], bool
             return []
         added = add_rows(new)
     except OSError as exc:
-        log(f"Warning: the stabling locations list could not be read ({exc}), so no new locations were added to it. "
-            "Check Settings > Stabling locations.")
+        log(f"Warning: the stabling locations list could not be read ({because(exc)}), so no new locations were "
+            "added to it. Check Settings > Stabling locations.")
         return []
     except Exception as exc:                           # a list is never worth stopping a run for
         from rstools import errorlog

@@ -194,6 +194,12 @@ def check_size(path: str, name: str, what: str = "file") -> int:
     return size
 
 
+def over(name: str) -> str:
+    """'larger than the 64.0 MB the File limits allow ('One HSP answer' in Settings > File limits)', to follow what is
+    too large in a message: the limit named, so it can be found and raised."""
+    return f"larger than the {size_text(get(name))} the File limits allow ('{label(name)}' in Settings > File limits)"
+
+
 def check_pages(count: int, path: str):
     """Refuse a PDF with more pages than PDF_MAX_PAGES."""
     limit = get("PDF_MAX_PAGES")

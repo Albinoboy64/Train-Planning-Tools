@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
+from rstools.plainerror import because
 from rstools.livefeed.solve import SignallingError
 
 SAVE_EVERY = 60.0                   # seconds between saving what was learned and recorded
@@ -55,7 +56,7 @@ def _save(live, record: bool, said: Callable[[str], None]) -> None:
         try:
             recording.append(live.take_recording())
         except OSError as exc:
-            said(f"Warning: the recording could not be kept: {exc}")
+            said(f"Warning: the recording could not be kept: {because(exc)}")
     known = live.signalling.learned()
     areas = {k[0] for k in known}
     said(f"{time.strftime('%H:%M')} {plural(live.messages, 'message')} heard; "
@@ -203,9 +204,10 @@ def for_everyone(login: str, passcode: str, until: float, folder: str, host: str
     if placed is not None:
         learner.occupied, learner.inside = placed.occupied, placed.inside
         learner.area_occupied, learner.area_inside = placed.area_occupied, placed.area_inside
+    from rstools.naming import plural
     got = shared.from_learned(learner, {})
     got.meanings = {k: m for k, m in got.meanings.items() if k not in table}       # (a table names those)
     got.sections = learner.section_places(table)
-    say(f"Heard {live.messages} messages: {len(got.meanings)} bits learned, {len(got.sections)} track sections "
-        "placed")
+    say(f"Heard {plural(live.messages, 'message')}: {plural(len(got.meanings), 'bit')} learned, "
+        f"{plural(len(got.sections), 'track section')} placed")
     return got

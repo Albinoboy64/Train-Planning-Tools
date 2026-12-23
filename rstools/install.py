@@ -20,6 +20,7 @@ import sys
 import uuid
 import zipfile
 from typing import List, Optional, Tuple
+from rstools.plainerror import because
 
 EXE = "TrainPlanningTools.exe"
 CLI = "TrainPlanningTools-cli.exe"          # the same app built for a Command Prompt
@@ -96,7 +97,7 @@ def unpack(zip_path: str, dest: str, max_bytes: int = 0, max_entries: int = 0) -
         remove(dest)
         if isinstance(exc, zipfile.BadZipFile):
             raise InstallError("The download is not a readable zip file, so it was not used.")
-        raise InstallError(f"The new version could not be unpacked: {exc}")
+        raise InstallError(f"The new version could not be unpacked: {because(exc)}")
     except InstallError:
         remove(dest)
         raise

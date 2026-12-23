@@ -26,6 +26,7 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+from rstools.plainerror import because
 
 if TYPE_CHECKING:                     # (web code loads only when the exchange is used: the window starts without it)
     import urllib.error
@@ -457,7 +458,7 @@ def send(paths: List[str], setup: Setup, client: Optional[Client] = None,
             try:
                 filecrypt.encrypt_file(p, tmp, setup.passphrase, name=os.path.basename(p))
             except filecrypt.CryptError as exc:
-                raise ExchangeError(f"{os.path.basename(p)} could not be encrypted: {exc}") from None
+                raise ExchangeError(f"{os.path.basename(p)} could not be encrypted: {because(exc)}") from None
             say(f"Sending {os.path.basename(p)}...")
             client.upload(box.id, tmp)
             sent += 1

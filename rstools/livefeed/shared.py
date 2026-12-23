@@ -23,6 +23,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
+from rstools.plainerror import because
 from rstools.livefeed.sclass import MOST_LINKS, BitKey, Learner, Meaning, _bit_key, table_meaning
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -222,11 +223,11 @@ def fetch_weekly(url: str = WEEKLY_URL, where: str = "", now: Optional[float] = 
             return False
         raise OSError(f"the shared signalling could not be fetched (HTTP {code})") from None
     except (urllib.error.URLError, ValueError) as exc:
-        raise OSError(f"the shared signalling could not be fetched ({exc})") from None
+        raise OSError(f"the shared signalling could not be fetched ({because(exc)})") from None
     except http.client.HTTPException:            # (an answer cut off part way: IncompleteRead, not an OSError)
         raise OSError("the shared signalling could not be fetched (the answer was cut short)") from None
     if len(body) > most:
-        raise OSError("the shared signalling file is larger than the File limits allow")
+        raise OSError(f"the shared signalling file is {limits.over('LIVE_SIGNALLING_MAX_BYTES')}")
     import zlib
     try:
         unpack = zlib.decompressobj(16 + zlib.MAX_WBITS)         # never more than the limit, however far it unpacks

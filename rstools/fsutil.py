@@ -455,8 +455,8 @@ def read_most(fh, most: int) -> bytes:
     while len(out) <= most:
         try:
             chunk = fh.read(min(1 << 20, most + 1 - len(out)))
-        except zlib.error as exc:
-            raise OSError(f"The file is damaged ({exc}).") from None
+        except zlib.error :
+            raise OSError("The file is damaged.") from None
         if not chunk:
             break
         out += chunk
@@ -567,9 +567,9 @@ def check_parts(z):
                 # (a part under another name is read as XML too when the file says it is a sheet: told by its start)
                 if not named and not head.lstrip(b"\xef\xbb\xbf\xff\xfe\0 \t\r\n").startswith(b"<"):
                     continue
-        except (zlib.error, zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError) as exc:
+        except (zlib.error, zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError):
             raise UnsafeFileError(f"'{os.path.basename(str(z.filename))}' is damaged, so it was not opened "
-                                  f"({info.filename}: {exc}).") from None     # audit 2: a raw zlib error before
+                                  f"(its part {info.filename}).") from None
         try:
             safexml.check_head(head, f"{os.path.basename(str(z.filename))}: {info.filename}")
         except safexml.UnsafeXMLError as exc:
@@ -610,8 +610,8 @@ def check_office_file(path: str):
     with z:
         try:
             check_parts(z)                   # UnsafeFileError goes to the caller
-        except (zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError) as exc:
-            raise UnsafeFileError(f"'{os.path.basename(path)}' is damaged, so it was not opened ({exc}).")
+        except (zipfile.BadZipFile, EOFError, NotImplementedError, RuntimeError):
+            raise UnsafeFileError(f"'{os.path.basename(path)}' is damaged, so it was not opened.")
 
 
 MAX_CELL_TEXT = 32767                   # the longest text Excel holds in one cell

@@ -11,6 +11,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from rstools.run_texts import to_heed
 from rstools.days import DAYS, DAY_NAMES
 from rstools.fsutil import no_file, same_file, split_paths
 from rstools.naming import file_label
@@ -79,7 +80,8 @@ UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workin
                 ("timetable", "Whole timetable (totals by fleet only)"))
 UNIT_REPORT_CHOICES = tuple((k, UNIT_REPORTS[k]) for k in ("washes", "cets", "fuel", "depots", "captive"))
 ALLOWANCES_TIP = ("Attach, detach and change-ends times in the Attune XML's unit diagrams shorter than the crew "
-                  "diagram compendium's allowances. Read a compendium first (Settings > Crew rules).")
+                  "diagram compendium's allowances.")
+NO_ALLOWANCES = "Read a crew diagram compendium first, under Settings > Crew rules."
 COMPARE_CHOICES = (("summary", "Summary of key figures"), ("changed_tabs_only", "Changed tabs only"),
                    ("changed_rows_only", "Changed rows only"),
                    ("only_changed", "Highlight only what changed (Excel)"))     # (4.37.31)
@@ -216,6 +218,7 @@ def name_hint(mode: str, prints: Sequence[Any], files: Dict[str, str], ticked: S
             win = f"{seats['from']}-{seats['to']}" if seats.get("window") else ""
             what = (f"{seats['journey'][0]} to {seats['journey'][1]}" if seats["kind"] == "Station to station" else
                     seats["groups"][seats["kind"]].split("   ")[0])
+            what = what.strip() if what.strip() not in ("", "to") else "[service group or journey]"
             name = seats_name(prints[-1], what, list(ticked), win) + (" compared" if mode == "seats_compare" else "")
         elif mode == "plans" and len(prints) == 2:
             name = plans_name(prints[0], prints[1], get.get("xml_a", ""), get.get("xml_b", ""), list(ticked))
@@ -807,7 +810,7 @@ def to_look_at(warnings: Sequence[str], missing_days: Sequence[str] = ()) -> Lis
     from rstools.naming import plural
     from .engine import NOTHING
     nothing = [w for w in warnings if w.startswith(NOTHING)]
-    rest = len(warnings) - len(nothing)
+    rest = len(to_heed(warnings)) - len(nothing)
     return [*nothing, *([missing_days_text(missing_days)] if missing_days else []),
             *([f"{plural(rest, 'warning')}, listed under Details."] if rest else [])]
 

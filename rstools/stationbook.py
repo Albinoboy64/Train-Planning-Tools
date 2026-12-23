@@ -25,6 +25,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, cast
 
+from rstools.plainerror import because, sentence
 from rstools import coupling
 from rstools.attune_xml import Record as AttuneRecord
 from rstools.clock import roll_on
@@ -146,7 +147,7 @@ def read_plan(path: str, records: Optional[list] = None) -> Plan:
             check_office_file(path)
             return read_print_plan(path)
         except (PrintError, OSError) as exc:
-            raise StationBookError(str(exc))
+            raise StationBookError(sentence(exc))
     from rstools.timetable.cif import CifError, is_cif
     if path.lower().endswith((".cif", ".mca", ".txt")) or is_cif(path):
         from rstools.timetable.cif import read_plan as read_cif_plan
@@ -161,9 +162,10 @@ def read_plan(path: str, records: Optional[list] = None) -> Plan:
         records[:] = AX.records(path)
         return plan_from_records(path, records)
     except ET.ParseError as exc:
-        raise StationBookError(f"The XML could not be read ({exc}). Check it is a complete Attune export.")
+        raise StationBookError(f"'{os.path.basename(path)}' could not be read as XML ({because(exc)}). Check it is "
+                               "a complete Attune export.")
     except OSError as exc:
-        raise StationBookError(f"The XML could not be opened: {exc}")
+        raise StationBookError(f"'{os.path.basename(path)}' could not be opened: {because(exc)}")
 
 
 def plan_from_records(path: str, records: Iterable[AttuneRecord]) -> Plan:
@@ -988,8 +990,9 @@ def not_overlapping(plan: Plan, other: Plan) -> str:
     """Why another operator's file cannot be merged into the book's plan (its dates do not overlap), or ''."""
     if plan.start and plan.end and other.start and other.end and (other.start[:10] > plan.end[:10]
                                                                   or other.end[:10] < plan.start[:10]):
-        return (f"{os.path.basename(other.path)} covers {other.start[:10]} to {other.end[:10]}, which does not "
-                f"overlap the main XML ({plan.start[:10]} to {plan.end[:10]}).")
+        from rstools.rules import show_date
+        return (f"{os.path.basename(other.path)} covers {show_date(other.start[:10])} to {show_date(other.end[:10])}, "
+                f"which does not overlap the main XML ({show_date(plan.start[:10])} to {show_date(plan.end[:10])}).")
     return ""
 
 

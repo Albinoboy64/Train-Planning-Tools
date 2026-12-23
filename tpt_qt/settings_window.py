@@ -17,10 +17,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
                                QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from rstools.plainerror import sentence
 from rstools.filetypes import dialog_filter
 from rstools.naming import plural
 from rstools.palette import TEXT_SIZES
 from rstools.run_texts import SETTINGS_PAGES
+from rstools.table_rows import shown_heading
 from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.widgets import (ACCOUNTS_PAGE, Form, JobControls, LabelColumn, Pills, ask_save, card, fit_table, sure,
                             note, search_box, typing_in)
@@ -1081,7 +1083,7 @@ class ListPage(QWidget):
         find.addWidget(self.shown, 1)
         lay.addLayout(find)
         self.model = QStandardItemModel(0, len(self.columns), self)
-        self.model.setHorizontalHeaderLabels([c.name for c in self.columns])
+        self.model.setHorizontalHeaderLabels([shown_heading(c.name) for c in self.columns])
         self.model.itemChanged.connect(lambda _i: setattr(self, "dirty", True))
         from tpt_qt.widgets import NaturalSortProxy
         self.proxy = NaturalSortProxy(self)
@@ -1124,7 +1126,7 @@ class ListPage(QWidget):
         if [c.name for c in columns] != [c.name for c in self.columns]:
             self.columns = columns
             self.model.setColumnCount(len(columns))
-            self.model.setHorizontalHeaderLabels([c.name for c in columns])
+            self.model.setHorizontalHeaderLabels([shown_heading(c.name) for c in columns])
         self.load(self._read(self.path))
         if self.problem:
             self.status.setText(self.problem)
@@ -1443,7 +1445,7 @@ class BerthingPage(QWidget):
                 self.reload()
             if answer != "save":
                 return False
-        if not sets.save_rows(self._shown, self.rows(), self._source or "edited in Settings"):
+        if not sets.save_rows(self._shown, self.rows(), self._source or sets.EDITED):
             QMessageBox.warning(self, TITLE, f"The {self._shown} locations could not be saved: the settings folder "
                                              "cannot be written. Your changes are still on screen. " + FOLDER_NEXT)
             return False
@@ -1607,12 +1609,14 @@ class NotesPage(QWidget):
             line.editingFinished.connect(self._changed)
         form.add_row("Location", self.location)
         self.side = QLineEdit()
-        self.side.setAccessibleName("Beside the name (if no capacity)")
+        self.side.setAccessibleName("Text beside the name")
+        self.side.setToolTip("Shown beside the location's name on the chart, where its capacity would be. Used only "
+                             "for a location with no capacity given.")
         self.side.textChanged.connect(lambda _t: self._edited())
-        form.add_row("Beside the name (if no capacity)", self.side)
+        form.add_row("Text beside the name", self.side)
         lay.addLayout(grid)
-        lay.addWidget(QLabel(f"Notes, one per line ('A{notes.SPLIT}B' for the two columns; a long note goes across "
-                             "the day columns):"))
+        lay.addWidget(QLabel("Notes, one per line. For a note in two columns, type "
+                             f" '{notes.SPLIT.strip()}' between them:"))
         self.text = QPlainTextEdit()
         self.text.setAccessibleName("Notes")
         self.text.textChanged.connect(self._edited)
@@ -1746,6 +1750,11 @@ class NotesPage(QWidget):
         return notes.entry(self.side.text(), [x for x in self.text.toPlainText().splitlines() if x.strip()])
 
     def save(self) -> bool:
+        from rstools.berthing import notes
+        problem = notes.too_long([self.side.text(), *self.text.toPlainText().splitlines()])
+        if problem:
+            QMessageBox.warning(self, TITLE, problem)
+            return False
         return self._store(self._typed())
 
     def remove(self) -> None:
@@ -1909,7 +1918,7 @@ class RulesPage(QWidget):
             try:
                 rules.use_set(name)
             except OSError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(sentence(exc))
                 return
             self.fill(name)
             self.status.setText(f"'{name}' is now the Section 4 rule set in use.")
@@ -1925,7 +1934,7 @@ class RulesPage(QWidget):
             try:
                 rules.remove_set(name)
             except OSError as exc:
-                self.status.setText(str(exc))
+                self.status.setText(sentence(exc))
                 return
             self.fill()
             self._tell_timing()

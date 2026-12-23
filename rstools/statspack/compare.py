@@ -20,6 +20,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from rstools.plainerror import because
 from rstools import safexml
 from .labels import DASH
 from .stats import Clock, Dur, Row, Table, TAB_ORDER, day_tab
@@ -420,7 +421,7 @@ def read_pack(path: str) -> List[Tuple[str, Table]]:
         raise PackReadError(f"'{os.path.basename(path)}' is not a readable Excel stats pack. Check it is a stats "
                             "pack saved as an Excel workbook (.xlsx).") from exc
     except OSError as exc:
-        raise PackReadError(f"'{os.path.basename(path)}' is not a readable Excel stats pack: {exc}")
+        raise PackReadError(f"'{os.path.basename(path)}' is not a readable Excel stats pack: {because(exc)}")
     with z:                             # closed straight away, so the pack is never left locked
         return _read_pack(z, path)
 
@@ -432,7 +433,7 @@ def _read_pack(z: zipfile.ZipFile, path: str) -> List[Tuple[str, Table]]:
         wb = safexml.fromstring(z.read("xl/workbook.xml"), "xl/workbook.xml")
         rels = safexml.fromstring(z.read("xl/_rels/workbook.xml.rels"), "workbook.xml.rels")
     except (zipfile.BadZipFile, KeyError, OSError, ET.ParseError) as exc:
-        raise PackReadError(f"'{os.path.basename(path)}' is not a readable Excel stats pack: {exc}")
+        raise PackReadError(f"'{os.path.basename(path)}' is not a readable Excel stats pack: {because(exc)}")
     targets = {r.get("Id"): r.get("Target") for r in rels}
     sst = []
     if "xl/sharedStrings.xml" in z.namelist():
@@ -441,7 +442,7 @@ def _read_pack(z: zipfile.ZipFile, path: str) -> List[Tuple[str, Table]]:
                 sst.append("".join(t.text or "" for t in si.iter(NS + "t")))
         except (zipfile.BadZipFile, OSError, ET.ParseError) as exc:
             raise PackReadError(f"'{os.path.basename(path)}' looks damaged (its text table could not be read: "
-                                f"{exc}). Open it in Excel, save it and try again.")
+                                f"{because(exc)}). Open it in Excel, save it and try again.")
     times = _time_formats(z)
     out: List[Tuple[str, Table]] = []
     for sh in wb.iter(NS + "sheet"):
@@ -454,7 +455,7 @@ def _read_pack(z: zipfile.ZipFile, path: str) -> List[Tuple[str, Table]]:
         try:
             rows = _sheet_cells(z.read(target), sst, times)
         except (KeyError, ET.ParseError, ValueError, IndexError, zipfile.BadZipFile, OSError) as exc:
-            raise PackReadError(f"Tab '{name}' could not be read: {exc}")
+            raise PackReadError(f"Tab '{name}' could not be read: {because(exc)}")
         out.append((name, _to_table(base, rows)))
     if not out:
         raise PackReadError(f"No stats pack tabs were found in '{os.path.basename(path)}'.")

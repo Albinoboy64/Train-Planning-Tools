@@ -16,8 +16,9 @@ def _xml(tmp_path):
 
 def test_the_items_are_in_the_agreed_order_and_say_why_when_greyed():
     bare = M.entries(M.Train("1F04"))
-    assert [e.label for e in bare] == ["Show on the track map", "Show where it is now (Live)", "Open its unit diagram",
-                                       "Show its crew turns", "Compare with the earlier timetable",
+    assert [e.label for e in bare] == ["Show on the track map", "Show where it is now (Live)",
+                                       "Open its unit diagram...",
+                                       "Show its crew turns...", "Compare with the earlier timetable",
                                        "Crowding and punctuality", "Copy headcode"]
     assert [e.enabled for e in bare] == [False] * 6 + [True]
     assert {e.why for e in bare[:6]} == {M.NO_XML, M.LIVE_OFF, M.NO_CREW}

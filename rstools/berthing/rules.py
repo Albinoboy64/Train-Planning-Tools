@@ -30,6 +30,7 @@ import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
+from rstools.plainerror import because
 
 NO_ATTACH, OVER, BLOCKED, NO_700 = "no_attach", "over", "blocked", "no_700"
 # (5.0.21, the owner) a capacity such as Horsham No 2 Carriage's '8/4': an 8- or 4-car formation fits, any other
@@ -868,7 +869,7 @@ def gather(rule_files: Sequence[str], places: Sequence[str], layout=None,
                 warnings.append(f"Berthing rules: '{name}' is not a TPR (.pdf) or rule book (.docx), so it was left "
                                 "out.")
         except (OSError, ValueError, zipfile.BadZipFile, KeyError, RuntimeError, ET.ParseError, RecursionError) as exc:
-            warnings.append(f"Berthing rules: '{name}' could not be read ({exc}), so its rules were left out.")
+            warnings.append(f"Berthing rules: '{name}' could not be read ({because(exc)}), so its rules were left out.")
     return out, warnings
 
 

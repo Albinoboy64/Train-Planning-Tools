@@ -10,6 +10,7 @@ import os
 from collections import defaultdict
 from typing import Callable, Dict, List, Tuple
 
+from rstools.plainerror import because
 from rstools.naming import plural
 
 from .doccompare import ADDED, CHANGED, REMOVED, DocComparison
@@ -114,7 +115,7 @@ def highlight_pdfs(cmp: DocComparison, out_dir: str, log: Callable[[str], None] 
                     n = isolate.run(_annotate, src, tmp, {p: list(m) for p, m in pages.items()}, limits.current(),
                                     name=f"'{os.path.basename(src)}'")
             except Exception as exc:
-                log(f"Warning: could not highlight {os.path.basename(src)} ({exc}).")
+                log(f"Warning: could not highlight {os.path.basename(src)} ({because(exc)}).")
                 continue
             log(f"Saved: {dest} ({plural(n, 'highlight')})")
             out.append(dest)

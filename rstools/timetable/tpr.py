@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from rstools.plainerror import sentence
 from rstools.naming import plural
 
 from .pdfgrid import Run, cluster, not_a_pdf, find_furniture, line_text, lines_of, segments, text_of_box, text_runs
@@ -125,8 +126,8 @@ def _read_one(path: str, limit_values=None) -> TPRDoc:
     try:
         _read_pdf(path, one)
     except pdfium.PdfiumError as exc:            # audit 2: a damaged page, said in the reader's own words
-        raise TPRError(f"'{os.path.basename(path)}' has a page that could not be read ({exc}). It may be damaged: "
-                       "try saving or printing it to a new PDF.")
+        raise TPRError(f"'{os.path.basename(path)}' has a page that could not be read. It may be damaged: try saving "
+                       "or printing it to a new PDF.") from exc
     return one
 
 
@@ -173,7 +174,7 @@ def _read_pdf(path: str, doc: TPRDoc):
     try:
         limits.check_pdf(path)
     except OSError as exc:
-        raise TPRError(str(exc))
+        raise TPRError(sentence(exc))
     try:
         pdf = pdfium.PdfDocument(path)
     except Exception as exc:

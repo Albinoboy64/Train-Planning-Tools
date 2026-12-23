@@ -422,8 +422,8 @@ class ErrorLogDialog(QDialog):
         self.summary.blockSignals(True)
         self.summary.clear()
         for kind in self.kinds:
-            item = QTreeWidgetItem([self.errorlog.redact(kind.what, **hide), str(kind.times), kind.last,
-                                    kind.last_version])
+            what = self.errorlog.redact(self.errorlog.plain_what(kind), **hide)
+            item = QTreeWidgetItem([what, str(kind.times), kind.last, kind.last_version])
             item.setToolTip(0, self.errorlog.redact(kind.what, **hide))
             item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.summary.addTopLevelItem(item)
@@ -454,7 +454,7 @@ class ErrorLogDialog(QDialog):
         if item is None:
             return
         kind = self.kinds[self.summary.indexOfTopLevelItem(item)]
-        self.advice.setText(kind.advice + (f" ({kind.where})" if kind.fault and kind.where else ""))
+        self.advice.setText(kind.advice)
         from PySide6.QtGui import QTextCursor
         cursor = self.box.document().find(f"===== {kind.last}:", self.box.document().characterCount(),
                                           QTextDocument.FindFlag.FindBackward)
@@ -467,6 +467,9 @@ class ErrorLogDialog(QDialog):
 
     def copy(self) -> None:
         QGuiApplication.clipboard().setText(self.shown())
+        button = self.buttons["Copy"]
+        button.setText("Copied")
+        QTimer.singleShot(2000, button, lambda: button.setText("Copy"))
 
     def export(self) -> None:
         from rstools.fsutil import output_folder

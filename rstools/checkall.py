@@ -325,7 +325,6 @@ def run(s: TimetableSet, earlier: Optional[TimetableSet], out_dir: str = "", log
             out.append(Outcome(name, NOT_RUN, "Stopped before it finished.", stopped=True))
         except Exception as exc:              # one check's fault is noted and the others still run
             text = str(exc) if isinstance(exc, own_words()) else errorlog.describe(exc)
-            log(f"Warning: {name} failed: {text}")
             out.append(Outcome(name, FAILED, text))
     if ended and not os.listdir(folder):       # (stopped before anything was saved: nothing is left behind)
         os.rmdir(folder)

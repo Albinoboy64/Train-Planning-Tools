@@ -666,12 +666,12 @@ def test_the_error_log_in_summary_groups_entries_by_kind():
                                        "OSError: Network Rail refused the download (401). Check the account.",
                                        "OSError: Live's helper process has ended"]
     fault, refused, helper_kind = kinds
-    assert fault.fault and fault.where == "tpt_qt\\trackmap\\window.py (_draw)" and "Copy the log" in fault.advice
+    assert fault.fault and fault.where == "tpt_qt\\trackmap\\window.py (_draw)" and "Press Copy" in fault.advice
     assert not refused.fault and "Accounts and keys" in refused.advice
     assert helper_kind.times == 2 and helper_kind.first == "01/12/2026 09:00" and helper_kind.last == "02/12/2026 10:30"
     assert helper_kind.last_version == "4.37.6" and "update may have mended it" in helper_kind.advice
     assert helper_kind.where == "rstools\\livefeed\\placing.py (place)"
-    assert errorlog.summary(raw, "4.37.6")[2].advice.startswith("A fault in the app. Copy")     # still happening
+    assert errorlog.summary(raw, "4.37.6")[2].advice.startswith("A fault in the app. Press Copy")     # still happening
     assert errorlog.summary("") == []
 
 
@@ -944,16 +944,15 @@ def test_progress_never_goes_back(tmp_path):
 def test_command_line_unknown_command_and_help(capsys):
     import pytest
     import TrainPlanningTools as cli
+    from rstools.commands import COMMANDS
     with pytest.raises(SystemExit) as caught:
         cli.main(["statpack", "--xml", "x.xml"])
     err = capsys.readouterr().err
-    assert caught.value.code == 2 and "unknown command 'statpack'" in err
-    for name in ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
-                 "selftest"):
-        assert name in err
+    assert caught.value.code == 2 and "unknown command 'statpack'. Did you mean statspack?" in err
     with pytest.raises(SystemExit) as caught:
         cli.main(["--help"])
-    assert caught.value.code == 0 and "section4" in capsys.readouterr().out      # the commands are listed
+    out = capsys.readouterr().out                                                 # the commands are listed
+    assert caught.value.code == 0 and all(name in "".join(out.split()) for name in COMMANDS)
     cli.main(["selftest", "--help"])                                              # help, not a file called --help
     assert "usage: TrainPlanningTools selftest" in capsys.readouterr().out
     with pytest.raises(SystemExit) as caught:

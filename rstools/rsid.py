@@ -43,6 +43,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import because
 from rstools.naming import agree, plural
 
 Log = Callable[[str], None]
@@ -258,7 +259,7 @@ def groups(where: Optional[str] = None, warn: Log = lambda m: None) -> List[Grou
         try:
             csvfile.write(path, GROUP_COLUMNS, rows)
         except OSError as exc:
-            warn(f"Warning: the service group list could not be saved ({exc}); the drafted list was used.")
+            warn(f"Warning: the service group list could not be saved ({because(exc)}); the drafted list was used.")
     else:
         try:
             rows = csvfile.read(path, what="service group list")[1]
@@ -515,7 +516,7 @@ def _table(path: str) -> List[List[str]]:
         try:
             heads, rows = csvfile.raw(path, "CSV_MAX_BYTES", "RSID list")
         except OSError as exc:
-            raise RsidError(f"'{name}' could not be read ({exc}).")
+            raise RsidError(f"'{name}' could not be read ({because(exc)}).")
         if not heads:
             raise RsidError(f"'{name}' could not be read as a CSV in any of the usual encodings.")
         table: List[List[str]] = [list(heads)]

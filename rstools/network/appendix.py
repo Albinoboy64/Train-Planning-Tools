@@ -17,6 +17,7 @@ import re
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from rstools import limits
+from rstools.plainerror import because
 
 FILE = "appendix.json.gz"
 VERSION = 1
@@ -59,7 +60,7 @@ def survey(path: str) -> Tuple[int, List[int], Dict[str, List[Tuple[str, str]]]]
     try:
         pdf = pdfium.PdfDocument(path)
     except pdfium.PdfiumError as e:
-        raise AppendixError(f"'{os.path.basename(path)}' could not be opened as a PDF ({e}).") from None
+        raise AppendixError(f"'{os.path.basename(path)}' could not be opened as a PDF ({because(e)}).") from None
     try:
         limits.check_pages(len(pdf), path)
         pictures: List[int] = []

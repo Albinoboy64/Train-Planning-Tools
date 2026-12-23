@@ -11,6 +11,7 @@ import os
 import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
+from rstools.plainerror import because
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CSV = os.path.join(HERE, "fleet_default.csv")
@@ -107,7 +108,7 @@ class FleetTable:
             hdr, recs = _read_csv(path)
         except (OSError, ValueError) as exc:          # ValueError: text no encoding reads (UnicodeError)
             hdr, recs = [], []
-            warning = f"Your fleet data ({path}) could not be read ({exc}); the built-in fleet data was used."
+            warning = f"Your fleet data ({path}) could not be read ({because(exc)}); the built-in fleet data was used."
         if not warning and path != DEFAULT_CSV and ("Class Name" not in hdr
                                                     or not any(r.get("Class Name") for r in recs)):
             warning = (f"Your fleet data ({path}) has no 'Class Name' column or no classes (or is too large to "

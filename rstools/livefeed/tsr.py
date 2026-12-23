@@ -14,6 +14,7 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
+from rstools.plainerror import because
 
 Point = Tuple[float, float]
 
@@ -257,9 +258,9 @@ def fetch_weekly(into: Restrictions, url: str = WEEKLY_URL, limit: str = "SETTIN
         raise OSError(f"the weekly speed restrictions could not be fetched (HTTP {code})") from None
     except (urllib.error.URLError, ValueError, http.client.HTTPException) as exc:
         # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
-        raise OSError(f"the weekly speed restrictions could not be fetched ({exc})") from None
+        raise OSError(f"the weekly speed restrictions could not be fetched ({because(exc)})") from None
     if len(body) > most:
-        raise OSError("the weekly speed restrictions file is larger than the File limits allow")
+        raise OSError(f"the weekly speed restrictions file is {limits.over(limit)}")
     try:
         data = json.loads(body.decode("utf-8"))
     except (ValueError, RecursionError):

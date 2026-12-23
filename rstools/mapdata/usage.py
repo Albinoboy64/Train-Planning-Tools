@@ -13,6 +13,7 @@ import re
 import zipfile
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
+from rstools.plainerror import because
 from rstools import limits
 
 SOURCE = "Office of Rail and Road, Estimates of station usage (Open Government Licence v3.0)"
@@ -139,7 +140,7 @@ def read(path: str) -> Tuple[Dict[str, float], str]:
         sheets = (_ods_rows(path) if tail == ".ods" else _xlsx_rows(path) if tail in (".xlsx", ".xlsm")
                   else _csv_rows(path))
     except (zipfile.BadZipFile, KeyError) as exc:
-        raise UsageError(f"The station usage file could not be opened ({exc}).") from None
+        raise UsageError(f"The station usage file could not be opened ({because(exc)}).") from None
     for rows in sheets:
         for n, header in enumerate(rows[:HEAD_ROWS]):
             cols = _columns(header)

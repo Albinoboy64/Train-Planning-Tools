@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
+from rstools.plainerror import because, sentence
 from .pdfmap import TrackMapError, norm_place, place_variants
 
 STATION_SIZE = (11.5, 12.5)          # station headings: 12 pt bold (route headings 13 pt, sections 14 or 16 pt)
@@ -256,12 +257,12 @@ def import_tpr(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> in
     try:
         limits.check_pdf(pdf_path)
     except OSError as exc:
-        raise TrackMapError(str(exc))
+        raise TrackMapError(sentence(exc))
     log(f"Reading platform and siding lengths from {name}...")
     try:
         rows = run(read_tpr_lengths, pdf_path, name=name)
     except Exception as exc:                  # PDFium's own errors: not a PDF, password protected...
-        raise TrackMapError(f"'{name}' could not be read as a Timetable Planning Rules PDF ({exc}).")
+        raise TrackMapError(f"'{name}' could not be read as a Timetable Planning Rules PDF ({because(exc)}).")
     if not rows:
         raise TrackMapError(f"No platform lengths or berthing facilities were found in '{name}'. Is it a route's "
                             "Timetable Planning Rules (with sections 5.3 and 5.4.2)?")

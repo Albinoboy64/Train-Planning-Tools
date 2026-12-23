@@ -78,7 +78,7 @@ def test_a_zip_of_period_files_is_read_after_its_checks(tmp_path, monkeypatch):
                         real(name))
     assert D.read([str(z)]).operators["ET"] == 38
     monkeypatch.setattr(limits, "get", lambda name: 10 if name == "DELAYS_MAX_BYTES" else real(name))
-    with pytest.raises(D.DelayFileError, match="larger than the File limits"):
+    with pytest.raises(D.DelayFileError, match="larger than the .* the File limits allow"):
         D.read([str(z)])
 
 

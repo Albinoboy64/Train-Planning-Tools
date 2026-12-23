@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import datetime
 import os
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from .auto import _TIPLOC
 from .layout import Block, GridSheet, Layout, split_line
@@ -112,6 +112,15 @@ def save(data: Dict[str, Dict[str, dict]], file: str = "") -> bool:
     return write_json(file or path(), {tt: dict(sorted(b.items())) for tt, b in sorted(data.items()) if b})
 
 
+def too_long(notes: Sequence[str]) -> str:
+    """What to say of a note longer than is kept ('' when none is): it is not cut short unsaid."""
+    from rstools import limits
+    most = int(limits.get("BERTH_NOTE_CHARS"))
+    over = next((n for n in notes if len(n.strip()) > most), "")
+    return (f"A note has {len(over.strip()):,} letters, more than the {most:,} a chart takes. Shorten it, or put part "
+            f"of it on a line of its own:\n\n{over.strip()[:60]}...") if over else ""
+
+
 def entry(label_note: str = "", notes=(), removed: bool = False) -> dict:
     lines = [_clean(n) for n in (notes if isinstance(notes, (list, tuple)) else []) if isinstance(n, str)]
     return {"label_note": _clean(label_note), "notes": [n for n in lines if n], "removed": bool(removed)}
@@ -168,7 +177,7 @@ def state_text(e: Optional[dict], changed: int, timetable: str) -> str:
         state = f"Notes removed for {label}."
     else:
         state = "Changed."
-    return f"{state} {plural(changed, 'location')} changed for {label}."
+    return f"{state} {plural(changed, 'location')} changed for {label}." if changed else state
 
 
 def _set(blk: Block, e: dict):

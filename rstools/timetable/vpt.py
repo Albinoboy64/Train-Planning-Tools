@@ -22,6 +22,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from rstools.plainerror import because
 from .prints import Call, PrintError, PrintTrain
 
 HEADER = "VoyagerPlanTrainExport"
@@ -127,7 +128,7 @@ def _records(path: str):
                 elif not SHORTEST.get(kind, 0) <= len(rec) <= FIELDS[kind]:     # new fields, or too few to read
                     new[f"{kind} ({len(rec)} fields)"] = None
     except OSError as exc:
-        raise PrintError(f"'{name}' could not be read ({exc}).")
+        raise PrintError(f"'{name}' could not be read ({because(exc)}).")
     from rstools import formats
     formats.unread(path, "records of a kind or length", new)
     return top, heads, legs

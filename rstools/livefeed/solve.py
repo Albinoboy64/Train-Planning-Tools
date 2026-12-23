@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools.livefeed.sclass import BitKey, Meaning
+from rstools.naming import plural
 
 LEAST_CHANGES = 6                   # a bit must change at least this often to be worked out
 SCAN = 120.0                        # seconds either side of a change looked at for berths to try
@@ -268,7 +269,7 @@ def solve(messages: Iterable[Tuple[int, str, str, str, str, str]],
         if not tried[name]:
             continue
         got = solve_area(area)
-        said(f"{name}: {len(got)} of {tried[name]} bits worked out")
+        said(f"{name}: {len(got)} of {plural(tried[name], 'bit')} worked out")
         for (address, bit), m in got.items():
             out[(name, address, bit)] = m
     return out, tried
@@ -319,7 +320,6 @@ def score(found: Dict[BitKey, Meaning], table: Dict[BitKey, Meaning], changed: I
 
 
 def score_words(s: Score) -> str:
-    from rstools.naming import plural
     if not s.areas:
         return "No signalling table covers the areas recorded."
     shown = s.agree + s.differ

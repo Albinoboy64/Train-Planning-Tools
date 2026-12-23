@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Sequence, Set, Tuple
 
+from rstools.run_texts import by_day
 from rstools import naming
 from rstools.fsutil import output_folder
 
@@ -224,6 +225,7 @@ def build_pack(plan: LoadedPlan, opts: PackOptions, version: str,
     per_day, warnings = [], ([fleet.warning] if fleet.warning else [])
     xml_days = plan.attune.days()
     no_cars: set = set()
+    said: List[Tuple[int, str]] = []    # each day's own warnings, one line for one that several share
     maint = False                       # MAINT diagrams in the pack (said once, below)
     for i, d in enumerate(opts.days):
         progress(0.1 + 0.6 * i / max(len(opts.days), 1), f"Building {DAY_NAMES[d]}...")
@@ -233,10 +235,11 @@ def build_pack(plan: LoadedPlan, opts: PackOptions, version: str,
         if not model.diagrams:
             warnings.append(f"{DAY_NAMES[d]}: no diagrams for the selected operators and fleets.")
             continue
-        warnings += [f"{DAY_NAMES[d]}: {w}" for w in model.warnings]
+        said += [(d, w) for w in model.warnings]
         no_cars |= {dg.fleet for dg in model.diagrams if dg.cars is None}
         maint = maint or any(dg.fleet.upper() == MAINT for dg in model.diagrams)
         per_day.append((d, build_tables(model, info)))
+    warnings += by_day(said)
     if maint:                           # the owner's choice (4.35.11): miles and times only
         warnings.append("MAINT diagrams (runs to and from maintenance) are counted in the miles and times. They "
                         "have no vehicles, so they add nothing to the vehicle figures.")
@@ -636,13 +639,15 @@ def seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, d
         if win is not None and win.start == win.end:
             raise StatsPackError("The two times of the window are the same – nothing can be in it.")
         models = []
+        said: List[Tuple[int, str]] = []
         xml_days = plan.attune.days()
         for i, d in enumerate(opts.days):
             progress(0.1 + 0.6 * i / max(len(opts.days), 1), f"Building {DAY_NAMES[d]}...")
             m = build_day(plan.trent, plan.attune, fleet, d, opts.operators, opts.fleets,
                           report_missing=d in xml_days)
-            warnings += [f"{DAY_NAMES[d]}: {w}" for w in m.warnings]
+            said += [(d, w) for w in m.warnings]
             models.append(m)
+        warnings += by_day(said)
         progress(0.75, "Counting seats...")
         reports, found, warnings = run_seats(models, fleet, group, win, week, plan.attune.locations, warnings, log,
                                              seating, standing, loadings, consists)

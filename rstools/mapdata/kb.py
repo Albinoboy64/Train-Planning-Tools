@@ -10,6 +10,7 @@ import os
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
+from rstools.plainerror import because
 from rstools import limits
 
 PRODUCTS = {"incidents": "Knowledgebase Incidents", "stations": "Knowledgebase Stations",
@@ -92,27 +93,29 @@ def fetch(product: str, url: str, key: str, limit: str = "WEB_LAYER_MAX_BYTES", 
         raise KbError("The Rail Data Marketplace could not be reached. Check this PC is online, then try again."
                       ) from exc
     if len(raw) > most:
-        raise KbError(f"{name} is larger than the File limits allow.")
-    raw = _ungzip(raw, most, name)
+        raise KbError(f"{name} is {limits.over(limit)}.")
+    raw = _ungzip(raw, limit, name)
     if raw.lstrip()[:1] in (b"{", b"["):
         raise KbError(f"The answer was not {name}'s XML (it looks like JSON). Check its address in Settings > "
                       "Accounts and keys.")
     return raw
 
 
-def _ungzip(raw: bytes, most: int, name: str) -> bytes:
+def _ungzip(raw: bytes, limit: str, name: str) -> bytes:
     """The Rail Data Marketplace sends its Knowledgebase files gzipped whatever is asked for: unpacked here, never
-    to more than `most` bytes (so a small answer cannot unpack to fill the memory)."""
+    to more than the File limit `limit` (so a small answer cannot unpack to fill the memory)."""
     if not raw.startswith(GZIP):
         return raw
     import zlib
+    from rstools import limits
+    most = limits.get(limit)
     unpack = zlib.decompressobj(16 + zlib.MAX_WBITS)
     try:
         out = unpack.decompress(raw, most + 1)
     except zlib.error:
         raise KbError(f"{name} came packed but could not be unpacked. Try again in a few minutes.") from None
     if len(out) > most or unpack.unconsumed_tail:
-        raise KbError(f"{name} is larger than the File limits allow.")
+        raise KbError(f"{name} is {limits.over(limit)}.")
     return out
 
 
@@ -149,7 +152,7 @@ def _root(data: bytes, name: str):
     try:
         return safexml.fromstring(data, name)
     except ET.ParseError as exc:
-        raise KbError(f"{name} could not be read as XML ({exc}).") from None
+        raise KbError(f"{name} could not be read as XML ({because(exc)}).") from None
 
 
 # ----------------------------------------------------------------------------------------------- stations

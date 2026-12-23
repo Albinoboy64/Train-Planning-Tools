@@ -235,7 +235,8 @@ def restore(got: Contents, parts: Sequence[str], data_dir: str = "",
         if done.replaced or done.added:
             _note_restore(data_dir, done)
     count = len(done.replaced) + len(done.added)
-    say(f"Restored {count} files.")
+    from rstools.naming import plural
+    say(f"Restored {plural(count, 'file')}.")
     return count
 
 

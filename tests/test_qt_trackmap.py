@@ -1086,7 +1086,7 @@ def test_section4_possessions_for_today_without_a_plan(page, qtbot, monkeypatch)
     page.show_network(True)
     page.show_ticks["possessions"].setChecked(True)
     qtbot.waitUntil(lambda: page.status.text().startswith(("Section 4", "Section 4 could not")), timeout=60000)
-    assert page.status.text().startswith("Section 4 today: 1 possession section on the network")
+    assert page.status.text().startswith("Section 4 today: 1 possession on the network")
     assert [b.label for b in page.network.bands] == ["520.1 Brighton and Preston Park"]
     assert page.network.day == today.weekday()
     page.show_ticks["possessions"].setChecked(False)

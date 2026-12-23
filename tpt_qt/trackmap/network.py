@@ -1503,7 +1503,8 @@ class NetworkView(QWidget):
             spot = next((s for s in self.spots if s.index == self.picked), None)
             title, lines, rows, at = model.journey_rows(self.net, self.picked, self.t, clock,
                                                         (spot.x, spot.y) if spot is not None else None)
-            self.panel.show_train(("plan", self.picked), title, lines, rows, at)
+            from tpt_qt.trackmap.trainpanel import PLANNED_COLUMNS
+            self.panel.show_train(("plan", self.picked), title, lines, rows, at, PLANNED_COLUMNS)
             if self.panel_follow and spot is not None:
                 self._keep_spot_in_view(spot.x, spot.y)
 

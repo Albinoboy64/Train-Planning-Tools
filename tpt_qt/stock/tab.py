@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, 
                                QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton, QSizePolicy, QVBoxLayout,
                                QWidget)
 
+from rstools.run_texts import warned
 from cwn_compare import stock_checks, stock_drop, stock_jobs, stock_specs, stock_state
 from cwn_compare.compare import CATEGORIES
 from cwn_compare.options import Options
@@ -686,6 +687,9 @@ class StockTab(RunPage, QWidget):
             self.book[key] = QLineEdit()
             form.add_row(label, self.book[key], optional=True, key=key)
         self.book["timetable"].setToolTip("Filled in from the XML when it is read.")
+        self.book["services"].setToolTip("The line under the station's name on the book's first page, such as the "
+                                         "operators or routes in it. Blank: none.")
+        self.book["label"].setToolTip("The name of the book's sheet in Excel. Blank: the station's name.")
         self.merge_box = FileBox("Other operators", self._recent("berth_other", MERGE_EXTS),
                                  open_many("Other operators' files (Attune XML preferred; VPT, CIF or F3 print)",
                                            OTHER_FILTER), multi=True)
@@ -2020,7 +2024,7 @@ class StockTab(RunPage, QWidget):
 
     def _warning_lines(self, warnings: Sequence[str]) -> None:
         for w in warnings:
-            self.log_line("Warning: " + w)
+            self.log_line(warned(w))
 
     # the jobs' answers (stock_jobs), one handler for each kind of message
     def _compare_done(self, r: dict) -> None:

@@ -202,8 +202,8 @@ def read_timetable(path: str) -> Timetable:
             AttributeError, IndexError) as exc:
         # a damaged sheet inside the workbook (bad XML, a cut-off or corrupt part; openpyxl gives TypeError for an
         # attribute it does not know, audit 2)
-        raise TimetableError(f"'{os.path.basename(path)}' looks damaged and could not be read ({exc}). Open it in "
-                             "Excel, save it and try again.")
+        raise TimetableError(f"'{os.path.basename(path)}' looks damaged and could not be read. Open it in Excel, save "
+                             "it and try again.") from exc
     finally:
         wb.close()
     if not sections:

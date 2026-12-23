@@ -743,7 +743,7 @@ NOT_BOOK_XML = ("This is not an XML or VPT file. Choose the Attune XML (.xml) th
 def book_xml_problem(error: str) -> str:
     """Why the station book's XML could not be read, said once (the reader's own message may already say so)."""
     error = error.strip()
-    if error.startswith("The XML"):
+    if error.startswith("The XML") or " could not be " in error:
         return error
     return f"The XML could not be read: {error} Check it is an Attune XML, then choose it again."
 

@@ -10,12 +10,12 @@ from typing import List, Tuple
 DATA_SETS: Tuple[Tuple[str, str, str, str, str], ...] = (
     ("trackmodel", "Railway lines, points, buffer stops and mileposts", "Network Rail track model", "", ""),
     ("tps", "Platforms, running lines, line speeds and signals", "Network Rail TPS network model",
-     "made 7 December 2026", "2026-12-07"),
+     "7 December 2026", "2026-12-07"),
     ("bplan", "Running lines and timing points", "Network Rail BPLAN", "December 2026 to May 2027", "2026-12-11"),
     ("naptan", "Station places", "NaPTAN, Department for Transport", "16 December 2026", "2026-12-16"),
     ("osm", "Signals, level crossings, platforms, tunnels, bridges and electrification", "OpenStreetMap (Geofabrik)",
      "13 December 2026", "2026-12-13"),
-    ("basemap", "Background map", "Ordnance Survey OS Open Zoomstack", "made 7 December 2026", "2026-12-07"),
+    ("basemap", "Background map", "Ordnance Survey OS Open Zoomstack", "7 December 2026", "2026-12-07"),
 )
 # days after which the data watcher asks for a data set to be refreshed (the track model is published monthly)
 REFRESH_AFTER = {"trackmodel": 120, "tps": 90, "bplan": 180, "naptan": 60, "osm": 90, "basemap": 365}
@@ -43,7 +43,7 @@ def model_date() -> str:
 def rows() -> List[Tuple[str, str, str]]:
     """Each data set (what, source, how new), the track model's date filled in from the shipped tracks."""
     model = _day(model_date())
-    return [(what, source, when or (f"extract of {model}" if model else "date not recorded"))
+    return [(what, source, when or (model if model else "date not recorded"))
             for _key, what, source, when, _iso in DATA_SETS]
 
 

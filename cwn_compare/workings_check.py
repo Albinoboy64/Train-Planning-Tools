@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import sentence
 from rstools import naming
 from rstools.clock import CWN_DAY_FROM, cwn_day_minutes, cwn_minutes
 from rstools.days import DAY_NAMES
@@ -251,7 +252,7 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     try:
         wb = load_any(path)
     except (LoadError, OSError) as exc:
-        raise WorkingsError(str(exc))
+        raise WorkingsError(sentence(exc))
     try:
         model = parse_workbook(wb)
     except Exception as exc:                   # an unexpected layout: a message, not a traceback

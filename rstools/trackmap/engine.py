@@ -10,6 +10,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from rstools.plainerror import sentence
 from rstools.clock import DAY_SECONDS, clock    # (clock: '05:34', past midnight as the next day's; also imported
 #                                                  from here by the window, Side by side and the timetable tools)
 from rstools.days import DAY_NAMES
@@ -872,7 +873,7 @@ def _add_pdf(path: str) -> str:
     try:
         limits.check_pdf(path)                       # before PDFium opens it to see what it is
     except OSError as exc:
-        raise TrackMapError(str(exc))
+        raise TrackMapError(sentence(exc))
     try:
         tpr = bool(run(is_tpr, path, name=name))
     except Exception as exc:                         # unreadable: import_map says why

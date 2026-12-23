@@ -158,8 +158,8 @@ def read_train_list(path: str) -> TrainList:
         try:
             sheets = [(ws.title, [list(r) for r in ws.iter_rows(values_only=True)]) for ws in wb.worksheets]
         except Exception as exc:        # a damaged sheet inside the workbook
-            raise TrainListError(f"'{os.path.basename(path)}' looks damaged and could not be read ({exc}). Open it "
-                                 "in Excel, save it and try again.")
+            raise TrainListError(f"'{os.path.basename(path)}' looks damaged and could not be read. Open it in Excel, "
+                                 "save it and try again.") from exc
         finally:
             wb.close()
     best = None

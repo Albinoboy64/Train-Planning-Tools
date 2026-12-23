@@ -120,6 +120,25 @@ def hhmm(secs: Optional[int]) -> str:
     return work_text(secs)
 
 
+def _apart(mine: Optional[int], theirs: Optional[int]) -> Tuple[str, str]:
+    """Two times that differ, in words that differ: '06:00½' and '06:00' when only the half minute is apart (CRW-11:
+    '06:00, not 06:00')."""
+    said = hhmm(mine), hhmm(theirs)
+    if mine is not None and theirs is not None and mine != theirs and said[0] == said[1]:
+        from rstools.clock import HALF
+        return said[0] + (HALF if mine > theirs else ""), said[1] + (HALF if theirs > mine else "")
+    return said
+
+
+def _spots(place: str, at: Optional[int], was: str, was_at: Optional[int]) -> str:
+    """'at BRIGHTON 06:00, not HOVE 06:05'; a place or time the print does not give is left out."""
+    mine, theirs = _apart(at, was_at)
+    here, there = f"{place} {mine}".strip(), f"{was} {theirs}".strip()
+    if not there:
+        return f"at {here} (not given in the other version)"
+    return f"at {here or 'a place not given'}, not {there}"
+
+
 def _listed(items: Sequence[str]) -> str:
     items = list(items)
     if len(items) > MOST:
@@ -207,7 +226,8 @@ def differences(v: Version, ref: Version) -> List[str]:
     out = []
     for what, mine, theirs in (("Signs on", v.on, ref.on), ("Signs off", v.off, ref.off)):
         if mine != theirs:
-            out.append(f"{what} {hhmm(mine) or 'not given'}, not {hhmm(theirs) or 'not given'}")
+            a_time, b_time = _apart(mine, theirs)
+            out.append(f"{what} {a_time or 'not given'}, not {b_time or 'not given'}")
     mine_w, ref_w = _worked(v), _worked(ref)
     trains = _gained_lost("Trains", [w[0] for w in mine_w], [w[0] for w in ref_w])
     if trains:
@@ -222,9 +242,9 @@ def differences(v: Version, ref: Version) -> List[str]:
         was = ref_w[pairs[i]]
         bits = []
         if (joins, at) != (was[1], was[2]):
-            bits.append(f"joined at {joins} {hhmm(at)}, not {was[1]} {hhmm(was[2])}")
+            bits.append(f"joined {_spots(joins, at, was[1], was[2])}")
         if (leaves, off) != (was[3], was[4]):
-            bits.append(f"left at {leaves} {hhmm(off)}, not {was[3]} {hhmm(was[4])}".replace("  ", " "))
+            bits.append(f"left {_spots(leaves, off, was[3], was[4])}")
         if bits:
             said_v[i] = said_ref[pairs[i]] = ((joins, at) != (was[1], was[2]), (leaves, off) != (was[3], was[4]))
             moved.append(f"{train} {' and '.join(bits)}")

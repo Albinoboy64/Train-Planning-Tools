@@ -22,6 +22,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Optional, Tuple
+from rstools.plainerror import because
 
 if TYPE_CHECKING:
     import urllib.request
@@ -195,7 +196,7 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
     from rstools import limits
     most = limits.get("UPDATE_MAX_BYTES")            # (the size GitHub states is a limit too, never above this one)
     if rel.asset_size > most:
-        raise UpdateError("The update is larger than the File limits allow, so it was not downloaded.")
+        raise UpdateError(f"The update is {limits.over('UPDATE_MAX_BYTES')}, so it was not downloaded.")
     req = _request(rel.asset_api, token, accept="application/octet-stream")
     fd, tmp = tempfile.mkstemp(prefix="~tptdl", suffix=".part", dir=os.path.dirname(os.path.abspath(dest)))
     os.close(fd)                             # a new, unique file: nothing already there is overwritten
@@ -478,8 +479,8 @@ def install_and_restart(staging: str):
     try:
         subprocess.Popen([target], env=_fresh_env(), creationflags=_FLAGS, close_fds=True, cwd=root)
     except OSError as exc:
-        raise UpdateInPlace(f"The new version is in place but could not be started ({exc}). Open the app again "
-                            "from its folder to use it.")
+        raise UpdateInPlace(f"The new version is in place but could not be started ({because(exc)}). Open the app "
+                            "again from its folder to use it.")
 
 
 def naming_copies(count: int) -> str:
@@ -566,7 +567,7 @@ def _install_with_script(staging: str, root: str, pid: int = 0, waits: int = 120
     except (UnicodeError, LookupError) as exc:              # a folder name the console's code page cannot write
         os.remove(script)
         raise UpdateError("The app's folder name cannot be used by the updater – download the new version "
-                          f"from the release page instead. ({exc})")
+                          f"from the release page instead. ({because(exc)})")
     # a hidden console of its own (CREATE_NO_WINDOW), not none (DETACHED_PROCESS): without a console, tasklist never
     # finished and the script waited for ever, so the update was never put in place
     # cmd by its full path (never one in the app's or the current folder), and /d: the user's AutoRun command (a

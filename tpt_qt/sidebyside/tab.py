@@ -38,9 +38,10 @@ ABOUT = "Browse any comparison train by train, mark what you have checked, and s
 
 ALL_BOXES = ("a", "b", "xa", "xb", "ta", "tb")
 FALLBACK_MS = 10_000             # the compared files looked at this often when Windows says nothing
+MAX_LIST_COLUMN = 170            # the list's group and train columns, at their widest
 DAYS_AFTER_MS = 400              # a CWN's days read this long after its box last changed (as Stock Tools)
 STATE_COLOUR = {CHANGED: "d_changed", ADDED: "d_added", REMOVED: "d_removed", ISSUE: "d_issue"}   # (rows' backgrounds)
-LEGEND = ("~ changed   + added   - removed or missing   ? issue   * updated by the last refresh   "
+LEGEND = ("Marks:   ~ changed   + added   - removed or missing   ? to look at   * updated by the last refresh   "
           "! changed since confirmed")
 TIPS = {
     "header": "Train header details (days run, train ID, UID, class...). Untick to ignore them: differences in them "
@@ -436,7 +437,7 @@ class SideTab(RunPage, QWidget):
         self.map_button.setToolTip(TIPS["map"])
         self.map_button.clicked.connect(self.track_map)
         views.addWidget(self.map_button)
-        self.pop_button = QPushButton("Pop out")
+        self.pop_button = QPushButton("Pop out...")
         self.pop_button.setToolTip(TIPS["pop"])
         self.pop_button.clicked.connect(self.toggle_window)
         views.addWidget(self.pop_button)
@@ -1194,7 +1195,8 @@ class SideTab(RunPage, QWidget):
         diffs = choices.differences(res.items)
         self.status.setText(choices.loaded_text(kind, time.strftime("%H:%M:%S"), time.monotonic() - self._started,
                                                 len(res.items), len(self.fresh), diffs, len(res.warnings),
-                                                len(self.confirmed), gone, choices.items_word(mode)[:-1]))
+                                                len(self.confirmed), gone, choices.items_word(mode)[:-1],
+                                                not choices.layout(mode).paired))
         self._show_warnings()
         self._offer_report()
         cols = list(res.columns)
@@ -1281,6 +1283,10 @@ class SideTab(RunPage, QWidget):
         from tpt_qt.sidebyside.trains import Row
         self.trains.set_rows([Row(it.key, listing.tick(it.key, self.confirmed, self.reopened), it.group, it.label,
                                   it.status, it.state, it.key in self.fresh) for it in rows])
+        for col in (1, 2):                                     # (the group and train as wide as their words, up to
+            self.listv.resizeColumnToContents(col)             # a point: the Result column has the rest)
+            if self.listv.columnWidth(col) > MAX_LIST_COLUMN:
+                self.listv.setColumnWidth(col, MAX_LIST_COLUMN)
         self._show_hints()
         want = keep if keep and self.trains.row_of(keep) >= 0 else (rows[0].key if rows else None)
         if want is not None:
@@ -1873,7 +1879,7 @@ class SideTab(RunPage, QWidget):
         self.body_lay.insertWidget(self.body_lay.indexOf(self.out_note), self.results, 1)
         self.results.setVisible(True)
         self.out_note.setVisible(False)
-        self.pop_button.setText("Pop out")
+        self.pop_button.setText("Pop out...")
         self.full_button.setVisible(False)
         self.on_top.setVisible(False)
         win.closing = win.state_changed = None              # (closed from here: nothing more to do)

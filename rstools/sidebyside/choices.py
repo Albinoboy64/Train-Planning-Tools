@@ -295,21 +295,22 @@ COMPARED, REFRESHED, RERUN = "compared", "refreshed", "rerun"     # why a run wa
 
 
 def loaded_text(kind: str, stamp: str, took: float, items: int, fresh: int, diffs: int, notes: int,
-                restored: int, gone: int = 0, word: str = "item") -> str:
+                restored: int, gone: int = 0, word: str = "item", checked: bool = False) -> str:
     """The status after a run: a first comparison (COMPARED), a refresh after a compared file was saved (REFRESHED:
     what changed, and how many items are no longer listed) or the same files compared again with new days or
     options (RERUN: nothing is marked as updated, as no file changed). `word`: what the list holds (train or item);
-    a count of 0 differences is said in words."""
+    a count of 0 differences is said in words. `checked`: a check, which finds things to look at, not differences."""
+    found, none = ("to look at", "nothing to look at") if checked else ("with differences", "no differences")
     note = f" {plural(notes, 'note')} (above the list)." if notes else ""
     if kind == REFRESHED:
         moved = [x for x in (f"{plural(fresh, word)} changed" if fresh else "",
                              f"{plural(gone, word)} no longer listed" if gone else "") if x]
         what = " and ".join(moved) if moved else "nothing changed"
         return (f"Refreshed {stamp} ({took:.1f} s): {what} since the last refresh; "
-                + (f"{diffs:,} with differences in all." if diffs else "no differences in all.") + note)
+                + (f"{diffs:,} {found} in all." if diffs else f"{none} in all.") + note)
     head = "Compared again with the new choices" if kind == RERUN else "Compared"
     return (f"{head} {stamp} ({took:.1f} s): {plural(items, word)}, "
-            + (f"{diffs:,} with differences." if diffs else "no differences.") + note
+            + (f"{diffs:,} {found}." if diffs else f"{none}.") + note
             + (f" {restored:,} confirmed earlier (restored)." if restored and kind != RERUN else ""))
 
 
@@ -318,7 +319,8 @@ def finish_summary(mode: str, items: int, diffs: int) -> str:
     (naming.nonzero)."""
     from rstools.naming import nonzero
     one = items_word(mode)[:-1]
-    return nonzero([(items, lambda n: one if n == 1 else items_word(mode)), (diffs, "with differences")],
+    return nonzero([(items, lambda n: one if n == 1 else items_word(mode)),
+                    (diffs, "with differences" if layout(mode).paired else "to look at")],
                    none=f"No {items_word(mode)} to list") + "."
 
 

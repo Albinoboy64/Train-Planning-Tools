@@ -11,6 +11,7 @@ from typing import Any, List, Optional, Sequence
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
 
+from rstools.plainerror import sentence
 from tpt_qt import APP_TITLE, workers
 
 DELETE_RETRY_MS = 2000          # a delete asked for while the inbox is being checked waits this long, then tries
@@ -101,7 +102,7 @@ class ExchangeWatch(QObject):
                 finally:
                     exchange.save_state(setup)   # (files that did arrive are not fetched again)
             except (exchange.ExchangeError, OSError) as exc:
-                problem = str(exc)
+                problem = sentence(exc)
             except Exception as exc:             # else the check would never run again this session
                 from rstools import errorlog
                 errorlog.note_once("The file exchange", exc)
@@ -191,7 +192,7 @@ class ExchangeWatch(QObject):
                 gone = exchange.remove([a for a in got or [] if a.id in setup.fetched], setup, client)
                 exchange.save_state(setup)
             except (exchange.ExchangeError, OSError) as exc:
-                self.q.put(("deleted", 0, str(exc)))
+                self.q.put(("deleted", 0, sentence(exc)))
             except Exception as exc:                 # said, not left unanswered
                 from rstools import errorlog
                 errorlog.note_once("The file exchange", exc)
@@ -234,7 +235,7 @@ class ExchangeWatch(QObject):
             try:
                 sent = exchange.send(list(paths), setup, say=lambda t: self.q.put(("said", t)))
             except (exchange.ExchangeError, OSError) as exc:
-                self.q.put(("sent", 0, str(exc)))
+                self.q.put(("sent", 0, sentence(exc)))
             except Exception as exc:                 # else the status would say "Sending..." for good
                 from rstools import errorlog
                 errorlog.note_once("The file exchange", exc)

@@ -36,6 +36,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import because
 from rstools.naming import agree, nonzero, plural
 from rstools.days import day_type
 from rstools.clock import cif_secs as _hsp_secs, clock as _hm, hhmm, roll_on
@@ -589,7 +590,7 @@ def hsp_days(key: str, versions: Sequence[Version], dates: Sequence[_dt.date],
     try:
         cache.save()
     except OSError as exc:
-        log(f"Warning: HSP's answers could not be kept on this PC ({exc}); they will be asked for again.")
+        log(f"Warning: HSP's answers could not be kept on this PC ({because(exc)}); they will be asked for again.")
     out: List[Day] = []
     for rid, (d, v) in rids.items():
         run = runs.get(rid)

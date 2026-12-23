@@ -42,6 +42,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import because
 from rstools import csvfile
 from rstools.naming import plural
 from rstools.livefeed.delays import SOURCE_WORDS, place  # noqa: F401  (SOURCE_WORDS: robustreport's)
@@ -177,7 +178,7 @@ def interchanges(where: Optional[str] = None, warn: Log = lambda m: None) -> Lis
         try:
             csvfile.write(path, INTERCHANGE_COLUMNS, rows)
         except OSError as exc:
-            warn(f"Warning: the interchange list could not be saved ({exc}); the drafted list was used.")
+            warn(f"Warning: the interchange list could not be saved ({because(exc)}); the drafted list was used.")
     else:
         try:
             rows = csvfile.read(path, what="interchange list")[1]

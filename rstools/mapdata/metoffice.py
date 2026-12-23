@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools.plainerror import because
 from rstools import limits
 from rstools.mapdata.stretches import Stretch
 
@@ -69,7 +70,7 @@ def _get(url: str, opener: Optional[Callable], timeout: float) -> bytes:
         # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
         raise WeatherError(UNREACHABLE) from exc
     if len(raw) > most:
-        raise WeatherError("The weather warnings are larger than the File limits allow.")
+        raise WeatherError(f"The weather warnings are {limits.over('WEB_LAYER_MAX_BYTES')}.")
     return raw
 
 
@@ -87,7 +88,7 @@ def warnings_in(data: bytes, region: str) -> Tuple[List[WeatherWarning], str]:
     try:
         root = safexml.fromstring(data, f"Met Office warnings ({region})")
     except ET.ParseError as exc:
-        raise WeatherError(f"The Met Office's warnings could not be read ({exc}).") from None
+        raise WeatherError(f"The Met Office's warnings could not be read ({because(exc)}).") from None
     channel = root.find("channel")
     if channel is None:
         raise WeatherError("The Met Office's answer was not a feed of warnings.")

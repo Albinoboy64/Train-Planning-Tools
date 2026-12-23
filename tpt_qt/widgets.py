@@ -1202,9 +1202,9 @@ class OpenButton(QToolButton):
     def _tip(self) -> None:
         if self.usable():
             first = next(w for w, usable, _d in self.entries() if usable)
-            tip = f"{first} (what the last run made; Ctrl+O). The arrow has more, and {WHEN_DONE}."
+            tip = f"{first} (Ctrl+O). The arrow has more choices."
         else:
-            tip = f"{NOTHING_MADE} The arrow has {WHEN_DONE}."
+            tip = NOTHING_MADE
         self.setToolTip(tip)
         self.setAccessibleDescription(tip)
 

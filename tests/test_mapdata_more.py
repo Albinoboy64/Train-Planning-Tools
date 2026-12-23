@@ -179,7 +179,7 @@ def test_a_gzipped_answer_is_unpacked_within_the_limit(monkeypatch):
                                       opener=lambda req, timeout=0: Answer(gzip.compress(NSI))))
     from rstools import limits
     monkeypatch.setattr(limits, "_cache", {**limits.current(), "WEB_LAYER_MAX_BYTES": 1000})
-    with pytest.raises(kb.KbError, match="larger than the File limits"):
+    with pytest.raises(kb.KbError, match="larger than the .* the File limits allow"):
         kb.fetch("status", "https://example.test/nsi", "k",
                  opener=lambda req, timeout=0: Answer(gzip.compress(b" " * 100_000)))
     with pytest.raises(kb.KbError, match="could not be unpacked"):

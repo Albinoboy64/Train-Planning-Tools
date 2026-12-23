@@ -35,6 +35,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import because
 from rstools import days as daycodes
 from rstools.naming import nonzero, plural, same_dash
 from rstools.trackmap.operators import ORDER as OPERATORS
@@ -145,7 +146,7 @@ def read_lines(path: str) -> List[str]:
     except limits.TooLargeError as exc:
         raise TovrError(str(exc)) from None
     except OSError as exc:
-        raise TovrError(f"'{os.path.basename(path)}' could not be read ({exc}).") from None
+        raise TovrError(f"'{os.path.basename(path)}' could not be read ({because(exc)}).") from None
     except Exception:                                 # PDFium's own errors: a damaged file
         raise TovrError(f"'{os.path.basename(path)}' could not be read as a PDF. Print the changes report from "
                         "Attune to PDF again.") from None
@@ -273,6 +274,13 @@ def days_shown(code: str) -> str:
     return "SU" if code.strip().lower() in ("su", "suo") else code.strip()
 
 
+def _moved(was: int, now: int) -> int:
+    """Seconds from one start to another, the short way round midnight (TT-5: 00:02 to 23:58 is 4 minutes earlier, not
+    1,436 later)."""
+    apart = (now - was) % 86400
+    return apart - 86400 if apart > 43200 else apart
+
+
 def _minutes(n: int) -> str:
     n = abs(n)
     whole, half = n // 60, n % 60 >= 30
@@ -333,7 +341,7 @@ def said(e: Entry) -> Said:
             continue
         m = re.match(r"Departure Time changed from (\S+) to (\S+)", item)
         if m and at == e.origin:
-            s.starts = (s.starts or 0) + secs(m.group(2)) - secs(m.group(1))
+            s.starts = (s.starts or 0) + _moved(secs(m.group(1)), secs(m.group(2)))
             continue
         if m or re.match(r"(Arrival Time|Journey Time|Running Time|SRT adjustment|Pathing allowance|Engineering "
                          r"allowance|Performance allowance|Adjustment allowance|Dwell)", item, re.I):
@@ -1034,7 +1042,7 @@ def train_ids(path: str) -> List[str]:
             with open(path, encoding="utf-8-sig", errors="replace") as fh:
                 text = fh.read()
         except OSError as exc:
-            raise TovrError(f"'{os.path.basename(path)}' could not be read ({exc}).") from None
+            raise TovrError(f"'{os.path.basename(path)}' could not be read ({because(exc)}).") from None
         found = ["".join(m.groups("")) for m in TID_IN.finditer(text.upper())]
     return list(dict.fromkeys(found))
 
@@ -1104,7 +1112,7 @@ def read_plans(paths: Sequence[str], log: Log = lambda _m: None) -> Plans:
                 try:
                     records = list(attune_xml.records(path))
                 except ET.ParseError as exc:
-                    raise TovrError(f"'{os.path.basename(path)}' could not be read as an Attune XML ({exc})."
+                    raise TovrError(f"'{os.path.basename(path)}' could not be read as an Attune XML ({because(exc)})."
                                     ) from None
                 for tid, ops in operators_from(records).items():
                     out.operators.setdefault(tid, set()).update(ops)
@@ -1118,7 +1126,7 @@ def read_plans(paths: Sequence[str], log: Log = lambda _m: None) -> Plans:
             else:
                 plan = read_plan(path)
         except (StationBookError, OSError) as exc:
-            raise TovrError(f"'{os.path.basename(path)}' could not be read as a plan ({exc}).") from None
+            raise TovrError(f"'{os.path.basename(path)}' could not be read as a plan ({because(exc)}).") from None
         except Exception as exc:                      # each reader's own errors, in plain words
             from .prints import PrintError
             if isinstance(exc, PrintError):

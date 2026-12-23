@@ -94,7 +94,7 @@ def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] 
                                        f"limits allow ('{limits.label(limit)}' in Settings > File limits), so it "
                                        "was not downloaded.")
         with atomic_path(path) as tmp:
-            got = _copy(resp, tmp, most, ends, progress, stop)
+            got = _copy(resp, tmp, limit, ends, progress, stop)
             # (a connection closed early gives b"" with no error: a cut-short file must never take the real name,
             # or SMART and CORPUS would be kept, unreadable, for a week)
             if (stated is not None and got != stated) or not ends.whole():
@@ -102,11 +102,11 @@ def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] 
     return path
 
 
-def _copy(resp, tmp: str, most: int, ends: "_GzipEnds", progress: Callable[[int], None],
-          stop: Callable[[], bool]) -> int:
-    """The answer's body written to `tmp` (at most `most` bytes, each piece fed to `ends`); the bytes written."""
+def _copy(resp, tmp: str, limit: str, ends: "_GzipEnds",
+          progress: Callable[[int], None], stop: Callable[[], bool]) -> int:
+    """The answer's body written to `tmp` (at most the File limit `limit`, each piece fed to `ends`); its bytes."""
     import http.client
-    got = 0
+    got, most = 0, limits.get(limit)
     with open(tmp, "wb") as out:
         while True:
             if stop():
@@ -119,7 +119,7 @@ def _copy(resp, tmp: str, most: int, ends: "_GzipEnds", progress: Callable[[int]
                 break
             got += len(chunk)
             if got > most:
-                raise OSError("The file is larger than the File limits allow.")
+                raise limits.TooLargeError(f"Network Rail's file is {limits.over(limit)}, so it was not kept.")
             out.write(chunk)
             ends.feed(chunk)
             progress(got)

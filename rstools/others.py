@@ -12,6 +12,8 @@ import os
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from rstools.run_texts import warned
+from rstools.plainerror import because
 from rstools.clock import DAY_SECONDS as DAY
 
 if TYPE_CHECKING:
@@ -38,13 +40,13 @@ def load(paths: Sequence[str], log=lambda _m: None, read=None) -> list:
         try:
             plans.append(read(p))
             for w in plans[-1].warnings:
-                log(f"Warning: {w}")
+                log(warned(w))
         except (StationBookError, ValueError) as exc:
             name = os.path.basename(p)
             raise OthersError(str(exc) if name in str(exc) else f"{name}: {exc}")    # (the file named once)
         except Exception as exc:                    # a VPT, CIF or F3 print that cannot be read
             raise OthersError(f"{os.path.basename(p)} could not be read as an Attune XML, VPT, CIF or F3 print "
-                              f"({exc}).")
+                              f"({because(exc)}).")
     return plans
 
 

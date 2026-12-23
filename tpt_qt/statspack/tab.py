@@ -13,6 +13,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
+from rstools.run_texts import informs, warned
 from rstools import run_texts
 from rstools.cancel import Cancelled
 from rstools.fsutil import split_paths
@@ -731,7 +732,7 @@ class StatsTab(RunPage, QWidget):
         for key, box in self.extra_boxes.items():
             on = key in extras
             label = self.in_form.label(key)
-            label.optional = report == "seats"                                       # type: ignore[attr-defined]
+            label.optional = report == "seats" or not self.unit_ticks["ran"].isChecked()                                       # type: ignore[attr-defined]
             label.setText(choices.EXTRA_LABELS[key])
             box.set_label(choices.EXTRA_LABELS[key])
             self.in_form.set_row_visible(key, on)
@@ -780,6 +781,9 @@ class StatsTab(RunPage, QWidget):
         """The PTAC archive box: for the capacity report always; for the unit reports while Diagrams run is ticked."""
         on = choices.report_of(self._mode) != "units" or self.unit_ticks["ran"].isChecked()
         set_enabled(self.consists, on, "Tick Diagrams run (PTAC archive) under Options to use it.")
+        label = self.in_form.label("consists")                  # (needed once Diagrams run is ticked)
+        label.optional = choices.report_of(self._mode) != "units" or not on              # type: ignore[attr-defined]
+        label.setText(choices.EXTRA_LABELS["consists"])
 
     # ================================================================================================ files
     def _file_changed(self, key: str) -> None:
@@ -1009,11 +1013,21 @@ class StatsTab(RunPage, QWidget):
         elif event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange) and hasattr(self, "out"):
             self._even_buttons()                     # (a theme or text size change)
 
+    def _allowances_usable(self) -> None:
+        """The attach, detach and change-ends tick: greyed until a compendium's allowances have been read."""
+        from rstools.statspack.allowances import known
+        tick = self.unit_ticks["allowances"]
+        have = known()
+        set_enabled(tick, have, choices.NO_ALLOWANCES)
+        if not have:
+            tick.setChecked(False)
+
     def refresh_lists(self) -> None:
         """The fleets and the corridors again from Settings (Fleet data, Corridors), as they are now; nothing is
         rebuilt when they have not changed."""
         if self._quiet or self.running:
             return
+        self._allowances_usable()
         if not self._trent_pending():
             self._show_fleets(self._found)
             if self._said_error.get("trent"):         # (the print could not be read: its message stays)
@@ -1175,7 +1189,7 @@ class StatsTab(RunPage, QWidget):
                                                    lambda m, tag=None: q.put(("log", m, tag)),
                                                    lambda flagged: q.put(("missing_days", flagged)))
                 for msg in warnings:
-                    q.put(("log", "Warning: " + msg, "warn"))
+                    q.put(("log", warned(msg), None if informs(msg) else "warn"))
                 q.put(("done", outs, warnings, summary))
             except Cancelled:
                 return                            # (Stop: the queue has said 'stopped' already)

@@ -574,22 +574,24 @@ def summary(rep: Report) -> str:
     if check == "turnarounds":
         ranked = ranked_links(rep.links)
         late = sum(1 for x in ranked if x.fails)
-        return (f"{len(rep.links):,} turnarounds; {len(ranked):,} measured{days}, {late:,} too late at least once."
+        return (f"{plural(len(rep.links), 'turnaround')}; {len(ranked):,} measured{days}, "
+                f"{late:,} too late at least once."
                 + (f" New timetable: {_status_counts(rep)}." if rep.compared else ""))
     if check == "crew":
         ranked = ranked_links(rep.links)
         late = sum(1 for x in ranked if x.fails)
-        return (f"{len(rep.links):,} crew changeovers; {len(ranked):,} measured{days}, {late:,} too late at least "
-                "once." + (f" New timetable: {_status_counts(rep)}." if rep.compared else ""))
+        return (f"{plural(len(rep.links), 'crew changeover')}; {len(ranked):,} measured{days}, "
+                f"{late:,} too late at least once."
+                + (f" New timetable: {_status_counts(rep)}." if rep.compared else ""))
     if check == "connections":
         conns = ranked_connections(rep.connections)
         missed = sum(1 for c in conns if c.share("missed"))
-        return (f"{len(rep.connections):,} booked connections at {plural(len(rep.stations), 'station')}; "
+        return (f"{plural(len(rep.connections), 'booked connection')} at {plural(len(rep.stations), 'station')}; "
                 f"{len(conns):,} measured{days}, {missed:,} missed at least once."
                 + (f" New timetable: {_status_counts(rep)}." if rep.compared else ""))
     if check == "platforms":
         over = sum(1 for s in rep.stays if s.over >= 60)
-        return (f"{len(rep.stays):,} platform stays recorded{days}; {over:,} overstays; "
+        return (f"{plural(len(rep.stays), 'platform stay')} recorded{days}; {plural(over, 'overstay')}; "
                 f"{plural(len(rep.held), 'train')} held outside."
                 + (f" New timetable: {plural(len(rep.risks), 'tight platform')}."
                                     if rep.query.new_xmls else ""))

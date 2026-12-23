@@ -17,6 +17,7 @@ import os
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 
+from rstools.plainerror import because
 from rstools.clock import cif_secs
 
 
@@ -76,7 +77,7 @@ def read_plan(path: str):
         limits.check_size(path, "CIF_MAX_BYTES", "CIF file")
         fh = open(path, encoding="latin-1")
     except OSError as exc:
-        raise CifError(f"'{name}' could not be opened: {exc}")
+        raise CifError(f"'{name}' could not be opened: {because(exc)}")
     with fh:
         head = fh.readline().rstrip("\r\n")
         if not head.startswith("HD"):

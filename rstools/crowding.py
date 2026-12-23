@@ -27,6 +27,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import because
 from rstools import csvfile
 from rstools.livefeed.delays import SOURCE_WORDS as DL_SOURCE_WORDS
 from rstools.clock import DAY_SECONDS as DAY, clock
@@ -910,7 +911,7 @@ def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], 
             rows = run(TL.read_tpr_lengths, path, name=os.path.basename(path))
         except Exception as exc:                  # PDFium's own errors: reported, the rest goes on
             log(f"Warning: the turn-rounds and platform lengths in {os.path.basename(path)} could not be read "
-                f"({exc}).")
+                f"({because(exc)}).")
             continue
         for r in rows:
             st = TL.StationLengths(r["name"], dict(r["platforms"]), dict(r["berths"]),
@@ -924,7 +925,7 @@ def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], 
     try:
         rules, _unread = headways(read_tpr(list(tprs), log))
     except TPRError as exc:
-        log(f"Warning: the headways could not be read from the TPRs ({exc}).")
+        log(f"Warning: the headways could not be read from the TPRs ({because(exc)}).")
         rules = []
     places = Stations({t: name(t) for t in tips})
     for h in rules:
@@ -1466,7 +1467,7 @@ def run_check(q: Query, key: str = "", log: Log = lambda m: None, progress: Prog
     try:
         save_expected(found, where)
     except OSError as exc:
-        log(f"Warning: the trains' loads could not be kept for the network view ({exc}).")
+        log(f"Warning: the trains' loads could not be kept for the network view ({because(exc)}).")
     progress(0.85, "Looking for fixes...")
     fixes = fixes_for(found, parts, plan)
     notes += margins.notes()

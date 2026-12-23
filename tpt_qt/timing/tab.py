@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QCompleter, QDateEd
                                QHeaderView, QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from rstools.run_texts import informs, warned
 from rstools import run_texts
 from rstools.fsutil import split_paths
 from rstools.naming import file_label
@@ -1614,7 +1615,7 @@ class TimingTab(RunPage, QWidget):
         if summary:
             self.log_line(summary, "ok")
         self.log_line(f"Saved: {res.path}", "ok")
-        look = list(res.look) + [choices.warnings_note(len(res.warnings))]
+        look = list(res.look) + [choices.warnings_note(len(run_texts.to_heed(res.warnings)))]
         long_warn = excel_warning([res.path])
         if long_warn:
             self.log_line("Warning: " + long_warn, "warn")
@@ -1753,8 +1754,8 @@ class TimingTab(RunPage, QWidget):
         look = [warnings] if isinstance(warnings, str) else list(warnings)
         self.log_line(summary, "ok")
         for w in look:
-            if w and not self.log.has("Warning: " + w):         # (a run may have logged it as it went)
-                self.log_line("Warning: " + w, "warn")
+            if w and not self.log.has(warned(w)):         # (a run may have logged it as it went)
+                self.log_line(warned(w), None if informs(w) else "warn")
         if len(look) > 3:                         # (each is in the log: the bar keeps to the first)
             look = look[:1] + [choices.warnings_note(len(look))]
         self.log_line("Saved: " + path)

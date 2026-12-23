@@ -31,6 +31,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, cast
 
+from rstools.plainerror import because
 from rstools import safexml
 from rstools.days import days_of_code
 from rstools.naming import agree, plural
@@ -127,11 +128,11 @@ def _paragraph_lines(path: str) -> List[str]:
         raise TrentFormatError(f"'{os.path.basename(path)}' is not a readable Word (.docx) file. Check it is the "
                                "TRENT print saved as a Word document.") from exc
     except OSError as exc:
-        raise TrentFormatError(f"'{os.path.basename(path)}' could not be opened: {exc}") from exc
+        raise TrentFormatError(f"'{os.path.basename(path)}' could not be opened: {because(exc)}") from exc
     try:
         root = safexml.fromstring(data, str(path))
     except ET.ParseError as exc:
-        raise TrentFormatError(f"'{path}' could not be read – the Word file looks damaged ({exc}).")
+        raise TrentFormatError(f"'{path}' could not be read – the Word file looks damaged ({because(exc)}).")
     lines = []
     for p in root.iter(W + "p"):
         parts = []

@@ -113,6 +113,11 @@ def _date(text: str) -> str:
     return f"{year:04d}-{mm:02d}-{int(m.group(1)):02d}" if 1 <= mm <= 12 else ""
 
 
+def _too_large(path: str) -> str:
+    from rstools import limits
+    return f"'{os.path.basename(path)}' is {limits.over('DELAYS_MAX_BYTES')}, so it was not read."
+
+
 def _texts(path: str, most: int) -> Iterator[Tuple[str, io.TextIOBase]]:
     """Each CSV in the file (itself, or each one inside a zip), as text, after the size checks."""
     if zipfile.is_zipfile(path):
@@ -121,14 +126,14 @@ def _texts(path: str, most: int) -> Iterator[Tuple[str, io.TextIOBase]]:
             infos = z.infolist()
             names = [i for i in infos if not i.is_dir() and i.filename.lower().endswith((".csv", ".txt"))]
             if sum(i.file_size for i in names) > most:
-                raise DelayFileError("The delay file is larger than the File limits allow.")
+                raise DelayFileError(_too_large(path))
             check_zip(z, most_bytes=most, what="delay file")   # (its own limit: an Office part's refused a year)
             for info in names:
                 with z.open(info) as raw:
                     yield info.filename, io.TextIOWrapper(raw, encoding="utf-8-sig", errors="replace", newline="")
         return
     if os.path.getsize(path) > most:
-        raise DelayFileError("The delay file is larger than the File limits allow.")
+        raise DelayFileError(_too_large(path))
     with open(path, encoding="utf-8-sig", errors="replace", newline="") as fh:
         yield os.path.basename(path), fh
 

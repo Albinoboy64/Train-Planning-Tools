@@ -106,6 +106,15 @@ RESET_TIP = ("Forget your saved locations: SNGX goes back to the app's built-in 
              "from each XML.")
 
 
+EDITED = "edited in Settings"                         # a set's source when it was saved from the Settings page
+
+
+def _shown_date(text: str) -> str:
+    """'2026-12-23' -> '23/12/2026' (anything else as it is)."""
+    parts = str(text)[:10].split("-")
+    return "/".join(reversed(parts)) if len(parts) == 3 and all(p.isdecimal() for p in parts) else str(text)
+
+
 def describe(operator: str) -> str:
     """The line above the table: whose locations are shown and how many."""
     from rstools.naming import plain_file_name, plural
@@ -113,7 +122,9 @@ def describe(operator: str) -> str:
     i = info(op)
     counts = f"{plural(i['sheets'], 'sheet')}, {plural(i['berths'], 'berth')}"
     if i["saved"]:
-        return (f"Your {op} locations: {counts}, from {plain_file_name(i['source'])} ({i['made']}). Every {op} "
+        came = ("changed in Settings" if i["source"] in (EDITED, "")
+                else f"from {plain_file_name(i['source'])}") + (f" on {_shown_date(i['made'])}" if i["made"] else "")
+        return (f"Your {op} locations: {counts}, {came}. Every {op} "
                 "chart starts from these; 'Locations on this chart...' leaves some out or adds others.")
     if op == "SNGX":
         return f"The app's built-in SNGX locations: {counts}. Change them here and Save to keep your own."
@@ -245,7 +256,7 @@ def save_rows(operator: str, table: List[Dict[str, str]], source: str = "") -> b
     """Save edited rows as the operator's set. For SNGX the TIPLOC and codes of each berth also go in the berth
     list (berth_locations.csv), which the built-in sheets are matched by."""
     sheets = sheets_from_rows(operator, table)
-    ok = save(operator, sheets, source or "edited in Settings")
+    ok = save(operator, sheets, source or EDITED)
     if ok and operator.upper() == "SNGX":
         ok = _save_berth_list([r for r in table if r.get("TIPLOC")])
     return ok

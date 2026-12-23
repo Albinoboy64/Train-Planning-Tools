@@ -72,7 +72,7 @@ def raw(path: str, limit: str = "SETTINGS_CSV_MAX_BYTES", what: str = "settings 
         except UnicodeDecodeError:
             continue
         except csv.Error as exc:
-            raise OSError(f"'{os.path.basename(path)}' is not a readable CSV ({exc})")
+            raise OSError(f"'{os.path.basename(path)}' is not a readable CSV") from exc
     return [], []
 
 

@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Sequence, Tuple
 
+from rstools.plainerror import because
 from rstools import limits
 from rstools.mapdata.stretches import WORKS_COLOURS, Stretch
 
@@ -79,7 +80,7 @@ def parse(data: bytes, name: str = "incidents") -> List[Incident]:
     try:
         root = safexml.fromstring(data, name)
     except ET.ParseError as exc:
-        raise WorksError(f"The incidents could not be read as XML ({exc}).") from None
+        raise WorksError(f"The incidents could not be read as XML ({because(exc)}).") from None
     if _local(root.tag) not in ("Incidents", "PtIncident"):
         raise WorksError("This is not National Rail's incidents XML (it has no incidents in it).")
     found = []

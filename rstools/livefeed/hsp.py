@@ -163,7 +163,7 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
                 continue
             raise _GiveUp("HSP could not be reached. Check this PC is online, then try again.") from exc
     if len(raw) > most:
-        raise HspError("HSP's answer is larger than the File limits allow. Ask for fewer days or a shorter time.")
+        raise HspError(f"HSP's answer is {limits.over('HSP_MAX_BYTES')}. Ask for fewer days or a shorter time.")
     from rstools.fsutil import loads_json
     try:
         got = loads_json(raw.decode("utf-8"))
@@ -330,8 +330,9 @@ def all_details(key: str, rids: Sequence[str], progress: Callable[[int, int], No
     runs: List[Run] = []
     missing: List[str] = []
     if len(rids) > limits.get("HSP_MAX_TRAINS"):
-        raise HspError(f"That is {len(rids):,} trains, more than the File limits allow "
-                       f"({limits.get('HSP_MAX_TRAINS'):,}). Ask for fewer days or a shorter time.")
+        raise HspError(f"That is {len(rids):,} trains, more than the {limits.get('HSP_MAX_TRAINS'):,} the File limits "
+                       f"allow ('{limits.label('HSP_MAX_TRAINS')}' in Settings > File limits). Ask for fewer days or a "
+                       "shorter time.")
     halt = threading.Event()
     first: List[_GiveUp] = []                   # the failure that ended the rest (not the 'Stopped' it caused)
 

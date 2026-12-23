@@ -29,6 +29,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import because
 from .fleet import formation_diagrammed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -117,7 +118,7 @@ def crs_table(path: Optional[str] = None) -> Dict[str, List[str]]:
         with gzip.open(path, "rb") as fh:
             body = read_most(fh, most)                  # (never more than the limit, however far it unpacks)
         if len(body) > most:
-            raise OSError(f"{os.path.basename(path)} is larger than the File limits allow.")
+            raise OSError(f"{os.path.basename(path)} is {limits.over('NETWORK_DATA_MAX_BYTES')}.")
         _CRS[path] = {k: list(v) for k, v in json.loads(body.decode("utf-8"))["crs"].items()}
     return _CRS[path]
 
@@ -152,7 +153,8 @@ def from_corpus(path: str) -> Dict[str, List[str]]:
     with (gzip.open(path, "rb") if gz else open(path, "rb")) as fh:
         body = read_most(fh, most)                      # (a small gzip may unpack to far more)
     if len(body) > most:
-        raise OSError(f"{os.path.basename(path)} unpacks to more than the File limits allow.")
+        raise OSError(f"{os.path.basename(path)} is, unpacked, "
+                      f"{limits.over('LIVE_REFERENCE_UNPACKED_MAX_BYTES')}.")
     data = json.loads(body.decode("utf-8"))
     out: Dict[str, Set[str]] = defaultdict(set)
     stanox_crs: Dict[str, str] = {}
@@ -276,7 +278,7 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except Exception as exc:                 # not a workbook openpyxl can read: say so in the file's words
-        raise LoadingsError(f"{name} could not be read as an Excel workbook ({exc}).") from None
+        raise LoadingsError(f"{name} could not be read as an Excel workbook ({because(exc)}).") from None
     most = limits.get("LOADINGS_MAX_ROWS")
     raw: Dict[tuple, List[Tuple[int, Count]]] = defaultdict(list)
     found = False

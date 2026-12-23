@@ -41,6 +41,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools.plainerror import because
 from rstools import days as D
 from rstools.clock import clock, hhmm
 from rstools.naming import plural
@@ -753,7 +754,7 @@ def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[s
     try:
         reasons = CS.read_reasons(summary_path)
     except Exception as exc:                  # a file that is not a summary: said plainly
-        raise CheckError(f"{_base(summary_path)} could not be read as a change summary ({exc}).") from None
+        raise CheckError(f"{_base(summary_path)} could not be read as a change summary ({because(exc)}).") from None
     if not reasons:
         raise CheckError(f"{_base(summary_path)} has no Reason lines filled in. Fill in the reasons in Word, save "
                          "it, and choose it again.")
@@ -846,7 +847,7 @@ def _crowding(items: Sequence[Any], loadings: Tuple[Sequence[str], Sequence[str]
         try:
             book, tips = LD.read(list(files)), LD.tiploc_crs()
         except Exception as exc:          # shown in the report
-            out.append(f"{when}: the loading files could not be read ({exc}).")
+            out.append(f"{when}: the loading files could not be read ({because(exc)}).")
             continue
         its = items if as_was else [dataclasses.replace(i, change=dataclasses.replace(i.change, was=i.change.run))
                                     for i in items]

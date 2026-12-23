@@ -34,6 +34,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from rstools.plainerror import because
 from rstools import trainchange as TC
 from rstools.naming import agree, natural_key, plural
 from rstools.clock import clock as _hhmm
@@ -746,7 +747,7 @@ def doc_changes(kind: str, old: Sequence[str], new: Sequence[str], log: Log) -> 
             cmp = compare_statements(read_statement(old, log), read_statement(new, log))
     except Exception as exc:                # evidence only helps: the summary carries on without it
         log(f"Warning: the {'TPRs' if kind == 'TPR' else 'Section 4 documents'} could not be compared "
-            f"({exc}); the summary carries on without them.")
+            f"({because(exc)}); the summary carries on without them.")
         return []
     from rstools.timetable.doccompare import SAME
     return [i for i in cmp.items if i.status != SAME]
@@ -827,7 +828,7 @@ def real_running(old_paths: Sequence[str], span, headcodes: Set[str], log: Log,
         versions = delays.choose(plan, delays.parse_picks(picks))
         got, _unmatched = delays.live_days(versions, delays.dates_in(first, last, range(7)), records)
     except Exception as exc:                # evidence only helps
-        log(f"Note: real running could not be read from Live's records ({exc}).")
+        log(f"Note: real running could not be read from Live's records ({because(exc)}).")
         return None
     return Running(got, (first, last)) if got else None
 
@@ -1015,7 +1016,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         fleet = FleetTable.load()
     except Exception as exc:                # the seats only help
         fleet = None
-        log(f"Warning: the fleet data could not be read ({exc}), so seats are not given.")
+        log(f"Warning: the fleet data could not be read ({because(exc)}), so seats are not given.")
     runs_old = {wd: TC.runs(old.xmls, old.main, wd) for wd in days}
     runs_new = {wd: TC.runs(new.xmls, new.main, wd) for wd in days}
     items = [i for i in items_of(runs_old.__getitem__, runs_new.__getitem__, days) if view.keeps(i)]
@@ -1060,7 +1061,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         try:
             book, tip_crs = LD.read(list(loadings)), LD.tiploc_crs()
         except Exception as exc:            # evidence only helps
-            log(f"Warning: the loading files could not be read ({exc}); the summary carries on without them.")
+            log(f"Warning: the loading files could not be read ({because(exc)}); the summary carries on without them.")
     running = None
     if real:
         heads = {i.headcode for g in groups if g.kind in (RETIME, SECTION) for i in g.items}
@@ -1070,12 +1071,12 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         try:
             reasons.update(read_reasons(p))
         except Exception as exc:            # shown in the log; the summary carries on
-            log(f"Warning: the reasons in {os.path.basename(p)} could not be read ({exc}).")
+            log(f"Warning: the reasons in {os.path.basename(p)} could not be read ({because(exc)}).")
     if reasons_from:
         try:
             save_reasons(reasons, reasons_file)
         except OSError as exc:
-            log(f"Warning: the reasons read could not be kept for later summaries ({exc}).")
+            log(f"Warning: the reasons read could not be kept for later summaries ({because(exc)}).")
     for g in groups:
         if g.kind == RETIME:
             line = cause_line([retime_cause(i, old.allow, new.allow) for i in g.items], name)
@@ -1216,7 +1217,7 @@ def _about(old: _Side, new: _Side, old_paths, new_paths, days, items, groups, sm
                       "after them."))
     for got, label in ((old, "old"), (new, "new")):
         if len(got.parts) > 1:
-            out.append(f"Date splits in the {label} timetable: {len(got.parts)} parts ("
+            out.append(f"Date splits in the {label} timetable: {plural(len(got.parts), 'part')} ("
                        + ", ".join(s.label() for s in got.parts) + "); only the main part is compared here. The "
                        "date splits report gives each part's changes.")
     sources = [w for w, on in (("TPRs", tprs), ("Section 4", s4), ("Live records", running is not None),

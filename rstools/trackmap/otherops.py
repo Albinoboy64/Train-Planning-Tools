@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Collection, List, Optional, Sequence, Tuple
 
+from rstools.plainerror import because
 from .route import Point, Route, from_plan_train, is_junction
 
 DRAWN = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")   # the other operators' files the map
@@ -133,7 +134,7 @@ def with_vpt_lines(trains: List[Route], vpt: str, day: int) -> Tuple[Optional[Tu
     try:
         return with_running_lines(trains, routes_on([vpt], day)), ""
     except OthersError as exc:
-        return None, f"The running-line VPT could not be read: {exc}"
+        return None, f"The running-line VPT could not be read: {because(exc)}"
 
 
 def operators_in(routes: Sequence[Route]) -> List[str]:

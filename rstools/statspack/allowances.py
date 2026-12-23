@@ -54,6 +54,13 @@ def allowances(lists: Dict[str, List[Dict[str, str]]]):
     return joins, {t: sorted(v) for t, v in ends.items()}
 
 
+def known() -> bool:
+    """Whether a compendium's allowances have been read on this PC (without them the report says nothing)."""
+    from rstools.crew import compendium
+    joins, ends = allowances(compendium.load())
+    return bool(joins or ends)
+
+
 def _passenger(headcode: str) -> bool:
     return headcode[:1] in ("1", "2", "9")
 

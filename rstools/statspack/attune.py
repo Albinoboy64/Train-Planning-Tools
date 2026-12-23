@@ -7,11 +7,13 @@ read; where versions overlap, STP is used before a draft, and a draft before LTP
 """
 from __future__ import annotations
 
+import os
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Set, Tuple, cast
 
+from rstools.plainerror import because
 from rstools import attune_xml as AX
 from rstools.attune_xml import secs
 from rstools.days import days_of_mask
@@ -95,9 +97,10 @@ def parse_attune_xml(path: str) -> AttuneData:
     try:
         return from_records(path, AX.records(path))
     except ET.ParseError as exc:
-        raise AttuneError(f"The XML file could not be read ({exc}). Check it is a complete Attune export.")
+        raise AttuneError(f"'{os.path.basename(path)}' could not be read as XML ({because(exc)}). Check it is a "
+                          "complete Attune export.")
     except OSError as exc:
-        raise AttuneError(f"The XML file could not be opened: {exc}")
+        raise AttuneError(f"'{os.path.basename(path)}' could not be opened: {because(exc)}")
 
 
 def from_records(path: str, records: Iterable[AX.Record]) -> AttuneData:
