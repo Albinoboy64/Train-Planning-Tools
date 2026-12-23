@@ -241,14 +241,17 @@ def xml_links(attune: Optional[AttuneData]) -> Tuple[Dict[Tuple[int, str], Tuple
     from rstools.berthing.stays import WEEK, next_note
     for ud in attune.unit_diagrams:
         covered |= ud.days
+    runs = {day: on_day(attune.unit_diagrams, day)[0] for day in covered}
+    best = {(day, ud.key) for day, uds in runs.items() for ud in uds}
     for day in sorted(covered):
         # the version each reader uses that day (on_day): STP over LTP, so an STP 'Stabld' never keeps the
         # replaced LTP plan's link; of a date split's parts, the one valid longest, as the TRENT diagrams are chosen
-        for ud in on_day(attune.unit_diagrams, day)[0]:
+        for ud in runs[day]:
             # one note per day code ('HE321 06:45MSX', 'HE321 05:45SO'): the soonest after `day`, as the berthing
             # chart reads them (18 Dec 2026: only the first was read, so Monday to Friday's was missed)
             first = next((n for n in ud.notes if _NEXT.match(n) or n.lower().startswith("stab")), "")
-            m, nday = next_note(ud.notes, day, WEEK)
+            # (a note whose diagram does not run on its day gives way, as on the berthing chart)
+            m, nday = next_note(ud.notes, day, WEEK, lambda d, k: (d, k) in best)
             if first.lower().startswith("stab") and not _NEXT.match(first):
                 stabled.add((day, ud.key))
             elif m is not None and nday is not None:
@@ -422,12 +425,12 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
             continue
         open_ends = [x for x in per_day[d] if (d, x.key) not in succ and not depot_road(x.end_loc)
                      and (d not in covered or (d, x.key) in stabled or (d, x.key) not in links)]
-        # first whole trains, by the siding or platform road they stable on and leave from the next day; then, with
-        # no road shown, a train that is the only one of its kind there
+        # first whole trains, by the siding or platform road they stable on and leave from the next day; then, where
+        # either shows no road, a train that is the only one of its kind there, among every train that ended there
         pairs = berth_match([x for x in open_ends if x.end_road],
-                            [y for y in per_day[later[0]] if (later[0], y.key) not in pred])
+                            [y for y in per_day[later[0]] if (later[0], y.key) not in pred], roads_only=True)
         ended, formed = {x.key for x, _y, _k in pairs}, {y.key for _x, y, _k in pairs}
-        pairs += berth_match([x for x in open_ends if not x.end_road and x.key not in ended],
+        pairs += berth_match([x for x in open_ends if x.key not in ended],
                              [y for y in per_day[later[0]] if (later[0], y.key) not in pred and y.key not in formed])
         for x, y, kind in pairs:
             # (5.0.21) the only train of its kind to stable there and the only one to leave the next day is a sure

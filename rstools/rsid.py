@@ -43,7 +43,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from rstools.naming import plural
+from rstools.naming import agree, plural
 
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
@@ -407,9 +407,29 @@ class Train:
         return self.first <= day <= self.last and day.weekday() in self.days
 
 
+class Trains(List[Train]):
+    """The trains of a file, and the rows left out or not placed on a day as a date or day code could not be read."""
+    def __init__(self) -> None:
+        super().__init__()
+        self.no_dates: List[str] = []           # (their refs: 'row 7')
+        self.no_days: List[str] = []
+
+
+def unread_words(found: Sequence[Train], where: str = "") -> List[str]:
+    """A warning for the rows of a file whose dates or day codes could not be read."""
+    out = []
+    for refs, what, then in ((getattr(found, "no_dates", []), "dates", "not checked"),
+                             (getattr(found, "no_days", []), "a day code", "not checked against other trains")):
+        if refs:
+            more = f" and {len(refs) - 5} more" if len(refs) > 5 else ""
+            out.append(f"Warning: {plural(len(refs), 'train')}{where} {agree(len(refs), 'has', 'have')} {what} the app "
+                       f"cannot read ({', '.join(refs[:5])}{more}), so {agree(len(refs), 'it is', 'they are')} {then}.")
+    return out
+
+
 def _date(text: str) -> Optional[_dt.date]:
-    text = (text or "").strip()
-    for fmt in ("%Y%m%d", "%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
+    text = re.sub(r"[ T]00:00(:00(\.0+)?)?$", "", (text or "").strip())
+    for fmt in ("%Y%m%d", "%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y", "%d-%b-%Y", "%d %b %Y", "%d-%b-%y"):
         try:
             return _dt.datetime.strptime(text, fmt).date()
         except ValueError:
@@ -452,10 +472,11 @@ def read_vpt(path: str) -> List[Train]:
         _top, heads, legs = vpt._records(path)
     except vpt.PrintError as exc:
         raise RsidError(str(exc))
-    out: List[Train] = []
+    out = Trains()
     for n, h in enumerate(heads, 1):
         first, last = _date(h[2]), _date(h[12])
         if first is None or last is None:
+            out.no_dates.append(f"train {n}")
             continue
         try:
             dep: Optional[int] = vpt._num(h[20], "time")
@@ -563,17 +584,22 @@ def read_list(path: str) -> List[Train]:
     def cell(row: List[str], role: str) -> str:
         i = col.get(role, -1)
         return str(row[i]).strip() if 0 <= i < len(row) else ""
-    out: List[Train] = []
+    out = Trains()
     for n, row in enumerate(rows[1:], 2):
         train = cell(row, "train")
+        if not train:
+            continue
         first, last = _date(cell(row, "first")), _date(cell(row, "last"))
-        if not train or first is None or last is None:
+        if first is None or last is None:
+            out.no_dates.append(f"row {n}")
             continue
         if min(week) >= 0:
             days = frozenset(d for d, i in enumerate(week) if i < len(row) and str(row[i]).strip().lower()
                              in ("y", "yes", "1", "true"))
         else:
             days = _days(cell(row, "days"))
+        if not days:
+            out.no_days.append(f"row {n}")
         full = cell(row, "full").upper().replace(" ", "")
         number = cell(row, "number")
         if re.fullmatch(r"[A-Z]{2}\d{6}", full):
@@ -1146,7 +1172,8 @@ def _fits_days(r: Range, days: frozenset) -> bool:
 def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int, Before],
             ctx: Context) -> Dict[int, str]:
     """An RSID for each passenger train with none (or one not valid), by id: the earlier timetable's when the train
-    matches one there; for a new STP train the next free number of its brand's STP range; else the first service
+    matches one there and no other train uses it on those days; else the one the same journey has on other days (or
+    its other portion has); for a new STP train the next free number of its brand's STP range; else the first service
     group whose stations hold both its ends and whose days fit, at its departure's time band, odd or even as its
     headcode, moved on two at a time past numbers its brand already uses."""
     need = {id(i.train) for i in issues if i.kind in ("No RSID", "Not valid")}
@@ -1155,13 +1182,43 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
         if t.number.isdecimal() and id(t) not in need:
             used[t.brand].add(int(t.number))
     out: Dict[int, str] = {}
-    for t in _ordered(trains):
+    holders: Dict[Tuple[str, int], List[Train]] = defaultdict(list)
+    journeys: Dict[Tuple[str, str, str, str], List[Tuple[Train, int]]] = defaultdict(list)
+
+    def take(t: Train, n: int) -> None:
+        used[t.brand].add(n)
+        holders[(t.brand, n)].append(t)
+        journeys[(t.brand, t.headcode, t.origin, t.dest)].append((t, n))
+
+    def pair(a: Train, b: Train) -> bool:
+        return {a.portion, b.portion} == {"1", "2"}
+    for t in trains:
+        if id(t) not in need and t.number.isdecimal() and t.plan != "C":
+            take(t, int(t.number))
+    left = []
+    for t in _ordered(trains):                          # (the earlier timetable's numbers first: they are kept)
         if id(t) not in need or t.brand not in BRANDS:
             continue
-        portion = PORTION_CODE.get(t.portion, "00")
         was = matched.get(id(t))
-        if was is not None and was.train.number.isdecimal():
-            out[id(t)] = f"{t.brand}{was.train.number}{portion}"
+        n = int(was.train.number) if was is not None and was.train.number.isdecimal() else None
+        if n is None or any(_overlap(o, t) and not pair(o, t) for o in holders[(t.brand, n)]):
+            left.append(t)
+            continue
+        take(t, n)
+        out[id(t)] = f"{t.brand}{n:04d}{PORTION_CODE.get(t.portion, '00')}"
+    for t in left:
+        portion = PORTION_CODE.get(t.portion, "00")
+        same = None
+        for o, m in journeys[(t.brand, t.headcode, t.origin, t.dest)]:
+            r = range_of(m, t.brand)
+            if o.ltp == t.ltp and (r is None or _fits_days(r, t.days)) and (pair(o, t) or not _overlap(o, t)) \
+                    and o.dep is not None and t.dep is not None and abs(o.dep - t.dep) <= NEAR \
+                    and not any(_overlap(x, t) and not pair(x, t) for x in holders[(t.brand, m)]):
+                same = m
+                break
+        if same is not None:
+            take(t, same)
+            out[id(t)] = f"{t.brand}{same:04d}{portion}"
             continue
         odd = t.headcode[-1:].isdecimal() and int(t.headcode[-1]) % 2 == 1
         if t.ltp:
@@ -1185,7 +1242,7 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
             start = lo + int(odd)
         n = _free(start, lo, hi, used[t.brand])
         if n is not None:
-            used[t.brand].add(n)
+            take(t, n)
             out[id(t)] = f"{t.brand}{n:04d}{portion}"
     return out
 
@@ -1357,9 +1414,11 @@ def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Lo
     progress(0.05, "Reading the trains...")
     trains = read(path)
     if not trains:
-        raise RsidError(f"No trains were found in '{os.path.basename(path)}'.")
+        why = unread_words(trains)
+        raise RsidError(f"No trains were found in '{os.path.basename(path)}'."
+                        + (" " + why[0].removeprefix("Warning: ") if why else ""))
     before = read(earlier) if earlier else []
-    warnings: List[str] = []
+    warnings: List[str] = unread_words(trains) + unread_words(before, " in the earlier timetable")
     unknown, other = _brands(trains)
     _brands(before)
     if unknown:

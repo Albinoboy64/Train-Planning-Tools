@@ -401,3 +401,36 @@ def test_the_register_has_one_row_per_rsid_with_what_it_was(tmp_path):
     assert [(r[0], r[3], r[4], r[10], r[11]) for r in rows] == [
         ("SN020200", "1A02BS, 1A02BT", "SuX", 2, "Was 0200"), ("SN020300", "1A04BS", "SX", 1, "New"),
         ("SN061801", "1C04BS", "SX", 1, "New")]
+
+
+def suggested(tmp_path, rows, earlier=()):
+    trains = rsid.read(write_csv(tmp_path / "now.csv", rows))
+    before = rsid.read(write_csv(tmp_path / "before.csv", list(earlier))) if earlier else []
+    rsid._brands(trains)
+    rsid._brands(before)
+    ctx = rsid.Context(rsid.groups(str(tmp_path)), rsid.Places())
+    got = rsid.suggest(trains, rsid.check(trains, before, ctx), rsid.match_earlier(trains, before, ctx), ctx)
+    return {t.train: got.get(id(t), "") for t in trains}
+
+
+def test_audit5_a_suggested_rsid_is_one_journeys_on_every_day_and_no_other_trains(tmp_path):
+    """STK-17: a journey's SX and SO trains were offered different numbers, and a number kept from the earlier
+    timetable was offered to another train as well."""
+    got = suggested(tmp_path, [row("", "1A02BS", "SX", "06:00"), row("", "1A02BT", "SO", "06:00", uid="P2")])
+    assert got["1A02BS"] and got["1A02BS"] == got["1A02BT"]
+    first = got["1A02BS"]
+    got = suggested(tmp_path, [row("", "1A02BS", "SX", "06:00"), row("", "1C12BS", "SX", "09:00")],
+                    [row(first, "1C12BS", "SX", "09:00")])
+    assert got["1C12BS"] == first and got["1A02BS"] not in ("", first)
+
+
+def test_audit5_rows_with_dates_or_days_that_cannot_be_read_are_said(tmp_path):
+    """STK-13: they were dropped and nothing said so, and the file passed."""
+    rows = [row("SN020200", "1A02BS", "SX", "06:00"), dict(row("SN020400", "1A04BS", "SX", "06:30"), From="week 1"),
+            dict(row("SN020600", "1A06BS", "SX", "07:00"), From="2026-12-14 00:00:00", To="14 May 2027"),
+            dict(row("SN020800", "1A08BS", "SX", "07:30"), Days="??")]
+    done = rsid.run(write_csv(tmp_path / "now.csv", rows), "", str(tmp_path), "out", where=str(tmp_path))
+    assert done.warnings[:2] == [
+        "Warning: 1 train has dates the app cannot read (row 3), so it is not checked.",
+        "Warning: 1 train has a day code the app cannot read (row 5), so it is not checked against other trains."]
+    assert [t.train for t in rsid.read(str(tmp_path / "now.csv"))] == ["1A02BS", "1A06BS", "1A08BS"]

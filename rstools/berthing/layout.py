@@ -5,6 +5,7 @@ What the old charts carry but no longer need is left behind: the counting sectio
 '*4 377*' rows and their COUNTIF formulas), stray columns beyond the 16 days and broken formatting."""
 from __future__ import annotations
 
+import datetime as _dt
 import os
 import re
 from dataclasses import dataclass, field
@@ -198,10 +199,26 @@ def _rgb(color) -> str:
     return ""
 
 
+def _typed(value) -> str:
+    """The text a planner typed in a cell Excel made a date or time of: '10/12' became 10 December, '06:30' a time."""
+    if isinstance(value, _dt.datetime) and value.year > 1900 and not (value.hour or value.minute):
+        value = value.date()
+    if isinstance(value, _dt.datetime):
+        return f"{value:%H:%M}" if value.year <= 1900 else f"{value:%d/%m/%Y %H:%M}"
+    if isinstance(value, _dt.date):
+        return f"{value:%d/%m}"
+    if isinstance(value, _dt.timedelta):
+        minutes = int(value.total_seconds()) // 60
+        return f"{minutes // 60:02d}:{minutes % 60:02d}"
+    return f"{value:%H:%M}"
+
+
 def _cell(c) -> Cell:
     fill = _rgb(c.fill.fgColor) if c.fill is not None and c.fill.fill_type == "solid" else ""
     colour = _rgb(c.font.color) if c.font is not None else ""
     value, words, shade = c.value, None, ""
+    if isinstance(value, (_dt.date, _dt.time, _dt.timedelta)):
+        value = _typed(value)
     if value is not None and not isinstance(value, (str, int, float)):     # rich text: a highlight's marked words
         value, words, shade = _marked(value)
     out = Cell(_text(value), "" if colour == "000000" else colour, bool(c.font.b), "" if fill == "FFFFFF" else fill,

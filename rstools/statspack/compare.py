@@ -94,11 +94,19 @@ def is_mileage(header: str) -> bool:
 
 
 def _keyed(t: Optional[Table], kc: List[int]) -> Dict[tuple, int]:
-    """{row key: row index}: a row's key columns, numbered when the same key comes again."""
+    """{row key: row index}: a row's key columns, numbered when the same key comes again. Diagram Summary has a
+    total under each fleet: each is keyed with its fleet, so a fleet added or taken out moves no other's total."""
     out: Dict[tuple, int] = {}
     seen: Dict[tuple, int] = defaultdict(int)
+    first = (kc[1] if t.has_day else kc[0]) if t is not None and t.name == "Diagram Summary" else -1
+    group = None
     for i, r in enumerate(t.rows if t is not None else []):
         k = tuple(norm_value(r.cells[c]) if c < len(r.cells) else None for c in kc)
+        if 0 <= first < len(r.cells):
+            if r.cells[first] == "Total":
+                k += (group,)
+            else:
+                group = norm_value(r.cells[first])
         seen[k] += 1
         out[k + (seen[k],)] = i
     return out

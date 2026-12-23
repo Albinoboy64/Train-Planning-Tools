@@ -135,7 +135,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                        calendar=o.berth_calendar, colour_key=o.berth_colour_key,
                                        maint=o.berth_maint, rows=o.berth_box_rows,
                                        depots_done=o.berth_depots_done)
-            res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks) if o.berth_split_files
+            res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks,
+                                    files[2] if op == "SNGX" else "") if o.berth_split_files
                    else chart())
         elif mode == "berth_dated":
             from rstools.berthing import dated
@@ -400,14 +401,14 @@ def road_ends(xmls: List[str], q) -> None:
         q.put(("road_ends", None, errorlog.describe(exc)))
 
 
-def date_splits(xmls: List[str], q, operator: str = "", short_weeks: bool = False) -> None:
+def date_splits(xmls: List[str], q, operator: str = "", short_weeks: bool = False, layout_path: str = "") -> None:
     """The XML(s)' date splits (for Name the date splits...): 'date_splits' ((spans, what each changes) or None,
-    problem). `operator`: for its berthing chart (only the diagrams the chart shows count); short weeks only with
-    `short_weeks` (Show short weeks and small splits)."""
+    problem). `operator`: for its berthing chart (only the diagrams the chart shows count, `layout_path` the chart
+    chosen as its layout); short weeks only with `short_weeks` (Show short weeks and small splits)."""
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     try:
-        q.put(("date_splits", engine.describe_date_splits(xmls, operator, short_weeks), ""))
+        q.put(("date_splits", engine.describe_date_splits(xmls, operator, short_weeks, layout_path), ""))
     except BerthingError as exc:
         q.put(("date_splits", None, str(exc)))
     except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again

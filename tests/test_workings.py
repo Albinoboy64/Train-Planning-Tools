@@ -500,3 +500,33 @@ def test_the_next_day_mark_is_read_after_a_one_digit_hour(text, minutes):
     """Berthing in platform workings took '+1' only after a two-digit hour, so '5.34+1' lost its next day."""
     from cwn_compare import workings_berthing as WB
     assert WB._minutes(text) == minutes
+
+
+def edited(tmp_path, edit):
+    src = wf.make(str(tmp_path / "e.xlsx"), "victoria", edit=edit)
+    notes = []
+    return section(wb.add_berthing(src, (), str(tmp_path), "", notes.append).chart, "MO"), notes
+
+
+def test_audit5_a_siding_move_after_midnight_comes_after_the_evenings(tmp_path):
+    """STK-10: a unit in at 22+00 and out at 00+30 was counted out before it came in, so the siding never emptied."""
+    def edit(day, rows):
+        return rows if day != "MO" else rows + [
+            wf.r(id="5Z01", time="22+00", plat="12", dest="Victoria C.H.S.", cars="4", unit="455", dep="21.00",
+                 frm="Epsom", due="21.40", in_id="2Z00"),
+            wf.r(id="5Z02", time="00+40", plat="12", dest="Selhurst Depot", cars="4", unit="455", dep="00+30",
+                 frm="Victoria C.H.S.", due="00+34", in_id="5Z03")]
+    got, notes = edited(tmp_path, edit)
+    assert not any("455" in text for text in got.values())
+
+
+def test_audit5_a_berth_note_and_its_empty_train_are_one_unit(tmp_path):
+    """STK-11: a note of 05.05 and a train of 05+05 were taken for two units (16 cars for 8)."""
+    def edit(day, rows):
+        for r in rows:
+            if r.get("id") == "1W92":
+                r["time"], r["id"] = "05+05", "5W92"
+        return rows
+    got, notes = edited(tmp_path, edit)
+    assert got["Platform 14"] == "8 387 for 05 05 TO"
+    assert not [n for n in notes if "Monday platform 14" in n]

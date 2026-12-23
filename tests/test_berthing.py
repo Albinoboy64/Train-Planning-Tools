@@ -1718,3 +1718,74 @@ def test_audit5_a_round_shows_the_part_the_chart_was_made_with(tmp_path, monkeyp
         return [[c.value for c in row] for row in ws.iter_rows(min_row=3)]
     assert any("02+10" in str(c) for row in cells(first.chart) for c in row)
     assert cells(round_.chart) == cells(first.chart)
+
+
+def test_audit5_a_detach_missing_in_the_day_does_not_fill_the_nights_cell(tmp_path):
+    """STK-20: a unit with no DETACH at platform 1 at 11:00 had its cell on platform 7 that night filled for it."""
+    from rstools.berthing import activities as A
+    trains = [train("1A01BS", "1", [("VIC", "09:00:00", "BRGHTN", "10:00:00", "", "1")]),
+              train("2B02BS", "2", [("BRGHTN", "11:00:00", "HOVE", "11:05:00", "1", "")]),
+              train("5C03BS", "3", [("HOVE", "22:50:00", "BRGHTN", "23:00:00", "", "7")]),
+              train("1D04BS", "4", [("BRGHTN", "05:22:00", "VIC", "06:30:00", "7", "")]),
+              train("1E05BS", "5", [("BRGHTN", "12:00:00", "VIC", "13:00:00", "1", "")])]
+    together = [("VIC", "09:00:00", "BRGHTN", "10:00:00", "1A01BS", "1", [7, 8])]
+    diagrams = [diagram(7, "377/4", [*together, ("BRGHTN", "11:00:00", "HOVE", "11:05:00", "2B02BS", "2", []),
+                                     ("HOVE", "22:50:00", "BRGHTN", "23:00:00", "5C03BS", "3", [])], "BI70 05:22",
+                        act="STABLD"),
+                diagram(70, "377/4", [("BRGHTN", "05:22:00", "VIC", "06:30:00", "1D04BS", "4", [])], "Stabld",
+                        act="STABLD"),
+                diagram(8, "377/4", [*together, ("BRGHTN", "12:00:00", "VIC", "13:00:00", "1E05BS", "5", [])],
+                        "Stabld", act="STABLD")]
+    path = tmp_path / "p.xml"
+    path.write_text(xml(trains, diagrams), encoding="utf-8")
+    from rstools.berthing import engine
+    _xmls, berthing = engine._stays([str(path)], lambda m: None)
+    engine._mark_activities(_xmls, None, berthing, {A.DETACH: "FFC000"})
+    night = [s for s in berthing.stays if s.unit == "BI7"]
+    assert night and all(s.marks == ("", "") for s in night)
+
+
+def test_audit5_an_stp_file_dated_past_the_ltps_end_makes_no_date_split(tmp_path):
+    """STK-23: the weeks after the LTP's end counted as a part of the timetable with no diagrams."""
+    from rstools.berthing import engine
+    paths = []
+    for name, plan, start, end in (("l", "L", "2026-12-13", "2027-05-15"), ("s", "S", "2027-05-01", "2027-06-12")):
+        path = tmp_path / f"{name}.xml"
+        text = xml(*base_plan(plan=plan), start=start, end=end).replace('type="L"', f'type="{plan}"')
+        path.write_text(text.replace("<unitDiagram ", f'<unitDiagram startdate="{start}" enddate="{end}" '),
+                        encoding="utf-8")
+        paths.append(str(path))
+    assert len(engine.date_spans([engine.read_xml(p, i) for i, p in enumerate(paths)])) == 1
+
+
+def test_audit5_saving_each_part_finds_them_with_the_chart_chosen_as_its_layout(tmp_path, monkeypatch):
+    """STK-18: the parts were found from the built-in layout, the chart made from the chosen one, and it stopped."""
+    from rstools.berthing import engine
+    path = tmp_path / "p.xml"
+    path.write_text(xml(*base_plan()), encoding="utf-8")
+    seen = []
+    real = engine.on_chart
+    monkeypatch.setattr(engine, "on_chart", lambda x, op, layout, table: (seen.append(layout), real(x, op, layout,
+                                                                                                   table))[1])
+    make_chart(tmp_path / "mine.xlsx")
+    engine.each_part([str(path)], lambda part: engine.Result("c.xlsx", "", "", [], []), "SNGX",
+                     layout_path=str(tmp_path / "mine.xlsx"))
+    assert "Lovers Walk" not in [s.name for s in seen[0].sheets] and len(seen[0].sheets) < 5
+
+
+def test_audit5_an_xml_with_no_dates_makes_a_splits_report_with_its_crew_tab(tmp_path):
+    from rstools.berthing import splitcheck
+    path = tmp_path / "p.xml"
+    path.write_text(xml(*base_plan(), start="", end=""), encoding="utf-8")
+    assert os.path.exists(splitcheck.check([str(path)], str(tmp_path), "r", tabs=["crew"]).chart)
+
+
+def test_audit5_a_chart_with_a_cell_excel_made_a_date_is_read():
+    """STK-24: '10/12' typed in a day column becomes 10 December in Excel, and the chart could not be read."""
+    import datetime as dt
+    from rstools.berthing.layout import _cell
+    ws = openpyxl.Workbook().active
+    for value, text in ((dt.datetime(2026, 12, 10), "10/12"), (dt.time(6, 30), "06:30"),
+                        (dt.timedelta(hours=25), "25:00")):
+        ws["A1"] = value
+        assert _cell(ws["A1"]).text == text

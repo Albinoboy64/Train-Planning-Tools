@@ -248,7 +248,7 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
         for title, heads, rows_, widths, heading, note in splitcrew.sheets(parts, crew):
             add_sheet(wb, title, heads, rows_, widths, heading=heading, note=note)
         wb["Summary"].append(["Crew prints", splitcrew.summary(crew)])
-    if crew is not None:
+    if crew is not None and spans:              # (none when the XML gives no dates)
         (title, heads, rows_, widths, heading, note), said = splitcrew.split_sheet(
             crew, spans[0].start.isoformat(), spans[-1].end.isoformat())
         add_sheet(wb, title, heads, rows_, widths, heading=heading, note=note)

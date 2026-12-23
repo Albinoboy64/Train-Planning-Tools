@@ -230,6 +230,21 @@ def _int(value) -> Optional[int]:
         return None
 
 
+def _date(value) -> Optional[_dt.date]:
+    """A Date cell: a date, or one held as text (dd/mm/yyyy or yyyy-mm-dd, with or without a time)."""
+    if isinstance(value, _dt.datetime):
+        return value.date()
+    if isinstance(value, _dt.date):
+        return value
+    text = str(value or "").strip().split(" ")[0].split("T")[0]
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%b-%Y"):
+        try:
+            return _dt.datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 def _merge(rows: List[Tuple[int, Count]], book: Loadings) -> Tuple[int, Count]:
     """One train's portions, each counted on a row of its own at the same station and time, added together (see the
     module notes). The portion with the most units comes first in the formation."""
@@ -258,6 +273,8 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
     most = limits.get("LOADINGS_MAX_ROWS")
     raw: Dict[tuple, List[Tuple[int, Count]]] = defaultdict(list)
     found = False
+    undated = 0
+    before = book.rows
     try:
         for ws in wb.worksheets:
             rows = ws.iter_rows(values_only=True)
@@ -267,6 +284,8 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
             ix = {str(h).strip(): i for i, h in enumerate(head) if h is not None}
             if any(k not in ix for k in NEEDED):
                 continue
+            # (the same rows on another sheet are the same counts, not more portions)
+            elsewhere = {(k, c) for k, ones in raw.items() for _s, c in ones} if found else set()
             found = True
             from rstools import formats
             formats.missing(path, "columns", [k for k in (SEATS, STANDING, FIRST) if k not in ix],
@@ -284,7 +303,7 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
                     continue
                 code = str(r[i_code] or "").strip().upper()
                 crs = str(r[i_crs] or "").strip().upper()
-                day = r[i_date]
+                date = _date(r[i_date])
                 load = _int(r[i_load])
                 when = r[i_time]
                 secs: Optional[int]
@@ -293,18 +312,23 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
                 else:
                     hhmm = cell_hhmm(when)
                     secs = plain_secs(hhmm) if hhmm else None
-                if len(code) != 4 or len(crs) != 3 or not isinstance(day, _dt.datetime) or load is None or \
-                        load < 0 or secs is None:
+                if len(code) != 4 or len(crs) != 3 or load is None or load < 0 or secs is None:
+                    continue
+                if date is None:
+                    undated += 1
                     continue
                 book.rows += 1
                 if book.rows > most:
                     raise LoadingsError(f"{name} has more rows than any real loading file (the limit is {most:,} "
                                         f"rows), so it was not read. If it is genuine, raise "
                                         f"'{limits.label('LOADINGS_MAX_ROWS')}' in Settings > File limits.")
-                date = day.date()
                 cap = sum(_int(r[i]) or 0 for i in i_caps)
                 form = formation_diagrammed(str(r[i_form] or "").strip())     # (377/1s as 377/4s)
-                raw[(code, date, crs, secs)].append((secs, Count(date, load, form, cap)))
+                key, one = (code, date, crs, secs), Count(date, load, form, cap)
+                if (key, one) in elsewhere:
+                    book.rows -= 1
+                    continue
+                raw[key].append((secs, one))
                 if crs not in book.names and i_name is not None:
                     station = str(r[i_name] or "").strip()
                     if station:
@@ -316,6 +340,9 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
     if not found:
         raise LoadingsError(f"{name} is not GTR's passenger loading file: no sheet has the columns "
                             f"{', '.join(NEEDED)}. Choose the workbook from the Rail Data Marketplace.")
+    if undated and book.rows == before:
+        raise LoadingsError(f"{name} has no dates the app can read: its {DATE} column should hold dates, e.g. "
+                            "14/12/2026.")
     for (code, date, crs, _secs), rows_at in raw.items():
         book.counts.setdefault((code, date.weekday(), crs), []).append(
             rows_at[0] if len(rows_at) == 1 else _merge(rows_at, book))

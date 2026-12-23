@@ -154,7 +154,7 @@ def _mark_activities(xmls, keep, berthing, colours: dict, checker=None, depots_d
     kind_names = {**A.KIND_NAMES, **R.RULE_NAMES}
     first: dict = {}
     for m in sorted(found, key=lambda m: order.index(m.kind)):
-        if colours.get(m.kind):
+        if colours.get(m.kind) and not m.midday:    # (one in the middle of its day is not at its berth's cell)
             for at in m.at:
                 first.setdefault((at, m.ends, m.loc), m)
     shown = []
@@ -234,7 +234,8 @@ def date_spans(xmls) -> list:
     """Every part of the XML(s)' timetable where the LTP diagrams differ (rstools.datesplit): one Span when none
     do. STP versions (an STP export attached) make none (_long_term). A run shows shown_parts."""
     from rstools import datesplit as DS
-    first, last = (DS.parse(t) for t in _span(xmls))
+    # (an STP export dated past the LTP's end is no part of its own)
+    first, last = (DS.parse(t) for t in _span([x for x in xmls if any(map(_long_term, x.diagrams))] or xmls))
     if first is None or last is None:
         return []
     return DS.spans(_items(xmls), first, last)
@@ -402,16 +403,18 @@ def next_day_summary(total: int, differ: int, check: int) -> str:
     return f"{plural(total, 'next-day working')} listed" + (f": {details}." if details else ".")
 
 
-def describe_date_splits(xml_paths: Sequence[str], operator: str = "",
-                         short_weeks: bool = False) -> Tuple[list, dict]:
+def describe_date_splits(xml_paths: Sequence[str], operator: str = "", short_weeks: bool = False,
+                         layout_path: str = "") -> Tuple[list, dict]:
     """The date splits of an XML (or LTP and STP XMLs) and what each changes (split_details), for Name the date
-    splits... `operator`: for its berthing chart, only the diagrams the chart shows count (on_chart). Short weeks
-    (datesplit.short_weeks) are left out unless `short_weeks`, as the runs leave them out."""
+    splits... `operator`: for its berthing chart, only the diagrams the chart shows count (on_chart), with
+    `layout_path` the chart chosen as its layout. Short weeks (datesplit.short_weeks) are left out unless
+    `short_weeks`, as the runs leave them out."""
     _check_paths(list(xml_paths), "Attune XML")
     xmls = [read_xml(p, i) for i, p in enumerate(xml_paths)]
     if operator:
         from . import sets
-        xmls = on_chart(xmls, operator.upper(), sets.base_layout(operator.upper()), _table())
+        layout = read_chart(layout_path, load_locations()) if layout_path else sets.base_layout(operator.upper())
+        xmls = on_chart(xmls, operator.upper(), layout, _table())
     spans = shown_parts(xmls, short_weeks)[0]
     return spans, split_details(xmls, spans, part_kinds(xmls) if short_weeks else None)
 
@@ -758,19 +761,20 @@ def _part_note(span) -> str:
             "and for a diagram with none then, the nearest part's.")
 
 
-def part_dates(xml_paths: Sequence[str], operator: str = "", short_weeks: bool = False) -> List[str]:
+def part_dates(xml_paths: Sequence[str], operator: str = "", short_weeks: bool = False,
+               layout_path: str = "") -> List[str]:
     """The dates (Span.dates()) of the parts of the XML(s)' date splits, for saving each as its own file
     (each_part): short weeks only with `short_weeks`; for a berthing chart (`operator`) only its own diagrams count
-    (on_chart)."""
-    return [s.dates() for s in describe_date_splits(xml_paths, operator, short_weeks)[0]]
+    (on_chart, with `layout_path` its layout)."""
+    return [s.dates() for s in describe_date_splits(xml_paths, operator, short_weeks, layout_path)[0]]
 
 
 def each_part(xml_paths: Sequence[str], run: Callable[[str], Result], operator: str = "",
-              log: Log = lambda m: None, short_weeks: bool = False) -> Result:
+              log: Log = lambda m: None, short_weeks: bool = False, layout_path: str = "") -> Result:
     """`run` once for each part of the date splits (its dates), each saved as its own file: one Result for them
     all (the first file's path; the others are in the same folder and named in the summary). Without a date
     split, `run` once for the whole timetable."""
-    parts = part_dates(xml_paths, operator, short_weeks)
+    parts = part_dates(xml_paths, operator, short_weeks, layout_path)
     if len(parts) < 2:
         res = run("")
         one = "The XML has no date splits, so one file was saved for the whole timetable."

@@ -1842,3 +1842,51 @@ def test_audit5_a_list_that_cannot_be_read_is_never_written_over(tmp_path, monke
     depots.write_text("TIPLOC,Shed\nXYZ123,My depot\n", encoding="utf-8")
     was = depots.read_bytes()
     assert not upgrade_user_depots(str(depots)) and depots.read_bytes() == was
+
+
+def test_audit5_a_note_for_a_diagram_that_does_not_run_gives_way_to_the_one_that_does():
+    """STK-16: the unit reports took a next-day note whose diagram does not run that day."""
+    from rstools.statspack.attune import AttuneData, UnitDiagram
+    from rstools.statspack.units import xml_links
+    x = AttuneData(path="x", plan="", start="", end="", locations={}, trains={}, diagram_days=set(), warnings=[],
+                   unit_diagrams=[UnitDiagram("BI", "1", {0}, ["BI7 05+00TO", "BI8 05+30TO"]),
+                                  UnitDiagram("BI", "8", {1}, ["Stabld"]), UnitDiagram("BI", "7", {2}, ["Stabld"])])
+    assert xml_links(x)[0][(0, "BI1")] == (1, "BI8")
+
+
+def test_audit5_a_fleet_added_changes_no_other_fleets_total():
+    """STK-9: Diagram Summary's totals were matched by their place, so one new fleet changed every other total."""
+    from rstools.statspack.compare import diff_table, headers_of
+    from rstools.statspack.stats import Row, Table
+
+    def table(fleets, day=None):
+        lead = [day] if day else []
+        rows = []
+        for f, miles in fleets:
+            rows.append(Row(lead + [f, "BI", "1", "BRGHTN", "Brighton", None, "VIC", "Victoria", None, miles, None,
+                                    1.0, None, None]))
+            rows.append(Row(lead + ["Total"] + [None] * 8 + [miles, None, 1.0, None, None], "total"))
+        return Table("Diagram Summary", rows, key_cols=3 + bool(day), has_day=bool(day))
+    for day in (None, "Monday"):
+        old, new = table([("377/4", 5.0), ("700/0", 7.0)], day), table([("313/2", 3.0), ("377/4", 5.0), ("700/0", 7.0)],
+                                                                       day)
+        marks, removed, diffs = diff_table(old, new, headers_of(new))
+        assert len(diffs) == 2                          # (the new fleet's row and its total)
+        assert {k[0] for k in marks} == {0, 1} and not removed
+
+
+def test_audit5_mileage_by_date_counts_only_the_diagrams_of_the_fleets_chosen():
+    """STK-22: its diagram counts took every operator's and fleet's, though its miles did not."""
+    import dataclasses
+
+    import openpyxl
+    from rstools.statspack.engine import period_mileage
+    with tempfile.TemporaryDirectory() as d:
+        plan = setup_plan(d)
+        got = {}
+        for name, fleets in (("all", None), ("one", {"377/4"})):
+            chosen = dataclasses.replace(opts(d, [0]), fleets=fleets)
+            files, _w, _s = period_mileage(plan, chosen, "custom", name, start="14/12/2026", end="14/12/2026")
+            got[name] = [r for r in openpyxl.load_workbook(files[0])["Mileage by Date"].iter_rows(
+                min_row=4, values_only=True) if hasattr(r[0], "date")][0][2]
+        assert got == {"all": 2, "one": 1}

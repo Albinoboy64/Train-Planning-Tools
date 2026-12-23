@@ -8,7 +8,7 @@ from __future__ import annotations
 import calendar
 import datetime as _dt
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import raildate
 from rstools.days import DAY_NAMES, DAYS
@@ -188,7 +188,7 @@ def build(trent: TrentData, attune, operators, fleets, period: Period, info: dic
     """(the mileage tabs added up over the period, the Mileage by Date tab, warnings)."""
     fleet = FleetTable.load()
     warnings: List[str] = [fleet.warning] if fleet.warning else []
-    cache: Dict[tuple, Optional[List[Table]]] = {}
+    cache: Dict[tuple, Tuple[Optional[List[Table]], Set[str]]] = {}
     per_date: List[Tuple[str, List[Table]]] = []
     date_rows: List[Row] = []
     xml_days = attune.days() if attune is not None else set()
@@ -200,16 +200,18 @@ def build(trent: TrentData, attune, operators, fleets, period: Period, info: dic
         key = (date.weekday(), tuple(sorted(id(d) for d in running)))
         if key not in cache:
             tabs: Optional[List[Table]] = None
+            ran: Set[str] = set()
             if running:
                 day_trent = TrentData(trent.path, running, [], trent.layout)
                 model = build_day(day_trent, attune, fleet, date.weekday(), operators, fleets,
                                   report_missing=date.weekday() in xml_days)
                 warnings += [f"{DAY_NAMES[date.weekday()]} ({date:%d/%m/%Y}): {w}" for w in model.warnings
                              if "not found in the XML" in w]
+                ran = {d.key for d in model.diagrams}
                 if model.diagrams:
                     tabs = [t for t in build_tables(model, info) if t.name in MILEAGE_TABS or t.name == "Glossary"]
-            cache[key] = tabs
-        tabs = cache[key]
+            cache[key] = tabs, ran
+        tabs, ran = cache[key]
         day = DAYS[date.weekday()]
         if tabs is None:
             empty.append(date)
@@ -219,8 +221,9 @@ def build(trent: TrentData, attune, operators, fleets, period: Period, info: dic
         by = {t.name: t for t in tabs}
         unit = _total(by["Mileage by Unit"]) or [None] * 4
         veh = _total(by["Vehicle Mileage by Service Code"]) or [None] * 4
-        stp = sum(1 for d in running if d.plan.upper() != "LTP")
-        diagrams = len({d.key for d in running})
+        # (of the operators and fleets chosen, as the miles are)
+        stp = sum(1 for d in running if d.plan.upper() != "LTP" and d.key in ran)
+        diagrams = len(ran)
         date_rows.append(Row([date, day, diagrams, stp, unit[1], unit[2], unit[3], veh[3]]))
     if not per_date:
         raise PeriodError("No diagrams run in the period for the selected operators and fleets.")

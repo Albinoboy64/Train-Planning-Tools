@@ -273,3 +273,14 @@ def test_stage14_the_command_line_takes_the_chart_options_with_a_period(tmp_path
     with pytest.raises(SystemExit):
         app.berthing_cli(["--xml", plan, "--period", "2027-01-08", "--colour-key", "--out", str(tmp_path)])
     assert "--colour-key cannot be used with --period" in capsys.readouterr().err
+
+
+def test_audit5_the_note_names_a_timetable_change_in_date_order(tmp_path):
+    """STK-19: the timetables were put in order by name, so December 2026 to May 2027 could read backwards."""
+    old = _write(tmp_path / "a.xml", xml(*base_plan(), start="2026-05-17", end="2026-12-12"))
+    new = _write(tmp_path / "b.xml", xml(*base_plan(), start="2026-12-13", end="2027-05-15"))
+    later = _write(tmp_path / "c.xml", xml(*base_plan(), start="2027-05-16", end="2027-12-11"))
+    for files, first, words in (([old, new], D(2026, 12, 10), "May 2026 to December 2026"),
+                                ([later, new], D(2027, 5, 13), "December 2026 to May 2027")):
+        res = dated.generate(files, first, first + dt.timedelta(days=5), out_dir=str(tmp_path), name="x")
+        assert any(words in n for n in [*res.warnings, *res.notes]), (res.warnings, res.notes)

@@ -204,3 +204,19 @@ def test_a_corpus_file_that_unpacks_past_the_limit_is_refused(tmp_path, monkeypa
         L.from_corpus(str(path))
     monkeypatch.setattr(limits, "get", real)
     assert L.from_corpus(str(path)) == {"BTN": ["BRGHTN"]}
+
+
+def test_audit5_dates_held_as_text_are_read_and_a_second_sheet_of_the_same_rows_is_not_added():
+    """STK-21: a Date column of text read no rows and said nothing; the same rows on two sheets counted twice."""
+    with tempfile.TemporaryDirectory() as d:
+        text = [r[:2] + [f"{r[2]:%d/%m/%Y}"] + r[3:] for r in ROWS]
+        plain = L.read_file(write_book(os.path.join(d, "a.xlsx")))
+        assert L.read_file(write_book(os.path.join(d, "b.xlsx"), text)).counts == plain.counts
+        twice = os.path.join(d, "c.xlsx")
+        wb = openpyxl.load_workbook(write_book(twice))
+        wb.copy_worksheet(wb.worksheets[0])
+        wb.save(twice)
+        got = L.read_file(twice)
+        assert (got.counts, got.rows) == (plain.counts, plain.rows)
+        with pytest.raises(L.LoadingsError, match="no dates the app can read"):
+            L.read_file(write_book(os.path.join(d, "e.xlsx"), [r[:2] + ["week 3"] + r[3:] for r in ROWS]))

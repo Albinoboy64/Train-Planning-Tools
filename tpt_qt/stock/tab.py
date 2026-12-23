@@ -1609,7 +1609,9 @@ class StockTab(RunPage, QWidget):
         set_enabled(self.name_splits, False, "Reading the date splits in the XML...")
         op = (self.operator.value() or "SNGX") if self.mode() == "berth_make" else ""
         short = self.short_weeks.isChecked() and self.short_weeks.isVisibleTo(self)
-        workers.start(lambda: stock_jobs.date_splits(xmls, self.q, op, short))
+        files = self._berth_paths("berth_make") if op == "SNGX" else []
+        layout = files[2].strip() if len(files) > 2 else ""
+        workers.start(lambda: stock_jobs.date_splits(xmls, self.q, op, short, layout))
 
     def _date_splits_read(self, found, error: str) -> None:
         from rstools import datesplit

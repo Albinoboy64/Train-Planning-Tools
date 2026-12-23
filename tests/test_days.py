@@ -38,3 +38,15 @@ def test_x_in_a_cwn_days_cell_excepts_the_cwns_own_days():
     assert D.code_in_cover({1, 2, 3, 4}, weekdays) == "MX"
     assert D.code_in_cover({0, 1, 2, 3, 4}, set(range(6))) == "SX"
     assert D.code_in_cover({0, 2}, weekdays) == "MWO" and D.code_in_cover({6}, set(range(7))) == "SuO"
+
+
+def test_audit5_a_key_to_the_day_codes_on_the_cover_does_not_widen_the_days():
+    """STK-25: 'SO - Saturdays only' on a weekday CWN's cover made it cover Saturdays."""
+    from cwn_compare.days import coverage
+    from cwn_compare.model import CWNModel
+
+    def cover(text):
+        return coverage(CWNModel({}, [], [], text))[0]
+    key = "SO \u2013 Saturdays only SX - Saturdays excepted SuO = Sundays only"
+    assert cover(f"Mondays to Fridays {key}") == set(range(5))
+    assert cover("Brighton CWN \u2013 Saturdays only") == {5}

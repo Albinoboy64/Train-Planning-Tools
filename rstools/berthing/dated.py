@@ -218,7 +218,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     cut = weekly(filled, dates) if sheets != "whole" else []
     filled.sheets = (list(filled.sheets) if sheets != "weekly" else []) + cut
     stp = any(d.plan.upper() == "S" for x in xmls for d in x.diagrams)
-    tts = sorted({auto.timetable_name(x.start) for x in xmls if getattr(x, "start", "")})
+    tts = list(dict.fromkeys(auto.timetable_name(t) for t in sorted(x.start for x in xmls if x.start)))
     informs = [f"A dated chart of {plural(len(dates) - 1, 'night')}, {first:%a %d/%m/%Y} to {last:%a %d/%m/%Y}: "
                "each date's diagrams are those valid on it, an STP version in place of the LTP one on its own "
                "dates" + (f", across the change from {tts[0]} to {tts[-1]}" if len(tts) > 1 else "") + "."]

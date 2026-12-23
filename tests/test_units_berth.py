@@ -170,3 +170,16 @@ def test_audit5_units_are_not_followed_over_a_day_that_was_not_chosen():
         assert any("were not followed from Monday to Wednesday" in w for w in warnings)
         units, _days, warnings = follow_units(plan.trent, None, [0, 1, 2], depots, False)
         assert not any("were not chosen" in w for w in warnings)
+
+
+def test_audit5_a_unit_with_no_road_shown_stops_a_road_shown_one_being_the_only_one():
+    """STK-15: of two alike units that stable there, one with its road shown and one without, the first was linked
+    to the next day's diagram as the only one of its kind."""
+    with tempfile.TemporaryDirectory() as d:
+        lines = (stables(19, "MO", "SIDINGD", "S1") + stables(20, "MO", "SIDINGD", "")
+                 + leaves(21, "TO", "SIDINGD", ""))
+        first, *_rest = follow(lines, d)
+        assert "only" not in first["HE19"].links and "only" not in first["HE20"].links
+        lines = (stables(19, "MO", "SIDINGD", "S1") + stables(20, "MO", "SIDINGD", "")       # (its road is still sure)
+                 + leaves(21, "TO", "SIDINGD", "S1"))
+        assert follow(lines, d)[0]["HE19"].links == ["berth"]

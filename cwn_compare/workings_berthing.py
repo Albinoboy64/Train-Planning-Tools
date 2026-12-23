@@ -30,7 +30,7 @@ from rstools.fsutil import clean_cell, output_folder, unique_stem
 
 from .days import sheet_day
 from .model import Block, CWNModel, SheetModel, parse_workbook
-from rstools.clock import CWN_TIME, cwn_minutes
+from rstools.clock import CWN_TIME, cwn_day_minutes, cwn_minutes
 from rstools.days import DAY_CODES, DAY_NAMES
 from rstools.naming import DASH
 from rstools.naming import agree, plural
@@ -225,6 +225,19 @@ def berth_departures(sm: SheetModel, problems: Optional[List[str]] = None
     return out
 
 
+def _same_time(text: str) -> str:
+    """A time however it is written ('05.05', '05+05', '5.05'), for matching: passenger and empty trains' alike."""
+    m = CWN_TIME.match((text or "").strip())
+    return f"{int(m.group(1)):02d}.{m.group(3)}" if m else (text or "").strip()
+
+
+def _by_time(departs: Dict[Tuple[str, str], list]) -> Dict[Tuple[str, str], list]:
+    out: Dict[Tuple[str, str], list] = defaultdict(list)
+    for (plat, time), found in departs.items():
+        out[(plat, _same_time(time))] += found
+    return out
+
+
 @dataclass
 class Move:
     """A move into ('arr') or out of ('dep') a siding."""
@@ -238,7 +251,8 @@ class Move:
 
 
 def siding_events(sm: SheetModel, locations: Dict[str, int]) -> List[Move]:
-    """The moves into and out of the sidings on this tab, in time order."""
+    """The moves into and out of the sidings on this tab, in time order: the workings' day starts at 03:00, so a
+    move at 00+30 comes after one at 22+00."""
     out: List[Move] = []
     for b in sm.blocks:
         if b.is_berth:
@@ -256,6 +270,8 @@ def siding_events(sm: SheetModel, locations: Dict[str, int]) -> List[Move]:
                 out.append(Move(_minutes(dep), "dep", locations[frm], _cls(u.raw.get("unit", "")),
                                 (u.raw.get("op") or b.raw.get("op") or "").upper(), _cars(u.raw.get("cars", "")),
                                 dep))
+    for e in out:
+        e.minutes = cwn_day_minutes(e.minutes)
     out.sort(key=lambda e: (e.minutes, e.kind == "arr"))
     return out
 
@@ -312,6 +328,8 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
             log("CHECK: " + p)
 
     # platforms: the berth lines, checked against the train that leaves on the next day's tab
+    # (a berth note's '05.05' and the empty train it names, '05+05', are the same time)
+    leaving = {d: _by_time(deps) for d, deps in departs.items()}
     units_at: Dict[int, Dict[str, List[Unit]]] = {d: defaultdict(list) for d in tabs}
     for d, got in platform_by_day.items():
         for (plat, cls, op, time, nd), cars in got.items():
@@ -321,7 +339,7 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
                 log(f"CHECK: {DAY_NAMES[d]} platform {plat}: {cars} {cls} for {_tt(time)} {DAY_CODES[nd]}, but "
                     f"the {DAY_CODES[nd]} tab is not in these workings, so it could not be checked")
             else:
-                found = departs[nd].get((plat, time), [])
+                found = leaving[nd].get((plat, _same_time(time)), [])
                 found = [f for f in found if f[1] == cls]
                 if found:
                     u.rp = any(f[3] for f in found)
@@ -330,7 +348,8 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
                         log(f"CHECK: {DAY_NAMES[d]} platform {plat}: {cars} {cls} berthed for {_tt(time)} "
                             f"{DAY_CODES[nd]}, but {there} leave on that train ({found[0][4]})")
                 else:
-                    anywhere = [(p, f) for (p, t), fs in departs[nd].items() if t == time for f in fs if f[1] == cls]
+                    anywhere = [(p, f) for (p, t), fs in departs[nd].items()
+                                if _same_time(t) == _same_time(time) for f in fs if f[1] == cls]
                     if anywhere:
                         log(f"CHECK: {DAY_NAMES[d]} platform {plat}: the {_tt(time)} {DAY_CODES[nd]} train "
                             f"({anywhere[0][1][4]}) leaves from platform {anywhere[0][0]}, not {plat}")
@@ -344,7 +363,8 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
             continue
         for (plat, time), fs in deps.items():
             for cars, cls, op, rear, train in fs:
-                have = [u for u in units_at[d].get(plat, []) if u.time == time and u.day == nd and u.cls == cls]
+                have = [u for u in units_at[d].get(plat, []) if _same_time(u.time) == _same_time(time)
+                        and u.day == nd and u.cls == cls]
                 if not have and cars:
                     units_at[d][plat].append(Unit(cars, cls, op, time, nd, _stamp(d, nd, _minutes(time)), rear,
                                                   "next day"))
@@ -377,7 +397,7 @@ def platform_notes(model: CWNModel, kinds: Sequence[str] = ("units", "trains")) 
     units_too, trains_too = "units" in kinds, "trains" in kinds
     if not (units_too or trains_too):
         return {}
-    departs = {d: berth_departures(sm) for d, sm in tabs.items()}
+    departs = {d: _by_time(berth_departures(sm)) for d, sm in tabs.items()}
     out: Dict[int, Dict[str, List[str]]] = {d: defaultdict(list) for d in tabs}
     for d, sm in tabs.items():
         for b in sm.blocks:
@@ -405,7 +425,7 @@ def platform_notes(model: CWNModel, kinds: Sequence[str] = ("units", "trains")) 
                 line = f"{came_in}: {line}" if units_too else came_in
                 if nxt is not None:
                     time, nd = nxt
-                    leaves = [f[4] for f in departs.get(nd, {}).get((plat, time), [])]
+                    leaves = [f[4] for f in departs.get(nd, {}).get((plat, _same_time(time)), [])]
                     line += (f"{DASH}out" + (f" on {leaves[0]}" if leaves else "") + f" at {time} {DAY_CODES[nd]}")
                 out[d][f"Platform {plat}"].append(line)
     return {d: {k: "\n".join(v) for k, v in notes.items()} for d, notes in out.items()}

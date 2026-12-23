@@ -1223,7 +1223,8 @@ def berthing_cli(argv):
     try:
         if a.xml:
             run = listed if a.next_list else chart
-            res = (engine.each_part(a.xml, run, "" if a.next_list else a.operator, print, a.short_weeks)
+            res = (engine.each_part(a.xml, run, "" if a.next_list else a.operator, print, a.short_weeks,
+                                    "" if a.next_list else a.layout)
                    if a.each_split else run())
         elif a.chart:
             res = engine.add_round(a.chart, a.original, a.updated, colour or engine.unused_colour(a.chart), a.out,

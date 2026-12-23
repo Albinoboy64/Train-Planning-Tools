@@ -62,6 +62,7 @@ class Missing:
     why: str
     at: Tuple[Key, ...] = ()        # the (weekday, diagram)s it is in, for the chart's highlight
     ends: bool = True               # at the end of the diagram (its arrival on the chart), else at its start
+    midday: bool = False            # between two of the diagram's trains, so not where it berths
 
 
 def _acts(d: UnitDiagram, after: int) -> Set[str]:
@@ -113,8 +114,8 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road, found=None,
     by_key: Dict[Tuple, List[Key]] = defaultdict(list)          # one line for the days that share a problem
 
     def add(kind: str, day: int, d: UnitDiagram, loc: str, rd: str, tin: str, tout: str, why: str,
-            ends: bool = True) -> None:
-        by_key[(kind, d.key, loc, rd, tin, tout, why, ends)].append((day, d.key))
+            ends: bool = True, midday: bool = False) -> None:
+        by_key[(kind, d.key, loc, rd, tin, tout, why, ends, midday)].append((day, d.key))
     for (day, _key), d in sorted(best.items(), key=lambda kv: kv[0]):
         if not d.moves or _maint(d):
             continue
@@ -134,10 +135,12 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road, found=None,
                         acts = acts | _acts_on(other, m, arriving, False)
             if _units(after) > _units(before) and not _has(acts, ATTACH):
                 add(ATTACH, day, d, loc, road(d, after, loc, False), before.train, after.train,
-                    f"It comes in as {_units(before)} and leaves as {_units(after)} units, with no ATTACH.", False)
+                    f"It comes in as {_units(before)} and leaves as {_units(after)} units, with no ATTACH.",
+                    False, True)
             elif _units(after) < _units(before) and not _has(acts, DETACH):
                 add(DETACH, day, d, loc, road(d, before, loc, True), before.train, after.train,
-                    f"It comes in as {_units(before)} and leaves as {_units(after)} units, with no DETACH.")
+                    f"It comes in as {_units(before)} and leaves as {_units(after)} units, with no DETACH.",
+                    midday=True)
     # overnight at the berth: the arriving diagram's end and the next one's start
     reach: Dict[Tuple[str, str], int] = {}
     nights = []
@@ -190,8 +193,9 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road, found=None,
             add(CET, lk.day, a, lk.loc, lk.road, lk.train_in, lk.train_out,
                 f"CET is done on this road up to {_place(most)} from the end units leave by; this unit stands "
                 f"{_place(lk.position)}, with no CET.")
-    out += [Missing(kind, key, _day_words(k[0] for k in keys), loc, rd, tin, tout, why, tuple(keys), ends)
-            for (kind, key, loc, rd, tin, tout, why, ends), keys in by_key.items()]
+    out += [Missing(kind, key, _day_words(k[0] for k in keys), loc, rd, tin, tout, why, tuple(keys), ends,
+                    midday)
+            for (kind, key, loc, rd, tin, tout, why, ends, midday), keys in by_key.items()]
     return tidy(out)
 
 
@@ -294,7 +298,7 @@ def across_versions(diagrams: Sequence[UnitDiagram], road: Road, found=None,
                                    f"{other} has {'CET' if kind == CET else 'WASH'} here on "
                                    f"{_day_words(h.d.days)}{_dates(h.d)}, standing as long or less; this version"
                                    f"{_dates(s.d)} has none.", tuple((day, s.d.key) for day in days),
-                                   s.ends))
+                                   s.ends, s.length is not None))
     return tidy(out)
 
 
