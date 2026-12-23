@@ -87,7 +87,9 @@ def every_rule():
         s("SN021900", head="1A16BS", dep="10:02", uid="N66666", stp="N"),                  # an LTP train's twin
         *T.WORLD[-4:]]                                                                      # the Q paths
     earlier = [r("SN020200", "1A02BS", "SX", "06:00"), r("SN020600", "1A06BS", "SX", "07:00"),
-               r("SN027700", "1G14BS", "SX", "11:00")]
+               r("SN027700", "1G14BS", "SX", "11:00"),
+               dict(r("SN021600", "1A16BS", "SX", "10:00"), To="31/01/2027"),     # unchanged: each date range its own
+               dict(r("SN022000", "1A16BS", "SX", "10:00", uid="P1A16X"), From="01/02/2027")]
     return rows, earlier
 
 
@@ -107,6 +109,7 @@ def test_stage14_every_later_rule_is_found_by_the_app(files):
             ("1A16BS", "Other days"), ("1A04BS", "Service group"), ("1A06BS", "Changed"), ("1G12BS", "Time band"),
             ("9N05BS", "Q path")} <= kinds
     assert ("1Z02BS", "Changed") not in kinds
+    assert sum((i[2], i[1]) == ("1A16BS", "Changed") for i in issues) == 1        # (the STP train alone)
     _summary, issues = F.app_issues(write_vpt_joins(files / "joins.vpt"))
     assert [(i[1], i[2]) for i in issues] == [("Association", "1B08BS"), ("Association", "1C06BS")]
 

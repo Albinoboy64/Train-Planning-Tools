@@ -1076,7 +1076,8 @@ def _other_days(valid: Sequence[Train]) -> List[Issue]:
 def match_earlier(found: Sequence[Train], earlier: Sequence[Train], ctx: Context) -> Dict[int, Before]:
     """Each passenger train's match in the earlier timetable (by id): the same headcode between the same ends,
     leaving within EARLIER_NEAR (retimed when it leaves at another time); else another headcode on the same path
-    (the same ends, leaving within two minutes)."""
+    (the same ends, leaving within two minutes). Of records as near (a train in two date ranges leaving at the same
+    time, each with its own RSID), the one of the same dates is its own, else the one with its RSID."""
     by_ends: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
     for e in earlier:
         if e.plan != "C" and e.passenger:
@@ -1090,12 +1091,15 @@ def match_earlier(found: Sequence[Train], earlier: Sequence[Train], ctx: Context
 
         def gap(e: Train, t: Train = t) -> int:
             return 0 if t.dep is None or e.dep is None else abs(t.dep - e.dep)
-        same = sorted((e for e in cands if e.headcode == t.headcode and gap(e) <= EARLIER_NEAR),
-                      key=lambda e: (gap(e), not e.number))
+
+        def order(e: Train, t: Train = t) -> Tuple:
+            return (gap(e, t), not e.number, (e.first, e.last) != (t.first, t.last),
+                    not (e.number and t.number and _same_number(e, t)))
+        same = sorted((e for e in cands if e.headcode == t.headcode and gap(e) <= EARLIER_NEAR), key=order)
         if same:
             out[id(t)] = Before(same[0], "same" if gap(same[0]) < 60 else "retimed")
             continue
-        path = sorted((e for e in cands if gap(e) <= 120), key=lambda e: (gap(e), not e.number))
+        path = sorted((e for e in cands if gap(e) <= 120), key=order)
         if path:
             out[id(t)] = Before(path[0], "headcode")
     return out

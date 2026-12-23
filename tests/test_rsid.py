@@ -322,6 +322,26 @@ def test_new1_an_unchanged_train_in_two_date_ranges_is_not_retimed(tmp_path):
     assert [(r[0], r[6], r[11]) for r in got] == [("Retimed", "06:08", "06:05")]
 
 
+def test_an_unchanged_train_in_two_date_ranges_at_one_time_with_an_rsid_each_is_not_changed(tmp_path):
+    """5.0.32 (left by phase 1): both ranges leave at 06:00, so both were matched with the first range's earlier record
+    and the unchanged second was listed as RSID changed, twice."""
+    first = dict(row("SN020200", "1A02BS", "SX", "06:00"), To="31/01/2027")
+    second = dict(row("SN020600", "1A02BS", "SX", "06:00", uid="P1A02X"), From="01/02/2027")
+    ctx = rsid.Context((), rsid.Places())
+
+    def changed(now, before):
+        trains = rsid.read(write_csv(tmp_path / "now.csv", now))
+        earlier = rsid.read(write_csv(tmp_path / "before.csv", before))
+        return rsid.changes(trains, earlier, rsid.match_earlier(trains, earlier, ctx))
+    assert changed([first, second], [first, second]) == [] == changed([first, second], [second, first])
+    # ... in an earlier timetable of other dates too, each by its RSID
+    was = [dict(first, From="15/12/2025", To="01/02/2026"), dict(second, From="02/02/2026", To="15/05/2026")]
+    assert changed([first, second], was) == []
+    # ... and a range whose RSID did change is listed once, with its own earlier RSID
+    got = changed([first, dict(second, **{"Full RSID": "SN020800", "RSID Headcode": "208"})], [first, second])
+    assert [(r[0], r[8], r[12]) for r in got] == [("RSID changed", "SN020800", "SN020600")]
+
+
 def test_the_same_journey_in_another_date_range_keeps_its_rsid(tmp_path):
     first = dict(row("SN020200", "1A02BS", "SX", "06:00"), To="31/01/2027")
     later = dict(row("SN020600", "1A02BS", "SX", "06:00", uid="P1A02X"), From="01/02/2027")

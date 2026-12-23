@@ -1681,7 +1681,8 @@ End Sub
 Private Sub MatchEarlier()
     ' Each passenger train's match in the earlier timetable (rsid.match_earlier): the same headcode between the
     ' same ends leaving within ten minutes ('same', or 'retimed' a minute or more away), else another headcode on
-    ' the same path leaving within two minutes ('headcode'); the nearest first, one with an RSID before one without.
+    ' the same path leaving within two minutes ('headcode'); the nearest first, one with an RSID before one without, then
+    ' the one of the same dates (a train in two date ranges at the same time), then the one with its RSID.
     Dim ea() As Long, nE As Long, t As Long, i As Long, lo As Long, hi As Long, mid_ As Long, e As Long
     Dim key As String, gap As Long, best As Long, bestGap As Long, bestPath As Long, pathGap As Long, k As Long
     ReDim mWas(0 To nT), mHow(0 To nT)
@@ -1711,10 +1712,10 @@ Private Sub MatchEarlier()
                     gap = 0
                     If tDep(t) >= 0 And tDep(e) >= 0 Then gap = Abs(tDep(t) - tDep(e))
                     If Left$(tTrain(e), 4) = Left$(tTrain(t), 4) And gap <= EARLIER_NEAR Then
-                        If Better(e, gap, best, bestGap) Then best = e: bestGap = gap
+                        If Better(t, e, gap, best, bestGap) Then best = e: bestGap = gap
                     End If
                     If gap <= 120 Then
-                        If Better(e, gap, bestPath, pathGap) Then bestPath = e: pathGap = gap
+                        If Better(t, e, gap, bestPath, pathGap) Then bestPath = e: pathGap = gap
                     End If
                 End If
             Next k
@@ -1729,14 +1730,23 @@ Private Sub MatchEarlier()
     Next i
 End Sub
 
-Private Function Better(e As Long, gap As Long, best As Long, bestGap As Long) As Boolean
-    ' e before best: nearer, or as near with an RSID where best has none (the first of equals kept).
+Private Function Better(t As Long, e As Long, gap As Long, best As Long, bestGap As Long) As Boolean
+    ' e before best as t's match: nearer, or as near and ranked higher (the first of equals kept).
     If best = 0 Then
         Better = True
-    ElseIf gap < bestGap Then
-        Better = True
-    ElseIf gap = bestGap And tNumber(e) <> "" And tNumber(best) = "" Then
-        Better = True
+    ElseIf gap <> bestGap Then
+        Better = gap < bestGap
+    Else
+        Better = Nearness(t, e) > Nearness(t, best)
+    End If
+End Function
+
+Private Function Nearness(t As Long, e As Long) As Long
+    ' How well an earlier record leaving as near as another fits t: an RSID, then t's own dates, then t's RSID.
+    If tNumber(e) <> "" Then Nearness = 4
+    If tFirst(e) = tFirst(t) And tLast(e) = tLast(t) Then Nearness = Nearness + 2
+    If tNumber(e) <> "" And tNumber(t) <> "" Then
+        If SameNumber(e, t) Then Nearness = Nearness + 1
     End If
 End Function
 
