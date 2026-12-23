@@ -9,13 +9,15 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import pytest
+
 import vpt_fixture
 
 STATIONS = [("Brighton (BTN)", "d"), ("Haywards Heath (HHE)", "a"), ("", "d"), ("East Croydon (ECR)", "a"),
             ("London Bridge (LBG)", "a")]
 
 
-def _nr_book(path, trains):
+def _nr_book(path, trains, stations=STATIONS):
     """Network Rail layout: a page block per sheet, 'a' / 'd' markers, '0510' times, '. .' for none."""
     import openpyxl
     wb = openpyxl.Workbook()
@@ -28,7 +30,7 @@ def _nr_book(path, trains):
     ws.append(["Train ID/Head Code", None] + [t["hc"] for t in trains])
     ws.append(["Notes", None] + [t.get("notes", "") for t in trains])
     name = ""
-    for i, (station, role) in enumerate(STATIONS):
+    for i, (station, role) in enumerate(stations):
         name = station.replace(" (HHE)", "") if station else name
         ws.append([name if station or role == "d" and i == 2 else name, role]
                   + [t["times"][i] or ". ." for t in trains])
@@ -37,7 +39,7 @@ def _nr_book(path, trains):
     wb.save(path)
 
 
-def _gtr_book(path, trains):
+def _gtr_book(path, trains, stations=STATIONS):
     """GTR layout: TID / TOC / Day of Operation rows, 'arr' / 'dep', '05 10' times, blank = same station."""
     import openpyxl
     wb = openpyxl.Workbook()
@@ -46,7 +48,7 @@ def _gtr_book(path, trains):
     ws.append(["TID", None, None] + [t["hc"] for t in trains])
     ws.append(["TOC", None, None] + [t["op"] for t in trains])
     ws.append(["Day of Operation", None, None] + [t.get("days", "SX") for t in trains])
-    for i, (station, role) in enumerate(STATIONS):
+    for i, (station, role) in enumerate(stations):
         ws.append([station.split(" (")[0] if station else None, "arr" if role == "a" else "dep", i + 1]
                   + [(t["times"][i][:2] + " " + t["times"][i][2:]) if t["times"][i] else "....." for t in trains])
     wb.save(path)
@@ -96,6 +98,51 @@ def test_parse_and_compare():
     assert issues == {("1A02", "London Bridge (LBG)", ISSUE_MISSING), ("1A03", "East Croydon (ECR)", ISSUE_TIME)}
     assert [(m.nr.headcode, m.gtr.headcode) for m in res.headcode_mismatches] == [("9A05", "9B05")]
     assert res.compared + res.not_compared == res.cells and res.not_compared == 5     # 1A04's five times
+
+
+TWICE = [("Alpha", "d"), ("Beta", "a"), ("Beta", "d"), ("Gamma", "a"), ("Gamma", "d"), ("Beta", "a"), ("Beta", "d"),
+         ("Delta", "a")]
+
+
+def _twice(tmp_path, nr_times, gtr_times, gtr_stations=TWICE):
+    from rstools.timetable.compare import compare_timetables
+    from rstools.timetable.parse import read_timetable
+    n, g = str(tmp_path / "nr.xlsx"), str(tmp_path / "gtr.xlsx")
+    _nr_book(n, [dict(op="SN", hc="1A01", times=nr_times)], TWICE)
+    _gtr_book(g, [dict(op="SN", hc="1A01", times=gtr_times)], gtr_stations)
+    return compare_timetables(read_timetable(g), read_timetable(n))
+
+
+def test_a_train_calling_twice_at_a_place_has_each_call_compared_with_its_own(tmp_path):
+    from rstools.sidebyside.adapters import timetables
+    from rstools.timetable.compare import ISSUE_MISSING, ISSUE_TIME
+    times = ["0500", "0510", "0511", "0520", "0530", "0540", "0541", "0550"]
+    said = lambda cmp: [(i.location, i.role, i.nr_time, i.gtr_time, i.summary)
+                        for i in cmp.sections[0].matches[0].issues]
+    cmp = _twice(tmp_path, times, times)
+    assert said(cmp) == [] and cmp.sections[0].matches[0].confidence == 100.0
+    assert {r.cells[4] for r in timetables(cmp).items[0].rows} == {"Same", "Match"}
+    late = times[:6] + ["0545"] + times[7:]
+    cmp = _twice(tmp_path, times, late)
+    assert said(cmp) == [("Beta", "dep", "0541", "0545", ISSUE_TIME)]
+    beta = [r.cells for r in timetables(cmp).items[0].rows if r.cells[0] == "Beta"]
+    assert [(c[2], c[3], c[4]) for c in beta] == [("0510", "0510", "Match"), ("0511", "0511", "Match"),
+                                                  ("0540", "0540", "Match"), ("0541", "0545", ISSUE_TIME)]
+    # the first call is the one the GTR table leaves empty, so the second is still compared with the second
+    cmp = _twice(tmp_path, times, times[:1] + ["", ""] + times[3:])
+    assert said(cmp) == [("Beta", "arr", "0510", "", ISSUE_MISSING), ("Beta", "dep", "0511", "", ISSUE_MISSING)]
+
+
+def test_a_second_call_the_other_table_has_no_row_for_is_not_missing(tmp_path):
+    from rstools.sidebyside.adapters import timetables
+    times = ["0500", "0510", "0511", "0520", "0530", "0540", "0541", "0550"]
+    once = TWICE[:1] + TWICE[3:]                            # Beta listed once, after Gamma
+    cmp = _twice(tmp_path, times, times[:1] + times[3:], once)
+    m = cmp.sections[0].matches[0]
+    assert m.issues == [] and m.confidence == 100.0 and m.nr_points == 6
+    results = [(r.cells[2], r.cells[4]) for r in timetables(cmp).items[0].rows if r.cells[0] == "Beta"]
+    assert results == [("0510", "Not in the GTR table (not compared)"), ("0511", "Not in the GTR table (not compared)"),
+                       ("0540", "Match"), ("0541", "Match")]
 
 
 def test_template_output_and_formats():
@@ -419,14 +466,19 @@ def test_list_against_timetable():
 
 
 def test_role_rule_and_days():
-    from rstools.timetable.compare import ISSUE_DEP_FOR_ARR, ISSUE_MISSING, _issues, _index, parse_days
+    from rstools.timetable.compare import (ISSUE_DEP_FOR_ARR, ISSUE_MISSING, _calls, _index, _issues, _line_up,
+                                           parse_days)
     from rstools.timetable.parse import Event, TTrain
+
+    def said(events, shown):
+        n = TTrain("", "", "", "SN", "SX", "", 0, events)
+        return [i.summary for i in _issues(_line_up(n, _calls(n), list(enumerate(events)), shown, _index(shown), {}))]
     base = [Event("hove", "Hove", "arr", "0615", ""), Event("hove", "Hove", "dep", "0616", "")]
     shown = TTrain("", "1H05", "", "SN", "SX", "", 0, [Event("hove", "Hove", "dep", "0616", "")])
-    assert [i.summary for i in _issues(base, _index(shown))] == [ISSUE_MISSING]       # its own dep is right
+    assert said(base, shown) == [ISSUE_MISSING]       # its own dep is right
     terminating = [Event("cyp", "Crystal Palace", "arr", "0700", "")]
     other = TTrain("", "1A01", "", "SN", "SX", "", 0, [Event("cyp", "Crystal Palace", "dep", "0700", "")])
-    assert [i.summary for i in _issues(terminating, _index(other))] == [ISSUE_DEP_FOR_ARR]
+    assert said(terminating, other) == [ISSUE_DEP_FOR_ARR]
     assert parse_days("MSX") == {1, 2, 3, 4} and parse_days("TThO") == {1, 3} and parse_days("XYZ") is None
 
 
@@ -755,10 +807,10 @@ def test_section4_built_in_rule_set(monkeypatch, tmp_path):
     sets = rules.list_sets()
     assert [(s["name"], s["active"], s["built_in"]) for s in sets] == [(rules.BUILT_IN_S4, True, True)]
     b = sets[0]
-    assert (b["possessions"], b["sections"], b["from"], b["to"]) == (6448, 710, "2026-12-13", "2027-12-11")
+    assert (b["possessions"], b["sections"], b["from"], b["to"]) == (6438, 710, "2026-12-13", "2027-12-11")
     assert len(b["files"]) == 5 and all(f.startswith("2027 EAS V4 S4") for f in b["files"])
     st = rules.load_set()
-    assert len(st.possessions) == 6448
+    assert len(st.possessions) == 6438
     routes = {p.route for p in st.possessions}
     assert "SO110 VICTORIA EASTERN TO RAMSGATE" in routes and "EA1110 THORPE-LE-SOKEN TO WALTON-ON-NAZE" in routes
     assert not [r for r in routes if re.search("[a-z]", r)]          # no notes or remarks caught in a title
@@ -771,7 +823,7 @@ def test_section4_built_in_rule_set(monkeypatch, tmp_path):
     rules.add_section4_set("EAS 2028 v1", ["/x/KS.pdf"])
     assert rules.active_set_info()["name"] == "EAS 2028 v1" and len(rules.load_set().possessions) == 1
     rules.use_set(rules.BUILT_IN_S4)
-    assert rules.active_set_info()["built_in"] and len(rules.load_set().possessions) == 6448
+    assert rules.active_set_info()["built_in"] and len(rules.load_set().possessions) == 6438
     rules.remove_set(rules.BUILT_IN_S4)
     assert rules.BUILT_IN_S4 in [s["name"] for s in rules.list_sets()]
     rules.use_set("EAS 2028 v1")
@@ -811,7 +863,9 @@ def write_s4_pdf(path, rows, period="Periods A and B 13.12.2026 to 14.02.2027", 
     possession table (rows: section text, night, cell text, remarks) followed by NOTES.
     construction: (stretch of line, note text); notes: NOTES text. A cell's text can take two lines ('
 ');
-    `underline` draws a red line between them inside the cell, as Network Rail marks changed text."""
+    `underline` draws a red line between them inside the cell, as Network Rail marks changed text. A cell's text
+    between tildes ('~0350~ 0400 Mon') is struck through in red, as it marks text no longer in force."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(path, pagesize=(1100, 600))           # displayed size; the content is 600 wide, 1100 high
 
@@ -852,7 +906,15 @@ def write_s4_pdf(path, rows, period="Periods A and B 13.12.2026 to 14.02.2027", 
             first, _, second = t.rpartition("\n")
             if first:
                 text(x1 - 18, a_ + 3, first + " ")
-            text(x1 - 6, a_ + 3, second)
+            text(x1 - 6, a_ + 3, second.replace("~", ""))
+            at = a_ + 3
+            for k, piece in enumerate(second.split("~")):
+                wide = stringWidth(piece, "Helvetica", 6)
+                if k % 2:
+                    c.setFillColorRGB(1, 0, 0)
+                    c.rect(x1 - 8, at, 0.4, wide, stroke=0, fill=1)
+                    c.setFillColorRGB(0, 0, 0)
+                at += wide
         if underline:
             c.setFillColorRGB(1, 0, 0)
             c.rect(x1 - 15.2, cols[2] + 20, 0.4, cols[3] - cols[2] - 40, stroke=0, fill=1)
@@ -1851,9 +1913,9 @@ def test_a_section4_window_that_cannot_be_read_is_said_not_dropped(tmp_path):
     PDF reader turns each into a warning for the run's log."""
     from rstools.timetable import section4 as S4
     for text, shown in (("0100 XYZ to 0400 XYZ BLOCKED", "0100 XYZ to 0400 XYZ"),
-                        ("2310 MTWThF  to 0540 TWHFSa Fasts BLOCKED", "2310 MTWThF to 0540 TWHFSa"),
+                        ("2310 MTWThF  to 0540 TWQFSa Fasts BLOCKED", "2310 MTWThF to 0540 TWQFSa"),
                         ("2330 Sat to 2400 Sat BLOCKED", "2330 Sat to 2400 Sat"),
-                        ("0155 S to 0530 SDown BLOCKED", "0155 S to 0530 SDown"),
+                        ("0155 S to 0530 SDwn BLOCKED", "0155 S to 0530 SDwn"),
                         ("2350 to 0415 S Up BLOCKED", "2350 to 0415 S"),      # the start's day or the end's?
                         ("2250 Sun to 0545 0550 Mon BLOCKED", "2250 Sun to 0545")):
         unread: list = []
@@ -1926,4 +1988,72 @@ def test_section4_trains_sharing_a_headcode_each_keep_their_row(tmp_path):
     assert tue == [("1A01", "", "Tue 0300", "Down"), ("1A01", "SE", "Tue 0230", "Down"),
                    ("2T80", "SE", "Tue 0200", "Down"), ("2T80", "SE", "Tue 0310", "Up"),
                    ("2T80", "SE", "Tue 0320", "Down")]
-    assert len(res.clashes) == 25 and res.other_trains == 2
+    assert len(res.clashes) == 25 and res.other_trains == 4         # (5.0.32: was 2, one for each headcode)
+
+
+def test_section4_text_struck_through_is_not_in_force(tmp_path):
+    """5.0.32: an issue shows a changed time in red with the old one struck through beside it. The struck text was read
+    as if it stood: '0350 0400 Mon' could not be read at all, and a whole struck window was checked."""
+    from rstools.timetable import section4 as S4
+    path = str(tmp_path / "s4.pdf")
+    write_s4_pdf(path, [("Alpha and Beta 100.1", "WEEK END", "2345 Sat to ~0350~ 0400 Mon All BLOCKED",
+                         "~Not with X~ Y"),
+                        ("Beta and Gamma 100.2", "MID WEEK", "~0105 TTh to 0525 TTh~ 0045 TW to 0520 TW All BLOCKED",
+                         ""),
+                        ("Gamma and Delta 100.3", "MID WEEK", "~0030 T-F to 0445 T-F Down BLOCKED~", ""),
+                        ("Delta and Eps 100.4", "MID WEEK", "0100 T to 0400 T Up BLOCKED", "")])
+    st = S4.read_statement([path])
+    assert st.warnings == []
+    assert [(p.number, [w.text for w in p.windows], p.blocked, p.remarks) for p in st.possessions] == [
+        ("100.1", ["2345 Sat to 0400 Mon"], "All BLOCKED", "Y"),
+        ("100.2", ["0045 Tue to 0520 Tue", "0045 Wed to 0520 Wed"], "All BLOCKED", ""),
+        ("100.4", ["0100 Tue to 0400 Tue"], "Up BLOCKED", "")]
+    write_s4_pdf(path, [("Alpha and Beta 100.1", "MID WEEK", "0100 T to\n0400 T Up BLOCKED", "")], underline=True)
+    (one,) = S4.read_statement([path]).possessions                    # a line under the text marks nothing
+    assert [w.text for w in one.windows] == ["0100 Tue to 0400 Tue"]
+
+
+@pytest.mark.parametrize("night, text, windows, blocked", [
+    ("MID WEEK", "0225 S to 0530 SDown BLOCKED", ["0225 Sat to 0530 Sat"], "Down BLOCKED"),
+    ("SUN/MON", "2355 Sun to 0540 MonDown/ Up Test BLOCKED", ["2355 Sun to 0540 Mon"], "Down/ Up Test BLOCKED"),
+    ("SUN/MON", "0010 Mon1379 to 0445 Mon Up BLOCKED", ["0010 Mon to 0445 Mon"], "Up BLOCKED"),
+    ("SUN/MON", "0205 00 to 0420 M Up BLOCKED", ["0205 Mon to 0420 Mon"], "Up BLOCKED"),
+    ("MID WEEK", "2350 to 0415 S Up BLOCKED", ["2350 Fri to 0415 Sat"], "Up BLOCKED"),
+    ("MID WEEK", "2155 ThF to 0620 FSaln BLOCKED", ["2155 Thu to 0620 Fri", "2155 Fri to 0620 Sat"], "BLOCKED"),
+    ("MID WEEK", "2310 WTh to 0540 HF BLOCKED", [], None),                                       # (H only after W)
+    ("MID WEEK", "2310 TW to 0540 WH BLOCKED", ["2310 Tue to 0540 Wed", "2310 Wed to 0540 Thu"], "BLOCKED"),
+    ("MID WEEK", "0140 TO 0420 F BLOCKED", ["0140 Fri to 0420 Fri"], "BLOCKED"),
+    ("MID WEEK", "0105 TW until 0420 TW BLOCKED", ["0105 Tue to 0420 Tue", "0105 Wed to 0420 Wed"], "BLOCKED"),
+    ("MID WEEK", "2355 W – 0455 Th BLOCKED", ["2355 Wed to 0455 Thu"], "BLOCKED"),
+    ("MID WEEK", "0045-0450 F BLOCKED 9 w.p.a.", ["0045 Fri to 0450 Fri"], "BLOCKED 9 w.p.a"),
+    ("SUN/MON", "0030 Mon 0515 Mon BLOCKED", ["0030 Mon to 0515 Mon"], "BLOCKED"),
+    ("MID WEEK", "2330 Th to *0530 F BLOCKED", ["2330 Thu to 0530 Fri"], "BLOCKED"),
+    ("MID WEEK", "2350 W-F to 0610 ThF 0605 S Up BLOCKED",
+     ["2350 Wed to 0610 Thu", "2350 Thu to 0610 Fri", "2350 Fri to 0605 Sat"], "Up BLOCKED"),
+    ("MID WEEK", "2335 M-Th to 0515 TWF / 0445 Th Up BLOCKED",
+     ["2335 Mon to 0515 Tue", "2335 Tue to 0515 Wed", "2335 Thu to 0515 Fri", "2335 Wed to 0445 Thu"], "Up BLOCKED"),
+    ("MID WEEK", "0100 T/Th to 0400 T/Th BLOCKED", ["0100 Tue to 0400 Tue", "0100 Thu to 0400 Thu"], "BLOCKED"),
+])
+def test_section4_windows_with_the_pdfs_own_slips(night, text, windows, blocked):
+    """5.0.32: windows the PDFs write with a slip that leaves one reading, each as Network Rail's 2027 PDFs have it."""
+    from rstools.timetable import section4 as S4
+    unread: list = []
+    got = S4._segments_of(text, None, None, unread, night)
+    assert [w.text for ws, _b in got for w in ws] == windows
+    assert unread == [] if windows else unread
+    if blocked is not None:
+        assert [b.strip(".") for _ws, b in got] == [blocked]
+
+
+@pytest.mark.parametrize("night, text", [
+    ("WEEK END", "2350 to 0415 S Up BLOCKED"),                        # Saturday's start or its end?
+    ("MID WEEK", "2300 to 0500 W BLOCKED"),
+    ("MID WEEK", "a no train period (provisionally 0143 to 0230)"),
+    ("MID WEEK", "2155 ThF to 0620 Saln BLOCKED"),
+    ("MID WEEK", "Track patrolling: Platform 1 BLOCKED 0645-0715 Platform 2 BLOCKED"),
+    ("MID WEEK", "No trains 0100 Mon until further notice, BLOCKED"),
+])
+def test_section4_windows_with_two_readings_are_named_not_guessed(night, text):
+    from rstools.timetable import section4 as S4
+    unread: list = []
+    assert S4._segments_of(text, None, None, unread, night) == [] and len(unread) == 1

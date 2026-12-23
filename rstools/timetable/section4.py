@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from rstools.days import DAY_LABELS as DAY_SHORT, days_in_order
+from rstools.days import DAY_LABELS as DAY_SHORT, DAY_LETTERS, days_in_order
 from rstools.naming import agree, plural
 
 from . import s4lines as S4L
@@ -39,7 +39,10 @@ WEEK = 7 * 1440
 # days are up to nine letters ('Wednesday', 'MTWThFSSu') and may be missing, so that a window the reader cannot
 # read is still seen, and said (parse_windows' `unread`), not passed over
 _DAYS = r"[A-Za-z]{1,9}(?:\s*[-/]\s*[A-Za-z]{1,9})?"
-_WINDOW = re.compile(rf"(?<![\d.:])(\d{{2}})[.:]?(\d{{2}})(?:\s*({_DAYS}))?\s+to\s+"
+# 'to', and what the PDFs have in its place here and there: '0140 TO 0420 F', '0105 TW until 0420 TW',
+# '2345 Sat o 0700 Sun', '2330 M-Th to *0530 T-F' (the star points to a note in the cell)
+_TO = r"\s+(?:to|TO|until|o)\s+\*?"
+_WINDOW = re.compile(rf"(?<![\d.:])(\d{{2}})[.:]?(\d{{2}})(?:\s*({_DAYS}))?{_TO}"
                      rf"(\d{{2}})[.:]?(\d{{2}})(?![\d.:])(?:\s*({_DAYS})\b)?")
 _SECTION_NO = re.compile(r"\b(?:[A-Z]{2})?(\d{2,4}\.\d{1,3}[a-z]?)\b")     # '110.3', or with its route: 'EA1390.1'
 _LINE_WORDS = re.compile(r"\b(fast|slow|main|relief|local|suburban|electric|loop|platforms?|reversible|goods|chatham|"
@@ -122,10 +125,11 @@ class Statement:
 # --------------------------------------------------------------------------- reading the PDF
 def _days(code: str) -> List[int]:
     """'T-F' -> [1, 2, 3, 4]; 'Sun' -> [6]; 'Th-S' -> [3, 4, 5]; day letters run together, each day named
-    ('TWThF' -> [1, 2, 3, 4], 'FS' -> [4, 5]: rstools.days.days_in_order); '' / unknown -> []."""
+    ('TWThF' -> [1, 2, 3, 4], 'FS' -> [4, 5]: rstools.days.days_in_order), Thursday written as H between Wednesday
+    and the next day too ('TWHFSa'); 'T/Th' -> [1, 3], the days on either side of the stroke; '' / unknown -> []."""
     parts = [p.strip().lower() for p in re.split(r"\s*[-/]\s*", code.strip()) if p.strip()]
     if len(parts) == 1 and parts[0] not in DAY_CODES:
-        return days_in_order(parts[0])
+        return days_in_order(re.sub(r"(?<=w)h(?=[fs]|$)", "th", parts[0]))
     found = [DAY_CODES.get(p) for p in parts]
     if not found or any(n is None for n in found):
         return []
@@ -133,20 +137,85 @@ def _days(code: str) -> List[int]:
     if len(nums) == 1:
         return nums
     a, b = nums[0], nums[-1]
+    if "/" in code:
+        return [a, b] if a != b else [a]
     return list(range(a, b + 1)) if a <= b else list(range(a, 7)) + list(range(0, b + 1))
 
 
 MAX_WINDOW = 4 * 1440                  # a possession window longer than this is not read as one (minutes)
+# words the PDFs run on to a window's last day with no space: '0530 SDown BLOCKED', '0550 MonDown/ Up Alton BLOCKED'
+_RUN_ON = re.compile(r"(?<![\d.:])(\d{2}[.:]?\d{2}\s+)([A-Za-z]{1,9}?)((?:Down|Up|All|Both|Fast|Slow|Main|Relief)s?\b|"
+                     r"BLOCKED\b)")
+# a number left after a window's first time or day that no clock shows: '0010 Mon1379 to 0445 Mon', '0205 00 to 0420 M'
+_NO_TIME = re.compile(r"(?<![\d.:])(\d{4}(?:\s*[A-Za-z]{1,9}?)?)\s*(?<!\d)(\d{2})(\d{2})?(?=\s+to\s)")
+# a second end for some of the nights, with no start of its own: '2350 M-F to 0610 T-F 0605 S', '0515 TWF / 0445 Th'
+_TWO_ENDS = re.compile(rf"(?<![\d.:])(\d{{4}})\s*({_DAYS})\s+to\s+(\d{{4}})\s*({_DAYS}?)\s*[\s/]\s*(\d{{4}})\s*"
+                       rf"({_DAYS})\b(?!{_TO}\d)")
+# a dash for 'to', with a day after it: '0010 – 0455 T-S' (bare times are in the cells' own notes: '0645-0715')
+_DASH_TO = re.compile(rf"(?<![\d.:])(\d{{4}}(?:\s*{_DAYS})?)\s*[-–]\s*(\d{{4}}\s*({_DAYS}))\b")
+# a window with its 'to' left out: '2355 M-F 0430 T-S All BLOCKED'
+_NO_TO = re.compile(rf"(?<![\d.:])(?<!to )(?<!until )(\d{{4}}\s*({_DAYS}))\s+(\d{{4}}\s*({_DAYS}))\b(?!{_TO}\d)")
+# a time with its day, or two times, and 'BLOCKED' after: a possession, whether or not its window is read
+_LOOKS_BLOCKED = re.compile(r"(?<![\d/.])(?:[01]\d|2[0-3])[0-5]\d\s*(?:-\s*\d{4}|"
+                            r"(?:[MTWF]|Th|Sa?|Su|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b).*\bBLOCKED\b")
 _NEXT_WEEK = re.compile(r"[\s(]*(?:of\s+)?(?:the\s+)?(?:following|next)\s+week\b", re.I)
 
 
+def _tidy_window_text(text: str) -> str:
+    """A cell's text with the PDFs' own slips put right where they leave one reading: words run on to a window's last
+    day, a number that is no time of day before 'to', a 'to' left out or written as a dash, and a window with two
+    ends, written as two ('2350 M-F to 0610 T-F 0605 S': the Friday night ends at 0605). Text whose days are not
+    read either way is left as it is."""
+    def spaced(m: re.Match) -> str:
+        return f"{m[1]}{m[2]} {m[3]}" if _days(m[2]) else m[0]
+
+    def dropped(m: re.Match) -> str:
+        day = m[1][4:].strip()
+        if m[3] is None:                                    # two digits on their own, straight after a time
+            return m[1] if not day else m[0]
+        return m[1] if (_days(day) or not day) and (int(m[2]) > 23 or int(m[3]) > 59) else m[0]
+
+    def two(m: re.Match) -> str:
+        starts, first, second = _days(m[2]), _days(m[4]), _days(m[6])
+        overnight = m[3] < m[1]
+        ends = _mornings(starts) if overnight else starts
+        if not first or not second or sorted(first + second) != sorted(ends):
+            return m[0]
+        lists = ["".join(DAY_LETTERS[d] for d, end in zip(starts, ends) if end in part) for part in (first, second)]
+        return f"{m[1]} {lists[0]} to {m[3]} {m[4]} {m[1]} {lists[1]} to {m[5]} {m[6]}"
+
+    def joined(m: re.Match) -> str:
+        first, last = _days(m[2]), _days(m[4])
+        return f"{m[1]} to {m[3]}" if first and last in (first, _mornings(first)) else m[0]
+    text = _DASH_TO.sub(lambda m: f"{m[1]} to {m[2]}" if _days(m[3]) else m[0], _RUN_ON.sub(spaced, text))
+    text = _NO_TIME.sub(dropped, text)
+    return _NO_TO.sub(joined, _TWO_ENDS.sub(two, text))
+
+
+def _mornings(days: Sequence[int]) -> List[int]:
+    return [(d + 1) % 7 for d in days]
+
+
+def _missing_days(a: List[int], b: List[int], d2: str, overnight: bool, night: str) -> Tuple[List[int], List[int]]:
+    """A window's days where one end's could not be read and the rest of the row leaves only one reading:
+      * '2350 to 0415 S' on the MID WEEK row: Saturday night is WEEK END's, so Saturday is the morning it ends;
+      * '2155 MTWThF to 0620 TWThFSaln': a letter or two after days that are the morning after each night."""
+    if overnight and not a and b and night == "MID WEEK" and 5 in b and all(1 <= d <= 5 for d in b):
+        return [d - 1 for d in b], b
+    if overnight and a and not b:
+        for cut in (1, 2):
+            if d2[-cut:].isalpha() and d2[-cut:].islower() and _days(d2[:-cut]) == _mornings(a) and len(a) > 1:
+                return a, _mornings(a)
+    return a, b
+
+
 def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional[List[str]] = None,
-                  unread: Optional[List[str]] = None) -> List[Window]:
+                  unread: Optional[List[str]] = None, night: str = "") -> List[Window]:
     """Every '0140 T-F to 0350 T-F' in a cell as windows (one per day: Tue, Wed, Thu, Fri). Text written as a
     window whose days or times are not read ('0100 XYZ to 0400 XYZ', '2330 Sat to 2400 Sat') gives no window and is
     added to `unread`, so that the caller can say so. '0005 to 0550 TWTh' (the days once, after the times) is that
     time on each of those days; where it would run past midnight ('2300 to 0500 Mon') the days could be its start
-    or its end, so it is not read. A window that runs
+    or its end, so it is not read, unless the row's kind of `night` settles it (_missing_days). A window that runs
     into the next week and would be longer than MAX_WINDOW is left out and its text added to `skipped`; one
     within the week that is longer than MAX_WINDOW is kept, and its text added to `long` to be checked. A window
     ending at or before its start on the same day ('2300 Mon to 0500 Mon') runs overnight into the next day, unless
@@ -157,7 +226,7 @@ def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional
         t1, t2 = int(h1) * 60 + int(m1), int(h2) * 60 + int(m2)
         if d1 is None and d2 and t1 < t2:                     # '0005 to 0550 TWTh'
             d1 = d2
-        a, b = _days(d1 or ""), _days(d2 or "")
+        a, b = _missing_days(_days(d1 or ""), _days(d2 or ""), d2 or "", t1 >= t2 and not d1 or t1 > t2, night)
         if not a or not b or t1 >= 1440 or t2 >= 1440:
             if unread is not None:
                 unread.append(" ".join(m.group(0).split()))
@@ -185,11 +254,45 @@ def parse_windows(text: str, skipped: Optional[List[str]] = None, long: Optional
     return out
 
 
-def _text_in(tp, x0: float, y0: float, x1: float, y1: float) -> str:
+_Struck = List[Tuple[str, float, float, bool]]      # a page's characters: each, its centre's x and y, struck or not
+
+
+def _struck_text(tp, lines: Set[Tuple[float, float, float]]) -> Optional[_Struck]:
+    """The page's characters with those a coloured line runs through marked; None when there are none. An issue of the
+    PDFs shows each time it changes in red with the old one struck through beside it ('0350 0400 Mon', the 0350
+    struck): the old one is no longer in force. A line under changed text runs below its letters, so it marks
+    nothing."""
+    import pypdfium2.raw as R
+    if not lines:
+        return None
+    boxes: List[Tuple[str, float, float, float, float]] = []
+    for i in range(tp.count_chars()):
+        left, bottom, right, top = tp.get_charbox(i)
+        boxes.append((chr(R.FPDFText_GetUnicode(tp.raw, i)), left, bottom, right, top))
+    struck: Set[int] = set()
+    for x, lo, hi in lines:                       # the page is turned: x runs down a letter, y along the line of text
+        on = [i for i, (_c, l, b, r, t) in enumerate(boxes)
+              if l - 4 <= x <= r + 4 and lo - 0.5 <= (b + t) / 2 <= hi + 0.5]
+        tall = [i for i in on if boxes[i][0].isalnum() and boxes[i][3] - boxes[i][1] > 3]
+        through = [i for i in tall
+                   if 0.2 <= (x - boxes[i][1]) / (boxes[i][3] - boxes[i][1]) <= 0.85]
+        if len(through) * 2 > len(tall):
+            struck.update(on)
+    if not struck:
+        return None
+    return [(c, (l + r) / 2, (b + t) / 2, i in struck) for i, (c, l, b, r, t) in enumerate(boxes)]
+
+
+def _text_in(tp, x0: float, y0: float, x1: float, y1: float, struck: Optional[_Struck] = None) -> str:
     """The shared grid reader's text in a box (pdfgrid.text_in), without the control characters some PDFs hold
-    (a list marker comes out as '\\x01'), which no output file can carry."""
+    (a list marker comes out as '\\x01'), which no output file can carry, nor text struck through (`struck`)."""
     from rstools.fsutil import clean_cell
-    return " ".join(clean_cell(text_in(tp, x0, y0, x1, y1)).split())
+    text = text_in(tp, x0, y0, x1, y1)
+    if struck is not None:
+        inside = [(c, gone) for c, x, y, gone in struck if x0 <= x <= x1 and y0 <= y <= y1]
+        if any(gone for _c, gone in inside):
+            text = "".join(" " if gone else c for c, gone in inside).replace("\ufffe", "").replace("\x02", "-")
+    return " ".join(clean_cell(text).split())
 
 
 def _coloured_rows(page) -> Set[Tuple[float, float, float]]:
@@ -364,7 +467,9 @@ def _read_pdf(path: str, st: Statement):
             except Exception:
                 pass
             # body rows: bands between row edges that cross the period columns
-            rows = _grid_rows(rows, cols, _coloured_rows(page))
+            coloured = _coloured_rows(page)
+            struck = _struck_text(tp, coloured)
+            rows = _grid_rows(rows, cols, coloured)
             body =sorted({round(x, 1) for x, b, t in rows if b <= (p_lo + p_hi) / 2 <= t and x > hx1 - 1})
             body = _cluster(body)
             sec_edges = _cluster([x for x, b, t in rows if b <= (sec_lo + sec_hi) / 2 <= t and x > hx1 - 1])
@@ -378,28 +483,28 @@ def _read_pdf(path: str, st: Statement):
                 xm = (x0 + x1) / 2
                 s_cell = next(((a, b) for a, b in zip(sec_edges, sec_edges[1:]) if a <= xm <= b), None)
                 if s_cell:
-                    stext = _text_in(tp, s_cell[0], sec_lo, s_cell[1], sec_hi)
+                    stext = _text_in(tp, s_cell[0], sec_lo, s_cell[1], sec_hi, struck)
                     if re.match(r"(?:NOTES?|SECTION)\b", stext):
                         section, number, ends = "", "", ()     # a notes box or the next table's header: no rows
                     elif stext:
                         section, number, ends = _section(stext)
                 r_cell = next(((a, b) for a, b in zip(rem_edges, rem_edges[1:]) if a <= xm <= b), None)
-                remarks = _text_in(tp, r_cell[0], rem_lo, r_cell[1], rem_hi) if r_cell else ""
+                remarks = _text_in(tp, r_cell[0], rem_lo, r_cell[1], rem_hi, struck) if r_cell else ""
                 d_cell = next(((a, b) for a, b in zip(day_edges, day_edges[1:]) if a <= xm <= b), (x0, x1))
-                night = _night(_text_in(tp, d_cell[0], day_lo, d_cell[1], day_hi))     # can span two rows
+                night = _night(_text_in(tp, d_cell[0], day_lo, d_cell[1], day_hi, struck))     # can span two rows
                 if not section or not night:
                     continue
                 splits = _cluster([y for y, l, r in cols if l - 1 <= xm <= r + 1 and p_lo + 2 < y < p_hi - 2])
                 bounds = [p_lo] + splits + [p_hi]
                 for a, b in zip(bounds, bounds[1:]):
-                    text = _text_in(tp, x0, a, x1, b)
+                    text = _text_in(tp, x0, a, x1, b, struck)
                     covered = [p for p, pa, pb in periods if min(b, pb) - max(a, pa) > (pb - pa) / 2]
                     if not covered:
                         continue
                     skipped: List[str] = []
                     long: List[str] = []
                     unread: List[str] = []
-                    for windows, blocked in _segments_of(text, skipped, long, unread):
+                    for windows, blocked in _segments_of(text, skipped, long, unread, night):
                         line_of_route = known.get(number.split(".")[0].lstrip("0"), route)
                         st.possessions.append(Possession(line_of_route, section, number, ends,
                                                          night_of(night, windows), covered, windows,
@@ -540,21 +645,25 @@ def _by_number(titles: Sequence[Tuple[str, str]], known: Dict[str, str]):
 
 
 def _segments_of(text: str, skipped: Optional[List[str]] = None, long: Optional[List[str]] = None,
-                 unread: Optional[List[str]] = None) -> List[Tuple[List[Window], str]]:
+                 unread: Optional[List[str]] = None, night: str = "") -> List[Tuple[List[Window], str]]:
     """A cell can hold several possessions, each a window (or a run of windows) then what it blocks:
     '2350 Sat to 0750 Sun Fast Lines BLOCKED or 0150 Sun to 0750 Sun Slow Lines BLOCKED'."""
+    text = _tidy_window_text(text)
     found = list(_WINDOW.finditer(text))
     out: List[Tuple[List[Window], str]] = []
     pending: List[Window] = []
     for i, m in enumerate(found):
         upto = found[i + 1].start() if i + 1 < len(found) else len(text)
-        pending += parse_windows(text[m.start():upto], skipped, long, unread)   # (with what follows: '... next week')
+        # (with what follows: '... next week')
+        pending += parse_windows(text[m.start():upto], skipped, long, unread, night)
         after = text[m.end():upto]
         after = " ".join(re.sub(r"^\s*(or|and|/)\s+|\s+(or|and)\s*$", " ", after, flags=re.I).split())
         if after.strip(" ,;/") or i + 1 == len(found):      # its own blocked text: one possession
             if pending:
                 out.append((pending, after.strip(" ,;/")))
             pending = []
+    if not out and unread is not None and not unread and _LOOKS_BLOCKED.search(text):      # never passed over unsaid
+        unread.append(text[:80].rstrip() + (" ..." if len(text) > 80 else ""))
     return out
 
 
@@ -884,7 +993,8 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
             kept.remove(c)
             c.outcome, c.remark, settled = R_EXEMPT, (c.remark + "; " if c.remark else "") + c.line_why, settled + 1
             exempt.append(c)
-    trains = len({c.train for c in kept})
+    of = {id(clashes[i]): info[i][0] for i in unique}
+    trains = _count_trains([(c, of[id(c)]) for c in kept], start, end)
     warnings = []
     if not_found:
         warnings.append(f"{plural(len(not_found), 'place')} in the Section 4 tables "
@@ -894,9 +1004,36 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
         warnings.append(f"{plural(len(skipped), 'train')} {agree(len(skipped), 'was', 'were')} not checked (runs as "
                         "required and not passenger, or on a "
                         "MAINT diagram) – see 'Trains Not Checked'.")
-    other_trains = len({(c.operator, c.train) for c in kept if c.operator})
+    other_trains = _count_trains([(c, of[id(c)]) for c in kept if c.operator], start, end)
     return CheckResult(kept, not_found, checked, trains, used, warnings, exempt, sorted(skipped.items()), settled,
                        other_trains, placed, routes, len(versions), out_of_date)
+
+
+def _count_trains(clashes: Sequence[Tuple[Clash, Any]], start, end) -> int:
+    """How many trains these clashes (each with its train version) are of. Versions of one train ID are one train,
+    except two that both run on a day of the same dates, neither a stronger version of the other: those are two
+    trains sharing a headcode, as a CIF file's do."""
+    from rstools.statspack.model import plan_rank
+
+    def meet(x, y) -> bool:
+        ax, bx = _date(getattr(x, "valid_from", "")) or start, _date(getattr(x, "valid_until", "")) or end
+        ay, by = _date(getattr(y, "valid_from", "")) or start, _date(getattr(y, "valid_until", "")) or end
+        return (bool(set(x.days) & set(y.days))
+                and plan_rank(getattr(x, "plan", "")) == plan_rank(getattr(y, "plan", ""))
+                and not (ax and by and ax > by) and not (ay and bx and ay > bx))
+    trains: Dict[Tuple[str, str], List[List[Any]]] = {}        # each ID's trains, each the versions put to it
+    done: Set[int] = set()
+    for c, t in clashes:
+        if id(t) in done:
+            continue
+        done.add(id(t))
+        known = trains.setdefault((c.operator, c.train), [])
+        home = next((g for g in known if not any(meet(t, o) for o in g)), None)
+        if home is None:
+            known.append([t])
+        else:
+            home.append(t)
+    return sum(len(g) for g in trains.values())
 
 
 def _vpt_lines(t, by_id, ends, minute: int, day: int) -> Optional[List[str]]:

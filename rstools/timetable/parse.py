@@ -82,6 +82,7 @@ class Timetable:
     sections: Dict[str, List[TTrain]]
     locations: Dict[str, List[Tuple[str, str]]]     # section -> [(loc, role)] rows shown in the table
     warnings: List[str]
+    calls: Dict[str, Dict[str, int]] = field(default_factory=dict)  # section -> {loc: times it is listed}
 
 
 def norm_loc(name: str) -> str:
@@ -154,6 +155,7 @@ def read_timetable(path: str) -> Timetable:
         raise TimetableError(workbook_problem(path, exc))
     sections: Dict[str, List[TTrain]] = defaultdict(list)
     locations: Dict[str, List[Tuple[str, str]]] = {}
+    calls: Dict[str, Dict[str, int]] = {}
     warnings: List[str] = []
     identifier = ""
     notes: Dict[str, Dict[str, str]] = {}          # sheet name -> {note code: description}
@@ -172,7 +174,7 @@ def read_timetable(path: str) -> Timetable:
                 m = next((re.match(r"^table\s+(\S+)", h, re.I) for h in headings
                           if re.match(r"^table\s", h, re.I)), None)
                 identifier = m.group(1).rstrip("R") if m else ""
-            trains, locs = _read_sheet(rows)
+            trains, locs, sheet_calls = _read_sheet(rows)
             if not trains:
                 continue
             sec = section_of(ws.title, headings)
@@ -191,6 +193,9 @@ def read_timetable(path: str) -> Timetable:
             for item in locs:
                 if item not in seen:
                     seen.append(item)
+            most = calls.setdefault(sec, {})
+            for loc, n in sheet_calls.items():
+                most[loc] = max(n, most.get(loc, 0))
     except TimetableError:
         raise
     except (ET.ParseError, zipfile.BadZipFile, zlib.error, KeyError, ValueError, EOFError, OSError, TypeError,
@@ -205,7 +210,7 @@ def read_timetable(path: str) -> Timetable:
         raise TimetableError(f"No timetable sections were found in '{os.path.basename(path)}'. Expected sheets of "
                              "trains across the columns and locations down the rows, with a headcode row "
                              "(TID / Train ID).")
-    return Timetable(path, identifier, dict(sections), locations, warnings)
+    return Timetable(path, identifier, dict(sections), locations, warnings, calls)
 
 
 def _origin_from_notes(t: TTrain, sheet_notes: Dict[str, str]):
@@ -223,10 +228,13 @@ def _label(cell) -> str:
 
 
 def _read_sheet(rows: List[list]):
-    """All trains on one sheet (several page blocks are joined left to right, top to bottom)."""
+    """All trains on one sheet (several page blocks are joined left to right, top to bottom), its rows, and how
+    many times each place is listed: twice where a train can call there twice."""
     trains: List[TTrain] = []
     locs: List[Tuple[str, str]] = []
     block: Optional[dict] = None
+    calls: Dict[str, int] = {}
+    listed: Dict[Tuple[str, str], int] = {}     # this block's rows
     station = ""
     for r, row in enumerate(rows):
         if not row:
@@ -249,6 +257,7 @@ def _read_sheet(rows: List[list]):
                 _meta(rows[back], block)
             trains.extend(block["trains"].values())
             station = ""
+            listed = {}
             continue
         if block is None:
             continue
@@ -264,6 +273,8 @@ def _read_sheet(rows: List[list]):
         loc = norm_loc(name)
         if (loc, role) not in locs:
             locs.append((loc, role))
+        listed[loc, role] = listed.get((loc, role), 0) + 1
+        calls[loc] = max(calls.get(loc, 0), listed[loc, role])
         for c, train in block["trains"].items():
             raw = row[c] if c < len(row) else None
             t = norm_time(raw)
@@ -272,7 +283,7 @@ def _read_sheet(rows: List[list]):
     for tr in trains:
         if not tr.days:
             tr.days = ""
-    return [tr for tr in trains if tr.events], locs
+    return [tr for tr in trains if tr.events], locs, calls
 
 
 def _meta(row: list, block: dict) -> bool:

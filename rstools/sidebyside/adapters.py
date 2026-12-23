@@ -817,16 +817,14 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
         gtr_locs = {(e.loc, e.role) for g in res.gtr_trains for e in g.events}
         for m in res.matches:
             n, g = m.nr, m.gtr
-            gidx = {(e.loc, e.role): e for e in g.events} if g else {}
-            issues = {(i.location, i.role): i for i in m.issues}
-            rows, seen = [], set()
+            issues = {i.at: i for i in m.issues}
+            rows = []
             if g is not None:                           # the trains' days at the top, as in the prints view
                 rows.append(SideRow(["Days run", "", n.days, g.days, "Same" if n.days == g.days else "Different"],
                                     "muted" if n.days == g.days or not header else CHANGED))   # unticked: greyed
-            for e in n.events:
-                seen.add((e.loc, e.role))
-                other = gidx.get((e.loc, e.role))
-                issue = issues.get((e.name, e.role))
+            for at, e in enumerate(n.events):
+                other = g.events[m.partners[at]] if g is not None and at in m.partners else None
+                issue = issues.get(at)
                 if g is None:
                     state, result = REMOVED, f"Train missing from {O}"
                 elif issue:
@@ -841,8 +839,9 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
                 rows.append(SideRow([e.name, "Arr" if e.role == "arr" else "Dep", e.time,
                                      (issue.gtr_time if issue and issue.gtr_time else other.time if other else ""),
                                      result], state))
-            for e in (g.events if g else []) if not passenger_only else []:
-                if (e.loc, e.role) not in seen:
+            seen = set(m.partners.values())
+            for at, e in enumerate(g.events if g else []) if not passenger_only else []:
+                if at not in seen:
                     rows.append(SideRow([e.name, "Arr" if e.role == "arr" else "Dep", "", e.time,
                                          f"{O} only (not compared)"], "muted"))
             checked = [i for i in m.issues if timing or i.summary != ISSUE_TIME]

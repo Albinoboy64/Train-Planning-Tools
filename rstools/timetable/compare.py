@@ -7,6 +7,8 @@ Rules (from the agreed comparison method):
   operators in the NR table (e.g. London Overground) are not assessed.
 * Only locations shown in the GTR table are compared; passing / pathing rows, blank layout
   placeholders and GTR-only extra timings are never reported.
+* A train that calls at a place twice has each call compared with the other table's same call. Where
+  the GTR table lists the place fewer times than the train calls, the calls it cannot show are left out.
 * Every train is matched at most once (one-to-one), using timings, roles, headcode, calling
   pattern, end points and chronological position - never headcode alone.
 * Confidence: 80%+ confident; 50-79.9% possible (review) unless the evidence is unambiguous;
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from itertools import combinations
 from typing import Dict, List, Optional, Set, Tuple
 
 from .parse import SECTIONS, Event, Timetable, TTrain
@@ -75,6 +78,7 @@ class Issue:
     gtr_time: str
     summary: str
     others: str = ""
+    at: int = -1                     # which of the NR train's events it is about
 
 
 @dataclass
@@ -86,6 +90,7 @@ class Match:
     issues: List[Issue] = field(default_factory=list)
     nr_points: int = 0
     gtr_points: int = 0
+    partners: Dict[int, int] = field(default_factory=dict)     # NR event -> the GTR event at the same call (positions)
 
 
 @dataclass
@@ -168,7 +173,8 @@ def compare_timetables(gtr: Timetable, nr: Timetable, operators: Optional[Set[st
             continue
         if not g_trains:
             warnings.append(f"{sec}: not in the {other_name} – every {base_label} train in it is reported missing.")
-        results.append(_compare_section(sec, g_trains, n_trains, ops, gtr.locations.get(sec, [])))
+        results.append(_compare_section(sec, g_trains, n_trains, ops, gtr.locations.get(sec, []),
+                                        gtr.calls.get(sec, {})))
     if neither:
         warnings.append(f"Not in either file, so not assessed: {', '.join(neither)}.")
     if any(r.out_of_scope for r in results) and not any(r.nr_trains for r in results):
@@ -178,17 +184,22 @@ def compare_timetables(gtr: Timetable, nr: Timetable, operators: Optional[Set[st
 
 
 def _compare_section(sec: str, g_trains: List[TTrain], n_trains: List[TTrain], ops: Set[str],
-                     gtr_rows: List[Tuple[str, str]]) -> SectionResult:
+                     gtr_rows: List[Tuple[str, str]], gtr_calls: Dict[str, int]) -> SectionResult:
     gtr_locs = {loc for loc, _role in gtr_rows}
     gtr_rowset = set(gtr_rows)
     nr_scope = [t for t in n_trains if not t.operator or t.operator in ops]
     out_of_scope = len(n_trains) - len(nr_scope)
     g_scope = [t for t in g_trains if not t.operator or t.operator in ops]
-    nr_events = {id(t): _shared_events(t, gtr_locs, gtr_rowset) for t in nr_scope}
+    nr_calls = {id(t): _calls(t) for t in nr_scope}
+    nr_events = {id(t): _shared_events(t, nr_calls[id(t)], gtr_locs, gtr_rowset) for t in nr_scope}
     shown = [t for t in nr_scope if nr_events[id(t)]]          # trains not shown at any GTR location are
     not_in_table = len(nr_scope) - len(shown)                  # counted, not compared
     nr_scope = shown
     g_index = {id(g): _index(g) for g in g_scope}
+    room = dict(gtr_calls)                                     # calls at a place the GTR table can show a train with
+    for index in g_index.values():
+        for loc, call, _role in index:
+            room[loc] = max(room.get(loc, 1), call + 1)
     g_days = {id(g): day_set(g.days, sec) for g in g_scope}
     # only trains sharing a time at a location, or the headcode, can score anything (see _score), so
     # each NR train is scored against those alone rather than against every GTR train
@@ -203,13 +214,14 @@ def _compare_section(sec: str, g_trains: List[TTrain], n_trains: List[TTrain], o
     for n in nr_scope:
         nd = day_set(n.days, sec)
         events = nr_events[id(n)]
-        cands = {id(g): g for e in events for g in by_time.get((e.loc, e.time), ())}
+        cands = {id(g): g for _i, e in events for g in by_time.get((e.loc, e.time), ())}
         cands.update((id(g), g) for g in by_hc.get(n.headcode, ()) if n.headcode)
         for g in cands.values():
             overlap = len(nd & g_days[id(g)])
             if not overlap:
                 continue
-            score = _score(n, events, g, g_index[id(g)], gtr_locs)
+            lined = _line_up(n, nr_calls[id(n)], events, g, g_index[id(g)], room)
+            score = _score(n, lined, g, gtr_locs)
             if score is not None and score[0] >= POSSIBLE:
                 pairs.append((score + (-overlap,), n, g))           # prefer the closest day variant
     # one-to-one assignment: best confidence first, then closest in time, then table order
@@ -229,88 +241,181 @@ def _compare_section(sec: str, g_trains: List[TTrain], n_trains: List[TTrain], o
     cells = compared = 0
     for n in sorted(nr_scope, key=lambda t: (t.column, t.headcode)):
         events = nr_events[id(n)]
-        cells += len(events)
         if id(n) not in chosen:
+            cells += len(events)
             matches.append(Match(n, None, 0.0, STATUS_NONE, nr_points=len(events)))
             continue
         (conf, *_rest), g = chosen[id(n)]
-        compared += len(events)
+        lined = _line_up(n, nr_calls[id(n)], events, g, g_index[id(g)], room)
+        cells += len(lined)
+        compared += len(lined)
         unambiguous = (conf >= POSSIBLE and n.headcode and n.headcode == g.headcode and per_nr[id(n)] == 1)
         status = STATUS_CONFIDENT if conf >= CONFIDENT else (STATUS_UNAMBIGUOUS if unambiguous else STATUS_REVIEW)
-        issues = _issues(events, g_index[id(g)])
-        matches.append(Match(n, g, round(conf, 1), status, issues, len(events),
-                             len([e for e in g.events if e.loc in {x.loc for x in n.events} or e.loc in gtr_locs])))
+        issues = _issues(lined)
+        matches.append(Match(n, g, round(conf, 1), status, issues, len(lined),
+                             len([e for e in g.events if e.loc in {x.loc for x in n.events} or e.loc in gtr_locs]),
+                             _partners(n, nr_calls[id(n)], g_index[id(g)], g)))
     gaps = _isolated_gaps(sec, g_scope, used_g, matches)
     return SectionResult(sec, nr_scope, g_scope, matches, gaps, cells, compared, cells - compared, out_of_scope,
                          not_in_table)
 
 
-def _shared_events(t: TTrain, locs: Set[str], rows: Set[Tuple[str, str]]) -> List[Event]:
-    """The train's times that the other table can show: at its locations, and in a row of the same kind
-    (arrival / departure). Where the other table has no row of that kind at a station, the time is left
-    out when the train's other time there is compared instead (a layout difference, not a train
-    difference); a train with only that one time there keeps it, so a time shown in the wrong row is
-    still found."""
+def _calls(t: TTrain) -> List[int]:
+    """Which call at its place each of the train's events belongs to: 0 throughout, unless the train calls at a
+    place twice, when that place's events are numbered 0, 1... in the order of the table."""
+    out = [0] * len(t.events)
+    if len({(e.loc, e.role) for e in t.events}) == len(t.events):
+        return out
+    seen = Counter((e.loc, e.role) for e in t.events)
+    for loc in {loc for (loc, _role), n in seen.items() if n > 1}:
+        call, last = 0, -1
+        roles: Set[str] = set()
+        for i, e in enumerate(t.events):
+            if e.loc != loc:
+                continue
+            if roles and (e.role in roles or i != last + 1):    # a second time in the row, or it has been elsewhere
+                call, roles = call + 1, set()
+            roles.add(e.role)
+            out[i], last = call, i
+    return out
+
+
+def _shared_events(t: TTrain, calls: List[int], locs: Set[str], rows: Set[Tuple[str, str]]) -> List[Tuple[int, Event]]:
+    """The train's times (with their positions) that the other table can show: at its locations, and in a row of
+    the same kind (arrival / departure). Where the other table has no row of that kind at a station, the time is
+    left out when the train's other time at that call is compared instead (a layout difference, not a train
+    difference); a call with only that one time keeps it, so a time shown in the wrong row is still found."""
     out = []
-    for e in t.events:
+    for i, e in enumerate(t.events):
         if e.loc not in locs:
             continue
-        if (e.loc, e.role) not in rows and any(x.loc == e.loc and x.role != e.role and (x.loc, x.role) in rows
-                                               for x in t.events):
+        if (e.loc, e.role) not in rows and any(
+                x.loc == e.loc and x.role != e.role and calls[j] == calls[i] and (x.loc, x.role) in rows
+                for j, x in enumerate(t.events)):
             continue
-        out.append(e)
+        out.append((i, e))
     return out
 
 
-def _index(g: TTrain) -> Dict[Tuple[str, str], Event]:
-    out: Dict[Tuple[str, str], Event] = {}
-    for e in g.events:
-        out.setdefault((e.loc, e.role), e)
+def _index(g: TTrain) -> Dict[Tuple[str, int, str], int]:
+    """Where each of a train's times is: (place, which call there, arr/dep) -> position in its events."""
+    return {(e.loc, call, e.role): i for i, (e, call) in enumerate(zip(g.events, _calls(g)))}
+
+
+def _call_times(loc: str, calls) -> Dict[int, Dict[str, float]]:
+    out: Dict[int, Dict[str, float]] = defaultdict(dict)
+    for e, call in calls:
+        if e.loc == loc:
+            out[call][e.role] = minutes(e.time)
     return out
 
 
-def _score(n: TTrain, events: List[Event], g: TTrain, gidx, gtr_locs) -> Optional[tuple]:
+def _apart(a: Dict[str, float], b: Dict[str, float]) -> float:
+    """Minutes between two calls: by the kind of time both have, else by any."""
+    gaps = [abs(a[r] - b[r]) for r in a.keys() & b.keys()] or [abs(x - y) for x in a.values() for y in b.values()]
+    return min(min(d, 1440 - d) for d in gaps)
+
+
+def _pair_calls(n: TTrain, calls: List[int], gidx, g: TTrain) -> Optional[Dict[Tuple[str, int], int]]:
+    """Which GTR call each NR call is, {(place, NR call): GTR call}, or None when neither train calls at a place
+    twice. The calls stay in order; where one train has more, the ones closest in time go together."""
+    if not any(calls) and not any(call for _loc, call, _role in gidx):
+        return None
+    out = {}
+    g_calls = [(g.events[i], call) for (_loc, call, _role), i in gidx.items()]
+    for loc in {e.loc for e in n.events}:
+        ours, theirs = _call_times(loc, zip(n.events, calls)), _call_times(loc, g_calls)
+        few, many = (ours, theirs) if len(ours) <= len(theirs) else (theirs, ours)
+        best = min((sum(_apart(few[a], many[b]) for a, b in zip(few, picked)), i, picked)
+                   for i, picked in enumerate(combinations(many, len(few))))[2]
+        for a, b in zip(few, best):
+            out[(loc, a) if few is ours else (loc, b)] = b if few is ours else a
+    return out
+
+
+def _partners(n: TTrain, calls: List[int], gidx, g: TTrain) -> Dict[int, int]:
+    """The GTR event at the same call, place and kind for each of the NR train's events that has one."""
+    pairs = _pair_calls(n, calls, gidx, g)
+    out = {}
+    for i, e in enumerate(n.events):
+        call = calls[i] if pairs is None else pairs.get((e.loc, calls[i]), -1)
+        if (e.loc, call, e.role) in gidx:
+            out[i] = gidx[e.loc, call, e.role]
+    return out
+
+
+@dataclass
+class _Lined:
+    """One NR time beside the GTR train's times at the same call."""
+    at: int
+    event: Event
+    same: Optional[Event]            # the GTR time in the same row
+    other: Optional[Event]           # the GTR time in the other row (arrival for departure)
+    own: Optional[Event]             # the NR train's own time in the other row
+
+
+def _line_up(n: TTrain, calls: List[int], events: List[Tuple[int, Event]], g: TTrain, gidx,
+             room: Dict[str, int]) -> List[_Lined]:
+    """The NR train's times beside the GTR train's. A call the GTR train does not have is left out when the GTR
+    table does not list the place often enough to show it."""
+    pairs = _pair_calls(n, calls, gidx, g)
+    mine = {(e.loc, calls[i], e.role): e for i, e in events}
+    paired = {loc for loc, _call in pairs or ()}
+    called: Dict[str, int] = {}
+    for i, e in events:
+        called[e.loc] = max(called.get(e.loc, 0), calls[i] + 1)
+    out = []
+    for i, e in events:
+        call = calls[i]
+        theirs = call if pairs is None else pairs.get((e.loc, call), -1)
+        if theirs < 0 and called[e.loc] > room.get(e.loc, 1) and e.loc in paired:
+            continue
+        same, other = gidx.get((e.loc, theirs, e.role)), gidx.get((e.loc, theirs, _OTHER_ROLE[e.role]))
+        out.append(_Lined(i, e, None if same is None else g.events[same], None if other is None else g.events[other],
+                          mine.get((e.loc, call, _OTHER_ROLE[e.role]))))
+    return out
+
+
+_OTHER_ROLE = {"arr": "dep", "dep": "arr"}
+
+
+def _score(n: TTrain, lined: List[_Lined], g: TTrain, gtr_locs) -> Optional[tuple]:
     """(confidence %, minutes apart, -headcode match, -pattern) for a candidate pair, or None."""
     exact = role_swap = 0
-    for e in events:
-        same = gidx.get((e.loc, e.role))
-        if same is not None and same.time == e.time:
+    for x in lined:
+        if x.same is not None and x.same.time == x.event.time:
             exact += 1
-            continue
-        other = gidx.get((e.loc, "dep" if e.role == "arr" else "arr"))
-        if other is not None and other.time == e.time:
+        elif x.other is not None and x.other.time == x.event.time:
             role_swap += 1
-    time_score = (exact + 0.8 * role_swap) / len(events)
+    time_score = (exact + 0.8 * role_swap) / len(lined)
     hc = 1.0 if n.headcode and n.headcode == g.headcode else 0.0
     if time_score == 0 and not hc:
         return None
-    n_locs = {e.loc for e in events}
+    first, last = lined[0].event, lined[-1].event
+    n_locs = {x.event.loc for x in lined}
     g_locs = {e.loc for e in g.events if e.loc in gtr_locs}
     pattern = len(n_locs & g_locs) / len(n_locs | g_locs) if (n_locs | g_locs) else 0.0
-    ends = 0.5 * (events[0].loc in g_locs) + 0.5 * (events[-1].loc in g_locs)
+    ends = 0.5 * (first.loc in g_locs) + 0.5 * (last.loc in g_locs)
     conf = 100 * (0.5 * time_score + 0.2 * hc + 0.2 * pattern + 0.1 * ends)
-    apart = abs(minutes(events[0].time) - minutes(g.events[0].time))
+    apart = abs(minutes(first.time) - minutes(g.events[0].time))
     apart = min(apart, 1440 - apart)
     return (conf, apart, -hc, -pattern)
 
 
-def _issues(events: List[Event], gidx) -> List[Issue]:
+def _issues(lined: List[_Lined]) -> List[Issue]:
     issues = []
-    for e in events:
-        same = gidx.get((e.loc, e.role))
-        if same is not None:
-            if same.time != e.time:
-                issues.append(Issue(e.name, e.role, e.time, same.time, ISSUE_TIME))
+    for x in lined:
+        e = x.event
+        if x.same is not None:
+            if x.same.time != e.time:
+                issues.append(Issue(e.name, e.role, e.time, x.same.time, ISSUE_TIME, at=x.at))
             continue
-        other_role = "dep" if e.role == "arr" else "arr"
-        other = gidx.get((e.loc, other_role))
-        own = next((x for x in events if x.loc == e.loc and x.role == other_role), None)
-        if other is not None and (own is None or own.time != other.time):
+        if x.other is not None and (x.own is None or x.own.time != x.other.time):
             # GTR shows a time only in the other row here, and it is not that row's own (correct) time
-            issues.append(Issue(e.name, e.role, e.time, other.time,
-                                ISSUE_ARR_FOR_DEP if e.role == "dep" else ISSUE_DEP_FOR_ARR))
+            issues.append(Issue(e.name, e.role, e.time, x.other.time,
+                                ISSUE_ARR_FOR_DEP if e.role == "dep" else ISSUE_DEP_FOR_ARR, at=x.at))
             continue
-        issues.append(Issue(e.name, e.role, e.time, "", ISSUE_MISSING))
+        issues.append(Issue(e.name, e.role, e.time, "", ISSUE_MISSING, at=x.at))
     n_time = sum(i.summary == ISSUE_TIME for i in issues)
     for i in issues:                       # is there a time mismatch elsewhere on this train?
         elsewhere = n_time - (1 if i.summary == ISSUE_TIME else 0)
