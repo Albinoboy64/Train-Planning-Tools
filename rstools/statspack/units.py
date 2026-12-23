@@ -10,6 +10,7 @@ depot where the print shows no road ends the unit's cycle.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 from collections import Counter, defaultdict
@@ -71,7 +72,7 @@ def upgrade_user_depots(path: str) -> bool:
         dnames, drows = _read_depot_rows(DEFAULT_DEPOTS)
     except OSError:
         return False
-    if not names or "TIPLOC" not in names:
+    if "TIPLOC" not in names or "Depot" not in names:       # (a heading typed over: every row would read as blank)
         return False
     builtin = {r["TIPLOC"].strip().upper(): r for r in drows if r.get("TIPLOC", "").strip()}
     changed = False
@@ -91,7 +92,8 @@ def upgrade_user_depots(path: str) -> bool:
     if moved:
         from .stabling import add_rows, keys
         beside = os.path.join(os.path.dirname(path), "stabling.csv")      # the same data folder
-        add_rows(moved, beside)
+        with contextlib.suppress(OSError):              # (a list that cannot be read is left as it is)
+            add_rows(moved, beside)
         listed = keys(beside)
         kept = [r for r in moved if r["TIPLOC"].upper() not in listed]    # could not be written there: kept here
         out += [{"TIPLOC": r["TIPLOC"], "Depot": "", "Operator": r["Operator"]} for r in kept]
@@ -411,8 +413,13 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         return "the XML and TRENT print give no next-day working for it"
     from .units_berth import match as berth_match
     berthed = only = 0
+    unticked = []
     for i, d in enumerate(days[:-1]):
-        later = days[i + 1:]
+        # only the days straight after this one: over a day that was not chosen, another unit could have come and gone
+        later = [n for k, n in enumerate(days[i + 1:], 1) if n == d + k]
+        if not later:
+            unticked.append(f"{DAY_NAMES[d]} to {DAY_NAMES[days[i + 1]]}")
+            continue
         open_ends = [x for x in per_day[d] if (d, x.key) not in succ and not depot_road(x.end_loc)
                      and (d not in covered or (d, x.key) in stabled or (d, x.key) not in links)]
         # first whole trains, by the siding or platform road they stable on and leave from the next day; then, with
@@ -511,6 +518,9 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         warnings.append(f"{plural(only, 'unit')} with no next-day number and no road shown "
                         f"{agree(only, 'was', 'were')} followed as the only unit of {agree(only, 'its', 'their')} "
                         "kind to stable there and to leave the next day (shown as '>').")
+    if unticked:
+        warnings.append(f"Units with no next-day number were not followed from {', '.join(unticked)}: the days between "
+                        "were not chosen.")
     lacking = [DAY_NAMES[d] for d in days[:-1] if d not in covered]
     if lacking and not (attune is not None and attune.path):
         warnings.append(f"{plural(inferred, 'link')} {agree(inferred, 'was', 'were')} inferred: without an XML, "

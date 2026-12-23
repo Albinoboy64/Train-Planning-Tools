@@ -54,13 +54,17 @@ def keys(path: Optional[str] = None) -> Set[str]:
     return out
 
 
-def _write(path: str, rows: List[Dict[str, str]]) -> bool:
+def _write(path: str, headings: List[str], rows: List[Dict[str, str]]) -> bool:
     from rstools import csvfile
-    return csvfile.write(path, COLUMNS, rows)       # names learned from an XML: formula-like text guarded
+    columns = headings + [c for c in COLUMNS if c not in headings]      # (the user's own columns are kept)
+    return csvfile.write(path, columns, rows)       # names learned from an XML: formula-like text guarded
 
 
 def add_rows(new: Iterable[Dict[str, str]], path: Optional[str] = None) -> List[Dict[str, str]]:
-    """Add rows (TIPLOC, Location, Operator, Found) for locations not in the lists yet; returns those added."""
+    """Add rows (TIPLOC, Location, Operator, Found) for locations not in the lists yet; returns those added. Raises
+    OSError, with the list left as it is, when it cannot be read as a stabling list: writing it back would lose the
+    user's rows."""
+    from rstools import csvfile
     with _LOCK:
         if path and not os.path.exists(path):
             from rstools.fsutil import copy_default
@@ -68,7 +72,9 @@ def add_rows(new: Iterable[Dict[str, str]], path: Optional[str] = None) -> List[
         path = path or ensure_user_stabling()
         if os.path.abspath(path) == os.path.abspath(DEFAULT_STABLING):
             return []                                  # the data folder cannot be written: nothing kept
-        rows = read_rows(path)
+        headings, rows = csvfile.read(path, what="stabling location list")
+        if "TIPLOC" not in headings and os.path.getsize(path):
+            raise OSError(f"'{os.path.basename(path)}' has no TIPLOC heading")
         have = keys(path)
         added = []
         for r in new:
@@ -78,7 +84,7 @@ def add_rows(new: Iterable[Dict[str, str]], path: Optional[str] = None) -> List[
             row = {c: (r.get(c) or "").strip() for c in COLUMNS}
             added.append(row)
             have.add(tip.upper())
-        if added and not _write(path, rows + added):
+        if added and not _write(path, headings, rows + added):
             return []
         return added
 
@@ -92,7 +98,13 @@ def learn(places: Iterable[Tuple[str, str, str]], is_depot: Callable[[str], bool
             f"{datetime.date.today():%d/%m/%Y}"
         new = [{"TIPLOC": tip, "Location": name or tip, "Operator": op, "Found": found}
                for tip, name, op in places if tip and not is_depot(tip)]
+        if not new:
+            return []
         added = add_rows(new)
+    except OSError as exc:
+        log(f"Warning: the stabling locations list could not be read ({exc}), so no new locations were added to it. "
+            "Check Settings > Stabling locations.")
+        return []
     except Exception as exc:                           # noqa: BLE001 - a list is never worth stopping a run for
         from rstools import errorlog
         errorlog.note_once("Learning the stabling locations", exc)

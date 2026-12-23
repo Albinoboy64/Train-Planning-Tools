@@ -430,8 +430,10 @@ def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], 
         reports += _allowances(plan, days, table, wanted, warnings)
     ran_notes: List[str] = []
     if "ran" in which and consists is not None:
+        from .units import day_diagrams
         from .units_ran import diagrams_run
-        reports_ran, ran_notes = diagrams_run(per_day, consists, _plan_dates(plan))
+        nights = {n: day_diagrams(plan.trent, n) for n in {(d - 1) % 7 for d in days} - set(days)}
+        reports_ran, ran_notes = diagrams_run(per_day, consists, _plan_dates(plan), nights)
         reports += reports_ran
     span = ("week" if week else "whole timetable" if period == "timetable"
             else "+".join(DAYS[d] for d in days) if len(days) < 7 else "each day")

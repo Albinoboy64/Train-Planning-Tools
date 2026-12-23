@@ -104,11 +104,13 @@ def result(planned: str, seq: List[Tuple[Unit, int, str]]) -> str:
 
 
 def diagrams_run(per_day: Dict[int, List[DayDiagram]], book: Consists,
-                 plan_dates: Optional[Tuple[_dt.date, _dt.date]] = None) -> Tuple[List[Report], List[str]]:
-    """The Diagrams Run, Unit Swaps and Diagrams Run Summary tabs, and notes for the Notes tab."""
+                 plan_dates: Optional[Tuple[_dt.date, _dt.date]] = None,
+                 nights: Optional[Dict[int, List[DayDiagram]]] = None) -> Tuple[List[Report], List[str]]:
+    """The Diagrams Run, Unit Swaps and Diagrams Run Summary tabs, and notes for the Notes tab. nights: the plan's
+    diagrams for the days not chosen, whose work after midnight falls on a chosen day."""
     days = sorted(per_day)
     dates, partial = full_dates(book, days)
-    by_date = worked(book, per_day)
+    by_date = worked(book, {**(nights or {}), **per_day})
     rows: List[list] = []
     swaps: List[list] = []
     summary: List[list] = []

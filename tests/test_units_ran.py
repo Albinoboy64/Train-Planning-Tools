@@ -163,3 +163,27 @@ def test_work_after_midnight_belongs_to_the_night_before_s_diagram():
     reports, _n = R.diagrams_run({2: [dg("BI1", "387/2", "17:30", "23:50")], 3: per_day[3]}, b)
     thu = {(r["Date"], r["Diagram"]): r for r in rows(reports[0])}[("03/12/2026", "BI1")]
     assert thu["Result"] == "Unit swapped"
+
+
+def test_audit5_the_night_before_counts_though_its_day_is_not_chosen(monkeypatch):
+    """STK-4: with only Thursday chosen, Wednesday's diagram running on to 24:46 was not known, so its 00:46 train
+    was taken for Thursday's and a swap reported."""
+    b = book(("5P67", THU, "00:46", [("387172", "387/2", "BI1")]), ("1A03", THU, "04:35", [("387205", "387/2", "BI1")]))
+    chosen, nights = {3: [dg("BI1", "387/2", "04:30")]}, {2: [dg("BI1", "387/2", "17:30", "24:50")]}
+    reports, _n = R.diagrams_run(chosen, b, None, nights)
+    got = [(r["Date"], r["Units that worked it"], r["Result"]) for r in rows(reports[0])]
+    assert got == [("03/12/2026", "387205", "As planned")] and reports[1].rows == []
+    from rstools.statspack import units_ran
+    from rstools.statspack.engine import unit_reports
+    given = []
+    real = units_ran.diagrams_run
+
+    def spy(per_day, consists, dates=None, nights=None):
+        given.append((sorted(per_day), sorted(nights or {})))
+        return real(per_day, consists, dates, nights)
+    monkeypatch.setattr(units_ran, "diagrams_run", spy)
+    with tempfile.TemporaryDirectory() as d:
+        monkeypatch.setenv("LOCALAPPDATA", d)
+        archive = write_archive(os.path.join(d, "passenger-consist-20261026.log.gz"))
+        unit_reports(setup_plan(d), opts(d, [0, 1]), ["ran"], "week", consists=[archive])
+    assert given == [([0, 1], [6])]                              # (Sunday, the night before Monday)

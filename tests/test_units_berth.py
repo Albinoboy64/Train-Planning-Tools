@@ -155,3 +155,18 @@ def test_the_major_depots_end_the_cycle_even_on_a_road_and_their_berthing_siding
         assert [x.key for x in first["HE27"].diagrams] == ["HE27", "HE28"] and first["HE27"].links == ["berth"]
         assert [x.key for x in first["HE29"].diagrams] == ["HE29", "HE30"] and first["HE29"].links == ["berth"]
         assert [x.key for x in first["HE33"].diagrams] == ["HE33", "HE34"] and first["HE33"].links == ["berth"]
+
+
+def test_audit5_units_are_not_followed_over_a_day_that_was_not_chosen():
+    """STK-5: with Monday and Wednesday chosen, Monday's unit was tied to the one leaving its road on Wednesday,
+    though another could have come and gone on Tuesday."""
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "p.docx")
+        write_docx(p, stables(1, "MO", "SIDINGA", "S1") + leaves(2, "WO", "SIDINGA", "S1"))
+        plan = load_plan(PlanInputs("", p), xml_optional=True)
+        depots = Depots.load({}, os.path.join(d, "none.csv"))
+        units, _days, warnings = follow_units(plan.trent, None, [0, 2], depots, False)
+        assert sorted([x.key for x in u.diagrams] for u in units) == [["HE1"], ["HE2"]]
+        assert any("were not followed from Monday to Wednesday" in w for w in warnings)
+        units, _days, warnings = follow_units(plan.trent, None, [0, 1, 2], depots, False)
+        assert not any("were not chosen" in w for w in warnings)

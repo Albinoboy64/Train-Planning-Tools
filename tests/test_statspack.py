@@ -1819,3 +1819,26 @@ def test_trent_times_after_midnight_are_continued_as_before():
     assert unrolled([(6 * h, 20 * h), (h, 12 * h), (2 * h, None)]) == [(360, 1200), (1500, 2160), (3000, None)]
     assert unrolled([(99 * h + 99, 0), (None, None)]) == [(6039, 5760), (None, None)]          # the most a print holds
     assert unrolled([]) == []
+
+
+def test_audit5_a_list_that_cannot_be_read_is_never_written_over(tmp_path, monkeypatch):
+    """STK-12: a stabling or depot list with its heading typed over read as empty, and was then written back
+    without the user's rows. It is left as it is; a list that reads keeps the user's own columns."""
+    from rstools.statspack import stabling
+    from rstools.statspack.units import upgrade_user_depots
+    path = tmp_path / "stabling.csv"
+    monkeypatch.setattr(stabling, "user_stabling_path", lambda: str(path))
+    place = [("BRGHTN", "Brighton", "SNGX")]
+    for spoilt in (b"Code,Location\r\nMYSDG,My siding\r\n", b"TIPLOC,Location\r\nMYSDG,\x81\x8d\r\n"):
+        path.write_bytes(spoilt)
+        said = []
+        assert stabling.learn(place, lambda t: False, "plan.xml", said.append) == []
+        assert path.read_bytes() == spoilt and "could not be read" in said[0]
+    path.write_text("TIPLOC,Location,My note\nMYSDG,My siding,Keep clear\n", encoding="utf-8")
+    assert stabling.learn(place, lambda t: False, "plan.xml") == ["Brighton (BRGHTN)"]
+    rows = stabling.read_rows(str(path))
+    assert [(r["TIPLOC"], r["My note"]) for r in rows] == [("MYSDG", "Keep clear"), ("BRGHTN", "")]
+    depots = tmp_path / "depots.csv"
+    depots.write_text("TIPLOC,Shed\nXYZ123,My depot\n", encoding="utf-8")
+    was = depots.read_bytes()
+    assert not upgrade_user_depots(str(depots)) and depots.read_bytes() == was
