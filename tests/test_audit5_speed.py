@@ -269,3 +269,31 @@ def test_a_network_drive_that_does_not_answer_never_holds_the_window(monkeypatch
         if t.name == "tpt-there":
             t.join(10)
     assert not fsutil.waiting_for(path) and fsutil.there(path)
+
+
+def test_the_crowding_check_uses_the_kept_loadings_too(tmp_path, monkeypatch):
+    """(It read the workbook itself, so a real one took over a minute each time: found by timing real files.)"""
+    from rstools import crowding
+    from rstools.statspack import loadings as LD
+    path = _loads(tmp_path / "loads.xlsx")
+    asked = []
+
+    def kept(p):
+        asked.append(p)
+        raise LD.LoadingsError("the kept one was asked for")
+    monkeypatch.setattr(LD, "read_or_kept", kept)
+    with pytest.raises(crowding.CrowdingError, match="the kept one was asked for"):
+        crowding.run_check(crowding.Query(("plan.xml",), (str(path),), source="none"))
+    assert asked == [str(path)]
+
+
+def test_the_change_summarys_diagrams_are_in_order_on_every_run():
+    """The lines came in a set's order, which changes with Python's hash seed: the same files gave another document."""
+    from types import SimpleNamespace
+
+    from rstools import changesummary as CS
+    keys = [f"BI{n}" for n in (173, 5, 21, 104, 9, 60, 33, 2)]
+    old = CS._Work({}, {(k, "1A01"): ("2B02", 600) for k in keys}, {}, (0, None))
+    new = CS._Work({"1A01": set(keys)}, {(k, "1A01"): ("2C03", 600) for k in keys}, {}, (0, None))
+    lines, changed, _tight = CS.knock_on([SimpleNamespace(headcode="1A01", days=(0,))], {0: old}, {0: new})
+    assert changed and [x.split(":")[0] for x in lines[1:7]] == ["BI2", "BI5", "BI9", "BI21", "BI33", "BI60"]

@@ -446,9 +446,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **5.0.27** - Quicker runs and smaller CWN files
-* **GTR loadings:** what was read of a loadings workbook is kept in the app's data folder on that PC (never shared or backed up), so the crowding check and the capacity report skip over a minute's reading the next time.
+* **GTR loadings:** what was read of a loadings workbook is kept in the app's data folder on that PC (never shared or backed up), so the crowding check and the capacity report skip a minute's reading the next time.
 * **Stats Pack as PDF**, the TPR check, the change summary, crew changes and CWNs by period are quicker, with the same results.
 * **Built CWNs and CWNs by period** are smaller files. **A split CWN** no longer carries the headcodes' links between tabs, which made it slow to open.
+* **Change summary:** the lines under *What it leads to* are in diagram order; their order, and which six were shown, could change from run to run.
 * **Change history:** the oldest summaries are dropped before the file is too large to read; it read as empty before.
 * **Track map:** an Attune XML on a network drive that does not answer no longer holds up the window.
 
