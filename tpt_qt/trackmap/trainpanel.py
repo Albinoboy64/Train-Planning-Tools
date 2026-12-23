@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton, QScrollArea,
+                               QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+PANEL_LEAST, PANEL_MOST = 430, 560       # its width
 COLUMNS = ("Place", "Plat", "Planned", "Actual", "Late")
 
 
@@ -18,12 +19,13 @@ class TrainPanel(QWidget):
 
     closed = Signal()
     followChanged = Signal(bool)
+    shown = Signal(bool)                     # shown or hidden (the area it scrolls in goes with it)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setAccessibleName("Train details")
-        self.setMinimumWidth(430)                       # (the journey's columns whole: a place's name, its
-        self.setMaximumWidth(560)                       # arrival and departure, the times reported, how late)
+        self.setMinimumWidth(PANEL_LEAST)               # (the journey's columns whole: a place's name, its
+        self.setMaximumWidth(PANEL_MOST)                # arrival and departure, the times reported, how late)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(8, 8, 8, 8)
         self.title = QLabel("")
@@ -111,6 +113,10 @@ class TrainPanel(QWidget):
             head.setSectionResizeMode(j, QHeaderView.ResizeMode.Fixed)
             head.resizeSection(j, max(widest, bold.horizontalAdvance(columns[j]) + 6) + 22)
 
+    def setVisible(self, visible: bool) -> None:
+        super().setVisible(visible)
+        self.shown.emit(visible)
+
     def clear(self) -> None:
         self.key = None
         self._rows = []
@@ -119,4 +125,30 @@ class TrainPanel(QWidget):
         self.hide()
 
 
-__all__ = ["TrainPanel"]
+class PanelScroll(QScrollArea):
+    """The panel, scrolled where the map is too low for all of it (a small window); there only while the panel is."""
+
+    def __init__(self, panel: TrainPanel, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.panel = panel
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setWidget(panel)
+        self.viewport().setAutoFillBackground(False)
+        panel.setAutoFillBackground(False)
+        self.setMinimumWidth(PANEL_LEAST)
+        self.setMaximumWidth(PANEL_MOST)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        panel.shown.connect(self.setVisible)
+        self.hide()
+
+    def sizeHint(self) -> QSize:
+        return self.panel.sizeHint()
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(PANEL_LEAST, 0)
+
+
+__all__ = ["PanelScroll", "TrainPanel"]

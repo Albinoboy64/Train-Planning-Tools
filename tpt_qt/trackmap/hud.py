@@ -23,6 +23,7 @@ BUTTON = 32                      # a zoom button's size
 GAP = 6
 OVERVIEW = (200, 130)            # the overview's largest size
 ROUND = 8
+LOW = 140                        # a map lower than this gives its hint longer, fewer lines
 
 
 def _font(px: float, bold: bool = False) -> QFont:
@@ -74,6 +75,7 @@ class MapCorner(QQuickPaintedItem):
         self.show_overview = True
         self._hot = ""                        # the button under the pointer
         self._dragging = False
+        self._flat = False                    # the buttons side by side, with no overview: a map too small for more
         self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton)
         self.setAcceptHoverEvents(True)
         self.setAntialiasing(True)
@@ -103,24 +105,36 @@ class MapCorner(QQuickPaintedItem):
         self.place()
 
     def _overview_size(self) -> Tuple[float, float]:
-        if not self.show_overview or self.image is None:
+        if not self.show_overview or self.image is None or self._flat:
             return 0.0, 0.0
         return float(self.image.width()), float(self.image.height())
 
     def place(self) -> None:
-        """Its size and place in the bottom right corner of the map (hidden while the map is too small for it)."""
+        """Its size and place in the bottom right corner of the map: on a map too small for it, the buttons alone,
+        side by side."""
         parent = self.parentItem()
         if parent is None:
             return
+        flat, self._flat = self._flat, False
         ow, oh = self._overview_size()
         w = BUTTON + 2 * GAP + (ow + GAP if ow else 0)
         h = max(3 * BUTTON + 4 * GAP, oh + 2 * GAP)
+        gap = float(MARGIN)
+        if parent.width() <= w + 160 or parent.height() <= h + 80:
+            self._flat = True
+            w, h = 3 * BUTTON + 4 * GAP, BUTTON + 2 * GAP
+            gap = min(gap, max((parent.height() - h) / 2, 0.0))
         self.setSize(QRectF(0, 0, w, h).size())
-        self.setPosition(QPointF(parent.width() - w - MARGIN, parent.height() - h - MARGIN))
-        self.setVisible(self.image is not None and parent.width() > w + 160 and parent.height() > h + 80)
+        self.setPosition(QPointF(parent.width() - w - gap, parent.height() - h - gap))
+        self.setVisible(self.image is not None and parent.width() >= w and parent.height() >= h)
+        if flat != self._flat:
+            self.update()
 
     # where things are
     def _buttons(self) -> List[Tuple[str, QRectF]]:
+        if self._flat:
+            return [(name, QRectF(GAP + i * (BUTTON + GAP), GAP, BUTTON, BUTTON))
+                    for i, (name, _tip) in enumerate(self.BUTTONS)]
         top = (self.height() - (3 * BUTTON + 2 * GAP)) / 2
         return [(name, QRectF(GAP, top + i * (BUTTON + GAP), BUTTON, BUTTON))
                 for i, (name, _tip) in enumerate(self.BUTTONS)]
@@ -350,21 +364,25 @@ class MapHint(QQuickPaintedItem):
 
     def paint(self, p: QPainter) -> None:
         w, h = self.width(), self.height()
-        width = min(self.WIDTH, max(w - 2 * MARGIN, 1.0))
+        width = min(self.WIDTH if h > LOW else 2 * self.WIDTH, max(w - 2 * MARGIN, 1.0))
         title_font, text_font = self.fonts
         flags = int(Qt.AlignmentFlag.AlignHCenter) | int(Qt.TextFlag.TextWordWrap)
         p.setFont(title_font)
         title_box = p.boundingRect(QRectF(0, 0, width, 1000), flags, self.title)
         p.setFont(text_font)
         text_box = p.boundingRect(QRectF(0, 0, width, 1000), flags, self.text)
-        top = (h - title_box.height() - 10 - text_box.height()) / 2
+        above = title_box.height() + 10
+        if above + text_box.height() > h:            # (a map too low for both: what to do, without its heading)
+            above = 0.0
+        top = (h - above - text_box.height()) / 2
         left = (w - width) / 2
-        p.setFont(title_font)
-        p.setPen(self.ink)
-        p.drawText(QRectF(left, top, width, title_box.height()), flags, self.title)
+        if above:
+            p.setFont(title_font)
+            p.setPen(self.ink)
+            p.drawText(QRectF(left, top, width, title_box.height()), flags, self.title)
         p.setFont(text_font)
         p.setPen(self.quiet)
-        p.drawText(QRectF(left, top + title_box.height() + 10, width, text_box.height()), flags, self.text)
+        p.drawText(QRectF(left, top + above, width, text_box.height()), flags, self.text)
 
 
 def _between(ink: QColor, back: QColor, share: float) -> QColor:

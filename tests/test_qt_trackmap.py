@@ -2983,3 +2983,72 @@ def test_the_time_box_does_not_widen_the_page(page, qtbot, world):
     page.window_.resize(1024, 768)
     qtbot.waitUntil(lambda: page.window_.width() == 1024, timeout=5000)
     qtbot.waitUntil(lambda: page.minimumSizeHint().width() <= page.width(), timeout=5000)      # (the bars folded)
+
+
+def _layout_faults(page):
+    """The page's controls cut, squeezed, lying over each other or off the page, and a map not wholly shown."""
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QLineEdit, QSlider, QTabBar, QWidget
+    net = page.network if page.network_shown() else None
+    view, corner = (net.container, net.corner) if net else (page.container, page.minimap)
+    shown = [w for w in page.findChildren(QWidget) if isinstance(w, (QAbstractButton, QComboBox, QLineEdit, QSlider))
+             and w.isVisible() and not isinstance(w.parentWidget(), (QComboBox, QLineEdit, QTabBar))
+             and not (net and net.panel.isAncestorOf(w))]                     # (the train panel scrolls)
+    at = {w: QRect(w.mapTo(page, QPoint(0, 0)), w.size()) for w in shown}
+    out = []
+    for i, w in enumerate(shown):
+        name = w.accessibleName() or getattr(w, "text", str)()
+        least = w.minimumSizeHint()
+        wide = min(max(least.width(), w.minimumWidth()) if isinstance(w, QAbstractButton) else w.minimumWidth(),
+                   w.maximumWidth())
+        if w.width() < wide or w.height() < min(least.height(), w.maximumHeight()) or not page.rect().contains(at[w]):
+            out.append(f"{name} is cut: {w.size().toTuple()}")
+        out += [f"{name} is over {x.accessibleName()}" for x in shown[i + 1:]
+                if not w.isAncestorOf(x) and not x.isAncestorOf(w) and at[w].intersects(at[x])]
+    room = view.parentWidget().rect()
+    if not room.contains(view.geometry()):
+        out.append(f"the map is {view.size().toTuple()} in {room.size().toTuple()}")
+    if net and not (corner.isVisible() and corner.x() >= 0 and corner.y() >= 0
+                    and corner.x() + corner.width() <= view.width() and corner.y() + corner.height() <= view.height()):
+        out.append("the zoom buttons are not wholly on the map")
+    least = page.minimumSizeHint()
+    if least.width() > page.width() or least.height() > page.height():
+        out.append(f"the page needs {least.toTuple()} and has {page.size().toTuple()}")
+    return out
+
+
+@pytest.mark.parametrize("text", ["normal", "xlarge"])
+def test_the_page_lays_out_in_a_small_window(page, qtbot, world, text):
+    """A small laptop's window (5.0.33): the map was 300 high in a frame of 135 to 241, Browse lay over its box at 880
+    wide, and with Extra large text the controls were squeezed."""
+    from tpt_qt import theme
+    sizes = [(1024, 640), (1093, 534), theme.MIN_WINDOW]
+    w = page.window_
+
+    def check(what):
+        for size in sizes:
+            w.resize(*size)
+            qtbot.waitUntil(lambda size=size: (w.width(), w.height()) == size, timeout=5000)
+            try:
+                qtbot.waitUntil(lambda: not _layout_faults(page), timeout=5000)
+            except Exception:
+                pytest.fail(f"{what} at {size}, {text} text: {_layout_faults(page)}")
+    try:
+        w.set_text_size(text)
+        page.files_button.setChecked(True)
+        check("no plan")
+        w.resize(1024, 640)
+        qtbot.waitUntil(lambda: page._page_label.isVisible(), timeout=5000)     # (left off only at 880)
+        net = _network_on(page, qtbot, world)
+        page.files_button.setChecked(True)
+        i = next(i for i, r in enumerate(net.net.routes) if r.start > 3600 and net.net.timelines[i][0])
+        page.follow(net.net.routes[i])
+        check("a train followed on the network")
+        net._show_panel()
+        assert net.panel.isVisible() and net.panel.visibleRegion().boundingRect().height() > 0
+        check("the train's panel")
+        assert page.follow_label.text().startswith("Following ") and page.follow_label.toolTip()
+        w.resize(1280, 820)                                              # back to a window with room: all as it was
+        qtbot.waitUntil(lambda: not page._short and page.key.lines == 2, timeout=5000)
+    finally:
+        w.set_text_size("normal")

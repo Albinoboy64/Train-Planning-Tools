@@ -31,6 +31,7 @@ from rstools.trackmap import playclock, style
 from tpt_qt import icons, workers
 from tpt_qt.trackmap.renderer import SOFTWARE_FLAG, software_renderer, use_renderer  # noqa: F401 (as before)
 from tpt_qt.trackmap.hud import HINT, RIGHT_CLICK, HoverCard, MapCorner
+from tpt_qt.trackmap.opkey import MAX_LINES
 from tpt_qt.trackmap.scene import MapView, OverlayLayer
 from tpt_qt.widgets import JobControls, LoadingBar, NaturalItem
 from tpt_qt.trackmap.common import (  # noqa: F401 (the parts' and the tests')
@@ -38,7 +39,7 @@ from tpt_qt.trackmap.common import (  # noqa: F401 (the parts' and the tests')
     LOAD_LOOK_MS, LOAD_GRACE, KEY_EVERY, LOAD_ORDER, LOAD_NAMES, LAYER_OFF, NET_STEPS, _UPKEEP, _ShortenedLabel,
     _StatusLine, one_paragraph, map_others, save_failed, _keeps_up_down, _keeps_space, _pass_key, REST_AFTER_MS,
     _stopped_text, _font, _METRICS, _WIDTHS, WIDTHS_KEPT, _metrics, _advance, _legible, _point, _fill, _narrow,
-    _TwoRowBar, TimeBox)
+    _TwoRowBar, TimeBox, FollowLine, ShortWords, LEAST_MAP, SHORT_PAGE)
 from tpt_qt.trackmap import unitdraw as _unitdraw
 from tpt_qt.trackmap import liveview as _liveview
 from tpt_qt.trackmap import netmenus as _netmenus
@@ -270,7 +271,27 @@ class MapPage(QWidget):
         self._build_map_and_side(lay)
         self._build_action_bar(lay)
         self._build_shortcuts()
+        for box, top_pad in ((lay, 4), (self._control_rows, 2)):
+            self._tight[box] = (box.contentsMargins(), box.spacing(), top_pad)
+        self._short = False
         self.setAcceptDrops(True)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_height()
+
+    def _fit_height(self) -> None:
+        """A short page (a small window) keeps its rows closer together and the operators' key to one line, so its
+        controls keep their height and the map has what is left."""
+        short = self.height() < SHORT_PAGE
+        if short == self._short:
+            return
+        self._short = short
+        for box, (pad, gap, top) in self._tight.items():
+            low = min(pad.bottom(), top)
+            box.setContentsMargins(pad.left(), top if short else pad.top(), pad.right(), low if short else pad.bottom())
+            box.setSpacing(4 if short else gap)
+        self.key.set_lines(1 if short else MAX_LINES)
 
     def _build_controls(self, lay: QVBoxLayout) -> None:
         """The box at the top: the plan's files, the place, page, day and mode, and the bar's buttons."""
@@ -279,7 +300,7 @@ class MapPage(QWidget):
         top.setObjectName("mapControls")
         top.setAccessibleName("Plan and place")
         self.controls = top
-        rows = QVBoxLayout(top)
+        rows = self._control_rows = QVBoxLayout(top)
         rows.setSpacing(theme.GAP)
         self._build_file_boxes()
         self._build_files_row()
@@ -320,7 +341,6 @@ class MapPage(QWidget):
         self.others_menu = QMenu(self.others_button)
         self.others_menu.aboutToShow.connect(self._fill_others_menu)
         self.others_button.setMenu(self.others_menu)
-        self._others_note()
 
     def _build_files_row(self) -> None:
         """The row the file boxes sit in (shown and hidden by Files)."""
@@ -338,13 +358,16 @@ class MapPage(QWidget):
             files.addWidget(box, stretch)
             box.edit.setMinimumWidth(90)               # (the two and the button fit a 1024 px window side by side)
         files.addWidget(self.others_button)
+        self._file_words = ShortWords(self.files_row)  # (... and an 880 px one with these two said shorter)
+        self._file_words.set_words(name_label, name_label.text(), form_label_text("&VPT"))
+        self._others_note()
 
     def _build_place_boxes(self) -> None:
         """The place, page, day and mode boxes."""
         self.place = QComboBox()
         self.place.setEditable(True)
         self.place.setAccessibleName("Place")
-        self.place.setMinimumWidth(140)
+        self.place.setMinimumWidth(130)
         _narrow(self.place, 16)
         self.place.activated.connect(lambda _i: self._manual_show())
         self.place.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
@@ -484,7 +507,8 @@ class MapPage(QWidget):
         second.setSpacing(theme.GAP)
         rows.addLayout(second)
         self._bars = [_TwoRowBar(top, bar_row, second, [self.network_button, self.live_button, self.plans_button,
-                                                        self.maps_button, self.new_window, self.files_button])]
+                                                        self.maps_button, self.new_window, self.files_button],
+                                 spare=(place_label, self._page_label))]
         rows.addWidget(self.files_row)
 
     def _build_status(self, lay: QVBoxLayout) -> None:
@@ -589,11 +613,9 @@ class MapPage(QWidget):
         self.stop_button = QPushButton("Stop following")
         self.stop_button.setEnabled(False)
         self.stop_button.clicked.connect(self.stop_following)
-        self.follow_label = QLabel("")
+        self.follow_label = FollowLine()
         self.follow_label.setAccessibleName("Train followed")
         self.follow_label.setProperty("role", "note")
-        self.follow_label.setWordWrap(True)              # (a long journey wraps: it widened the window to 2,145 px)
-        self.follow_label.setMinimumWidth(80)
 
     def _build_show_menu(self) -> None:
         """The Show button and its menu of ticks, and the operators' key."""
@@ -680,7 +702,7 @@ class MapPage(QWidget):
         self.map.filesDropped.connect(self._files_dropped)
         self.container = QWidget.createWindowContainer(self.quick, holder)
         self.container.setAccessibleName("Map")
-        self.container.setMinimumSize(400, 300)
+        self.container.setMinimumSize(*LEAST_MAP)
         self.container.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         hl.addWidget(self.container, 1)
@@ -705,6 +727,7 @@ class MapPage(QWidget):
         side = QTabWidget()
         self.side = side
         side.setAccessibleName("Side panel")
+        side.setMinimumHeight(LEAST_MAP[1] + 2)          # (its lists scroll: no taller than the least map beside it)
         self.side_head = QLabel("")
         self.side_head.setAccessibleName("Place shown")
         self.side_head.hide()                         # (shown with the place's heading)
@@ -798,7 +821,9 @@ class MapPage(QWidget):
         under = QHBoxLayout()
         bl.addLayout(under)
         self._bars.append(_TwoRowBar(bar, more, under, [self.show_button, self.reports_button, self.export_button,
-                                                        self.print_button, self.side_button, self.full_button]))
+                                                        self.print_button, self.side_button, self.full_button],
+                                     self.follow_label))
+        self._tight = {bl: (bl.contentsMargins(), bl.spacing(), 2)}     # (a short page's bars and gaps: _fit_height)
         bl.addWidget(self.key)                           # (a row of its own, at most opkey.MAX_LINES lines)
         lay.addWidget(bar)
 
@@ -2743,7 +2768,8 @@ class MapPage(QWidget):
 
     def _others_note(self) -> None:
         n = len(self._others)
-        self.others_button.setText(f"Other operators' files ({n})" if n else "Other operators' files")
+        count = f" ({n})" if n else ""
+        self._file_words.set_words(self.others_button, f"Other operators' files{count}", f"Others{count}")
 
     def _fill_others_menu(self) -> None:
         self.sync_others()

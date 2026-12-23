@@ -164,6 +164,7 @@ def _network_time(self: MapPage) -> None:
 
 def _time_typed(self: MapPage, text: str) -> None:
     """A time typed in the time box: the map moves there; what is not a time is said, and the time stays."""
+    from tpt_qt.widgets import typing_in
     if self._live_running():
         return
     t = playclock.typed_time(text)
@@ -172,7 +173,7 @@ def _time_typed(self: MapPage, text: str) -> None:
         return
     self.clock.reset()                               # (while playing, it plays on from there)
     self.set_time(t)
-    if self.time_label.hasFocus():                   # (Space and the arrow keys then work the map again)
+    if typing_in(self.time_label):                   # (Space and the arrow keys then work the map again)
         (self.network.container if self.network_shown() else self.container).setFocus()
 
 

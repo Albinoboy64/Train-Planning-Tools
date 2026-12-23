@@ -20,6 +20,10 @@ ABOUT = "See a plan's units on the track diagrams and its trains on the network,
 MSAA = 4
 
 
+LEAST_MAP = (200, 60)                # the least the map is given: its zoom buttons whole, in the smallest window
+SHORT_PAGE = 540                     # a page lower than this keeps its rows closer together
+
+
 PLAY_WATCH_MS = 40                   # play is kept going by this watch when no frame has come (the map hidden)
 
 
@@ -273,12 +277,91 @@ def _fill(box: QComboBox, items: List[str]) -> None:
         box.addItems(items)
 
 
+class FollowLine(QLabel):
+    """Where the train followed is. Wrapped where there is room; `brief` (a narrow window): one line, without the
+    'Following 1A05 ...:' the box beside it says, shortened with an ellipsis; the whole of it is in its tooltip."""
+
+    def __init__(self) -> None:
+        super().__init__("")
+        self._full, self.brief = "", False
+        self.setWordWrap(True)                           # (a long journey wraps: it widened the window to 2,145 px)
+        self.setMinimumWidth(80)
+
+    def text(self) -> str:
+        return self._full
+
+    def setText(self, text: str) -> None:
+        self._full = text
+        self._show()
+
+    def set_brief(self, brief: bool) -> None:
+        self.brief = brief
+        self.setWordWrap(not brief)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored if brief else QSizePolicy.Policy.Preferred,
+                           QSizePolicy.Policy.Preferred)
+        self._show()
+
+    def _show(self) -> None:
+        words = self._full
+        if self.brief:
+            words = words.partition(": ")[2] or words
+            words = words[:1].upper() + words[1:]
+            words = self.fontMetrics().elidedText(words, Qt.TextElideMode.ElideRight, max(self.width(), 0))
+        if words != super().text():
+            super().setText(words)
+        self.setToolTip(self._full if self.brief else "")
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.brief:
+            self._show()
+
+
+class ShortWords(QObject):
+    """A row whose names are said shorter (set_words) while it is too narrow for them whole: they pushed its boxes
+    over each other in a small window."""
+
+    def __init__(self, holder: QWidget) -> None:
+        super().__init__(holder)
+        self.holder, self.short = holder, False
+        self.words: Dict[Any, Tuple[str, str]] = {}      # a label or button -> (its words, the shorter ones)
+        holder.installEventFilter(self)
+
+    def set_words(self, widget, whole: str, short: str) -> None:
+        self.words[widget] = (whole, short)
+        widget.setText(short if self.short else whole)
+
+    def eventFilter(self, _obj, event) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest) and self.holder.isVisible():
+            self.fit()
+        return False
+
+    def fit(self) -> None:
+        lay = self.holder.layout()
+        if lay is None:
+            return
+        need = lay.minimumSize().width()
+        if self.short:                                   # (what its names would take whole)
+            need += sum(w.fontMetrics().horizontalAdvance(whole) - w.fontMetrics().horizontalAdvance(short)
+                        for w, (whole, short) in self.words.items())
+        short = need > self.holder.width()
+        if short != self.short:
+            self.short = short
+            for w, words in self.words.items():
+                w.setText(words[short])
+
+
 class _TwoRowBar(QObject):
     """A bar whose last controls (`moved`) go onto a second row while `holder` is too narrow for them all: below about
-    1,280 px they were squeezed over each other. Looked at again whenever the holder's size or contents change."""
+    1,280 px they were squeezed over each other. Looked at again whenever the holder's size or contents change.
+    `line`: a line of words between the two, at the start of the second row then, shortened to the room there.
+    `spare`: the boxes' names left off when the first row is too narrow even so (each box says its own)."""
 
-    def __init__(self, holder: QWidget, first: QHBoxLayout, second: QHBoxLayout, moved: Sequence[QWidget]) -> None:
+    def __init__(self, holder: QWidget, first: QHBoxLayout, second: QHBoxLayout, moved: Sequence[QWidget],
+                 line: Optional[FollowLine] = None, spare: Sequence[QWidget] = ()) -> None:
         super().__init__(holder)
+        self.line, self.spare = line, list(spare)
+        self._line_at = first.indexOf(line) if line is not None else -1
         self.holder, self.first, self.second, self.moved = holder, first, second, list(moved)
         self.below = False
         holder.installEventFilter(self)
@@ -292,10 +375,11 @@ class _TwoRowBar(QObject):
         """The width every control shown needs on one row, none cut short."""
         items = [self.first.itemAt(i) for i in range(self.first.count())]
         widgets = [w for it in items if it is not None and (w := it.widget()) is not None]
-        widgets += [w for w in self.moved if w not in widgets]
-        shown = [w for w in widgets if not w.isHidden()]
+        widgets += [w for w in [*self.moved, *([self.line] if self.line is not None else [])] if w not in widgets]
+        shown = [w for w in widgets if not w.isHidden() or w in self.spare]
         gap = max(self.first.spacing(), 0)
-        return sum(min(max(w.minimumSizeHint().width(), w.minimumWidth()), w.maximumWidth()) for w in shown) \
+        return sum(w.minimumWidth() if w is self.line else             # (its words wrap, or are shortened)
+                   min(max(w.minimumSizeHint().width(), w.minimumWidth()), w.maximumWidth()) for w in shown) \
             + gap * max(len(shown) - 1, 0)
 
     def fit(self) -> None:
@@ -305,12 +389,24 @@ class _TwoRowBar(QObject):
         margins = lay.contentsMargins()
         room = self.holder.width() - margins.left() - margins.right()
         below = self.need() > room
-        if below == self.below:
-            return
+        if below != self.below:
+            self._move(below)
+        if self.spare:
+            named = self.first.minimumSize().width() + sum(w.minimumSizeHint().width() + max(self.first.spacing(), 0)
+                                                           for w in self.spare if w.isHidden())
+            names = named <= room                        # (the least its boxes can be, not what they would like)
+            for label in self.spare:
+                label.setVisible(names)
+
+    def _move(self, below: bool) -> None:
         self.below = below
         here, there = (self.second, self.first) if below else (self.first, self.second)
         for w in self.moved:
             there.removeWidget(w)
+        if self.line is not None:
+            there.removeWidget(self.line)
+            self.line.set_brief(below)
+            here.insertWidget(0 if below else self._line_at, self.line, 100 if below else 1)
         if below:
             here.addStretch(1)
         else:

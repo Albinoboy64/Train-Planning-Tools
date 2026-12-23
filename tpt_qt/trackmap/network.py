@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from rstools.network import model
 from rstools.trackmap import style
+from tpt_qt.trackmap.common import LEAST_MAP
 from tpt_qt.trackmap.hud import HINT, OVERVIEW, RIGHT_CLICK, Credit, HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView
 
@@ -276,14 +277,14 @@ class NetworkView(QWidget):
         self.container.setAccessibleName("Network map")
         self.container.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.container.setMinimumSize(400, 300)
+        self.container.setMinimumSize(*LEAST_MAP)
         lay.addWidget(self.container, 1)
-        from tpt_qt.trackmap.trainpanel import TrainPanel
+        from tpt_qt.trackmap.trainpanel import PanelScroll, TrainPanel
         self.panel = TrainPanel(self)                    # the train clicked, its whole journey
         self.panel.hide()
         self.panel.closed.connect(self.close_panel)
         self.panel.followChanged.connect(self._follow_panel)
-        lay.addWidget(self.panel)
+        lay.addWidget(PanelScroll(self.panel, self))
         self.reports: Callable[[str], list] = lambda _train_id: []    # a real train's TRUST reports (Live)
         self.panel_follow = False                        # the train in the panel kept in view
         self.quick.contentItem().widthChanged.connect(self._resized)
