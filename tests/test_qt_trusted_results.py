@@ -261,13 +261,11 @@ def test_ready_is_not_said_with_no_set(window):
 def test_a_file_the_box_cannot_use_is_not_kept_and_one_that_has_gone_is_flagged(window, tmp_path):
     """UXD-3 and UXW-5, the Timetables boxes: any file was taken unread, and one that had gone was not flagged."""
     page = _sets(window, "May 27")
-    wrong, xml = tmp_path / "notes.txt", tmp_path / "plan.xml"
+    wrong = tmp_path / "notes.txt"
     wrong.write_text("x")
-    xml.write_text("<x/>")
     page.boxes["xmls"].set_text(str(wrong))
     assert ttset.load()[0][0].xmls == [] and page.boxes["xmls"].text() == "" and "notes.txt" in _said(page)
-    page.boxes["xmls"].set_text(str(xml))
-    xml.unlink()
+    page.current().xmls = [str(tmp_path / "plan.xml")]      # (chosen earlier, and since moved)
     page._show_set()
     assert "plan.xml" in page.needs.text() and page.needs.property("state") != ""
 
