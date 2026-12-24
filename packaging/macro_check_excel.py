@@ -119,7 +119,13 @@ def run_vba(modules: Sequence[str], calls: Sequence[Tuple[str, str, Sequence]], 
         json.dump({"modules": copies, "book": os.path.abspath(book) if book else "", "compile": compile_all,
                    "calls": [[m, n, [os.path.abspath(a) if isinstance(a, str) and os.path.isabs(a) else a
                                      for a in args]] for m, n, args in calls], "results": results}, fh)
+    # (a function called without its button leaves the macros' step file, Common.TracePath, and the next real run on
+    # this PC would say that one before it never ended; Excel's Temp is the real one, as a test's TEMP is)
+    step = os.path.join(os.environ.get("TEMP", folder), "tpt-macro-step.txt")
+    had = os.path.exists(step)
     ran = excel.run(excel._COMMON + REAL_FOLDERS + _SCRIPT, {"TPT_MACRO_JOB": job}, timeout, dialogs=True)
+    if not had and os.path.exists(step):
+        os.remove(step)
     if not ran.started or "NO-EXCEL" in ran.lines:
         raise CannotRun("Excel could not be started here.")
     if "SHARED" in ran.lines:
