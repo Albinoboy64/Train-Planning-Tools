@@ -861,6 +861,21 @@ def test_prepush_runs_what_the_workflow_runs():
     assert "shell=True" not in _read("packaging", "prepush.py")
 
 
+def test_prepush_checks_the_macros_in_excel_when_they_change(tmp_path, monkeypatch):
+    """(5.0.44) GitHub has no Excel, and two of the workbook's buttons could not run in it from 5.0.0 to 5.0.39."""
+    import prepush
+    monkeypatch.setattr(prepush, "LOGS", str(tmp_path))
+    assert prepush.macros_changed(["README.md", "rstools/stpmacro/vba/Front.bas"]) and prepush.macros_changed(None)
+    assert not prepush.macros_changed(["README.md", "rstools/rsid.py"])
+    names = [c.name for c in prepush.plan(prose=False, lowest=False, py="py", macros=True)]
+    assert "macros in Excel" in names and names != [c.name for c in prepush.plan(prose=False, lowest=False, py="py")]
+    code = "import sys; print('Excel could not be started here.'); sys.exit(2)"
+    got = prepush.run([prepush.Check("cannot", [sys.executable, "-c", code], cannot=2),
+                       prepush.Check("bad", [sys.executable, "-c", code])])
+    assert got["cannot"][0] == "not run: Excel could not be started here."
+    assert got["bad"][0].startswith("failed (exit code 2")
+
+
 def test_prepush_reports_failed_and_missing_checks_and_runs_one_suite_at_a_time(tmp_path, monkeypatch):
     import prepush
     monkeypatch.setattr(prepush, "LOGS", str(tmp_path))

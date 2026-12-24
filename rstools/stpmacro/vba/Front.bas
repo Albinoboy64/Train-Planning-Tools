@@ -81,9 +81,10 @@ Public Sub ChooseFile()
 End Sub
 
 Private Sub CompileAll()
-    ' Excel compiles a module only when one of its procedures is first run, so a fault in a function's module
-    ' would show only when a planner presses its button. Running each module's Ready here, as the app makes the
-    ' workbook, makes Excel compile every one now: a fault stops the build with Excel's message instead.
+    ' Excel reads a module only when one of its procedures is first run, so a module it cannot read at all would
+    ' show only when a planner presses its button. Running each module's Ready here, as the app makes the workbook,
+    ' stops the build instead. It does not find every fault: Excel compiles each procedure as it is first run
+    ' (packaging/macro_check_excel.py has it compile them all, before a release).
     ReadyBerthing
     ReadyChartIssues
     ReadyCommon

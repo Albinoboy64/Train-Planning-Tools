@@ -602,10 +602,20 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   CWN. Real Excel's speed and memory are not LibreOffice's: compare old with new there, never quote either as Excel's.
 - **One VBA module that does not compile makes every macro call in LibreOffice return nothing,** with no error (a
   variable named `read` did it): when results come back empty, load the modules one at a time.
-- **Compile and run the STP macro workbook in real Excel before releasing a change to it:** LibreOffice accepts what
-  Excel's compiler refuses (an array's item given to a typed ByRef parameter), so two of the six buttons could not run
-  in Excel from 5.0.0 to 5.0.39. `tests/test_stpmacro.py` now looks for that fault, not for every other one
-  (Debug > Compile needs the owner's *Trust access to the VBA project object model*).
+- **The STP macros are checked in real Excel before a release: `python packaging/macro_check_excel.py`** (5.0.44, about
+  2.5 minutes; `--quick`, 15 s, only makes, compiles and presses). LibreOffice accepts what Excel's compiler refuses
+  (an array's item given to a typed ByRef parameter), so two of the six buttons could not run in Excel from 5.0.0 to
+  5.0.39. It makes the workbook, has Excel compile all of it (Debug > Compile: running a module's empty procedure
+  does not), presses every button, and runs `tests/test_stpmacro*.py` with Excel in LibreOffice's place
+  (`TPT_MACRO_IN=excel`), on made-up files, in a hidden Excel of its own. `prepush.py` runs it when the macros changed
+  and says *not run* without Excel or its *Trust access to the VBA project object model*, which only the owner ticks:
+  then don't release a macro change.
+- **Excel's `.Value` gives a cell shown as a time as a plain number,** a date as a date; LibreOffice gives a date for
+  both. *Check RSIDs* lost every departure time of an Excel list this way (5.0.44).
+- **An Excel started with a made-up `USERPROFILE` can neither save nor open some files** (the tests set one): start it
+  through `macro_check_excel.run_vba`, or put `REAL_FOLDERS` before the script.
+- **A rule changed in the app is changed in its macro in the same release,** with a made-up case both are checked
+  on: more than a dozen of the app's rules from 5.0.21 to 5.0.31 were missing from the macros until 5.0.44.
 - **In Excel, one call for a whole block of rows, never one a row:** unhiding and pasting row by row took 53 of a
   55 s run (5.0.40). Close one workbook before opening the next: two whole CWNs open at once took 4.7 GB.
 - **The macros let events run (`DoEvents`) in Excel only,** and clear another run's working folder only once it is a

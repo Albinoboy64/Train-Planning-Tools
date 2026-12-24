@@ -24,6 +24,9 @@ reported as not run, and the result is not a pass.
 The exe's smoke tests (packaging/smoke.py) run from the source. Not run here: the exe build itself, and the smoke
 tests on the exe (`build_windows.bat` runs both).
 
+When the STP macro workbook changed, its macros are also run in real Excel (packaging/macro_check_excel.py), which
+GitHub has not got: without Excel here, or with its setting off, that is reported as not run.
+
 The PC's heavy run lock (packaging/heavylock.py) is held for the whole run. When another project's full suite or
 build holds it, the full suites are left to GitHub's runners (every push runs them there before anything is
 released; the owner's choice, 15 Dec 2026) and the test files for the code changed run here in their place;
@@ -61,6 +64,7 @@ class Check:
     env: Dict[str, str] = field(default_factory=dict)
     missing: str = ""             # why it cannot run here (then argv is not run)
     suite: bool = False           # a full test suite: never two at once (half the PC each)
+    cannot: int = 0               # the exit code that says the check could not run here (0: it has none)
 
 
 # Advisories pip-audit lets through, each with the pin it was judged for (the owner's choice, 22 Dec 2026). The
@@ -122,8 +126,15 @@ def _venv_python(name: str) -> str:
     return os.path.join(ROOT, name, "Scripts", "python.exe")
 
 
-def plan(prose: bool, lowest: bool, py: str = sys.executable) -> List[Check]:
-    """The checks GitHub runs for a change of this kind (prose only, and whether the oldest versions are tested)."""
+def macros_changed(files: Optional[Sequence[str]]) -> bool:
+    """Whether the change touches the STP macro workbook or its checks (or could: the change is not known)."""
+    return files is None or any(f.startswith(("rstools/stpmacro/", "packaging/macro_check", "tests/test_stpmacro"))
+                                for f in files)
+
+
+def plan(prose: bool, lowest: bool, py: str = sys.executable, macros: bool = False) -> List[Check]:
+    """The checks GitHub runs for a change of this kind (prose only, and whether the oldest versions are tested), and
+    with `macros` the one it cannot run: the STP macro workbook in real Excel."""
     checks = [Check("ruff", [py, "-m", "ruff", "check", "."])]
     if prose:
         return checks + [Check("prose tests", [py, "-m", "pytest", "-q", "-p", "no:randomly", *PROSE_TESTS])]
@@ -135,6 +146,8 @@ def plan(prose: bool, lowest: bool, py: str = sys.executable) -> List[Check]:
     # the exe's smoke tests (packaging/smoke.py) run from the source: a fault only they find shows before the push
     checks.append(Check("smoke tests from source", [py, os.path.join("packaging", "smoke.py"), "--source",
                                                     "--workers", "4"]))
+    if macros:
+        checks.append(Check("macros in Excel", [py, os.path.join("packaging", "macro_check_excel.py")], cannot=2))
     audit = _venv_python(".venv-audit")
     ignored = [arg for vuln, _pin in AUDIT_IGNORED for arg in ("--ignore-vuln", vuln)]
     checks.append(Check("pip-audit",
@@ -271,9 +284,11 @@ def run(checks: Sequence[Check]) -> Dict[str, Tuple[str, float]]:
                                                         env={**os.environ, **c.env}), time.monotonic(), log)
             for name, (proc, t0, log) in started.items():
                 code = proc.wait()
-                results[name] = ("passed" if code == 0 else f"failed (exit code {code}; log {shown_path(log)})",
-                                 time.monotonic() - t0)
-                if code != 0:
+                cannot = code != 0 and code == next(c.cannot for c in wave if c.name == name)
+                results[name] = ("passed" if code == 0 else
+                                 "not run: " + (_tail(log, 1).strip() or "it could not run here") if cannot else
+                                 f"failed (exit code {code}; log {shown_path(log)})", time.monotonic() - t0)
+                if code != 0 and not cannot:
                     print(f"\n----- {name}: the end of its log -----\n{_tail(log)}")
         finally:                    # (whatever went wrong, no check is left running or unwaited)
             for proc, _t0, _log in started.values():
@@ -332,7 +347,7 @@ def _main(args, busy: str) -> int:
         bad, words = version_note(here, main_v)
         fails += bad
         print(words)
-    checks = plan(prose, lowest)
+    checks = plan(prose, lowest, macros=macros_changed(files))
     if args.quick:
         checks = [c for c in checks if c.name in ("ruff", "mypy")]
     if busy and any(c.suite for c in checks):

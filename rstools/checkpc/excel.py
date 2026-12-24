@@ -286,7 +286,8 @@ DIALOG_EVERY = 1.0                      # seconds between looks for a message bo
 
 def dialog_text(pid: int) -> str:
     """The title and text of a message box process `pid` shows (a top-level dialog window, class #32770, shown or
-    not), joined with ': ', or '' when it shows none. Windows only."""
+    not, or one of Office's own, class NUIDialog, on the screen), joined with ': ', or '' when it
+    shows none. Windows only."""
     if sys.platform != "win32":
         return ""
     import ctypes
@@ -314,8 +315,9 @@ def dialog_text(pid: int) -> str:
     def top(hwnd: int, _l: int) -> bool:
         owner = wintypes.DWORD()
         user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pid and class_of(hwnd) == "#32770" and not found:
-            found.append(text_of(hwnd))
+        kind = class_of(hwnd) if owner.value == pid and not found else ""
+        if kind == "#32770" or (kind == "NUIDialog" and user.IsWindowVisible(hwnd)):   # (Office's own kind has no
+            found.append(text_of(hwnd) or "a message")                                 # text to read: its title only)
             user.EnumChildWindows(hwnd, proc(child), 0)
         return True
     user.EnumWindows(proc(top), 0)
