@@ -325,10 +325,25 @@ def _place_between(net: Network, routes: Sequence, north: float, rail: Optional[
 def _place_listed(net: Network, routes: Sequence, north: float, rail: Optional[railway_paths.Railway]) -> None:
     """A point still not placed put where Network Rail's list of timing points has it (places.py, to 100 m), on the
     line beside it; not when a train could not run there in its time from the placed point next to it (the list has
-    some in the wrong place)."""
-    listed = place_list.load()
+    some in the wrong place). Then the sidings that list leaves out, where the TPS model has their tracks (5.0.39)."""
+    for listed in (_listed_places, _tps_places):
+        if any(t not in net.places for t in net.names):          # (TPS is large: read only when a point needs it)
+            _put_listed(net, routes, north, rail, listed())
+
+
+def _listed_places() -> Dict[str, Point]:
+    return {tip: (p.east, p.north) for tip, p in place_list.load().items()}
+
+
+def _tps_places() -> Dict[str, Point]:
+    from .tps import grid_places
+    return grid_places()
+
+
+def _put_listed(net: Network, routes: Sequence, north: float, rail: Optional[railway_paths.Railway],
+                listed: Dict[str, Point]) -> None:
     for tip in [t for t in net.names if t not in net.places and t in listed]:
-        at = (listed[tip].east / UNIT, (north - listed[tip].north) / UNIT)
+        at = (listed[tip][0] / UNIT, (north - listed[tip][1]) / UNIT)
         if not _reached(net, routes, tip, at, north):
             continue
         on = rail.locate(at, LISTED_NEAR) if rail is not None else None

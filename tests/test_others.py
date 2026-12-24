@@ -318,3 +318,13 @@ def test_an_other_operator_xml_is_read_once_for_the_berthing_chart(home, monkeyp
     assert len(walks) == 1
     assert stays and all(s.other == "ZZ" for s in stays)
     assert any("from their next-day workings" in w for w in warnings)
+
+
+@pytest.mark.parametrize("stp_first", [False, True])
+def test_a_cif_stp_train_replaces_the_ltp_one_of_the_same_dates_in_either_order(tmp_path, stp_first):
+    """(5.0.39) An STP version valid for as long as the LTP train it replaces was dropped when it came second."""
+    ltp = F.schedule("Z20001", "1X50", "1111100", "SW", [("HOVE", "", "2250", ""), ("BRGHTN", "2300", "", "7")])
+    stp = F.schedule("Z20001", "1X50", "1111100", "SW", [("HOVE", "", "2255", ""), ("BRGHTN", "2305", "", "7")], "O")
+    path = F.make_cif(str(tmp_path / "x.cif"), [stp, ltp] if stp_first else [ltp, stp])
+    (t,) = O.load([path])[0].trains["1X50"]
+    assert t.calls[-1].arr == 23 * 3600 + 5 * 60 and t.plan == "S"

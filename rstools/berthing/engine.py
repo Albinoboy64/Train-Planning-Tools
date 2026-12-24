@@ -200,8 +200,8 @@ def _mark_activities(xmls, keep, berthing, colours: dict, checker=None, depots_d
     names = _names(xmls)
     # (17 Dec 2026) a cell is filled only for a problem at its own berth: one elsewhere in the diagram's day (a wash
     # at Eastbourne) is in the Activities sheet, not drawn on the cell where the diagram leaves its berth
-    for s in berthing.stays:
-        came = first.get(((s.first_night, s.unit), True, s.loc))
+    for s in [*berthing.stays, *berthing.alone]:      # (alone: a departure no unit is linked into, 5.0.39)
+        came = first.get(((s.first_night, s.unit), True, s.loc)) if s.only != "out" else None
         goes = first.get(((s.depart.day, s.depart.unit), False, s.depart.loc or s.loc)) \
             if s.depart is not None else None
         s.marks = (colours[came.kind] if came else "", colours[goes.kind] if goes else "")

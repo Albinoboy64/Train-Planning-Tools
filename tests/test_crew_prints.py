@@ -616,6 +616,26 @@ def test_a_train_with_a_bracketed_departure_is_not_joined(tmp_path):
     assert old is not None and not any(s.dep and s.dep.info for s in old.steps) and len(old.steps) == len(v.steps)
 
 
+def test_a_train_brought_in_that_the_turn_prepares_is_listed(tmp_path):
+    """(5.0.39) A line with only an arrival in brackets: a train someone else brings in, which the crew mobilises or
+    prepares from its berth. It was not read as work."""
+    from rstools.crew import reliefs
+    path = docx(tmp_path / "sngx.docx", SNGX_HEAD + [
+        row(9, "LTP  TVD1    1"), row(10, "DVR"),
+        row(13, "On", "03.15", "", "TAXI", "Townville", "", "03.29"),
+        row(13, "Off", "11.17", "", "", "Otherton", "03.44"),
+        row(13, "Days", "SX", "377", "PBAPTC", "Otherton Sdg", "(05+20)", "", "5H10"),
+        row(15, "377", "PC", "Otherton Sdg", "", "05+32", "5P03"),
+        row(15, "377", "", "Otherton", "05+39", "05.45", "5P03"),
+        row(17, "Bigcity", "06.40")])
+    v, = prints.read_print(path).versions
+    _rows, work, turns, _said = reliefs.read_prints([path])
+    assert [(s.train, s.arr.info, s.dep) for s in v.steps if s.code == "PBAPTC"] == [("5H10", True, None)]
+    assert ("5H10", "PBAPTC", "Otherton Sdg", "05:20", "") in [
+        (w["Train"], w["Prep"], w["Joins"], w["Joins at"], w["Leaves"]) for w in work]
+    assert turns[0]["Prepares"] == "5H10" and turns[0]["Trains"] == "5P03"
+
+
 SECOND = [("h", "Bigcity Express"), ("h", "Walking Times"),
           ("t", [["Locations", "Time (Minutes)"], ["Bigcity Shed", "PNB Point", "8"], ["", "", ""],
                  ["Bigcity Platforms 3 to 7", "Bigcity Sidings", "13"]]),

@@ -387,3 +387,21 @@ def test_an_attach_in_the_day_the_joining_unit_has_counts():
     bi2 = ud("BI2", [("LOVRSWS", 3000, "HOVE", 4200, "5A03", ()), ("HOVE", 4600, "VIC", 9000, "1A02", ("BI2", "BI1"))],
              [(1, "HOVE", ("ATTACH",)), (2, "VIC", ("STABLD",))])
     assert joins(A.check({(0, "BI1"): bi1, (0, "BI2"): bi2}, [], no_road)) == []
+
+
+def test_a_departure_no_unit_is_linked_into_is_marked_too():
+    """(5.0.39) Two units' missing wash was in the Activities list and on the STP macro's chart but not marked on the
+    app's: they leave with no unit linked in, and only linked stays were marked."""
+    from rstools.berthing import engine
+    from rstools.berthing.stays import build
+    from rstools.berthing.xmlread import BerthXML
+    ds = [diag("BI1", [("HOVEY36", 20000, "BRGHTN", 21000, "5A02", 1), ("BRGHTN", 25000, "VIC", 30000, "1A02", 1)],
+               [(0, "HOVEY36", ("WASH",))], days=(0,)),
+          diag("BI1", [("HOVEY36", 20000, "BRGHTN", 21000, "5A02", 1), ("BRGHTN", 25000, "VIC", 30000, "1A02", 1)],
+               [], days=(1,))]
+    x = BerthXML("x.xml", "", "", {"HOVEY36": "Hove Yard"}, {}, ds)
+    b = build([x])
+    lone = [s for s in b.alone if s.loc == "HOVEY36" and s.depart.day == 1]
+    lines = engine._mark_activities([x], None, b, dict(A.COLOURS))
+    assert len(lone) == 1 and lone[0].marks == ("", A.COLOURS["wash"])
+    assert any("Hove Yard" in t and "BI1" in t and "Wash" in t for t in lines)

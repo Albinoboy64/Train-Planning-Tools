@@ -8,7 +8,8 @@ export): fixed-width text records of 80 characters.
 
 Only what other operators' trains need is read: headcode, operator, days, dates and each call's times and
 platform. For each UID and days run, the schedule valid for longest is kept (the timetable's own pattern, not a
-one-day overlay or a short STP); cancellations (C) and deletions are left out. The trains
+one-day overlay or a short STP), and of two valid as long the STP one, whichever comes first in the file (5.0.39);
+cancellations (C) and deletions are left out. The trains
 come out as a stationbook.Plan, like an Attune XML or a VPT, so every task that takes other operators' files
 takes a CIF too."""
 from __future__ import annotations
@@ -94,9 +95,9 @@ def _read_records(path: str, head: str, lines):
     name = os.path.basename(path)
     start, end = _hd_date(head[48:54]), _hd_date(head[54:60])
     locations: Dict[str, str] = {}
-    best: Dict[str, Tuple[int, "Train"]] = {}          # UID + days run -> (days valid, train)
+    best: Dict[str, Tuple[Tuple[int, bool], "Train"]] = {}     # UID + days run -> ((days valid, STP), train)
     cur: Optional[Train] = None
-    cur_key, cur_rank = "", 0
+    cur_key, cur_rank = "", (0, False)
     raw: List[list] = []
     ops: Dict[str, int] = defaultdict(int)
     collapsed = 0                                      # schedules dropped for another of the same train and days
@@ -136,7 +137,7 @@ def _read_records(path: str, head: str, lines):
                         valid_from=_date(line[9:15]), valid_until=_date(line[15:21]), uid=line[3:9])
             tsc = line[41:49].strip()                  # (the train service code, after the headcode)
             cur.service = tsc if len(tsc) == 8 and tsc.isascii() and tsc.isdecimal() else ""
-            cur_key, cur_rank = line[3:9] + "|" + line[21:28], _span(line[9:15], line[15:21])
+            cur_key, cur_rank = line[3:9] + "|" + line[21:28], (_span(line[9:15], line[15:21]), stp in "NO")
         elif rec == "BX" and cur is not None:
             op = line[11:13].strip()
             cur.operator = op

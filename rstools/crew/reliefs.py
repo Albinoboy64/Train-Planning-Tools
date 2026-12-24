@@ -253,12 +253,14 @@ def worked(v: Version) -> List[Worked]:
 
 def prepared(v: Version) -> List[Tuple[int, Step]]:
     """The trains a version only prepares, in order, each as its position in the steps and its line: a prep
-    activity whose departure is in brackets (when someone else takes the train out), of a train the turn does not
-    work as well. Listed with the turns a changed train touches, marked as prep (the owner, 23 Dec 2026)."""
+    activity whose departure is in brackets (when someone else takes the train out), or with only an arrival in
+    brackets (a train someone else brings in, 5.0.39), of a train the turn does not work as well. Listed with the
+    turns a changed train touches, marked as prep (the owner, 23 Dec 2026)."""
     mine = {train for train, *_r in worked(v)}
     out: Dict[str, Tuple[int, Step]] = {}
     for i, s in enumerate(v.steps):
-        if s.train and s.train not in mine and s.dep is not None and s.dep.info and s.code.startswith(PREP_CODES):
+        there = s.dep or s.arr
+        if s.train and s.train not in mine and there is not None and there.info and s.code.startswith(PREP_CODES):
             out.setdefault(s.train, (i, s))
     return list(out.values())
 
@@ -442,7 +444,7 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
                             "Leaves": leaves, "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves)}))
             before = off
         # (Joins at: when the train leaves, or for some other work arrives, by which it is matched)
-        for i, s, when in [(i, s, s.dep.secs if s.dep else None) for i, s in prepared(v)] + helped(
+        for i, s, when in [(i, s, there.secs if (there := s.dep or s.arr) else None) for i, s in prepared(v)] + helped(
                 v, brought, days_of[id(v)]):
             its.append((i, {**turn, "Break before": "", "Train": s.train, "Prep": s.act, "Choice": which[i],
                             "Joins": s.place, "Joins at": _hhmm(when), "Joins TIPLOC": tip(s.place),

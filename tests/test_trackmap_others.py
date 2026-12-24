@@ -192,3 +192,26 @@ def test_another_operators_train_running_past_midnight_is_there_the_next_day(tmp
     routes, problems = otherops.routes_each(["a.cif"], 1)
     assert not problems and [(r.start, r.end, r.operator, r.days) for r in routes] == [(-400, 600, "ZZ", {1})]
     assert otherops.routes_each(["a.cif"], 0)[0] == [late]
+
+
+def test_network_rails_trains_still_running_after_midnight_are_carried_over(tmp_path):
+    """(5.0.39) They left the map at 00:00. Live keeps today's timetable and yesterday's: yesterday's late trains are
+    on today's map, and on yesterday's map there is no day before to add."""
+    import datetime as dt
+    import time
+
+    from rstools.livefeed.schedule import Call, Plan, save_day
+    from rstools.trackmap.otherops import NATIONAL_PLAN, national_day
+    tuesday, monday = dt.date(2026, 12, 8), dt.date(2026, 12, 7)
+    now, folder = time.mktime((2026, 12, 8, 12, 0, 0, 0, 0, -1)), str(tmp_path)
+
+    def freight(uid, head, start, end, op="DB"):
+        return Plan(uid, head, op, calls=[Call("HOVE", None, start, None), Call("BRGHTN", end, None, None)])
+    save_day([freight("Y1", "6M23", 36000, 36600)], tuesday, folder)
+    save_day([freight("Y2", "6M99", 86000, 87000), freight("Y3", "6M01", 80000, 81000),
+              freight("Y4", "1X99", 86000, 87000, "SN")], monday, folder)
+    routes, why = national_day(1, {"HOVE"}, folder=folder, now=now)
+    assert why == "" and [(r.headcode, r.start, r.end, r.days, r.plan) for r in routes] == [
+        ("6M99", -400, 600, {1}, NATIONAL_PLAN), ("6M23", 36000, 36600, {1}, NATIONAL_PLAN)]
+    assert [r.headcode for r in national_day(0, {"HOVE"}, folder=folder, now=now)[0]] == ["6M01", "6M99"]
+    assert national_day(5, {"HOVE"}, folder=folder, now=now)[1]

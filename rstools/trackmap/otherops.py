@@ -90,6 +90,25 @@ def national_plans(day: int, folder: Optional[str] = None, now: Optional[float] 
     return plans, ""
 
 
+def national_day(day: int, near: Collection[str], names: Callable[[str], str] = lambda t: "",
+                 folder: Optional[str] = None, now: Optional[float] = None) -> Tuple[List[Route], str]:
+    """Other operators' trains from Network Rail's timetable for the map's day (national_plans, national_routes), and
+    the day before's still running after midnight when that day's timetable is kept too (5.0.39; Live keeps today's
+    and yesterday's, so a map of yesterday has none): (routes, why there are none)."""
+    import datetime as dt
+    from rstools.livefeed import schedule
+    from .route import DAY, carried_over
+    plans, why = national_plans(day, folder, now)
+    if not plans:
+        return [], why
+    out = national_routes(plans, day, near, names)
+    yesterday = schedule.today(now) - dt.timedelta(days=1)
+    if schedule.today(now).weekday() == day and os.path.isfile(schedule.day_path(yesterday, folder)):
+        late = [p for p in schedule.load_day(yesterday, folder) or [] if p.end > DAY]
+        out += carried_over(national_routes(late, yesterday.weekday(), near, names), day)
+    return sorted(out, key=lambda r: (r.start, r.operator, r.headcode)), why
+
+
 def national_routes(plans: Sequence, day: int, near: Collection[str], names: Callable[[str], str] = lambda t: "",
                     own: Collection[str] = OWN_OPERATORS) -> List[Route]:
     """Other operators' trains from Network Rail's timetable (rstools.livefeed.schedule.Plan) as the track map's

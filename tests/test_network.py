@@ -1424,6 +1424,29 @@ def test_a_place_the_shipped_list_knows_is_not_guessed(monkeypatch):
     assert model.guess_text(net, "FAR") == "Far Depot is not on the map: it is drawn just past Alpha."
 
 
+def test_sidings_the_shipped_list_lacks_are_where_the_track_model_has_them(monkeypatch):
+    """(5.0.39) Stewarts Lane Berthing Sidings were drawn at a guessed place, over 500 m off, though the TPS model has
+    their two tracks. The list still comes first, and TPS is not read when no point needs it."""
+    from rstools.network import places as listed
+    from rstools.network import stations, tps, tracks
+    monkeypatch.setattr(stations, "load", lambda *a: STATIONS)
+    monkeypatch.setattr(tracks, "load", lambda *a: {})
+    monkeypatch.setattr(listed, "load", lambda *a: {})
+    monkeypatch.setattr(tps, "grid_places", lambda *a: {"DEP": (499000.0, 100500.0)})
+    net = model.build(_routes())
+    a = net.places["AAA"]
+    assert net.places["DEP"] == (pytest.approx(a[0] - 10), pytest.approx(a[1] - 5)) and not net.guessed
+    monkeypatch.setattr(listed, "load", lambda *a: {"DEP": listed.Place("Lovers Walk", 499100.0, 100500.0, "")})
+    monkeypatch.setattr(tps, "grid_places", lambda *a: pytest.fail("not needed"))
+    assert model.build(_routes()).places["DEP"][0] == pytest.approx(a[0] - 9)
+
+
+def test_the_shipped_track_model_has_stewarts_lanes_berthing_sidings():
+    from rstools.network import tps
+    east, north = tps.grid_places()["STWTBS"]
+    assert abs(east - 529150) < 100 and abs(north - 176600) < 100
+
+
 def test_the_booked_tracks_step_tells_how_far_it_is(monkeypatch):
     """UXM-25: the loading bar stood still for up to 10 s while a large plan's trains were put on their tracks."""
     from rstools import progress

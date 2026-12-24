@@ -350,9 +350,9 @@ def marks(xmls, cal, berthing, colours: dict, checker=None, depots_done: bool = 
                     first.setdefault(((i, at[1]), m.ends, m.loc), m)
         on_night[i] = first
     shown: Dict[tuple, List[int]] = {}
-    for s in berthing.stays:
+    for s in [*berthing.stays, *berthing.alone]:      # (alone: a departure no unit is linked into, 5.0.39)
         came = (on_night.get(s.first_night, {}).get(((s.first_night, s.unit), True, s.loc))
-                if s.first_night < cal.n - 1 else None)        # (the last date is only a morning)
+                if s.first_night < cal.n - 1 and s.only != "out" else None)        # (the last date is only a morning)
         goes = (on_night.get(s.depart.day, {}).get(((s.depart.day, s.depart.unit), False, s.depart.loc or s.loc))
                 if s.depart is not None else None)
         s.marks = (colours[came.kind] if came else "", colours[goes.kind] if goes else "")

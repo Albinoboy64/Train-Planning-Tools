@@ -2935,10 +2935,9 @@ class MapPage(QWidget):
             names = {p.loc: p.name for r in self._routes for p in r.points}
 
             def national() -> None:
-                from rstools.trackmap.otherops import national_plans, national_routes
+                from rstools.trackmap.otherops import national_day
                 try:
-                    plans, why = national_plans(day)
-                    routes = national_routes(plans, day, set(names), lambda t: names.get(t, "")) if plans else []
+                    routes, why = national_day(day, set(names), lambda t: names.get(t, ""))
                     self.q.put(("others", (req, routes, why), ""))
                 except Exception as exc:      # said on the status line, and in the error log
                     from rstools import errorlog
