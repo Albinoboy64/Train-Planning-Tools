@@ -25,6 +25,11 @@ PARALLEL = math.cos(math.radians(30.0))     # tracks at more than this angle to 
 NARROWEST = 1.0         # metres: an island narrower than this between its tracks keeps its own width instead
 GAIN_LEAST = 2.0        # a fit is used only when it scores at least this much better than the platform as it was,
 GAIN_PER_METRE = 0.25   # and this much for each metre round it (so lining up a platform again changes nothing)
+# Platforms OpenStreetMap has beside the wrong track, moved first and then lined up as the rest: (number, a point on it
+# as OpenStreetMap has it, the move, all in metres). Moorgate's 9 and 10 are the two edges of the platform between the
+# Northern City line's tracks, about 11 m east of Network Rail's: each alone looked right beside the other's track.
+MISPLACED = (("9", (532779.0, 181763.0), (-8.7, 2.4)), ("10", (532790.0, 181760.0), (-10.6, 3.0)))
+AS_MAPPED = 3.0         # metres: a platform further than this from its point has been moved already, here or there
 MISS = 2.0              # metres: an edge further than this from EDGE beside a track is scored as this far
 SCORE_STEP = 2.0        # metres between the places on a platform's edges where its fit is scored
 _CELL = 50.0
@@ -427,15 +432,27 @@ def _simplify(pts: List[Point], tol: float) -> List[Point]:
     return [p for p, k in zip(pts, keep) if k]
 
 
+def put_right(row: Sequence) -> list:
+    """A platform row ([[e, n, ...], ref]) moved to its own track when it is one of MISPLACED, else as it is."""
+    flat, ref = row[0], row[1] if len(row) > 1 else ""
+    pts = [(float(flat[i]), float(flat[i + 1])) for i in range(0, len(flat) - 1, 2)]
+    for number, at, (de, dn) in MISPLACED:
+        if ref == number and any(seg_dist(at, a, b) <= AS_MAPPED for a, b in zip(pts, pts[1:])):
+            return [[v for e, n in pts for v in (int(round(e + de)), int(round(n + dn)))]] + list(row[1:])
+    return list(row)
+
+
 def fit_all(platforms: Sequence[list], graph) -> Tuple[List[list], int]:
     """The platforms ([[e, n, ...], ref], ...) fitted to the graph's tracks, and how many were moved."""
     tracks = Tracks(graph)
     out, moved = [], 0
-    for row in platforms:
+    for given in platforms:
+        row = put_right(given)
         new = fit(row[0], tracks)
-        if new is None or new == list(row[0]):
-            out.append(row)
+        got = row if new is None else [new] + row[1:]
+        if list(got[0]) == list(given[0]):
+            out.append(given)
         else:
-            out.append([new] + list(row[1:]))
+            out.append(got)
             moved += 1
     return out, moved

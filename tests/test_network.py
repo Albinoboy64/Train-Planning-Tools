@@ -900,6 +900,34 @@ def test_platforms_are_lined_up_with_the_tracks_drawn():
     assert moved == 0 and rows == [[island, "1;2"], [side, "1"]]
 
 
+def test_moorgates_platforms_9_and_10_are_between_their_tracks():
+    """OpenStreetMap has both about 10 m east of the tracks: as shipped, an island between the two, and tidying the
+    data again leaves them there."""
+    import math
+
+    from rstools.network import osm, platfit, tracks
+    rows = [r for r in osm.load()["platforms"] if r[1] in ("9", "10") and 532700 < r[0][0] < 532850
+            and 181650 < r[0][1] < 181850]
+    assert sorted(r[1] for r in rows) == ["10", "9"]
+    graph = tracks.load()
+    near = []
+    for a, b, mid in graph["edges"]:
+        pts = [graph["nodes"][a][:2], *zip(mid[::2], mid[1::2]), graph["nodes"][b][:2]]
+        near += [(p, q) for p, q in zip(pts, pts[1:]) if abs(p[0] - 532775) < 400 and abs(p[1] - 181760) < 400]
+
+    def sides(flat):
+        """Metres from the platform's middle to the nearest track west of it and east of it."""
+        n = len(flat) // 4 * 2
+        x, y = (flat[n - 2] + flat[n]) / 2, (flat[n - 1] + flat[n + 1]) / 2
+        at = [p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) - x for p, q in near
+              if min(p[1], q[1]) <= y <= max(p[1], q[1]) and p[1] != q[1]]
+        return min((-d for d in at if d < 0), default=math.inf), min((d for d in at if d > 0), default=math.inf)
+    for flat, ref in rows:
+        west, east = sides(flat)
+        assert (west if ref == "9" else east) < 3.0 and max(west, east) < 15, ref
+    assert platfit.fit_all([list(r) for r in rows], graph)[1] == 0
+
+
 def test_tunnels_and_bridges_are_drawn_on_the_tracks_they_run_along():
     """A tunnel OpenStreetMap maps 15 m off Network Rail's double track (drawn as it was, a third line beside them) is
     redrawn along both tracks for its own length; a bridge mapped 1 m off the upper track, away from the lower, takes
