@@ -9,7 +9,8 @@ waits there. Its walks:
 - between the platforms it arrives at and leaves from: none on the same platform; else the compendium's walking
   times where a row names the station and both platforms (or the station only); else an estimate from the map, the
   distance between the two platforms' middles in OpenStreetMap's platforms, plus CROSSING for the stairs or bridge,
-  at WALK_PACE, marked *Estimated from the map*;
+  at WALK_PACE, marked *Estimated from the map*; else what the compendium that lists the station allows for a walk
+  it does not list (the walking times' NOT_LISTED row);
 - to the signing-on point, a depot of the compendium's sign-on list (its Depot column; the Location column is
   where a turn starts or ends its work there, 'All Platforms', 'Taxi Point', a siding, and is no place to sign on):
   a depot at the station itself, or one whose list names the station's platforms, has the walk in its sign-on
@@ -28,8 +29,9 @@ import math
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import AbstractSet, Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from rstools.crew.compendium import NOT_LISTED
 from rstools.naming import plural
 from rstools.clock import clock as _clock
 from rstools.days import weekdays_text
@@ -116,6 +118,11 @@ def stands(parts: Sequence[Any], reliefs: Set[str], least: int = LEAST) -> List[
 
 
 # ------------------------------------------------------------------------------------------------------ walks
+def called_at(parts: Sequence[Any]) -> Set[str]:
+    """The TIPLOCs a plan's trains call at."""
+    return {s.loc for part in parts for t in part.trains for s in t.stops if s.stops}
+
+
 def _end(text: str) -> str:
     """A walking list end as _norm leaves a name, a range of platforms kept as one ('P1-3' -> 'p1 to 3')."""
     return _norm(re.sub(r"(?<=\d)\s*[-–]\s*(?=\d)", " to ", str(text)))
@@ -165,19 +172,29 @@ class Walks:
     """The walks at relief points, from the compendium's lists and the map."""
 
     def __init__(self, walking: Sequence[dict], sign_on: Sequence[dict], stations: Dict[str, Tuple[str, float, float]],
-                 platforms: Sequence[Any] = (), points: Sequence[dict] = ()):
-        """`points`: the relief points list, which settles a name that several stations start with (_settled)."""
+                 platforms: Sequence[Any] = (), points: Sequence[dict] = (), called: AbstractSet[str] = frozenset()):
+        """`points`: the relief points list, which settles a name that several stations start with (_settled), as do
+        the TIPLOCs the timetable's trains call at (`called`)."""
         self.rows: List[Tuple[str, str, float]] = []
+        self._ends_of: Dict[str, List[str]] = {}            # each operator's compendium's ends
+        self._not_listed: Dict[str, float] = {}             # and what it allows for a walk it does not list
         for r in walking:
             try:
-                self.rows.append((_end(r.get("From", "")), _end(r.get("To", "")), float(r.get("Minutes") or "")))
+                mins, whose = float(r.get("Minutes") or ""), str(r.get("Operator") or "")
             except ValueError:
                 continue
+            if r.get("From") == NOT_LISTED:
+                self._not_listed.setdefault(whose, mins)        # (the first is the one used, as for a walk)
+                continue
+            self.rows.append((_end(r.get("From", "")), _end(r.get("To", "")), mins))
+            self._ends_of.setdefault(whose, []).extend(self.rows[-1][:2])
+        self._called = called
         self.stations = stations
         self.platforms = list(platforms)
         self._by_name = {_norm(v[0]): k for k, v in stations.items()}
         self._points = [(_norm(p.get("Place", "")), str(p.get("TIPLOC", "")).strip().upper()) for p in points]
         self.settled: Dict[str, str] = {}           # a short name -> the station the crew prints settle it as
+        self.only_one: Dict[str, str] = {}          # and the only one of its stations the timetable calls at
         self.unsettled: Dict[str, List[str]] = {}   # a short name -> the stations it could be
         # CRW-3: the signing-on points are the list's depots. Each depot's stations (by name, as a station can have
         # several TIPLOCs): its own, and those whose platforms its Locations name ('Bigcity All Platforms' under
@@ -219,10 +236,11 @@ class Walks:
     def _settled(self, name: str, starts: Sequence[str]) -> Optional[str]:
         """Which of several stations a short name means ('Sutton', 'St Albans', 'Ashford'): the only one where the
         crew prints' turns change crews, by the TIPLOC their place of that name is linked to ('Sutton': SUTTON) or
-        by the place's own longer name ('StAlbansC': St Albans City). None when they name none, or more than one."""
+        by the place's own longer name ('StAlbansC': St Albans City); else the only one the timetable calls at
+        ('Gillingham': Kent's, not Dorset's). None when neither says which."""
         if len(starts) < 2:
             return None
-        if name not in self.settled and name not in self.unsettled:
+        if not any(name in known for known in (self.settled, self.only_one, self.unsettled)):
             short, found = name.replace(" ", ""), set()
             for place, tiploc in self._points:
                 said = place.replace(" ", "")
@@ -231,11 +249,14 @@ class Walks:
                 elif len(said) > len(short) and said.startswith(short):
                     fits = [s for s in starts if s.replace(" ", "").startswith(said)]
                     found |= set(fits) if len(fits) == 1 else set()
+            here = {_norm(self.stations[t][0]) for t in self._called if t in self.stations} & set(starts)
             if len(found) == 1:
                 self.settled[name] = found.pop()
+            elif len(here) == 1:
+                self.only_one[name] = here.pop()
             else:
                 self.unsettled[name] = sorted(starts)
-        return self.settled.get(name)
+        return self.settled.get(name) or self.only_one.get(name)
 
     def _depot_at(self, end: str) -> Optional[str]:
         """The depot a walking list end is at: the end starts with the depot's name or its station's."""
@@ -305,6 +326,11 @@ class Walks:
         pa, pb = self._plat_middle(loc, a), self._plat_middle(loc, b)
         if pa and pb:
             return round((math.hypot(pa[0] - pb[0], pa[1] - pb[1]) + CROSSING) / WALK_PACE, 1), FROM_MAP
+        if _platform_key(a) and _platform_key(b):
+            allowed = [mins for whose, mins in self._not_listed.items()
+                       if any(self._at(end, loc) for end in self._ends_of.get(whose, ()))]
+            if allowed:
+                return max(allowed), FROM_LIST
         return None, UNKNOWN
 
     def to_sign_on(self, loc: str, plat: str) -> Tuple[Optional[float], str, str]:
@@ -521,7 +547,7 @@ def run(xmls: Sequence[str], out_dir: str, name: str = "", weekdays: Sequence[in
         platforms = osm.load().get("platforms", [])
     except Exception:                       # the map only helps estimate the walks
         platforms = []
-    walks = Walks(lists["walking"], lists["sign_on"], ST.load(), platforms, lists["relief_points"])
+    walks = Walks(lists["walking"], lists["sign_on"], ST.load(), platforms, lists["relief_points"], called_at(parts))
     travel = Travel(lists["crew_turns"], lists["relief_points"], walks)
     rows = [stand_row(s, walks, travel) for s in found]
     progress(0.85, "Writing the workbook...")
@@ -544,7 +570,8 @@ def run(xmls: Sequence[str], out_dir: str, name: str = "", weekdays: Sequence[in
     from_map = sum(1 for r in rows if FROM_MAP in (r[14], r[17]))
     notes = [f"Relief points: {plural(len(reliefs), 'place')} from the crew prints read under Settings > Crew rules.",
              f"Least stand counted: {least // 60} minutes (set with --least on the command line).",
-             f"{plural(len(lists['walking']), 'walking time')} and {plural(len(walks.sign_on), 'signing-on point')} "
+             f"{plural(sum(1 for r in lists['walking'] if r.get('From') != NOT_LISTED), 'walking time')} and "
+             f"{plural(len(walks.sign_on), 'signing-on point')} "
              "from the compendiums read."]
     no_walk = sum(1 for r in rows if r[17] == NO_WALK)
     by_turn = sum(1 for r in rows if r[17] == NO_WALK and r[18] is not None)
@@ -554,6 +581,10 @@ def run(xmls: Sequence[str], out_dir: str, name: str = "", weekdays: Sequence[in
     here = {_norm(r[2]) for r in rows}
     notes += [f"{name.title()} in the walking times is taken as {walks.stations[walks._by_name[got]][0]}, where the "
               "crew prints' turns change crews." for name, got in sorted(walks.settled.items()) if got in here]
+    for name_, got in sorted(walks.only_one.items()):
+        if got in here:
+            log(f"Note: {name_.title()} in the walking times is taken as {walks.stations[walks._by_name[got]][0]}, the "
+                "only station of that name this timetable calls at.")
     for name_, could in sorted(walks.unsettled.items()):
         if here & set(could):
             which = " or ".join(walks.stations[walks._by_name[x]][0] for x in could)

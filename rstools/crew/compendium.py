@@ -45,10 +45,11 @@ LISTS: Dict[str, Tuple[Tuple[str, ...], str]] = {
     "relief_points": (("Place", "TIPLOC", "Joins", "Leaves", "Depots", "Source"), "Relief points worked out from "
                       "the crew prints (add your own rows)"),
     "crew_work": (("Print", "Depot", "Turn", "Days", "From", "To", "Signs on", "Signs off", "Break before", "Train",
-                   "Prep", "Joins",
+                   "Prep", "Choice", "Joins",
                    "Joins at", "Joins TIPLOC", "Leaves", "Leaves at", "Leaves TIPLOC", "Source"),
                   "Each turn's trains worked, from the crew prints (for the date splits report's crew tabs), and "
-                  "the trains it only prepares (Prep: the activity)"),
+                  "the trains it only prepares (Prep: the activity; Choice: 1 A or 1 B, where the turn gives a choice "
+                  "of work)"),
     "crew_turns": (("Print", "Depot", "Turn", "Plan", "Days", "From", "To", "Signs on", "Signs off", "Trains",
                     "Prepares", "Fingerprint", "Routes", "Work", "Source"),
                    "Each turn version from the crew prints, with its work (for the merge check)"),
@@ -63,6 +64,10 @@ FROM_PRINTS = ("relief_points", "crew_work", "crew_turns")
 # a compendium's lists say whose compendium each row is from, so that one operator's never replaces another's
 LISTS.update({name: (cols[:-1] + ("Operator", "Source"), what) for name, (cols, what) in LISTS.items()
               if name not in FROM_PRINTS})
+
+NOT_LISTED = "Any walk within a place not listed"    # the walking list's row (From) for what a compendium allows for
+                                                    # a walk between platforms, rooms and taxi points it does not list
+_ALLOWED = re.compile(r"\bwalking allowances?\b.*\bnot (?:mentioned|listed|shown)\b.*?\b(\d+) ?min", re.I)
 
 _ROUTE_CODE = re.compile(r"^[A-Z]{2,4}\d{2,5}[A-Z]?$")
 
@@ -298,6 +303,8 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
             elif len(r) >= 3 and _num(r[2]):
                 ends = [x if not area or _within(x, areas) else f"{area} {x}" for x in (r[0].strip(), r[1].strip())]
                 put("walking", {"From": ends[0], "To": ends[1], "Minutes": _num(r[2])})
+    for allowed in (m for s in _find(secs, "walking times") for p in s.paras for m in [_ALLOWED.search(p)] if m):
+        put("walking", {"From": NOT_LISTED, "To": "", "Minutes": allowed.group(1)})
     for r in (r for t in _tables(_find(secs, "code order")) for r in t[1:]):
         if len(r) >= 2 and _ROUTE_CODE.match(r[0].strip()) and r[1].strip():
             put("route_codes", {"Code": r[0].strip(), "Route": " ".join(r[1].split())})

@@ -34,7 +34,7 @@ def work_of(v: Version) -> str:
         "grade": v.grade, "link": v.link, "on": v.on, "off": v.off, "hours": v.hours, "miles": v.miles,
         "steps": [[s.place, s.act, s.unit, _t(s.arr), _t(s.dep), s.train, s.route, s.diagram, s.refs, s.days,
                    [list(e) for e in s.extra]] for s in v.steps],
-        "breaks": [[b.kind, b.start, b.end] for b in v.breaks],
+        "breaks": [[b.kind, b.start, b.end] + ([b.days] if b.days else []) for b in v.breaks],
         "reliefs": [[r.kind, r.depot, r.turn, r.at] for r in v.reliefs],
         "routes": list(v.routes), "notes": list(v.notes)}, separators=(",", ":"), ensure_ascii=False)
 
@@ -84,7 +84,8 @@ def _typed(v: Version, w: dict) -> bool:
             and all(all(isinstance(x, str) for x in (s.place, s.act, s.unit, s.train, s.route, s.diagram, s.refs,
                                                       s.days))
                     for s in v.steps)
-            and all(isinstance(b.kind, str) and _int(b.start) and _int(b.end) for b in v.breaks)
+            and all(isinstance(b.kind, str) and isinstance(b.days, str) and _int(b.start) and _int(b.end)
+                    for b in v.breaks)
             and all(isinstance(r.kind, str) and isinstance(r.depot, str) and isinstance(r.turn, str) and _int(r.at)
                     for r in v.reliefs))
 
@@ -332,6 +333,15 @@ def dates_of(x: Ver) -> str:
     return _dates_text(x.v.start, x.v.end)
 
 
+def lettered(n: int) -> str:
+    """A, B... Z, AA, AB...: each its own (CRW-14: every one after the 26th was Z, as if they were the same)."""
+    out = ""
+    while n >= 0:
+        n, i = n // 26 - 1, n % 26
+        out = chr(ord("A") + i) + out
+    return out
+
+
 def _week(d: Optional[datetime.date]) -> Optional[datetime.date]:
     return None if d is None else d - datetime.timedelta(days=d.weekday())
 
@@ -362,7 +372,7 @@ def find(turns: Sequence[dict], how: str = "neighbours") -> Splits:
         vers.sort(key=lambda x: (x.v.start or datetime.date.min, min(x.days, default=7), x.v.days))
         letters: Dict[tuple, str] = {}
         for x in vers:
-            letters.setdefault(crew_work(x.v), chr(ord("A") + min(len(letters), 25)))
+            letters.setdefault(crew_work(x.v), lettered(len(letters)))
             x.letter = letters[crew_work(x.v)]
         ref = vers[0]
         for x in vers[1:]:

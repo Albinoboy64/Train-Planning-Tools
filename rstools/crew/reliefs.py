@@ -4,13 +4,21 @@ done, so the latest prints are linked to the new XML)."""
 from __future__ import annotations
 
 import datetime
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from .prints import Step, Version
+from .prints import CHOICES, Step, Version
 
 NOT_WORKED = ("PASS", "TAXI")       # travelling as a passenger or by taxi: no train worked
+BY_ROAD = ("TAXI", "S/CAR")         # travelling by no train at all
+# linking a print's places to an XML's by headcode and time: a print of another operator's trains matches a few by
+# chance (1 train time in 100, where a print of the XML's own operator matches 68 or more), and so does a place whose
+# own trains the XML does not have
+LEAST_PRINT = 0.1                   # the share of a print's train times the XML must have for the print to be linked
+LEAST_PLACE = 0.03                  # and of a place's (right ones go as low as 4% with another timetable's XML)
+MOST_NAMED = 8                      # places not linked named in the result before 'and 3 more'
 # the activity codes that prepare a train, by what they start with (the compendiums' definitions: partial prep, prepare
 # from berth, prepare circuits, full preparation, Hornsey preparation, third party prep, mobilise). UP is a train
 # prepared by another driver, and IMM, BRTS and DISP put one away
@@ -29,7 +37,7 @@ class ReliefPoint:
 def _worked(step: Step) -> bool:
     """Whether a line is of a train the crew works. One whose departure is in brackets is not: the crew prepares or
     couples it for whoever takes it out."""
-    return bool(step.train) and step.act not in NOT_WORKED and not (step.dep is not None and step.dep.info)
+    return bool(step.train) and step.code not in NOT_WORKED and not (step.dep is not None and step.dep.info)
 
 
 def relief_points(versions: Iterable[Version]) -> List[ReliefPoint]:
@@ -44,6 +52,8 @@ def relief_points(versions: Iterable[Version]) -> List[ReliefPoint]:
     for v in versions:
         on: Optional[Step] = None                   # the train being worked, by its line
         for s in v.steps:
+            if s.code in CHOICES:                   # (the next line is other work, not where this train is left)
+                on = None
             if on is not None and s.arr is not None and s.train != on.train and s.place:
                 at(s.place, v.depot).leaves += 1
                 on = None
@@ -58,8 +68,8 @@ def relief_points(versions: Iterable[Version]) -> List[ReliefPoint]:
 @dataclass
 class Linked:
     tiploc: str
-    votes: int                      # the print's train times that found this TIPLOC
-    tried: int                      # the print's train times at this place
+    votes: int                      # the prints' different train times that found this TIPLOC
+    tried: int                      # the prints' different train times at this place
 
 
 def train_times(v: Version) -> Iterable[Tuple[str, str, int]]:
@@ -71,25 +81,68 @@ def train_times(v: Version) -> Iterable[Tuple[str, str, int]]:
             yield s.place, (s.train if s.dep is None and s.train else came), s.arr.secs % 86400
         if s.dep is not None and s.train and s.place:
             yield s.place, s.train, s.dep.secs % 86400
-        if s.train:
+        if s.train or s.code in BY_ROAD:            # (a taxi's arrival is no train's)
             came = s.train
 
 
 def link_places(versions: Iterable[Version], calls: Dict[Tuple[str, int], Set[str]]) -> Dict[str, Linked]:
     """Each print place name's TIPLOC: the one most of its train times find in `calls` ((headcode, seconds into
-    the day) -> TIPLOCs where that train calls then, from xml_calls)."""
-    votes: Dict[str, Counter] = defaultdict(Counter)
-    tried: Counter = Counter()
+    the day) -> TIPLOCs where that train calls then, from xml_calls), a train time counting once however many
+    turns have it; of any that tie the one most turns' times find, then the first by name (CRW-12: it differed from
+    run to run)."""
+    times: Dict[str, Counter] = defaultdict(Counter)
     for v in versions:
         for place, train, secs in train_times(v):
-            tried[place] += 1
-            for tiploc in calls.get((train, secs), ()):
-                votes[place][tiploc] += 1
+            times[place][train, secs] += 1
     out = {}
-    for place, n in tried.items():
-        if votes[place]:
-            tiploc, got = votes[place].most_common(1)[0]
-            out[place] = Linked(tiploc, got, n)
+    for place, its in times.items():
+        votes: Dict[str, Tuple[int, int]] = {}
+        for k, turns in its.items():
+            for tiploc in calls.get(k, ()):
+                n, of = votes.get(tiploc, (0, 0))
+                votes[tiploc] = n + 1, of + turns
+        if votes:
+            tiploc = min(votes, key=lambda x: (-votes[x][0], -votes[x][1], x))
+            out[place] = Linked(tiploc, votes[tiploc][0], len(its))
+    return out
+
+
+@dataclass
+class Links:
+    """The prints' places linked to an XML's, and what was not linked."""
+    places: Dict[str, Linked] = field(default_factory=dict)
+    refused: List[Tuple[str, int, int]] = field(default_factory=list)   # prints: file, train times found, train times
+    weak: List[str] = field(default_factory=list)                       # places
+
+    def said(self) -> str:
+        """What was not linked, as sentences ('' when all was; the last without its full stop, as read_prints')."""
+        from rstools.naming import agree, plural
+        out = [f"{name} was not linked: the XML has only {found:,} of its {total:,} train times, so choose the XML of "
+               "its own trains" for name, found, total in self.refused]
+        if self.weak:
+            n = len(self.weak)
+            names = ", ".join(self.weak[:MOST_NAMED]) + (f" and {n - MOST_NAMED} more" if n > MOST_NAMED else "")
+            out.append(f"{plural(n, 'place')} {agree(n, 'was', 'were')} not linked, as the XML has hardly any of "
+                       f"{agree(n, 'its', 'their')} trains: {names}")
+        return ". ".join(out)
+
+
+def link_prints(prints: Sequence[Tuple[str, Sequence[Version]]], calls: Dict[Tuple[str, int], Set[str]]) -> Links:
+    """The places of several prints (file name, its versions) linked together (link_places), less the prints and the
+    places the XML hardly has. A place two prints name takes its link from the print that fits."""
+    out = Links()
+    fits: List[Version] = []
+    for name, versions in prints:
+        found, total = found_share(versions, calls)
+        if found < LEAST_PRINT * total:
+            out.refused.append((name, found, total))
+        else:
+            fits += versions
+    for place, link in sorted(link_places(fits, calls).items()):
+        if link.votes < LEAST_PLACE * link.tried:
+            out.weak.append(place)
+        else:
+            out.places[place] = link
     return out
 
 
@@ -159,6 +212,9 @@ def stretches(v: Version) -> List[Tuple[int, Optional[int]]]:
     on: Optional[int] = None
     train = ""
     for i, s in enumerate(v.steps):
+        if on is not None and s.code in CHOICES:        # (the next line is other work, not where this train is left)
+            out.append((on, None))
+            on = None
         if on is not None and s.arr is not None and s.train != train and s.place:
             out.append((on, i))
             on = None
@@ -192,7 +248,7 @@ def prepared(v: Version) -> List[Tuple[int, Step]]:
     mine = {train for train, *_r in worked(v)}
     out: Dict[str, Tuple[int, Step]] = {}
     for i, s in enumerate(v.steps):
-        if s.train and s.train not in mine and s.dep is not None and s.dep.info and s.act.startswith(PREP_CODES):
+        if s.train and s.train not in mine and s.dep is not None and s.dep.info and s.code.startswith(PREP_CODES):
             out.setdefault(s.train, (i, s))
     return list(out.values())
 
@@ -206,6 +262,48 @@ def only_worked(rows: Iterable[dict]) -> List[dict]:
     """The crew work rows of trains the turns work: those they only prepare are no part of their connections, walks
     or route knowledge."""
     return [r for r in rows if not is_prep(r)]
+
+
+def choices(v: Version) -> List[str]:
+    """Which of a choice of work each line of a version is in: '1 A' for the first Either, '1 B' for its Or; '' for a
+    line that is no choice."""
+    from .turnsplits import lettered
+    out, group, which, inside = [], 0, 0, False
+    for s in v.steps:
+        if s.code == CHOICES[0]:
+            group, which, inside = group + 1, 0, True
+        elif s.code == CHOICES[1] and inside:
+            which += 1
+        elif s.code in CHOICES:
+            inside = False
+        out.append(f"{group} {lettered(which)}" if inside else "")
+    return out
+
+
+def connections(rows: Sequence[dict]) -> List[Tuple[int, int]]:
+    """Which of a turn version's crew work rows follow which, as positions: each the one before it, but never one of
+    a choice of work (Either) and one of another (Or), as a crew works only one of them (CRW-9). Each choice's first
+    train follows the last before the choice, and the first train after it follows the last of each choice. (A row
+    read before 5.0.36 has no Choice.)"""
+    which = [str(r.get("Choice") or "") for r in rows]
+    group = [w.split(" ")[0] for w in which]
+    out: List[Tuple[int, int]] = []
+    for j, here in enumerate(which):
+        i = j - 1
+        while i >= 0 and here and group[i] == group[j] and which[i] != here:
+            i -= 1
+        if i < 0:
+            continue
+        out.append((i, j))
+        if which[i] and which[i] != here:           # after a choice: the last train of each of its others too
+            seen = {which[i]}
+            for k in range(i - 1, -1, -1):
+                if group[k] != group[i]:
+                    break
+                if which[k] not in seen:
+                    seen.add(which[k])
+                    out.append((k, j))
+    return out
 
 
 def turn_print(v: Version) -> str:
@@ -234,12 +332,14 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
     """The relief points list's rows, the crew work list's rows (each version's trains worked, and those it only
     prepares, with their activity under Prep: crew_work) and the
     crew turns list's rows (each turn version with its fingerprint, turn_print: crew_turns) worked out from crew
-    prints (Word), each place linked to its TIPLOC through the XMLs given, and a line saying what was read."""
+    prints (Word), each place linked to its TIPLOC through the XMLs given, and a line saying what was read and what
+    was not linked."""
     import os
 
     from .prints import read_print
     from .turnsplits import work_of
     versions: List[Version] = []
+    by_file: List[Tuple[str, Sequence[Version]]] = []
     kind_of: Dict[int, str] = {}
     turns = 0
     kinds = set()
@@ -255,10 +355,14 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
             if os.path.basename(p) not in files.setdefault(name, []):
                 files[name].append(os.path.basename(p))
         versions += got.versions
+        by_file.append((os.path.basename(p), got.versions))
         turns += len(got.turns())
         kinds.add(got.kind)
     calls = xml_calls(list(xmls)) if xmls else {}
-    linked = link_places(versions, calls) if calls else {}
+    links = link_prints(by_file, calls) if calls else Links()
+    linked = links.places
+    for sign in odd_signs(versions):
+        log(f"Note: {sign}")
     src = f"{MADE} ({' and '.join(sorted(kinds))}): " + ", ".join(os.path.basename(p) for p in prints)
     # CRW-4: a row for each print a place is in (drivers' and on-board staff's are prints of one layout), so that
     # keep() can replace one print's rows and leave the other's
@@ -272,17 +376,25 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
     work = []
     for v in versions:
         before: Optional[int] = None                # when the train before was left
+        until: Optional[int] = None                 # and the last one before a choice of work
+        now, which = "", choices(v)
         turn = {"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn, "Days": v.days,
                 "From": list_date(v.start), "To": list_date(v.end), "Signs on": _hhmm(v.on),
                 "Signs off": _hhmm(v.off), "Source": src}
         its = []
         for (i, _j), (train, joins, at, leaves, off) in zip(stretches(v), worked(v)):
+            if which[i] and which[i].split(" ")[0] != now.split(" ")[0]:
+                until = before
+            elif which[i] != now and which[i]:      # another choice: its crew comes from the train before the choice
+                before = until
+            now = which[i]
             its.append((i, {**turn, "Break before": _break_between(v, before, at), "Train": train, "Prep": "",
-                            "Joins": joins, "Joins at": _hhmm(at), "Joins TIPLOC": tip(joins), "Leaves": leaves,
-                            "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves)}))
+                            "Choice": which[i], "Joins": joins, "Joins at": _hhmm(at), "Joins TIPLOC": tip(joins),
+                            "Leaves": leaves, "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves)}))
             before = off
         for i, s in prepared(v):                    # (Joins at: when the train leaves, by which it is matched)
-            its.append((i, {**turn, "Break before": "", "Train": s.train, "Prep": s.act, "Joins": s.place,
+            its.append((i, {**turn, "Break before": "", "Train": s.train, "Prep": s.act, "Choice": which[i],
+                            "Joins": s.place,
                             "Joins at": _hhmm(s.dep.secs if s.dep else None), "Joins TIPLOC": tip(s.place),
                             "Leaves": "", "Leaves at": "", "Leaves TIPLOC": ""}))
         work += [r for _i, r in sorted(its, key=lambda x: x[0])]
@@ -300,7 +412,32 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
         places = len({r["Place"] for r in rows if r["TIPLOC"]})
         said += (f"; {places} linked to the XML's places, which has {found} of the "
                  f"prints' {plural(total, 'train time')}".replace(f"has {found} ", f"has {found:,} "))
+        said += f". {links.said()}" if links.said() else ""
     return rows, work, turn_rows, said
+
+
+def not_linked(said: str) -> str:
+    """The sentences of read_prints' line about what was not linked to the XML ('' when all was): those after its
+    first, which ends with the count of train times."""
+    first = re.match(r".*? train times?\. ", said)
+    return f"{said[first.end():]}." if first else ""
+
+
+def odd_signs(versions: Sequence[Version]) -> List[str]:
+    """What to check in the prints read, counted: each has been a sign of lines read wrongly (CRW-1, 2 and 9)."""
+    from rstools.naming import agree, plural
+
+    def outside(v: Version) -> bool:
+        times = [t.secs for s in v.steps for t in (s.arr, s.dep) if t is not None and not t.info]
+        return bool(times) and (v.on is not None and min(times) < v.on - 3600
+                                or v.off is not None and max(times) > v.off + 3600)
+    out = []
+    for n, what in ((sum(1 for v in versions if not v.grade), "no grade (DVR, OBS...)"),
+                    (sum(1 for v in versions if outside(v)), "times more than an hour outside the turn"),
+                    (sum(1 for v in versions if any(choices(v))), "a choice of work (Either / Or)")):
+        if n:
+            out.append(f"{plural(n, 'turn version')} {agree(n, 'has', 'have')} {what}.")
+    return out
 
 
 def _prints(row: dict) -> Set[str]:

@@ -790,3 +790,132 @@ def test_each_operators_compendium_keeps_its_own_lists(tmp_path):
     assert sorted(kept("by_association", "Siding")) == [("Northshire", "Bigcity Sidings"),
                                                         ("Southmoor", "Townville Sidings")]
     assert sorted(kept("walking", "Minutes")) == [("Northshire", "7"), ("Southmoor", "6")]
+
+
+# ----------------------------------------------------------------------------------------- phase 7 (5.0.36)
+def _runs(train, *calls):
+    """A made-up turn working one train: (place, seconds) for each call."""
+    steps = [prints.Step(p, arr=prints.Time(t) if i else None, dep=prints.Time(t) if i < len(calls) - 1 else None,
+                         train=train if i < len(calls) - 1 else "") for i, (p, t) in enumerate(calls)]
+    return prints.Version("LTP", "TVD", train, days="SX", steps=steps)
+
+
+def test_a_print_of_another_operators_trains_is_not_linked_by_chance():
+    """GN and TL prints linked to an SNGX XML gave Finsbury Park a Sussex TIPLOC: 1 train time in 100 matched."""
+    from rstools.crew import reliefs
+    own = [_runs(f"1A{n:02}", ("Townville", n * 600), ("Dale", n * 600 + 300)) for n in range(30)]
+    other = [_runs(f"9Z{n:02}", ("Farville", n * 600), ("Dale", n * 600 + 300)) for n in range(30)]
+    calls = {(f"1A{n:02}", n * 600 + s): {t} for n in range(30) for s, t in ((0, "TOWNVL"), (300, "DALE"))}
+    calls["9Z07", 7 * 600] = {"TOWNVL"}                                 # one of the other's, by chance
+    got = reliefs.link_prints([("own.docx", own), ("other.docx", other)], calls)
+    assert {p: x.tiploc for p, x in got.places.items()} == {"Townville": "TOWNVL", "Dale": "DALE"}   # the shared name
+    assert got.refused == [("other.docx", 1, 60)] and not got.weak                                   # keeps its own
+    assert got.said() == ("other.docx was not linked: the XML has only 1 of its 60 train times, so choose the XML of "
+                          "its own trains")
+
+
+def test_a_place_the_xml_hardly_has_is_named_not_linked():
+    from rstools.crew import reliefs
+    own = [_runs(f"1A{n:02}", ("Townville", n * 600), ("Dale", n * 600 + 300)) for n in range(50)]
+    calls = {(f"1A{n:02}", n * 600): {"TOWNVL"} for n in range(50)}
+    calls["1A03", 3 * 600 + 300] = {"MOOR"}
+    got = reliefs.link_prints([("own.docx", own)], calls)
+    assert set(got.places) == {"Townville"} and got.weak == ["Dale"]
+    assert got.said() == "1 place was not linked, as the XML has hardly any of its trains: Dale"
+    calls["1A04", 4 * 600 + 300] = {"MOOR"}                             # 4 in 100, as another timetable's XML gives
+    assert reliefs.link_prints([("own.docx", own)], calls).places["Dale"].tiploc == "MOOR"
+
+
+def test_a_taxis_arrival_is_not_the_train_befores():
+    from rstools.crew import reliefs
+    v = _runs("1A01", ("Townville", 0), ("Dale", 600))
+    v.steps += [prints.Step("Dale", "S/CAR", dep=prints.Time(900)), prints.Step("Moor", arr=prints.Time(1080))]
+    assert list(reliefs.train_times(v)) == [("Townville", "1A01", 0), ("Dale", "1A01", 600)]
+
+
+def test_crw12_a_tie_between_tiplocs_is_settled_the_same_way_each_run():
+    from rstools.crew import reliefs
+    a, b = _runs("1A01", ("Townville", 0), ("Dale", 600)), _runs("1A02", ("Townville", 1200), ("Dale", 1800))
+    tie = {("1A01", 0): {"TOWNVL", "TOWNSDG", "TVLJN", "TWNVLDS"}}
+    assert reliefs.link_places([a], tie)["Townville"].tiploc == "TOWNSDG"
+    assert reliefs.link_places([a, b, b], {("1A01", 0): {"AAA"}, ("1A02", 1200): {"BBB"}})["Townville"].tiploc == "BBB"
+
+
+def test_crw9_trains_of_different_choices_are_no_connection(tmp_path):
+    """'Either ... Or ... Then': the last train of one choice and the first of the next were read as a connection."""
+    from rstools.crew import reliefs
+    path = docx(tmp_path / "sngx.docx", SNGX_HEAD + [
+        row(9, "LTP  TVD2   71"), row(10, "DVR"), row(13, "On", "08.00"), row(13, "Off", "17.28"),
+        row(13, "Days", "SX", "377", "", "Townville", "", "08.32", "1A01"), row(17, "Bigcity", "08.50"),
+        row(16, "Either"),
+        row(15, "377", "", "Bigcity", "", "10.00", "1A02"), row(17, "Townville", "10.30"),
+        row(15, "377", "", "Townville", "", "11.00", "1A03"), row(17, "Bigcity", "11.30"),
+        row(16, "Or"),
+        row(16, "PNB", "(08.55 - 09.25)"),
+        row(15, "377", "", "Bigcity", "", "09.45", "1A04"), row(17, "Townville", "10.15"),
+        row(16, "Then"),
+        row(15, "377", "", "Townville", "", "15.00", "1A05"), row(17, "Bigcity", "15.30")])
+    log = []
+    _rows, work, _turns, _said = reliefs.read_prints([path], log=log.append)
+    assert [(w["Train"], w["Choice"]) for w in work] == [
+        ("1A01", ""), ("1A02", "1 A"), ("1A03", "1 A"), ("1A04", "1 B"), ("1A05", "")]
+    met = [(work[i]["Train"], work[j]["Train"]) for i, j in reliefs.connections(work)]
+    assert sorted(met) == [("1A01", "1A02"), ("1A01", "1A04"), ("1A02", "1A03"), ("1A03", "1A05"), ("1A04", "1A05")]
+    assert work[3]["Break before"] == "PNB 30"                          # counted from 1A01, not from 1A03
+    assert "Note: 1 turn version has a choice of work (Either / Or)." in log
+    old = [{k: x for k, x in w.items() if k != "Choice"} for w in work]                  # kept before 5.0.36
+    assert reliefs.connections(old) == [(0, 1), (1, 2), (2, 3), (3, 4)]
+
+
+def test_the_log_counts_versions_with_no_grade_and_times_outside_the_turn():
+    from rstools.crew import reliefs
+    v = _runs("1A01", ("Townville", 0), ("Dale", 40000))
+    v.on, v.off = 0, 30000
+    assert reliefs.odd_signs([v]) == ["1 turn version has no grade (DVR, OBS...).",
+                                      "1 turn version has times more than an hour outside the turn."]
+    v.grade, v.off = "DVR", 40000
+    assert reliefs.odd_signs([v]) == []
+
+
+def test_crw10_crw13_a_breaks_day_code_is_kept_and_one_with_no_real_time_is_not_understood(tmp_path):
+    from rstools.crew import turnsplits
+    p = prints.read_print(docx(tmp_path / "sngx.docx", SNGX_HEAD + [
+        row(9, "LTP  TVD2   70"), row(10, "DVR"),
+        row(13, "On", "09.00", "", "PNB", "(16.45 - 17.05)", "", "", "Su"),
+        row(13, "Off", "17.30", "", "PNB", "(35.00 - 35.30)"),
+        row(13, "Days", "SuTO")]))
+    v, = p.versions
+    assert [(b.kind, b.start, b.days) for b in v.breaks] == [("PNB", 60300, "Su"), ("PNB", None, "")]
+    assert len(p.odd) == 1 and "35.00" in p.odd[0]
+    kept = {"Plan": "LTP", "Depot": "TVD", "Turn": "70", "Days": v.days, "Work": turnsplits.work_of(v)}
+    assert turnsplits.version_of(kept).breaks == v.breaks
+    v.breaks[0].days = ""                                               # (a line's day code is not crew work)
+    assert turnsplits.crew_work(v) == turnsplits.crew_work(turnsplits.version_of(kept))
+
+
+def test_crw15_a_notes_last_time_on_the_next_line_is_part_of_the_note(tmp_path):
+    p = prints.read_print(docx(tmp_path / "tlgn.docx", TLGN_HEAD + [
+        row(8, "LTP  ABD    5"), row(9, "DVR"), row(8, "On", "06.00"),
+        row(8, "Off", "14.00", "", "to be relieved between 10.30 and"),
+        row(8, "Days", "SX", "", "10.45"),
+        row(8, "From", "14/12/2026"), row(11, "12.15")]))
+    v, = p.versions
+    assert v.notes == ["to be relieved between 10.30 and 10.45"] and not v.steps
+    assert len(p.odd) == 1                                              # a time with no note above it: not guessed at
+
+
+def test_an_activity_with_a_stray_mark_is_read_as_its_code_and_shown_as_typed():
+    from rstools.crew import reliefs
+    v = _runs("1A01", ("Townville", 0), ("Dale", 600))
+    v.steps += [prints.Step("Dale", "PASS*", dep=prints.Time(900), train="2B02"),
+                prints.Step("Moor", "`PP", dep=prints.Time(1800, info=True), train="5C03")]
+    assert [w[0] for w in reliefs.worked(v)] == ["1A01"]
+    assert [(s.train, s.act, s.code) for _i, s in reliefs.prepared(v)] == [("5C03", "`PP", "PP")]
+
+
+def test_what_a_compendium_allows_for_a_walk_not_listed_is_read(tmp_path):
+    from rstools.crew import compendium as C
+    got = C.read(compendium_docx(tmp_path / "book.docx", BOOK[:-1] + [
+        ("p", "Walking allowances between Platforms, Rooms and Taxi Points not mentioned above are 5 minutes"),
+        BOOK[-1]]))
+    assert [(r["From"], r["To"], r["Minutes"]) for r in got["walking"]][-1] == (C.NOT_LISTED, "", "5")

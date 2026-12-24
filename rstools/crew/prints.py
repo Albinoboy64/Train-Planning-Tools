@@ -63,12 +63,19 @@ class Step:
     days: str = ""              # a day code that limits this line ('FO')
     extra: Tuple[Tuple[int, str], ...] = ()    # other columns: (offset from the place column, text)
 
+    @property
+    def code(self) -> str:
+        """The activity to decide by: real prints have DP*, AP* (see a note) and `RA (mistyped). `act` is as typed."""
+        return self.act.strip("*`' ")
+
 
 @dataclass
 class Break:
     kind: str                   # PNB, TEB, CEB, NB
     start: Optional[int] = None
     end: Optional[int] = None
+    days: str = field(default="", repr=False)   # a day code that limits it ('SO'): as a line's own, no crew work, so
+                                                # left out of the texts versions are compared by (repr)
 
 
 @dataclass
@@ -231,6 +238,7 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
     place_col = usual_place(lines, kind)
     last: Optional[int] = None
     chosen: Optional[int] = None        # the crew's last time before a choice of work (Either / Or / Then)
+    noted = was_noted = False           # whether this line, and the one above it, ended in a note
 
     def timed(text: str) -> Optional[Time]:
         nonlocal last
@@ -252,7 +260,7 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
 
     def step_from(cells: Dict[int, str], at: int, line: str) -> None:
         """The work on a line whose place column is `at`."""
-        nonlocal last, chosen
+        nonlocal last, chosen, noted
         assert cur is not None
         get = lambda name: cells.get(at + cols[name], "") if name in cols else ""
         place, act = cells.get(at, ""), get("act")
@@ -262,8 +270,13 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
         rest = tuple((o, t) for o, t in rest if t != day)
         if act in BREAKS:
             m = _SPAN.match(place)
-            cur.breaks.append(Break(act, timed(m.group(1)).secs if m else None,          # type: ignore[union-attr]
-                                    timed(m.group(2)).secs if m else None))             # type: ignore[union-attr]
+            start = end = None
+            if m and time_of(m.group(1)) and time_of(m.group(2)):
+                start, end = timed(m.group(1)), timed(m.group(2))
+            elif m:                                   # CRW-13: '(35.00 - 35.30)' gives no time
+                out.odd.append(line)
+            cur.breaks.append(Break(act, start.secs if start else None, end.secs if end else None,
+                                    day or (get("train") if is_day_code(get("train")) else "")))
             return
         arr, dep, train = get("arr"), get("dep"), get("train")
         if is_day_code(train):                    # a day code under the train column (no headcode is one)
@@ -278,10 +291,15 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
             elif others or day or get("route"):
                 out.odd.append(line)
             return
-        if place and not (act or train or arr or dep or get("unit")):
-            if time_of(place) is None and not any(o > 0 for o, _t in rest):
+        if place and not (act or train or arr or dep or get("unit") or any(o > 0 for o, _t in rest)):
+            if time_of(place) is None:
                 cur.notes.append(place)           # 'ALLOCATED DUTY', a place with nothing else
-                return
+                noted = True
+            elif was_noted:                       # CRW-15: a note's end, '... between 10.30 and' / '10.45'
+                cur.notes[-1] += f" {place}"
+            else:
+                out.odd.append(line)
+            return
         if act == CHOICES[0]:
             chosen = last
         elif act in CHOICES and chosen is not None:     # each stretch to choose from starts where the choice does:
@@ -293,6 +311,7 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
         cells = _cells(line)
         if not cells:
             continue
+        was_noted, noted = noted, False
         first_i, first = cells[0]
         head = _HEAD.match(first)
         if head and len(cells) == 1:
@@ -347,6 +366,7 @@ def parse(lines: Sequence[str], kind: str, out: CrewPrint) -> None:
             step_from(by, place_col, line)
         elif place_col is not None and first_i < place_col - 2:
             cur.notes.append(" ".join(c for _i, c in cells))     # 'SHUNTING AS REQUIRED', '(SAME)'
+            noted = True
         else:
             out.odd.append(line)
     for v in out.versions:

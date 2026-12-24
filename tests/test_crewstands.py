@@ -204,3 +204,28 @@ def test_where_the_turn_does_not_say_how_the_crew_travels_there_is_no_time():
     assert got.at(_stand("1C03", "11:40", "1Z99", "11:50")) == (None, "The turn signs on or off here")
     walks = CS.Walks([], [], {})
     assert "read the crew prints again" in CS.Travel([], [], walks).at(_stand("1A01", "09:00", "1Z99", "09:10"))[1]
+
+
+def test_a_short_name_is_the_only_station_of_it_the_timetable_calls_at():
+    """'Gillingham' and 'Rainham' in a walking list each start two stations' names, which no crew print settles."""
+    stations = {"FENA": ("Fen (North)", 0.0, 0.0), "FENB": ("Fen (South)", 90000.0, 0.0)}
+    walking = [{"From": "Fen Platforms", "To": "Fen Platforms", "Minutes": "7"}]
+    w = CS.Walks(walking, [], stations, (), (), {"FENB", "MOOR"})
+    assert w.between("FENB", "1", "2") == (7.0, CS.FROM_LIST) and w.between("FENA", "1", "2") == (None, CS.UNKNOWN)
+    assert w.only_one == {"fen": "fen south"} and not w.settled and not w.unsettled
+    both = CS.Walks(walking, [], stations, (), (), {"FENA", "FENB"})
+    assert both.between("FENB", "1", "2") == (None, CS.UNKNOWN) and both.unsettled
+    said = CS.Walks(walking, [], stations, (), [{"Place": "Fen", "TIPLOC": "FENA"}], {"FENB"})
+    assert said.between("FENA", "1", "2") == (7.0, CS.FROM_LIST) and said.settled               # the prints come first
+
+
+def test_a_walk_the_compendium_does_not_list_takes_what_it_allows():
+    stations = {"DALE": ("Dale", 0.0, 0.0), "MOOR": ("Moor", 90000.0, 0.0)}
+    walking = [{"From": "Dale Room", "To": "Dale Taxi Point", "Minutes": "4", "Operator": "One"},
+               {"From": "Moor Room", "To": "Moor Taxi Point", "Minutes": "4", "Operator": "Two"},
+               {"From": compendium.NOT_LISTED, "To": "", "Minutes": "5", "Operator": "One"}]
+    w = CS.Walks(walking, [], stations)
+    assert w.between("DALE", "1", "2") == (5.0, CS.FROM_LIST)
+    assert w.between("MOOR", "1", "2") == (None, CS.UNKNOWN)                # another operator's compendium
+    assert w.between("DALE", "", "2") == (None, CS.UNKNOWN)                 # a platform not given
+    assert len(w.rows) == 2

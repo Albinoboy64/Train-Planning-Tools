@@ -200,3 +200,11 @@ def test_crew_times_past_midnight_are_written_as_the_crew_lists_write_them():
     assert clock.work_secs(clock.work_text(31 * 3600 + 59 * 60)) == 31 * 3600 + 59 * 60
     assert turnsplits.hhmm(25 * 3600 + 600) == reliefs._hhmm(25 * 3600 + 600) == "25:10"
     assert turnsplits.hhmm(5 * 3600 + 720) == "05:12"
+
+
+def test_crw14_versions_after_the_26th_have_letters_of_their_own():
+    got = TS.find([row(version("SX", start=f"{n % 28 + 1:02}/{n // 28 + 1:02}/27", trains=(f"1A{n:02}",)))
+                   for n in range(28)]).turns[0]
+    assert [x.letter for x in got.versions][-4:] == ["Y", "Z", "AA", "AB"]
+    assert got.real == "Each version's crew work differs"
+    assert [TS.lettered(n) for n in (0, 51, 52, 701, 702)] == ["A", "AZ", "BA", "ZZ", "AAA"]

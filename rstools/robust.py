@@ -981,12 +981,13 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
         lists = compendium.load(os.path.join(where, compendium.FOLDER) if where else None)
     except OSError:
         return [], 0
-    from rstools.crew.reliefs import only_worked
-    from rstools.crewstands import Walks
+    from rstools.crew.reliefs import connections, only_worked
+    from rstools.crewstands import Walks, called_at
     from rstools.network import places as PL, stations as ST
     rows = only_worked(lists.get("crew_work", []))
     # (the walking times name their places: looked up by TIPLOC, no walk was ever found)
-    walks = Walks(lists.get("walking", []), lists.get("sign_on", []), ST.load(), (), lists.get("relief_points", []))
+    walks = Walks(lists.get("walking", []), lists.get("sign_on", []), ST.load(), (), lists.get("relief_points", []),
+                  called_at(parts))
     names = {tiploc: p.name for tiploc, p in PL.load().items()}
     known: Dict[Tuple[str, str, str, str], Optional[float]] = {}
 
@@ -1012,16 +1013,16 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
                 if place(c.loc) == place(tip) and at is not None and abs(at % DAY - when % DAY) <= 300:
                     return t, str(c.plat or "")
         return None, ""
-    by_turn: Dict[Tuple[str, str, str, str], List[dict]] = defaultdict(list)
+    by_turn: Dict[Tuple[str, ...], List[dict]] = defaultdict(list)     # (each version of a turn: its days and dates)
     for r in rows:
-        by_turn[(r.get("Print", ""), r.get("Depot", ""), r.get("Turn", ""), r.get("Days", ""))].append(r)
+        by_turn[tuple(r.get(k, "") for k in ("Print", "Depot", "Turn", "Days", "From", "To"))].append(r)
     out: List[CrewLink] = []
-    for (_p, depot, turn, days), rs in by_turn.items():
+    for (_p, depot, turn, days, _from, _to), rs in by_turn.items():
         try:
             wds = set(days_of_code(days)) if days else set()
         except (ValueError, KeyError):
             wds = set()
-        for r1, r2 in zip(rs, rs[1:]):
+        for r1, r2 in ((rs[i], rs[j]) for i, j in connections(rs)):
             leave, join = CK.work_secs(r1.get("Leaves at", "")), CK.work_secs(r2.get("Joins at", ""))
             t1, t2 = (r1.get("Leaves TIPLOC") or "").strip(), (r2.get("Joins TIPLOC") or "").strip()
             a, plat_a = find(r1.get("Train", ""), t1, leave, wds, True)

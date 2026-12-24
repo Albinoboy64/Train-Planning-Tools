@@ -396,3 +396,16 @@ def test_a_changeover_between_two_places_takes_the_listed_walk(data):
     compendium.save({"walking": []}, where)
     x, = _run(data, "crew").links
     assert (x.least, x.least_from) == (0, "No walk listed")
+
+
+def test_crw9_a_changeover_between_two_choices_of_work_is_not_measured(data):
+    """A turn that works 1A01 or else 1B01 has no changeover between them; nor have two versions of a turn."""
+    from rstools.crew import compendium
+    where = str(data / "data" / "crew_rules")
+    _crew_prints(data)
+    work = compendium.load(where)["crew_work"]
+    assert len(_run(data, "crew").links) == 1
+    compendium.save({"crew_work": [dict(work[0], Choice="1 A"), dict(work[1], Choice="1 B")]}, where)
+    assert not _run(data, "crew").links
+    compendium.save({"crew_work": [dict(work[0], From="14/12/26"), dict(work[1], From="01/02/27")]}, where)
+    assert not _run(data, "crew").links

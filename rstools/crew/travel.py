@@ -66,12 +66,12 @@ def _parts(v: Version) -> List[_Part]:
             j = work[i]
             out.append(_Part("work", s.place, v.steps[j].place if j is not None else "", None, (i, j)))
             until = j if j is not None else i
-        elif s.act in CHOICES:
+        elif s.code in CHOICES:
             out.append(_Part("choice"))
-        elif s.act in LEGS and s.dep is not None:
+        elif s.code in LEGS and s.dep is not None:
             after = v.steps[i + 1] if i + 1 < len(v.steps) else None
             there = after is not None and after.arr is not None and not after.arr.info and bool(after.place)
-            leg = Leg(s.act, s.train, s.place, s.dep.secs, after.place if after is not None and there else "",
+            leg = Leg(s.code, s.train, s.place, s.dep.secs, after.place if after is not None and there else "",
                       after.arr.secs if after is not None and after.arr is not None and there else None)
             last = out[-1].leg if out else None
             if last is not None and last.how == leg.how and last.train and last.train == leg.train and (

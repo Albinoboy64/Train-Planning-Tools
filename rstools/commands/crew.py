@@ -129,7 +129,7 @@ def crew_rules_cli(argv):
         from rstools.crew import reliefs
         from rstools.crew.prints import PrintError
         try:
-            rows, work, turns, said = reliefs.read_prints(a.prints, a.xml)
+            rows, work, turns, said = reliefs.read_prints(a.prints, a.xml, print)
         except (OSError, ValueError, PrintError) as exc:
             print(f"Error: {exc}")
             sys.exit(1)

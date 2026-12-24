@@ -104,3 +104,19 @@ def test_audit5_a_turn_joining_past_30_00_is_listed_only_for_the_run_it_joins():
     evening = Run("1A01", (Stop("BTN", None, 19 * 3600), Stop("VIC", 20 * 3600, None)))
     assert len(SC.turns_of(crew, "1A01", [0], morning)) == 1
     assert SC.turns_of(crew, "1A01", [0], evening) == []
+
+
+def test_crw9_a_turn_with_a_choice_of_work_signs_off_after_either():
+    """BTN 101 works 1A01 or else 1A05: each is its last train, and there is no connection between them."""
+    work = [dict(WORK[0], Choice="1 A"), dict(WORK[1], Choice="1 B"), WORK[2]]
+    rules = SC.rule_rows(two(), SC.Crew({"TBD"}, work))
+    assert {(r[2], r[4]) for r in rules} >= {("1A05", "signs off 2 min later")}
+    assert not [r for r in rules if "connection" in r[4]]
+    late = dict(WORK[1], **{"Joins at": "06:26"})
+    one = [r[4] for r in SC.rule_rows(two(), SC.Crew({"TBD"}, [WORK[0], late]))]
+    either = [r[4] for r in SC.rule_rows(two(), SC.Crew({"TBD"}, [dict(WORK[0], Choice="1 A"),
+                                                                  dict(late, Choice="1 B")]))]
+    assert any("connection" in x for x in one) and not any("connection" in x for x in either)
+    after = [r[4] for r in SC.rule_rows(two(), SC.Crew({"TBD"}, [
+        WORK[0], dict(late, Choice="1 A"), dict(late, Train="1Z99", Choice="1 B")])) if r[2] == "1A01"]
+    assert after == [r for r in one if "connection" in r][:1]           # (both choices follow it: said once)

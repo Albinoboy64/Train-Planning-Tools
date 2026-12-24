@@ -339,8 +339,9 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
     """Crew rules after the change: for each turn that works a retimed train, the connections and breaks the
     change shortens (below SHORT_CONNECTION, or below the break's length), a train it no longer meets at its
     relief point, and a sign-on or sign-off that moves."""
-    from rstools.crew.reliefs import only_worked
+    from rstools.crew.reliefs import connections, only_worked
     by_turn: Dict[tuple, List[dict]] = defaultdict(list)
+    met: Dict[tuple, List[Tuple[int, int]]] = {}            # each turn's connections, worked out when first needed
     for w in only_worked(crew.work):
         by_turn[(w.get("Print"), w.get("Depot"), w.get("Turn"), w.get("Days"), w.get("From"))].append(w)
     out = []
@@ -352,30 +353,33 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
             if c is None or c.was is None or TC.RETIMED not in r.what.split(", ") and TC.SHORT not in r.what:
                 continue
             for w in _working(crew, r.headcode, r.days, c.was):
-                turn = by_turn[(w.get("Print"), w.get("Depot"), w.get("Turn"), w.get("Days"), w.get("From"))]
+                key = (w.get("Print"), w.get("Depot"), w.get("Turn"), w.get("Days"), w.get("From"))
+                turn = by_turn[key]
                 i = turn.index(w)
+                if key not in met:
+                    met[key] = connections(turn)
                 said = []
                 join = _shift(c.was, c.run, str(w.get("Joins TIPLOC", "")), False)
                 leave = _shift(c.was, c.run, str(w.get("Leaves TIPLOC", "")), True)
                 if w.get("Leaves TIPLOC") and leave is None:
                     said.append(f"no longer calls at {w.get('Leaves')}, where the crew leaves it")
-                prev = turn[i - 1] if i else None
-                gap = _gap(prev, w)
-                if join is not None and join < 0 and gap is not None:
-                    need = _need(w)
-                    if gap + join < need <= gap or gap + join < 0:
-                        said.append(f"{'break' if w.get('Break before') else 'connection'} at {w.get('Joins')} "
-                                    f"cut to {max(gap + join, 0) // 60} min (was {gap // 60})")
-                after = turn[i + 1] if i + 1 < len(turn) else None
-                gap = _gap(w, after)
-                if leave is not None and leave > 0 and gap is not None and after is not None:
-                    need = _need(after)
-                    if gap - leave < need <= gap or gap - leave < 0:
-                        said.append(f"{'break' if after.get('Break before') else 'connection'} at {w.get('Leaves')} "
-                                    f"cut to {max(gap - leave, 0) // 60} min (was {gap // 60})")
-                if i == 0 and join is not None and join < 0:
+                before = [turn[a] for a, b in met[key] if b == i]       # (one, but after a choice of work)
+                follows = [turn[b] for a, b in met[key] if a == i]
+                for gap in dict.fromkeys(_gap(prev, w) for prev in before):
+                    if join is not None and join < 0 and gap is not None:
+                        need = _need(w)
+                        if gap + join < need <= gap or gap + join < 0:
+                            said.append(f"{'break' if w.get('Break before') else 'connection'} at {w.get('Joins')} "
+                                        f"cut to {max(gap + join, 0) // 60} min (was {gap // 60})")
+                for gap, need, kind in dict.fromkeys((_gap(w, x), _need(x), "break" if x.get("Break before") else
+                                                      "connection") for x in follows):
+                    if leave is not None and leave > 0 and gap is not None:
+                        if gap - leave < need <= gap or gap - leave < 0:
+                            said.append(f"{kind} at {w.get('Leaves')} cut to {max(gap - leave, 0) // 60} min "
+                                        f"(was {gap // 60})")
+                if not before and join is not None and join < 0:
                     said.append(f"signs on {-join // 60} min earlier")
-                if after is None and leave is not None and leave > 0:
+                if not follows and leave is not None and leave > 0:
                     said.append(f"signs off {leave // 60} min later")
                 if said:
                     days = sorted(set(r.days) & _days(w.get("Days", "")))
