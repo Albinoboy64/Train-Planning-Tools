@@ -183,3 +183,47 @@ def test_a_run_that_fails_puts_excels_settings_back_and_names_its_step(tmp_path,
     assert not os.path.exists(made)
     assert [x for x in os.listdir(temp) if x.startswith("~tpt-compare-")] == ["~tpt-compare-000000002"]
     assert (temp / "~tpt-compare-000000002" / "copy.xlsx").exists()
+
+
+@NEEDS_LIBREOFFICE
+def test_files_on_a_shared_drive_are_read_and_saved_on_this_pc_first(tmp_path, monkeypatch, modules):
+    """With every folder taken for a shared drive: the same changes are found, a read-only file included, the outputs
+    arrive beside the input, and each copy is a step of its own in Last run. (That the copies are cleared was checked
+    in Excel: LibreOffice still has them open.)"""
+    import stat
+
+    import macro_check
+    import test_compare as C
+    from cwn_compare import __version__
+    from rstools import stpmacro
+    own_folders(monkeypatch, tmp_path)
+    old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
+    C.make(old, C.BTN_ORIG, C.VIC_ORIG)
+    C.make(new, C.BTN_ORIG[:2] + C.BTN_ORIG[3:], C.VIC_ORIG)
+    os.chmod(old, stat.S_IREAD)
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setenv("TEMP", str(temp))
+    (tmp_path / "vba").mkdir()
+    shared, rule = [], '    If Left$(p, 2) = "\\\\" Then\n        OnShare = True\n'
+    for path in modules:
+        with open(path, encoding="ascii") as fh:
+            text = fh.read()
+        mine = tmp_path / "vba" / os.path.basename(path)
+        if os.path.basename(path) == "Common.bas":
+            assert text.count(rule) == 1
+            text = text.replace(rule, "    If True Then\n        OnShare = True\n")
+            text += "\nPublic Function LastSteps() As String\n    LastSteps = pgLast\nEnd Function\n"
+        mine.write_text(text, encoding="ascii")
+        shared.append(str(mine))
+    try:
+        said = macro_check.run_vba(shared, [
+            ("Front", "SetUp", [__version__, stpmacro.write_data(str(tmp_path))]),
+            ("Differences", "CompareWith", [new, old, ""]), ("Common", "RunDone", ["Compare"]),
+            ("Common", "LastSteps", [])], str(tmp_path))
+    finally:
+        os.chmod(old, stat.S_IREAD | stat.S_IWRITE)
+    assert " found on " in said[1] and "Report: " in said[1], said[1]
+    places = [x.split(": ", 1)[1] for x in said[1].split("\n") if x.startswith(("Saved: ", "Report: "))]
+    assert len(places) == 2 and all(os.path.getsize(p) > 4000 for p in places)
+    assert "copying from the shared drive" in said[3] and "copying to the shared drive" in said[3]

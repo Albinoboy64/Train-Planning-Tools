@@ -501,6 +501,7 @@ Public Sub SaveNew(ByVal wb As Workbook, ByVal p As String)
     If pgHeld Then Application.Calculation = -4135   ' xlCalculationManual, for the rest of the run
     On Error GoTo 0
     If at <> p Then
+        If pgOn Then Progress "copying to the shared drive: " & FileNameOf(p)
         NameFree p
         FileCopy at, p
         DropLocal at
@@ -564,6 +565,7 @@ Public Sub DropLocal(ByVal p As String)
     folder = Left$(p, InStrRev(p, Application.PathSeparator) - 1)
     If InStr(FileNameOf(folder), "~tpt-macro-") <> 1 Then Exit Sub
     On Error Resume Next
+    SetAttr p, 0                                     ' (a copy of a read-only file is read-only: Kill refuses it)
     Kill p
     RmDir folder
     On Error GoTo 0
@@ -571,18 +573,22 @@ End Sub
 
 Public Function NearCopy(ByVal p As String) As String
     ' Where to read a text or XML file: a copy on this PC when it is on a shared drive (DropLocal when read), else
-    ' the file itself. Workbooks are opened where they are: Excel makes its own copy, and their links stay right.
-    Dim near As String
+    ' the file itself. A workbook that is saved again is opened where it is, so its links stay right; the CWN
+    ' compared with is only read, so it is copied too.
+    Dim near As String, was As String
     NearCopy = p
     If Not OnShare(p) Then Exit Function
     near = LocalPlace(p)
     If near = p Then Exit Function
+    was = pgWhat
+    If pgOn Then Progress "copying from the shared drive: " & FileNameOf(p)   ' (a step of its own in Last run)
     On Error Resume Next
     Err.Clear
     FileCopy p, near
     If Err.Number = 0 Then NearCopy = near Else DropLocal near
     Err.Clear
     On Error GoTo 0
+    If pgOn Then Progress was
 End Function
 
 Public Function OpenInput(ByVal path As String, ByVal readOnly As Boolean) As Workbook

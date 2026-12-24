@@ -74,7 +74,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     ' newer file, never over a file) with its change report. Returns what was done, or what went wrong.
     Dim wbOld As Workbook, wbNew As Workbook, mOld As Long, mNew As Long, saved As String, report As String
     Dim coverO As Long, coverN As Long, tabs As Long, colour As String, hintO As String, hintN As String
-    Dim work As String, problem As String, isSaved As Boolean
+    Dim work As String, problem As String, isSaved As Boolean, near As String
     On Error GoTo Failed
     DfSweep
     Set dfReport = Nothing
@@ -128,9 +128,11 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     wbNew.Close False
     Set wbNew = Nothing
     DfModelMark
-    Set wbOld = OpenInput(oldPath, True)
+    near = NearCopy(oldPath)
+    Set wbOld = OpenInput(near, True)
     If DfIsComparison(wbOld) Then
         CloseQuietly wbOld
+        DropLocal near
         DfDropWork work
         DfForget
         Application.ScreenUpdating = True
@@ -144,6 +146,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
         CompareWith = "No CWN or platform workings location tabs (with an ID / TIME heading row) were found in " & _
                       problem & ". Check it is the right file, then press the button again."
         CloseQuietly wbOld
+        DropLocal near
         DfDropWork work
         DfForget
         Application.ScreenUpdating = True
@@ -160,6 +163,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     DfKeepRows wbOld
     wbOld.Close False
     Set wbOld = Nothing
+    DropLocal near
     DfModelDrop
     colour = "FFFF00"
     Set wbNew = OpenInput(work, False)
@@ -191,6 +195,7 @@ Tidy:
     Set dfReport = Nothing
     CloseQuietly wbNew                               ' (either may be closed already)
     CloseQuietly wbOld
+    DropLocal near                                   ' (nothing, unless it is a copy of the macro's own)
     DfDropWork work                                  ' (no half-marked copy left behind; never the planner's file)
     Err.Clear
     On Error GoTo 0
