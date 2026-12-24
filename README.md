@@ -18,7 +18,7 @@ Since version 4 the app has a new window. The previous one is kept as **Train Pl
 ## Running it (no admin rights needed)
 
 1. Download `TrainPlanningTools-portable.zip` from the latest release on the [Releases](https://github.com/Albinoboy64/Train-Planning-Tools/releases) page and extract it anywhere you can write to, such as your Desktop, Documents or a network drive. It holds one folder, **Train Planning Tools**, with the app in it: `TrainPlanningTools.exe`, `TrainPlanningTools-cli.exe` for the command line, its **TrainPlanningTools-app** folder (Python, the libraries the app uses, its licence and notices), and this guide. Everything the app keeps is saved in that same folder, so the whole app is in one place. Keep the folder together: the exe does not run without its *TrainPlanningTools-app* folder beside it. Whatever it runs from, its outputs are only ever saved on your PC (see [Where outputs are saved](#where-outputs-are-saved)).
-2. Double-click `TrainPlanningTools.exe`. Nothing is installed, and no admin rights or Python are needed. To open it from the Start menu or the desktop, right-click `TrainPlanningTools.exe` and choose *Pin to Start*, or *Show more options > Send to > Desktop (create shortcut)*: on the Start menu it can then be found by typing its name.
+2. Double-click `TrainPlanningTools.exe`. Nothing is installed, and no admin rights or Python are needed. To put it on the desktop, press *Add a desktop shortcut* in *Settings > General*. For the Start menu, right-click `TrainPlanningTools.exe` and choose *Pin to Start*: it can then be found by typing its name.
 
 The app is a folder rather than a single exe, so it opens quickly (nothing is unpacked into a temporary folder at each start), runs on PCs where IT does not allow programs to start from the temporary folder, and leaves nothing behind there.
 
@@ -129,6 +129,17 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.36** - The last of the audit: smaller faults and the choices made on them
+* **After updating:** make the STP macro workbook again (its messages, *Change notes* column and Bognor's *Plat 1* have changed), and read your crew prints again under *Settings > Crew rules*, each with its own trains' XML.
+* **Berthing chart:** in a round of changes, a date split that is new or has moved gets its own tab. Older highlights keep their own words in the colour key, red tabs stay red, and *Notes* lists berths over their capacity with the rules off. A long dated chart prints seven nights to a page.
+* **Crew:** turns that attach to or assist with a changed train are listed, and those that detach, berth, dispose of or immobilise it when you tick them. Places are linked only from the prints' own trains, and a choice of work is marked. The robustness check counts platform changes and the crew's own journeys (*PASS*, taxi, staff car).
+* **CWNs:** columns of your own (*Remarks*), filter buttons and the cover's merged cells are kept when CWNs are combined, a location a later CWN has no tab for is not compared, and a CWN made from the XML lists every train at its own time.
+* **Timing Tools:** Section 4 notes leave out text struck through, a changes sheet reads *Daily* and *SUN*, and matched trains that run on different days are said, with the days.
+* **Stats Pack and reports:** a note above a table starts at the left and wraps. The date splits report's *Parts* sheet prints one page wide. The built-in corridors' names have en dashes; the old names still work.
+* **Settings:** paste rows copied in Excel into the lists (**Ctrl+V**), add a desktop shortcut, and make the backup folder from the page. A built-in fleet or depot row you remove stays removed.
+* **Track map:** *Play* goes on into the next day, trains running after midnight stay on the track diagrams, *Show* says why a choice is grey, and more depots and sidings are at their real places. **Live trains:** blue is on time and pale blue early, in place of green beside red.
+* **Window:** Stock Tools' tasks are regrouped, with *Checks* and *STP macro* on their own; a file on a slow network drive no longer holds the window up, and the name an output will have is shown when the one typed cannot be used.
+
 **5.0.35** - The map's colours and key, tidier Settings and reports
 * **Track map, key:** it stays in the map's top left corner while there is something to explain, and is under every picture and print of the map. Click its heading to close it; *Show > Key to the colours and marks* takes it away.
 * **Track map, colours:** line speeds and gradients have new colours, and trains an hour, seats and crowding too, with no red beside green in a scale. The fastest and steepest lines are also drawn wider.
@@ -156,16 +167,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Settings:** a list row that cannot be kept is named, *Save* and Excel no longer overwrite each other, and *Back up now* and *Undo the last restore...* are new. An update can be cancelled or tried again.
 * **Track map:** type a time, find a unit diagram on the network, follow a train without leaving it, and see when trains run on a day with none now.
 * **Window:** it can be made smaller (880 by 530) with nothing cut off, at Extra large text too. **Ctrl+O** opens the last output and **Ctrl+D** shows *Details*.
-
-**5.0.32** - Notes, reliefs and possession windows no longer lost
-* **Section 4 check:** times and possessions the PDFs strike through are no longer checked as if in force, and windows passed over without a word (*until* or a dash for *to*, a missing *to*) are read. 26 of the 30 windows that could not be read now are; five rows are left on *Not Checked*, four of them with no days in the PDF. Add your own rule sets again to have this.
-* **Berthing chart:** a round of changes keeps every box's height, the notes you edited for a location on its date split tabs, the hover notes of smaller boxes, and the cells earlier rounds' units left. Berths made for units with no place of their own no longer pile up under the last one.
-* **Crew:** every table of the compendium is read, a relief written after *On* or *Off* is a relief, and a train a crew only prepares is not one it joins. A headcode worked twice in a turn is compared with the right one, and every line of work that differs is said. The walking times of a compendium, a PDF and a file of their own are kept together. Read your crew prints, compendiums and walking times again in *Settings > Crew rules*.
-* **CWNs by period:** the part of the XML a CWN is for is told from its dates and its trains, and nothing is combined when it cannot be. CWNs for different days say that nothing was compared, two periods of one name are kept apart, columns are matched by their headings, and trains after midnight stay in order.
-* **CWN comparison:** the Word change report's long tables are cut into tables of up to 500 rows, each with the heading row, so it opens sooner.
-* **Timetable comparison:** a train that calls at a place twice has each call compared with its own. **RSID check:** a train in two date ranges at the same time, each with its RSID, is not reported as changed; make the STP macro workbook again to have this there.
-* **Timetables page:** renaming a set no longer blanks the *Timetable* line, and sets cannot be changed while *Check everything* runs.
-* **Track map:** line widths, busiest hours and the seats on a stretch count a train over midnight once. **GTR loadings:** a kept copy damaged on the disk is read again from the workbook.
 
 ## Command line (optional)
 
