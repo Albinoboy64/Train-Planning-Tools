@@ -57,6 +57,12 @@ def _key(path: str) -> tuple:
     return plain, st.st_mtime_ns, st.st_size
 
 
+def say(note: str) -> None:
+    """A note about the run itself, not a file it read (its output's name shortened)."""
+    with _lock:
+        _notes[note] = None
+
+
 def again(path: str) -> None:
     """Say a file's notes again: the cache gave a run what an earlier reading of the unchanged file found."""
     with _lock:

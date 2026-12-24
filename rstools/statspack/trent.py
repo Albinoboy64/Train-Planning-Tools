@@ -33,6 +33,7 @@ from typing import Dict, List, Optional, Set, cast
 
 from rstools.plainerror import because
 from rstools import safexml
+from rstools.clock import trent_minutes
 from rstools.days import days_of_code
 from rstools.naming import agree, plural
 
@@ -49,7 +50,6 @@ _TOTALS = re.compile(r"Mileage:\s*\(Loaded\)\s*(?P<l>[\d.]+|\?+)\s*\(Empty\)\s*(
 _HEADCODE = re.compile(r"^[0-9][A-Z][0-9]{2}[A-Z0-9]{2}$")
 _ROUTE = re.compile(r"^\d+[A-Z]?\(\d+\)(?:[\\/]\d+[A-Z]?\(\d+\))*$")     # '1(1)\10(2)'
 _POS = re.compile(r"(\d+[A-Z]?)\((\d+)\)")
-_TIME = re.compile(r"^(\d{1,2})[.+:/](\d{2})½?$")         # a half minute ('06+09½') is read to the minute
 _NUM = re.compile(r"^-?\d+(?:\.\d+)?$")
 _OTHER_LAYOUTS = (re.compile(r"FROM - \d\d/\d\d/\d{4}\s*UNTIL"),)
 # VehicleLayout11 / 05 headers (tabs read as spaces): only to recognise those prints
@@ -146,13 +146,6 @@ def _paragraph_lines(path: str) -> List[str]:
     return lines
 
 
-def _minutes(text: str) -> Optional[int]:
-    m = _TIME.match(text.strip())
-    if not m:
-        return None
-    return int(m.group(1)) * 60 + int(m.group(2))
-
-
 def _float(text: str) -> Optional[float]:
     t = text.strip()
     return float(t) if _NUM.match(t) else None
@@ -180,7 +173,7 @@ def _parse_row(line: str) -> Optional[TrentRow]:
             miles = float(nums[-1])
     elif rest:
         activity = rest[0]
-    return TrentRow(loc=loc, arr=_minutes(arr_t), dep=_minutes(dep_t), headcode=headcode, activity=activity,
+    return TrentRow(loc=loc, arr=trent_minutes(arr_t), dep=trent_minutes(dep_t), headcode=headcode, activity=activity,
                     positions=positions, miles=miles, ap=ap, dp=dp)
 
 

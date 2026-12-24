@@ -15,7 +15,10 @@ midnight (a half minute as 30 s) or HHMM text, and None for what is not a time:
   cwn_text    a CWN or platform workings time cell as the CWN writes it, 'HH.MM' / 'HH+MM' (text not a time as is)
   cwn_minutes a CWN time's text ('05.34', '05+34', '5/34', '05:34') as minutes after midnight (00 to 29 h)
   typed_secs  a time the user typed, '07:00', '7.00', '0700' (00:00 to 24:00)
-  report_secs Attune's changes report '05:43', '23+33:00', '22:01:30' (00 to 99 h)"""
+  report_secs Attune's changes report '05:43', '23+33:00', '22:01:30' (00 to 99 h)
+Two give minutes instead:
+  trent_minutes a TRENT print's '06.09', '06+09½' (any hour; a half minute is dropped)
+  hhmm_minutes  the timetable comparison's own HHMM text, '0634' or '0634½' (a half minute as 0.5)"""
 from __future__ import annotations
 
 import datetime as _dt
@@ -267,6 +270,27 @@ def roll_on(sec: int, last: Optional[int]) -> int:
     # the fewest whole days that bring it level (audit 2: counted, not added a day at a time, so a damaged time of
     # 40 digits cannot hang the reader)
     return sec + -(-(last - 6 * 3600 - sec) // DAY_SECONDS) * DAY_SECONDS
+
+
+_TRENT_TIME = re.compile(r"^(\d{1,2})[.+:/](\d{2})½?$")
+
+
+def trent_minutes(text: str) -> Optional[int]:
+    """A TRENT print's time, '06.09' or '06+09½', as minutes after midnight (read to the minute: a half minute is
+    dropped); None if it is not one."""
+    m = _TRENT_TIME.match(text.strip())
+    return None if m is None else int(m.group(1)) * 60 + int(m.group(2))
+
+
+def hhmm_minutes(text: str) -> float:
+    """HHMM text the app made ('0634', '0634½') as minutes after midnight, a half minute as 0.5."""
+    return int(text[:2]) * 60 + int(text[2:4]) + (0.5 if text.endswith(HALF) else 0)
+
+
+def public_hhmm(text: str, arriving: bool) -> str:
+    """HHMM text as a public time: a half minute ('0634½') rounded up for an arrival and down for a departure."""
+    mins = int(text[:2]) * 60 + int(text[2:4]) + (1 if arriving and text.endswith(HALF) else 0)
+    return f"{mins // 60 % 24:02d}{mins % 60:02d}"
 
 
 _REPORT_TIME = re.compile(r"(\d\d)[:+](\d\d)(?::(\d\d))?")

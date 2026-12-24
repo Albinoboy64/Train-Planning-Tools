@@ -113,6 +113,8 @@ def page(world, qtbot, monkeypatch):
 
     from cwn_compare.options import Options
     from tpt_qt import app as qt_app, shell
+    from tpt_qt.trackmap.common import MOVE_TOLD
+    monkeypatch.setitem(MOVE_TOLD, "yes", True)       # (how to move the map: said once, whichever test is first)
     said = []
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: said.append(a[2] if len(a) > 2 else "")))

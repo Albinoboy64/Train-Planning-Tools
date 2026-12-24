@@ -21,6 +21,9 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Dict, List, Optional, Set, Tuple
 
+from rstools.clock import hhmm_minutes
+from rstools.days import timetable_days
+
 from .parse import SECTIONS, Event, Timetable, TTrain
 
 CONFIDENT, POSSIBLE = 80.0, 50.0
@@ -36,38 +39,10 @@ ISSUE_DEP_FOR_ARR = "Departure time shown instead of arrival"
 OTHERS_MISMATCH = "Time mismatch elsewhere on this train"
 OTHERS_MATCH = "All other times present in both timetables match"
 
-_DAYSETS = {
-    "SX": {0, 1, 2, 3, 4}, "MF": {0, 1, 2, 3, 4}, "SO": {5}, "SM": {5}, "SU": {6}, "SUO": {6}, "SUN": {6},
-    "MO": {0}, "TO": {1}, "WO": {2}, "THO": {3}, "FO": {4}, "MSX": {1, 2, 3, 4},
-    "FSX": {0, 1, 2, 3}, "MFO": {0, 4}, "TTHO": {1, 3}, "TWTHO": {1, 2, 3}, "DAILY": {0, 1, 2, 3, 4, 5, 6},
-}
-# Every other 'X' code ('MX', 'FX', 'ThX', 'WFX') means Monday-Saturday except those days (rstools.days), so 'MX'
-# runs Tuesday to Saturday like 'ThX' runs Monday to Wednesday, Friday and Saturday.
-
-
-def parse_days(code: str) -> Optional[Set[int]]:
-    """Days a day code runs (0 = Monday): 'SX', 'MSX', 'FO', 'TThO', 'WFO', 'MWFX', 'MTWThF'...; None if not a
-    day code. 'X' excepts days from Monday to Saturday (rstools.days)."""
-    from rstools.days import MON_SAT, days_of_tokens, split_code
-    code = (code or "").upper().replace(" ", "")
-    if code in _DAYSETS:
-        return set(_DAYSETS[code])
-    parsed = split_code(code)
-    if parsed is None:
-        return None
-    tokens, suffix = parsed
-    days = days_of_tokens(tokens)
-    return set(MON_SAT) - days if suffix == "X" else days
-
 
 def day_set(code: str, section: str) -> Set[int]:
-    base = _DAYSETS.get(section.split()[1].upper(), set(range(7)))
-    days = parse_days(code)
-    return days if days is not None else base
-
-
-def minutes(hhmm: str) -> float:
-    return int(hhmm[:2]) * 60 + int(hhmm[2:4]) + (0.5 if hhmm.endswith("½") else 0)
+    days = timetable_days(code)
+    return days if days is not None else timetable_days(section.split()[1]) or set(range(7))
 
 
 @dataclass
@@ -306,7 +281,7 @@ def _call_times(loc: str, calls) -> Dict[int, Dict[str, float]]:
     out: Dict[int, Dict[str, float]] = defaultdict(dict)
     for e, call in calls:
         if e.loc == loc:
-            out[call][e.role] = minutes(e.time)
+            out[call][e.role] = hhmm_minutes(e.time)
     return out
 
 
@@ -397,7 +372,7 @@ def _score(n: TTrain, lined: List[_Lined], g: TTrain, gtr_locs) -> Optional[tupl
     pattern = len(n_locs & g_locs) / len(n_locs | g_locs) if (n_locs | g_locs) else 0.0
     ends = 0.5 * (first.loc in g_locs) + 0.5 * (last.loc in g_locs)
     conf = 100 * (0.5 * time_score + 0.2 * hc + 0.2 * pattern + 0.1 * ends)
-    apart = abs(minutes(first.time) - minutes(g.events[0].time))
+    apart = abs(hhmm_minutes(first.time) - hhmm_minutes(g.events[0].time))
     apart = min(apart, 1440 - apart)
     return (conf, apart, -hc, -pattern)
 
@@ -430,7 +405,7 @@ def _isolated_gaps(sec: str, g_scope: List[TTrain], used_g: set, matches: List[M
     matched = [m.gtr for m in matches if m.gtr is not None]
     by_key = defaultdict(list)
     for g in matched:
-        by_key[_pattern_key(g)].append(minutes(g.events[0].time))
+        by_key[_pattern_key(g)].append(hhmm_minutes(g.events[0].time))
     gaps = []
     for g in g_scope:
         if id(g) in used_g or not g.headcode or day_set(g.days, sec) != day_set("", sec):
@@ -442,7 +417,7 @@ def _isolated_gaps(sec: str, g_scope: List[TTrain], used_g: set, matches: List[M
         headway, seen = steps.most_common(1)[0]
         if headway < 10 or seen < 4:
             continue
-        t = minutes(g.events[0].time)
+        t = hhmm_minutes(g.events[0].time)
         before = max((x for x in times if x < t), default=None)
         after = min((x for x in times if x > t), default=None)
         if before is None or after is None:

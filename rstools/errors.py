@@ -79,14 +79,20 @@ def user_errors() -> Tuple[type, ...]:
             MacroError, WorkError, CompendiumError, CrewPrintError)
 
 
-def own_words() -> Tuple[type, ...]:
-    """Every error whose words are written for the user: the domain errors above and the app's own file and web
-    checks, which are OSErrors (too large, unsafe, a PDF reader stopped, Network Rail not reached or refusing the
-    account). The window (tpt_qt.workers.problem) and the tools' rules (timetable.choices.readable_error) share this
-    one list."""
+def file_and_web_words() -> Tuple[type, ...]:
+    """The app's own file and web checks (own_words). Looked at first: these few modules load at once, the domain
+    errors' some 360, which held up the first message of a session by up to 3 s on a busy PC."""
     from rstools.fsutil import UnsafeFileError
     from rstools.isolate import ReaderCrashed
     from rstools.limits import TooLargeError
     from rstools.livefeed.download import GiveUp
     from rstools.safexml import UnsafeXMLError
-    return user_errors() + (UnsafeFileError, TooLargeError, ReaderCrashed, UnsafeXMLError, GiveUp)
+    return UnsafeFileError, TooLargeError, ReaderCrashed, UnsafeXMLError, GiveUp
+
+
+def own_words() -> Tuple[type, ...]:
+    """Every error whose words are written for the user: the domain errors above and the app's own file and web
+    checks, which are OSErrors (too large, unsafe, a PDF reader stopped, Network Rail not reached or refusing the
+    account). The window (tpt_qt.workers.problem) and the tools' rules (timetable.choices.readable_error) share this
+    one list."""
+    return user_errors() + file_and_web_words()

@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -318,9 +319,27 @@ def test_downloads_killed_with_the_app_are_swept_from_lives_folders(monkeypatch)
         os.utime(stale, (old, old))
         os.utime(other, (old, old))
         left.append((stale, fresh, other))
+    # the working folders of a task ended half way (Check this PC's were left for good, 50 files and more), in
+    # Windows' temporary folder: only the app's own names, a day old
+    temp = tempfile.gettempdir()
+    stale_dirs, kept_dirs = [], []
+    for name, age, out in (("tpt-pc-check-ab12cd_9", 3, stale_dirs), ("tpt-pc-check-data-ab12cd_9", 3, stale_dirs),
+                           ("tpt-periods-ab12cd_9", 3, stale_dirs), ("tpt-macro-ab12cd_9", 3, stale_dirs),
+                           ("tpt-learned-ab12cd_9", 3, stale_dirs), ("tpt-pc-check-ab12cd_8", 0, kept_dirs),
+                           ("tpt-pc-check-mine", 3, kept_dirs), ("tpt-macro-check-ab12cd_9", 3, kept_dirs),
+                           ("tpt_icons_ab12cd_9", 3, kept_dirs), ("tpt-snap-ab12cd_9", 3, kept_dirs)):
+        path = os.path.join(temp, name)
+        os.makedirs(os.path.join(path, "in"))
+        with open(os.path.join(path, "in", "a.xml"), "wb") as fh:
+            fh.write(b"x")
+        when = time.time() - age * 86400
+        os.utime(path, (when, when))
+        out.append(path)
     update_window.tidy_at_start(SimpleNamespace(opts=SimpleNamespace(output_dir="")))
     end = time.monotonic() + 10
-    while any(os.path.exists(s) for s, _f, _o in left) and time.monotonic() < end:
+    while any(os.path.exists(p) for p in [*(s for s, _f, _o in left), *stale_dirs]) and time.monotonic() < end:
         time.sleep(0.05)
     for stale, fresh, other in left:
         assert not os.path.exists(stale) and os.path.exists(fresh) and os.path.exists(other)
+    assert not [p for p in stale_dirs if os.path.exists(p)]
+    assert all(os.path.exists(os.path.join(p, "in", "a.xml")) for p in kept_dirs)

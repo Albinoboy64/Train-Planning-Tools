@@ -133,6 +133,29 @@ def output_stem(name: str) -> str:
     return clip(safe_stem(name)).rstrip(" .")
 
 
+def name_change(name: str) -> str:
+    """What is said when a typed output name cannot be used as it is ('' when it can, or is left to the default): the
+    name used in its place and why (output_stem makes it)."""
+    typed = (name or "").strip()
+    for ext in (".xlsx", ".pdf", ".docx"):
+        if typed.lower().endswith(ext):
+            typed = typed[:-len(ext)].strip()
+    used = output_stem(name)
+    if used == typed:
+        return ""
+    from rstools.fsutil import safe_stem
+    safe, why = safe_stem(typed), []
+    if safe.removeprefix("_") != typed.rstrip(". ").removeprefix("_"):
+        why.append('A file name cannot hold < > : " / \\ | ? *.')
+    elif safe != typed.rstrip(". "):
+        why.append("Windows keeps the name typed for its own use.")
+    elif safe != typed:
+        why.append("A file name cannot end with a dot.")
+    if used != safe:
+        why.append(f"A name is cut to {MAX_NAME} characters.")
+    return f"{used}. {' '.join(why)}"
+
+
 _PLAIN_FIRST = {"original", "updated", "earlier", "old", "new", "later", "previous",
                 "timetable", "train", "associations", "route", "other"}
 

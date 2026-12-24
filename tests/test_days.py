@@ -15,14 +15,29 @@ def test_one_tokenizer_reads_every_spelling():
 def test_x_in_a_timetable_code_excepts_monday_to_saturday():
     """Reading a timetable or diagram code: 'X' is Monday to Saturday except those days, and every reader agrees
     (the timetable comparison reads 'Tu' and 'Sa' like the others now)."""
-    from rstools.timetable.compare import parse_days
     assert D.days_of_code("MX") == {1, 2, 3, 4, 5}
     assert D.days_of_code("FSX") == {0, 1, 2, 3}
     assert D.days_of_code("SuO") == {6} and D.days_of_code("Su") == {6}
     for code in ("MX", "FSX", "ThO", "MWFO", "TThO", "MTWThF", "TuO", "SaO", "TuThX"):
-        assert parse_days(code) == D.days_of_code(code), code
-    assert parse_days("SX") == {0, 1, 2, 3, 4} and parse_days("DAILY") == set(range(7))
-    assert parse_days("Q") is None
+        assert D.timetable_days(code) == D.days_of_code(code), code
+    assert D.timetable_days("SX") == {0, 1, 2, 3, 4} and D.timetable_days("DAILY") == set(range(7))
+    assert D.timetable_days("Q") is None
+
+
+def test_the_words_a_timetable_and_a_section_4_document_use_mean_what_they_did():
+    """5.0.36 (TT-10): the timetable comparison and the Section 4 reader kept tables of their own; these are the days
+    those tables gave."""
+    was = {"SX": "01234", "MF": "01234", "SO": "5", "SM": "5", "SU": "6", "SUO": "6", "SUN": "6", "MO": "0", "TO": "1",
+           "WO": "2", "THO": "3", "FO": "4", "MSX": "1234", "FSX": "0123", "MFO": "04", "TTHO": "13", "TWTHO": "123",
+           "DAILY": "0123456", "MX": "12345", "FX": "01235", "MTWO": "012", "M SX": "1234"}
+    for code, days in was.items():
+        for spelt in (code, code.lower(), code.title()):
+            assert D.timetable_days(spelt) == {int(d) for d in days}, spelt
+    assert all(D.timetable_days(code) is None for code in ("", None, "Q", "Mon", "XO"))
+    assert D.days_of_code("MF") == {0, 4} and D.days_of_code("SM") == {0, 5}      # (everywhere else)
+    words = {0: "m mo mon monday", 1: "t tu tue tues tuesday", 2: "w we wed wednesday", 3: "th thu thur thurs thursday",
+             4: "f fr fri friday", 5: "s sa sat saturday", 6: "su sun sunday"}
+    assert D.DAY_WORDS == {word: day for day, text in words.items() for word in text.split()}
 
 
 def test_x_in_a_cwn_days_cell_excepts_the_cwns_own_days():

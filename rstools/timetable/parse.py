@@ -23,7 +23,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from rstools.clock import HALF, cell_hhmm  # (HALF: used by the timetable modules)
+from rstools.clock import HALF, cell_hhmm, public_hhmm  # (HALF: used by the timetable modules)
 
 SECTIONS = ("OUT SX", "RTN SX", "OUT SO", "RTN SO", "OUT SuO", "RTN SuO")
 DAY_CODES = {"SX", "SO", "SUO", "SU", "MO", "MX", "MSX", "TO", "WO", "THO", "FO", "FX", "FSX", "SM", "MFO", "TTHO",
@@ -106,10 +106,7 @@ def has_halves(tt: "Timetable") -> bool:
 
 def public_time(hhmm: str, role: str) -> str:
     """'0634½' -> public time: departures round down, arrivals round up (whole minutes unchanged)."""
-    if not hhmm.endswith(HALF):
-        return hhmm
-    mins = int(hhmm[:2]) * 60 + int(hhmm[2:4]) + (1 if role == "arr" else 0)
-    return f"{mins // 60 % 24:02d}{mins % 60:02d}"
+    return public_hhmm(hhmm, role == "arr") if hhmm.endswith(HALF) else hhmm
 
 
 def to_public(tt: "Timetable") -> "Timetable":

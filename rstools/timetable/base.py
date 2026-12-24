@@ -18,8 +18,10 @@ import re
 from collections import defaultdict
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from .compare import day_set, parse_days
+from .compare import day_set
 from .parse import Event, Timetable, TTrain, norm_headcode, norm_loc
+from rstools.clock import public_hhmm
+from rstools.days import timetable_days
 from rstools.naming import agree, plural
 
 DAY_TYPES = (("SX", {0, 1, 2, 3, 4}), ("SO", {5}), ("SuO", {6}))
@@ -113,13 +115,9 @@ def learn_tiplocs(atrains):
 def _public(text: str, role: str, keep_half: bool = False) -> str:
     """'0537' / '0537½' working time -> public HHMM (departures round down, arrivals round up), or with
     keep_half the working time as it is."""
-    m = re.fullmatch(r"(\d{2})(\d{2})(½?)", text or "")
-    if not m:
+    if not re.fullmatch(r"\d{4}½?", text or ""):
         return ""
-    if keep_half:
-        return text
-    mins = int(m.group(1)) * 60 + int(m.group(2)) + (1 if m.group(3) and role == "arr" else 0)
-    return f"{mins // 60 % 24:02d}{mins % 60:02d}"
+    return text if keep_half else public_hhmm(text, role == "arr")
 
 
 def trains_from_list(lst, working: bool = False) -> Tuple[List[TTrain], List[str]]:
@@ -305,7 +303,7 @@ def build_base(trains: List[TTrain], other: Timetable, path: str, identifier: st
     for t in trains:
         placed = False
         placed_in = set()
-        unknown = bool(t.days) and parse_days(t.days) is None       # a day code that cannot be read
+        unknown = bool(t.days) and timetable_days(t.days) is None       # a day code that cannot be read
         if unknown:
             unread_days.append(f"{t.raw_id or t.headcode} ({t.days})")
         for day, day_nums in DAY_TYPES:

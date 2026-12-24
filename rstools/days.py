@@ -23,6 +23,12 @@ DAY_LETTERS = ("M", "T", "W", "Th", "F", "S", "Su")
 _TOKENS = re.compile(r"Su|Sa|Th|Tu|M|T|W|F|S", re.I)
 TOKEN_DAY = {"m": 0, "t": 1, "tu": 1, "w": 2, "th": 3, "f": 4, "s": 5, "sa": 5, "su": 6}     # one letter group
 MON_SAT = frozenset(range(6))
+# a day's name as a Section 4 document writes it: one letter group, a short name or the whole name (lower case)
+DAY_WORDS = {**TOKEN_DAY, **{name.lower(): i for i, name in enumerate(DAY_NAMES)}, "mo": 0, "mon": 0, "tue": 1,
+             "tues": 1, "we": 2, "wed": 2, "thu": 3, "thur": 3, "thurs": 3, "fr": 4, "fri": 4, "sat": 5, "sun": 6}
+# what a timetable means by these, which days_of_code reads another way or not at all
+_TIMETABLE_WORDS = {"MF": frozenset(range(5)), "SM": frozenset({5}), "SUN": frozenset({6}),
+                    "DAILY": frozenset(range(7))}
 
 
 def split_code(code: str) -> Optional[Tuple[List[str], str]]:
@@ -70,6 +76,15 @@ def days_of_code(code: str) -> Set[int]:
     if suffix == "X":
         return set(MON_SAT) - days
     return days
+
+
+def timetable_days(code: str) -> Optional[Set[int]]:
+    """The days of a code in a timetable (the timetable comparison): days_of_code, with 'MF' as Monday to Friday, 'SM'
+    as Saturday, 'SUN' and 'Daily'; None when it is not a day code."""
+    code = (code or "").upper().replace(" ", "")
+    if code in _TIMETABLE_WORDS:
+        return set(_TIMETABLE_WORDS[code])
+    return None if split_code(code) is None else days_of_code(code)
 
 
 def canon_code(code: str) -> str:

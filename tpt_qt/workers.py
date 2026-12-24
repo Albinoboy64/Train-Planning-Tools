@@ -112,13 +112,25 @@ def own_words() -> tuple:
     return listed()
 
 
+def _domain_words(exc: BaseException) -> bool:
+    """Whether the error's words are written for the user. A list that cannot be loaded is noted in the error log and
+    the error described as an unexpected one: raised here, on a helper thread, it left the window waiting for ever."""
+    try:
+        return isinstance(exc, own_words())
+    except Exception as broken:
+        from rstools import errorlog
+        errorlog.note_once("The list of the app's own errors", broken)
+        return False
+
+
 def problem(exc: BaseException, failed: str = "", own: tuple = ()) -> str:
     """The words to show for an error a helper thread caught. A domain error (or one of `own`) keeps its own words;
     a file that could not be read says so (`failed`: 'The delay file could not be read') with Windows' reason, never
     '[Errno 2] ...'; anything else is a file problem in plain words (a file open in Excel) or, unexpected, goes to
     the error log (errorlog.describe)."""
     from rstools import errorlog
-    if isinstance(exc, own_words() + tuple(own)):
+    from rstools.errors import file_and_web_words        # (first: the whole list takes far longer to load)
+    if isinstance(exc, file_and_web_words() + tuple(own)) or _domain_words(exc):
         return str(exc)
     if type(exc) is OSError and exc.errno is None and str(exc):
         return str(exc)              # (the app's own words: OSError("Network Rail refused the download..."))

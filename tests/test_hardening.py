@@ -434,3 +434,37 @@ def test_an_unknown_theme_in_settings_gives_the_default(tmp_path):
     assert Options.load(str(path)).theme == "system"
     path.write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
     assert Options.load(str(path)).theme == "dark"
+
+
+@pytest.mark.parametrize("typed, said", [
+    ("", ""), ("SX Proof 1", ""), ("SX Proof 1.xlsx ", ""), ("_Draft", ""),
+    ("SX Proof 1/2: draft?", 'SX Proof 1-2- draft-. A file name cannot hold < > : " / \\ | ? *.'),
+    ("CON", "_CON. Windows keeps the name typed for its own use."),
+    ("Draft.", "Draft. A file name cannot end with a dot."),
+    ("x" * 130, "x" * 120 + ". A name is cut to 120 characters.")])
+def test_uxs19_what_is_said_of_a_name_that_cannot_be_used_as_typed(typed, said):
+    from rstools.naming import name_change, output_stem
+    assert name_change(typed) == said
+    assert not said or said.startswith(output_stem(typed) + ". ")
+
+
+def test_uxs19_a_name_shortened_for_a_deep_folder_is_noted(tmp_path):
+    from rstools import formats, fsutil
+    formats.take()
+    deep = os.path.join(str(tmp_path), *["d" * 40] * 6)[:170]
+    short = fsutil.fit_stem(deep, "Change summary for the May timetable " * 3)
+    assert formats.take() == [f"Note: the output name was shortened to {short}, as the folder's path is long and Excel "
+                              "cannot open a file whose full path is over 218 characters."]
+
+
+def test_new6_a_web_page_embedded_in_an_office_file_is_refused_with_a_way_out(tmp_path):
+    import zipfile
+
+    from rstools import fsutil
+    path = tmp_path / "x.docx"
+    for part, way in (("word/afchunk.htm", True), ("word/document.xml", False)):
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr(part, "<!DOCTYPE html><html></html>")
+        with zipfile.ZipFile(path) as z, pytest.raises(fsutil.UnsafeFileError) as exc:
+            fsutil.check_parts(z)
+        assert ("open the file in Word or Excel, save it again and use that." in str(exc.value)) == way

@@ -157,6 +157,22 @@ def test_cwn_and_timetable_times_held_as_h_mm_past_24_00():
     assert clock.cwn_minutes("99.99") is None and clock.cwn_minutes("05.60") is None and clock.cwn_minutes(None) is None
 
 
+def test_the_timetable_and_trent_times_read_as_they_did():
+    """5.0.36 (TT-10): readers that were in the timetable comparison and the stats pack, with the results they gave."""
+    from rstools import clock
+    from rstools.timetable.base import _public
+    from rstools.timetable.parse import public_time
+    assert clock.trent_minutes("06.09") == clock.trent_minutes(" 6+09\u00bd ") == 369
+    assert clock.trent_minutes("25:10") == 1510 and clock.trent_minutes("0609") is None
+    assert clock.trent_minutes("") is None and clock.trent_minutes("06.9") is None
+    assert clock.hhmm_minutes("0634") == 394 and clock.hhmm_minutes("0634\u00bd") == 394.5
+    for text, arr, dep in (("0634", "0634", "0634"), ("0634\u00bd", "0635", "0634"), ("2359\u00bd", "0000", "2359")):
+        assert (clock.public_hhmm(text, True), clock.public_hhmm(text, False)) == (arr, dep)
+        assert (public_time(text, "arr"), public_time(text, "dep")) == (arr, dep)
+        assert (_public(text, "arr"), _public(text, "dep"), _public(text, "arr", True)) == (arr, dep, text)
+    assert _public("06.34", "arr") == _public("", "dep") == ""
+
+
 def test_a_cwn_time_held_as_h_mm_is_read_as_its_time(tmp_path):
     from datetime import timedelta
     import openpyxl

@@ -111,6 +111,18 @@ def there(path: str, wait: float = 0.7) -> bool:
     return bool(said[0]) if done.wait(wait) else False
 
 
+def look_again(path: str) -> None:
+    """The file was chosen (or typed, or dropped) just now: there() looks for it at once, not GONE_AGAIN seconds after
+    it was last found missing."""
+    if os.name != "nt" or not path.strip():
+        return
+    import ntpath
+    full = ntpath.abspath(path)
+    said = _ASKED.get(full)
+    if said is not None and said[0] is False and not said[2]:
+        _ASKED.pop(full, None)
+
+
 def waiting_for(path: str) -> bool:
     """Whether there() is still waiting for a network drive to answer about this file."""
     if os.name != "nt" or not path.strip():
@@ -153,11 +165,11 @@ def output_folder(chosen: str = "") -> str:
     return downloads_dir()
 
 
-def check_output_folder(folder: str) -> "tuple[str, str]":
+def check_output_folder(folder: str, blank: str = "Downloads") -> "tuple[str, str]":
     """(what to do, message) before a run, for the output folder typed in (UI audit C16): ('ok', '') when it is blank
     (Downloads) or exists; ('refuse', message) for a network folder or one that is not a full path (outputs stay on
     this PC); ('ask', question) for a folder on this PC that is not there yet: make it with make_output_folder() if
-    the answer is yes. Every window asks the same."""
+    the answer is yes. Every window asks the same. `blank`: what the box left empty means (no_folder)."""
     folder = folder.strip().strip('"')
     if not folder or os.path.isdir(folder):
         return "ok", ""
@@ -165,18 +177,18 @@ def check_output_folder(folder: str) -> "tuple[str, str]":
         return "refuse", (f"The output folder is a file, not a folder:\n{folder}\n\nChoose a folder, or leave the box "
                           "empty for Downloads.")
     if is_network_path(folder) or not os.path.isabs(folder):
-        return "refuse", no_folder(folder)
+        return "refuse", no_folder(folder, blank)
     return "ask", f"The folder {folder} could not be found.\n\nCreate it?"
 
 
-def make_output_folder(folder: str) -> str:
+def make_output_folder(folder: str, blank: str = "Downloads") -> str:
     """Make the output folder: '' when it is there, else the message to show."""
     folder = folder.strip().strip('"')
     try:
         os.makedirs(folder, exist_ok=True)
     except OSError as exc:
         return (f"The folder could not be made:\n{folder}\n\n{_why_no_folder(exc)}Choose another folder, or leave the "
-                "box empty for Downloads.")
+                f"box empty for {blank}.")
     return ""
 
 
@@ -268,6 +280,34 @@ def remove_stale_temps(*folders: str, older_than: float = 86400) -> None:
                 pass
 
 
+# the working folders the app makes in Windows' temporary folder, as tempfile.mkdtemp names them (rstools.checkpc,
+# cwn_compare.periods, rstools.stpmacro, rstools.livefeed.sharing). Not tpt_icons_: another copy of the app, open for
+# days, may still be drawing from its own
+_WORK_FOLDER = re.compile(r"(?:tpt-pc-check-(?:data-)?|tpt-periods-|tpt-macro-|tpt-learned-)[a-z0-9_]{8}")
+
+
+def remove_stale_folders(folder: str = "", older_than: float = 86400) -> None:
+    """Delete the app's own working folders over a day old in Windows' temporary folder (`folder`: another, for a
+    test), left when the app or its helper process was ended before it could. Only names the app makes are touched,
+    never a link to another folder."""
+    import shutil
+    import tempfile
+    import time
+    folder = folder or tempfile.gettempdir()
+    try:
+        names = [] if is_network_path(folder) else os.listdir(folder)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(folder, name)
+        try:
+            if _WORK_FOLDER.fullmatch(name) and os.path.isdir(path) and not os.path.islink(path) \
+                    and not os.path.isjunction(path) and time.time() - os.path.getmtime(path) > older_than:
+                shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
+
+
 _BAD_NAME = None
 
 
@@ -293,8 +333,12 @@ def fit_stem(folder: str, stem: str, tails=(".xlsx",), reserve: int = 5) -> str:
         return stem
     if room < MIN_STEM:              # the folder itself is too deep: keep the full name (see excel_warning)
         return stem
+    from rstools import formats
     from rstools.naming import cut_words
-    return cut_words(stem, room)     # at a word break, with no dangling 'vs' or part of a list
+    short = cut_words(stem, room)    # at a word break, with no dangling 'vs' or part of a list
+    formats.say(f"Note: the output name was shortened to {short}, as the folder's path is long and Excel cannot open a "
+                f"file whose full path is over {EXCEL_MAX_PATH} characters.")
+    return short
 
 
 def unique_stem(folder: str, stem: str, tails=(".xlsx",), taken=()) -> str:
@@ -347,7 +391,8 @@ def move_new(tmp: str, final: str):
     flush_to_disk(tmp)
     cancel.before_save()
     _move_new(tmp, final)
-    cancel.saved(final)
+    if not _TEMP_NAME.fullmatch(os.path.basename(final)):      # (a temporary file of the caller's is no output)
+        cancel.saved(final)
 
 
 def _move_new(tmp: str, final: str):
@@ -592,7 +637,10 @@ def check_parts(z):
         try:
             safexml.check_head(head, f"{os.path.basename(str(z.filename))}: {info.filename}")
         except safexml.UnsafeXMLError as exc:
-            raise UnsafeFileError(str(exc)) from None
+            # (a web page embedded in the file, which Word and Excel take in as their own when they save it)
+            out = (". It is a web page embedded in the file: open the file in Word or Excel, save it again and use "
+                   "that." if info.filename.lower().endswith((".htm", ".html", ".xhtml")) else "")
+            raise UnsafeFileError(f"{exc}{out}") from None
 
 
 def word_body(path: str, name: str = ""):
