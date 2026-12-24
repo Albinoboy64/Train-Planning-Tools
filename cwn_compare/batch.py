@@ -262,7 +262,8 @@ def _pool_loop(pool, jobs: List[Options], pairs: List[Tuple[str, str]], done, te
     from rstools.pools import stoppable
     results: List[dict] = []
     total = len(jobs)
-    with stoppable(pool):         # Stop (raised by done() or progress()) ends the helpers at once
+    # Stop (raised by done() or progress()) ends the helpers at once, and what they were part-way through goes
+    with stoppable(pool, jobs[0].output_dir if jobs else ""):
         from rstools import limits
         in_force = limits.current()
         futures = {pool.submit(_one, job, in_force, i): i for i, job in enumerate(jobs)}

@@ -308,3 +308,36 @@ def test_cwn1_each_visit_learns_its_own_route_lines(tmp_path):
     (tab,) = FX.build(xml_, None, learned, MONDAY, FX.WEEKDAYS, crs=crs)
     at = [b.content for b in tab.blocks if b.content.id == "5C01BS"]
     assert [(c.time, c.lines) for c in at] == [("09+10", ("(via Lovers Walk)",)), ("09+30", ("(via Hove Yard)",))]
+
+
+def test_cwn11_nothing_to_show_saves_nothing_and_says_why(tmp_path):
+    """A CWN with only a cover was saved, and a week years outside the XML's dates made one with trains in it."""
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(FX.BuildError, match="has no SO trains in the week of 14/12/2026, so no CWN was made"):
+        FX.create_cwn(plan_xml(tmp_path), days="SO", week="2026-12-14", out_dir=str(out))
+    with pytest.raises(FX.BuildError, match="runs from 13/12/2026 to 15/05/2027"):
+        FX.create_cwn(plan_xml(tmp_path), week="2030-01-07", out_dir=str(out))
+    assert os.listdir(out) == []
+
+
+@pytest.mark.parametrize("week", ["", "2026-12-14"])
+def test_cwn12_an_xml_without_dates_is_told_plainly(tmp_path, monkeypatch, week):
+    from rstools.berthing import xmlread
+    real = xmlread.read_xml
+
+    def undated(path, *a, **k):
+        import dataclasses
+        return dataclasses.replace(real(path, *a, **k), start="", end="")
+    monkeypatch.setattr(xmlread, "read_xml", undated)
+    with pytest.raises(FX.BuildError, match="does not give the dates it runs from and to"):
+        FX.create_cwn(plan_xml(tmp_path), week=week, out_dir=str(tmp_path))
+
+
+def test_a_location_code_excel_will_not_take_as_a_tab_name_is_made_safe(tmp_path):
+    block = FX.Block(FX.Content("1A01", "S", "06.00", "2", "Victoria", (FX.Unit("377", "11", "BTN"),)), {0})
+    path = tmp_path / "x.xlsx"
+    FX.write([FX.Tab(code, code, frozenset({code}), [block]) for code in ("AB/C", "BTN", "Btn")], FX.WEEKDAYS, ["x"],
+             str(path))
+    names = openpyxl.load_workbook(path).sheetnames
+    assert names[0] == "Cover" and names[2] == "BTN" and len({n.lower() for n in names}) == 4 and "/" not in names[1]

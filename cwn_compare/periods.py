@@ -32,7 +32,7 @@ from typing import AbstractSet, Any, Callable, Dict, FrozenSet, List, Optional, 
 from rstools.clock import CWN_DAY_FROM, cwn_run_minutes
 from rstools.naming import nonzero, plural
 
-from .model import TWO_KINDS
+from .model import TWO_KINDS, is_ecs, time_text
 
 Log = Callable[[str], None]
 LAYOUTS = ("merged", "separate")
@@ -118,8 +118,25 @@ def _period_of(path: str, wb, model, coverage) -> Period:
         cover, guessed = coverage(model, name + ".xlsx")
         if guessed:
             cover = coverage(model, path)[0]
+    _times_as_text(model)
     return Period(path, name or os.path.splitext(os.path.basename(path))[0], dates, model, wb, cover,
                   assumed=guessed, week=week, heads=_heads(wb, model))
+
+
+def _times_as_text(model) -> None:
+    """Times kept as real Excel times (read as fractions of a day) made the text a CWN writes, '06.05' or '06+05', so
+    they are compared with another CWN's text, written and noted as times (CWN-14)."""
+    for sm in model.sheets.values():
+        inward = {sm.cols[f] for f in ("dep", "inwards") if f in sm.cols}
+        times = inward | ({sm.cols["time"]} if "time" in sm.cols else set())
+        for b in sm.blocks:
+            out_ecs = is_ecs(b.raw.get("id", ""))
+            for r in b.rows:
+                own = _clean(r["v"][sm.cols["in_id"] - 1]) if 0 < sm.cols.get("in_id", 0) <= len(r["v"]) else ""
+                clocks = {int(i) + 1 for i in r.get("nf") or ()}
+                for c, v in enumerate(r["v"], 1):
+                    if isinstance(v, float) and 0 <= v < 1 and (c in times or c in clocks):
+                        r["v"][c - 1] = time_text(v, is_ecs(own) if c in inward and own else out_ecs)
 
 
 def _made_for(lines: Sequence[str]) -> Optional[datetime.date]:
@@ -1081,8 +1098,8 @@ def _period_tabs(w: _Writer, key: str, sm, diffs: List[Diff], base: Period, othe
             note = " | ".join(f"{_code(d.days, base.cover) or 'Every day'}: "
                               f"{d.words if detailed else d.short}" for d in ds)
             prow += _block_rows(b, fills, note, whole)
-        w.tab(f"{sm.title} {p.name}", psm.title if psm.title in p.wb.sheetnames else sm.title, psm, prow,
-              p.name + (" (changes only)" if only_changes else ""))
+        # (the period's rows are in the base's columns by now, so its headings are the base tab's)
+        w.tab(f"{sm.title} {p.name}", sm.title, sm, prow, p.name + (" (changes only)" if only_changes else ""))
 
 
 def _summary(base: Period, others: List[Period], counts: Dict[str, Dict[str, int]], layout: str,
@@ -1190,16 +1207,22 @@ def _xml_periods(base: Period, xml_path: str, vpt_path: str, all_changes: bool, 
     the XML, the base part's week built the same way, its full changes or {})."""
     import tempfile as tf
 
-    from rstools.berthing.engine import shown_parts
+    from rstools.berthing.engine import left_out_rows, shown_parts
     from rstools.berthing.xmlread import BerthingError, read_xml
     from . import fromxml as X
     try:
         xml = read_xml(xml_path)
     except BerthingError as exc:
         raise PeriodsError(str(exc)) from exc
-    spans, _hidden = shown_parts([xml])
+    spans, hidden = shown_parts([xml])
+    left_out = "; ".join(f"{title}: {dates}" for title, dates in left_out_rows(hidden))
     if len(spans) < 2:
+        if left_out:
+            raise PeriodsError(f"The Attune XML has no date split to lay onto the CWN. {left_out}.")
         return []
+    if left_out:
+        lost = any(s.kind in ("crossover", "short") for s in hidden)      # (what they run is in no part shown)
+        warnings.append(f"{'' if lost else 'Note: '}{left_out}.")
     acts = None
     if vpt_path:
         from rstools.timetable import vpt as V

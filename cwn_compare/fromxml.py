@@ -522,6 +522,8 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
+    from rstools.fsutil import sheet_title
+
     wb = Workbook(write_only=True)
     big = Font(name=FONT, size=42, bold=True)
     head = Font(name=FONT, size=12, bold=True)
@@ -557,8 +559,10 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
     ws.append([])
     for tab in tabs:
         ws.append([text_cell(ws, f"{tab.code} {tab.title}")])
+    taken = ["Cover"]
     for tab in tabs:
-        ws = wb.create_sheet(tab.code[:31])
+        taken.append(sheet_title(tab.code, taken))
+        ws = wb.create_sheet(taken[-1])
         for n, w in enumerate(WIDTHS, 1):
             ws.column_dimensions[chr(64 + n)].width = w
         ws.freeze_panes = "A3"
@@ -606,6 +610,31 @@ def span_of(start: str, end: str, base: FrozenSet[int]) -> Tuple[datetime.date, 
     return a, b
 
 
+def _week_of(xml, week: str, base: FrozenSet[int]) -> datetime.date:
+    """The Monday of the week the CWN is for: the one typed, else the XML's first whole week (the week it starts in,
+    when it has none). BuildError when the XML gives no dates or the week is outside them."""
+    try:
+        first, last = datetime.date.fromisoformat(xml.start), datetime.date.fromisoformat(xml.end)
+    except ValueError:
+        raise BuildError("The Attune XML does not give the dates it runs from and to, so a CWN cannot be made from "
+                         "it. Export it from Attune again.") from None
+    try:
+        monday = datetime.date.fromisoformat(week) if week else first_monday(xml.start)
+    except ValueError:
+        raise BuildError(f"'{week}' is not a date: type it as yyyy-mm-dd, e.g. 2027-05-17.") from None
+    if monday.weekday() != 0:
+        raise BuildError(f"The week must start on a Monday: {monday:%d/%m/%Y} is a {monday:%A}.")
+
+    def outside() -> bool:
+        return not any(first <= monday + datetime.timedelta(days=d) <= last for d in base)
+    if not week and outside():
+        monday = first - datetime.timedelta(days=first.weekday())
+    if outside():
+        raise BuildError(f"The Attune XML runs from {first:%d/%m/%Y} to {last:%d/%m/%Y}, which has none of the CWN's "
+                         f"days in the week of {monday:%d/%m/%Y}, so no CWN was made. Choose a week or days it covers.")
+    return monday
+
+
 def default_stem(xml_path: str, days: str) -> str:
     stem = os.path.splitext(os.path.basename(xml_path))[0]
     return f"{stem} – {days} CWN"
@@ -633,12 +662,7 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
         xml = read_xml(xml_path)
     except BerthingError as exc:
         raise BuildError(str(exc)) from exc
-    try:
-        monday = datetime.date.fromisoformat(week) if week else first_monday(xml.start)
-    except ValueError:
-        raise BuildError(f"'{week}' is not a date: type it as yyyy-mm-dd, e.g. 2027-05-17.") from None
-    if monday.weekday() != 0:
-        raise BuildError(f"The week must start on a Monday: {monday:%d/%m/%Y} is a {monday:%A}.")
+    monday = _week_of(xml, week, BASES[days])
     acts = None
     warnings: List[str] = []
     if vpt_path:
@@ -677,6 +701,10 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
     progress(0.3, "Working out the trains...")
     tabs = build(xml, acts, learned, monday, BASES[days], crs)
     tabs = [t for t in tabs if t.blocks]
+    if not tabs:
+        where = " at the earlier CWN's locations" if learned.tabs else ""
+        raise BuildError(f"The Attune XML has no {days} trains{where} in the week of {monday:%d/%m/%Y}, so no CWN was "
+                         "made.")
     folder = output_folder(out_dir)
     stem = output_stem(name) or default_stem(xml_path, days)
     out = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")

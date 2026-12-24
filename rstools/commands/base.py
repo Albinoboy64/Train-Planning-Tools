@@ -122,6 +122,11 @@ def _local_out(ap, a):
     if out and not os.path.isdir(out):     # never quietly saved somewhere else (as the window refuses it too)
         ap.error(f"--out: the folder '{out}' could not be found. Create it first, or leave --out out to save to "
                  "Downloads.")
+    from rstools import formats
+    from rstools.naming import name_change
+    changed = name_change(getattr(a, "name", ""))
+    if changed:
+        formats.say(f"Note: the output name used is {changed}")
     return a
 
 

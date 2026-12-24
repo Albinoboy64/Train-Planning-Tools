@@ -324,9 +324,13 @@ NOTES_HEADING = "Change notes"
 
 
 def _write_notes(ws, ops: _SheetOps):
-    """Notes in a column just right of the CWN, beside the change they explain."""
+    """Notes in a column just right of the CWN, beside the change they explain: the first one free, as a CWN may
+    have a column of its own there (Remarks), which is kept (CWN-8). An earlier comparison's notes are written on."""
     sm = ops.sm
     col = sm.max_col + 1
+    used = {c for (r, c), cell in ws._cells.items() if c >= col and r >= sm.header_row and cell_text(cell.value)}
+    while col in used and cell_text(ws.cell(row=sm.header_row, column=col).value) != NOTES_HEADING:
+        col += 1
     head = ws.cell(row=sm.header_row, column=col)
     src = ws.cell(row=sm.header_row, column=sm.max_col)
     head.value = NOTES_HEADING

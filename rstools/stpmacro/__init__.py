@@ -157,6 +157,7 @@ def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]
     from cwn_compare import __version__
     from rstools import fsutil
     from rstools.checkpc import excel
+    from rstools.naming import output_stem
     if os.name != "nt":
         raise MacroError(NOT_WINDOWS)
     found = modules()
@@ -164,7 +165,7 @@ def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]
         raise MacroError("The app's macro modules are missing, so the STP macro workbook was not made. Install the "
                          "app again.")
     folder = fsutil.output_folder(out_dir)
-    stem = fsutil.unique_stem(folder, fsutil.safe_stem(name) if name else NAME, (".xlsm",))
+    stem = fsutil.unique_stem(folder, output_stem(name.removesuffix(".xlsm")) or NAME, (".xlsm",))
     final = os.path.join(folder, stem + ".xlsm")
     tmp = os.path.join(folder, f"~tpt{secrets.token_hex(6)}.xlsm")
     work = tempfile.mkdtemp(prefix="tpt-macro-")

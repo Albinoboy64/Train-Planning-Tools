@@ -256,6 +256,7 @@ def look(rep: Report) -> List[str]:
 def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: None, progress=lambda f, m: None,
         stop: Callable[[], bool] = lambda: False, opener=None, where: Optional[str] = None) -> Done:
     """Check crowding and performance and write the Word report and its workbook (new files, never over others)."""
+    from rstools import cancel
     from rstools.docexport import write_docx
     from rstools.fsutil import output_folder, unique_stem
     rep = run_check(q, key, log, progress, stop, opener, where)
@@ -269,7 +270,8 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: Non
     stem = unique_stem(folder, stem, (".docx", ".xlsx"))
     path = os.path.join(folder, stem + ".docx")
     write_docx(path, TITLE, doc_sections(rep))
-    book = write_workbook(os.path.join(folder, stem + ".xlsx"), rep)
+    with cancel.finishing():                # (the report is saved: a Stop now would leave it without its workbook)
+        book = write_workbook(os.path.join(folder, stem + ".xlsx"), rep)
     crowded = sum(1 for c in rep.found if (c.fig.used or 0) >= CROWDED)
     proposed = sum(1 for f in rep.fixes if f.proposed)
     used = [c.fig.used for c in rep.found if c.fig.used is not None]

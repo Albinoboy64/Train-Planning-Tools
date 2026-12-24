@@ -1505,3 +1505,30 @@ def test_only_the_changed_words_can_be_marked(tmp_path):
     filled, _c = _run_pair(BTN_ORIG, btn, "filled", VIC_ORIG, vic)
     ws2 = openpyxl.load_workbook(filled["cwn"], rich_text=True)["BTN"]
     assert ws2.cell(row=3, column=3).fill.fgColor.rgb.endswith("FFFF00")
+
+
+def test_cwn8_a_column_of_the_planners_own_right_of_the_cwn_is_kept():
+    """Change notes was written over a Remarks column in the updated CWN."""
+    d = tempfile.mkdtemp()
+    o_p, u_p, u2 = (os.path.join(d, n) for n in ("o.xlsx", "u.xlsx", "u2.xlsx"))
+    btn, vic = _upd_rows()
+    make(o_p, BTN_ORIG, VIC_ORIG)
+    make(u_p, btn, vic)
+    wb = openpyxl.load_workbook(u_p)
+    ws = wb["BTN"]
+    col = ws.max_column + 1
+    ws.cell(2, col, "Remarks")
+    for row in range(3, ws.max_row + 1):
+        if ws.cell(row, 1).value:
+            ws.cell(row, col, f"mine {ws.cell(row, 1).value}")
+    wb.save(u2)
+    made = [run(Options(original=o_p, updated=p, output_dir=d, output_name=n))["cwn"]
+            for p, n in ((u_p, "plain"), (u2, "kept"))]
+    plain, kept = (openpyxl.load_workbook(p)["BTN"] for p in made)
+    assert plain.cell(2, col).value == "Change notes"
+    assert [kept.cell(2, col).value, kept.cell(2, col + 1).value] == ["Remarks", "Change notes"]
+    for row in range(3, plain.max_row + 1):
+        assert [kept.cell(row, c).value for c in range(1, col)] == [plain.cell(row, c).value for c in range(1, col)]
+        assert kept.cell(row, col + 1).value == plain.cell(row, col).value
+    assert {f"mine {t}" for t in ("1A01BT", "1W07BT", "2C99BT")} <= {kept.cell(r, col).value
+                                                                    for r in range(3, kept.max_row + 1)}

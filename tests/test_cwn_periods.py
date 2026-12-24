@@ -639,3 +639,56 @@ def test_a_next_day_time_is_placed_after_midnight(tmp_path):
     sm = parse_workbook(load_workbook(path)).sheets["BTN"]
     assert [b.sort_time for b in sm.blocks] == [240, 1430, 1690]
     assert O._target_row(sm, O.NewRow(1500, False, {}, ("", ""))) == sm.blocks[2].start_row    # (before: the end)
+
+
+def test_cwn7_an_xml_whose_only_other_part_is_a_short_week_says_so(tmp_path):
+    """The run said the XML had no date splits, when the one it has had been left out as a short week."""
+    plan = _versions(tmp_path / "plan.xml", [("2026-12-13", "2027-05-08", "05:20"),
+                                             ("2027-05-09", "2027-05-15", "05:30")])
+    cwn = write_period(tmp_path / "x.xlsx", "SX Dec", "14/12/26 To 07/05/27", [_block("1A02BS", "05.20", "Worthing")])
+    with pytest.raises(P.PeriodsError, match="Short weeks left out: 09/05/27 to 15/05/27"):
+        P.combine(cwn, [], xml_path=plan, out_dir=str(tmp_path))
+
+
+def test_cwn7_a_short_week_beside_other_parts_is_in_the_warnings(tmp_path):
+    plan = _versions(tmp_path / "plan.xml", [("2026-12-13", "2027-02-06", "05:20"),
+                                             ("2027-02-07", "2027-05-08", "05:30"),
+                                             ("2027-05-09", "2027-05-15", "05:40")])
+    cwn = write_period(tmp_path / "x.xlsx", "SX Dec", "14/12/26 To 05/02/27", [_block("1A02BS", "05.20", "Worthing")])
+    got = P.combine(cwn, [], xml_path=plan, out_dir=str(tmp_path))
+    assert "Short weeks left out: 09/05/27 to 15/05/27." in got["warnings"]
+
+
+def test_cwn10_a_period_whose_tab_is_named_in_another_case_keeps_the_headings(pair):
+    may, sep, tmp_path = pair
+    wb = load_workbook(sep)
+    ws = wb["BTN"]
+    ws.title = "other"                      # (straight to Btn, openpyxl takes BTN as in use and makes it Btn1)
+    ws.title = "Btn"
+    wb.save(sep)
+    got = P.combine(may, [sep], layout="separate", out_dir=str(tmp_path))
+    wb = load_workbook(got["path"])
+    later = wb[wb.sheetnames[wb.sheetnames.index("BTN") + 1]]
+    assert [c.value for c in later[2]][:5] == [c.value for c in wb["BTN"][2]][:5] == ["ID", "DAYS", "TIME", "PL",
+                                                                                     "DESTINATION"]
+    assert later.column_dimensions["E"].width == wb["BTN"].column_dimensions["E"].width
+
+
+def test_cwn14_times_kept_as_excel_times_are_compared_and_written_as_times(pair):
+    """They were read as fractions of a day: 'Time 0.2534... (was 0.25)', and a change against the same time as text."""
+    import datetime
+    may, sep, tmp_path = pair
+    for path in (may, sep):
+        wb = load_workbook(path)
+        for row in wb["BTN"].iter_rows(min_row=3):
+            if row[2].value and (path == sep or row[0].value == "1A01"):
+                h, m = str(row[2].value).split(".")
+                row[2].value = datetime.time(int(h), int(m))
+        wb.save(path)
+    got = P.combine(may, [sep], out_dir=str(tmp_path))
+    rows, _ws = _rows(got["path"], "BTN")
+    times = {r[0]: r[2] for r in rows if r[0]}
+    assert times["1A01"] == "06.00" and times["1A07"] == "07.30"
+    notes = " ".join(str(r[-1]) for r in rows if r[-1])
+    assert "0.2" not in notes and "Time 07.05 (was 07.00)" in notes
+    assert not any(r[0] == "1A01" and r[-1] for r in rows)

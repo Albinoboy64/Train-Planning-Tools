@@ -632,6 +632,7 @@ class Done:
 def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: None, progress=lambda f, m: None,
         stop: Callable[[], bool] = lambda: False, opener=None, where: Optional[str] = None) -> Done:
     """Run a robustness check and write its Word report and workbook (new files, never over others)."""
+    from rstools import cancel
     from rstools.docexport import write_docx
     from rstools.fsutil import output_folder, unique_stem
     rep = run_check(q, key, log, progress, stop, opener, where)
@@ -645,5 +646,6 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: Non
     stem = unique_stem(folder, name or default_name(q), (".docx", ".xlsx"))
     path = os.path.join(folder, stem + ".docx")
     write_docx(path, CHECK_TITLES[q.check], doc_sections(rep))
-    book = write_workbook(os.path.join(folder, stem + ".xlsx"), rep)
+    with cancel.finishing():                # (the report is saved: a Stop now would leave it without its workbook)
+        book = write_workbook(os.path.join(folder, stem + ".xlsx"), rep)
     return Done(path, book, rep, summary(rep), first)
