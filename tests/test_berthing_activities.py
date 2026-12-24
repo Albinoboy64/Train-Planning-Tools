@@ -228,10 +228,10 @@ def test_every_mark_has_its_own_colour():
 
 def test_a_made_chart_names_no_earlier_round():
     """A chart made from an XML has no earlier round: a split's colour on a cell not marked changed (a departure of
-    the same stay) is that split's, never 'Changed in an earlier round' as well."""
+    the same stay) is that split's, never one marked before as well."""
     key = [("change", DS.COLOURS[0], "Changed in Summer TT")]
     cells = [L.Cell("BI1", fill=DS.COLOURS[0], changed=True), L.Cell("BI1", fill=DS.COLOURS[0])]
-    assert writer.EARLIER in str(writer.key_lines(cells, key))
+    assert writer.UNKNOWN in str(writer.key_lines(cells, key))
     assert writer.key_lines(cells, key, earlier=False) == [("fill", DS.COLOURS[0], "Changed in Summer TT")]
 
 

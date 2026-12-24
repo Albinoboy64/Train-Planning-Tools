@@ -72,6 +72,15 @@ def unread(operator: str) -> List[str]:
             + ". Settings > Berthing locations says what to do."]
 
 
+def unread_note(operator: str) -> List[str]:
+    """What the chart's Notes say of it (5.0.36, the owner's words for SNGX)."""
+    op = operator.upper()
+    if not unreadable(op):
+        return []
+    return [f"Your saved {op} berthing locations could not be read, so " +
+            ("the built-in ones were used." if op == "SNGX" else "they were not used.")]
+
+
 def has_set(operator: str) -> bool:
     return stored_sheets(operator) is not None
 

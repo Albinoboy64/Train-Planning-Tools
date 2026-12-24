@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .layout import (DAY_COLUMNS, Block, Cell, DepotSheet, GridSheet, Layout, changed_words, day_heads,
                      vacated_text, vacated_words)
@@ -214,6 +214,18 @@ def diff_all(old: Layout, new: Layout) -> Tuple[List[Change], Dict[Key, set], Wo
             changes.append(Change(sheet_name, berth, column, REMOVED, t, "", place, rank, col))
         went[key] += was[len(added):]
     return changes, marked, words, dict(went)
+
+
+def not_on_newer(changes: Sequence[Change], new: Layout) -> List[str]:
+    """A line for each berth with changes that the newer chart does not have, though it has its sheet: nothing of it
+    can be marked there (5.0.36, the owner's words)."""
+    from rstools.naming import agree, plural
+    sheets = {norm(sh.name): {norm(b.label if isinstance(b, Block) else b.title) for b in sh.blocks}
+              for sh in new.sheets}
+    lost = Counter((c.sheet, c.berth) for c in changes if c.berth != WHOLE_SHEET and
+                   norm(c.berth) not in sheets.get(norm(c.sheet), {norm(c.berth)}))
+    return [f"{sheet}, {berth} is not on the newer chart, so its {plural(n, 'change')} {agree(n, 'is', 'are')} only in "
+            "the change report." for (sheet, berth), n in lost.items()]
 
 
 def other_days(old: Layout, new: Layout) -> str:

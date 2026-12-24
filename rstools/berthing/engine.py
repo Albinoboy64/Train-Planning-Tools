@@ -16,7 +16,8 @@ from rstools.fsutil import given_twice, no_file, output_folder, same_file, uniqu
 
 from . import auto, writer
 from .chart import STP_FILL, Units, place
-from .compare import carry_colours, carry_vacated, colour_name, diff_all, highlight, other_days, write_report
+from .compare import (carry_colours, carry_vacated, colour_name, diff_all, highlight, not_on_newer, other_days,
+                      write_report)
 from .layout import (COVER_DATES, DAY_COLUMNS, ORDER_ONLY_LINE, PART_LEFT, RED_TAB, DepotSheet, GridSheet,
                      Layout, changed_words, drop_other, one_sheet_each, other_label, read_chart, red_note)
 from .mapping import load as load_locations
@@ -1337,6 +1338,8 @@ class _Filling:
     marks: dict
     checker: Any
     depots_done: bool
+    holds: Any = None               # (5.0.36) rules.Checker, for the berths over capacity listed without the rules
+    full: List[str] = field(default_factory=list)       # ... their Notes lines
 
 
 def read_layout(path: str) -> Layout:
@@ -1364,6 +1367,12 @@ def _unread_set(operator: str, layout_path: str) -> List[str]:
     from a chart."""
     from . import sets
     return [] if layout_path else sets.unread(operator)
+
+
+def _unread_note(operator: str, layout_path: str) -> List[str]:
+    """The chart's Notes line for the same (sets.unread_note)."""
+    from . import sets
+    return [] if layout_path else sets.unread_note(operator)
 
 
 def _date_parts(xmls, operator: str, layout: Layout, short_weeks: bool, part: str, split_names: Optional[dict],
@@ -1403,6 +1412,15 @@ def _date_parts(xmls, operator: str, layout: Layout, short_weeks: bool, part: st
     return _Parts(seen, spans, hidden, whole, main_span, only, split_dates, split_colours, tab_colours, clashes)
 
 
+def _holds(rule_colours: Optional[dict], checker, xmls, layout: Layout, table):
+    """What finds the berths over capacity for a chart's Notes when its berthing rules do not mark them (that
+    lists each unit there): rules.Checker, or None (5.0.36)."""
+    from . import rules
+    if (rule_colours or {}).get(rules.OVER):
+        return None
+    return checker if checker is not None else rules.prepare([], xmls, layout, table=table)
+
+
 def _pick_sheets(layout: Layout, xmls, berthing, operator: str, table, leave_out: Sequence[str],
                  add: Sequence[str]) -> List[str]:
     """A new chart's sheets chosen on its layout (choose_sheets, with the operator's cover), refused when none is
@@ -1439,6 +1457,8 @@ def _split_parts(p: _Parts, f: _Filling, split_all: bool, filled: Layout, acts: 
             acts += [f"{other.label()}: {n}" for n in _mark_activities(xmls, _keep_for(other, spans), read_p[1],
                                                                         marks, checker, depots_done)
                      if n not in main_acts]
+        if f.holds is not None:
+            f.full += [f"{other.label()}: {t}" for t in f.holds.over_lines(read_p[1].links or []) if t not in f.full]
         colour = (split_colours or {}).get(other.dates(), "")
         if split_all and colour:
             changed = _changed(versions(main_span, seen), versions(other, seen))
@@ -1575,7 +1595,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     if layout_path and operator != "SNGX":
         raise BerthingError(f"A {operator} chart is laid out from the XML, so it cannot take the layout of a chart.")
     layout = _layout_for(layout_path, operator, log)
-    unread = _unread_set(operator, layout_path)
+    unread, unread_note = _unread_set(operator, layout_path), _unread_note(operator, layout_path)
     _clear_units(layout)
     progress(0.1, "Reading the timetable...")
     xmls = []
@@ -1604,6 +1624,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         checker = rules.prepare(list(rule_files), xmls, layout, log, table)
     marks = {**(activity_colours or {}), **(rule_colours or {})}
     acts = _mark_activities(xmls, main_keep, berthing, marks, checker, depots_done) if marks else []
+    holds = _holds(rule_colours, checker, xmls, layout, table)
+    full = holds.over_lines(berthing.links or []) if holds is not None else []
     _x, filled, warnings = _fill(layout, xml_paths, log, fleets, read, extra, maint)
     warnings = picked + warnings
     if clashes:
@@ -1614,7 +1636,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     flagged = any(s.flag for s in berthing.stays) or any(s.flag for s in berthing.alone)
     split_tabs = False
     if main_span is not None and split_dates:
-        filling = _Filling(xml_paths, xmls, next_day, layout, fleets, extra, maint, marks, checker, depots_done)
+        filling = _Filling(xml_paths, xmls, next_day, layout, fleets, extra, maint, marks, checker, depots_done,
+                           holds, full)
         filled, flagged, split_tabs = _split_parts(dp, filling, split_all, filled, acts, warnings, notes_only,
                                                    informs, flagged, progress)
     _part_informs(dp, depots_done, marks, informs, warnings)
@@ -1644,7 +1667,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         from . import splitother
         cal = lambda wb, at: splitother.add_calendar(wb, spans, at, tab_colours or None)
     _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span), legend,
-                               _notes(xml_paths, where, warnings, others) + notes_only,
+                               _notes(xml_paths, where, unread_note + full + warnings, others) + notes_only,
                                counts, _front(summary, _timetable(xmls), xmls, operator, table), mark, cal,
                                rows), path)
     n = _count(filled)
@@ -1727,7 +1750,8 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
     said = (f"Made {datetime.datetime.now():%d/%m/%Y %H:%M} as a blank chart, in the layout of "
             + (where if where.startswith("the ") else os.path.basename(where))
             + (" (locations from " + ", ".join(map(os.path.basename, xml_paths)) + ")" if xml_paths else "") + ".")
-    _save(lambda: writer.write(layout, path, cover, _legend(False, operator), [said] + (warnings or []),
+    _save(lambda: writer.write(layout, path, cover, _legend(False, operator),
+                               [said] + _unread_note(operator, layout_path) + (warnings or []),
                                summary=_front(summary, when, xmls, operator, table)), path)
     return Result(path, "", f"Blank chart with {plural(len(layout.sheets), 'location sheet')}.", warnings,
                   look=unread + look)
@@ -1864,6 +1888,7 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
         raise BerthingError(wrong)
     progress(0.65, "Finding the changes...")
     changes, marked, words, went = diff_all(old, new)
+    lost = not_on_newer(changes, new)
     highlight(new, marked, colour.upper(), words, went)    # (a comparison has no Notes sheet: its change report
     #                                                          lists the cells a unit has left)
     path = _out(out_dir, name, default_name("compare", [old_path, new_path]), WITH_REPORT)
@@ -1878,13 +1903,13 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
                                                                          "Changed from the older chart")]) or None)),
           path)
     about = [("Original chart", os.path.basename(old_path)), ("Updated chart", os.path.basename(new_path)),
-             ("Highlight colour", shade), ("Made", made.text())]
+             ("Highlight colour", shade), ("Made", made.text())] + [("Not on the newer chart", t) for t in lost]
     with cancel.finishing():                # (as for a round: the chart is saved, so its report is written too)
         progress(0.92, "Writing the change report...")
         _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
     return Result(path, report, f"{plural(len(changes), 'difference')} between the charts, highlighted in {shade}."
                   if changes else "No differences between the charts, so nothing is highlighted.", [],
-                  look=[] if {auto.norm(s.name) for s in old.sheets} & {auto.norm(s.name) for s in new.sheets} else
+                  look=lost if {auto.norm(s.name) for s in old.sheets} & {auto.norm(s.name) for s in new.sheets} else
                   ["Nothing was compared: the two charts have no location sheet in common."])
 
 
@@ -1952,7 +1977,7 @@ def _round_key(on: bool, operator: str, colour: str, issue: str) -> Optional[Lis
     if not on:
         return None
     return chart_key(operator, changes=[(colour.upper()[-6:], f"Changed in {issue}" if issue else
-                                          "Changed in this round")])
+                                          writer.THIS_ROUND)])
 
 
 def _vacated_notes(lines: Sequence[str], earlier: Sequence[str] = (), parts: Sequence[str] = ()) -> List[str]:

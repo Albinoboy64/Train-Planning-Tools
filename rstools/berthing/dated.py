@@ -201,7 +201,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     if layout_path and operator != "SNGX":
         raise BerthingError(f"A {operator} chart is laid out from the XML, so it cannot take the layout of a chart.")
     layout = E.read_layout(layout_path) if layout_path else sets.base_layout(operator)
-    unread = sets.unread(operator) if not layout_path else []
+    unread, unread_note = (sets.unread(operator), sets.unread_note(operator)) if not layout_path else ([], [])
     E._clear_units(layout)
     progress(0.1, "Reading the timetables...")
     dates = days_of(first, last)
@@ -225,6 +225,8 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
         progress(0.2, "Checking the berthing rules...")
         checker = rules.prepare(list(rule_files), xmls, layout, log, table)
     acts = marks(xmls, cal, berthing, marks_on, checker, depots_done) if any(marks_on.values()) else []
+    holds = E._holds(rule_colours, checker, xmls, layout, table)
+    full = over_lines(xmls, cal, holds) if holds is not None else []
     progress(0.4, "Placing the units...")
     _x, filled, warnings = E._fill(layout, xml_paths, log, fleets, (xmls, berthing), extra, maint)
     warnings = picked + warnings
@@ -260,7 +262,8 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     mark = E._marking(cell_notes, only_changed, xmls, None, earlier=False)
     progress(0.7, "Writing the chart...")
     E._save(lambda: writer.write(filled, path, writer.cover_rewriter("", first.isoformat(), last.isoformat()),
-                                 legend, E._notes(xml_paths, where, warnings, others) + notes_only, counts,
+                                 legend, E._notes(xml_paths, where, unread_note + full + warnings, others) + notes_only,
+                                 counts,
                                  E._front(summary, auto.timetable_name(E._ltp(xmls).start), xmls, operator, table,
                                           dates), mark, rows=rows), path)
     on_chart = sum(1 for s in berthing.stays if s.first_night < len(dates) - 1)
@@ -325,16 +328,9 @@ def marks(xmls, cal, berthing, colours: dict, checker=None, depots_done: bool = 
     nextday.add_signals(places, xmls)
     order = list(R.RULE_KINDS) + list(A.KINDS)
     kind_names = {**A.KIND_NAMES, **R.RULE_NAMES}
-    by_day: Dict[int, Dict] = {}
-    for (day, key), d in best.items():
-        by_day.setdefault(day, {})[key] = d
     found_for: Dict[tuple, list] = {}
     on_night: Dict[int, Dict] = {}
-    for i in range(cal.n):
-        start = max(0, min(i - 1, cal.n - 7))           # (a whole week, kept inside the period at its ends,
-        window = [j for j in range(start, start + 7) if j < cal.n]     # so plain weeks are checked once)
-        week = {(cal.weekday(j), k): d for j in window for k, d in by_day.get(j, {}).items()}
-        sig = tuple(sorted((w, k, id(d)) for (w, k), d in week.items()))
+    for i, sig, week in _around(best, cal):
         if sig not in found_for:
             found: list = []
             links = nextday.work_out(week, trains, platform, ends, "attune", places).links if week else []
@@ -374,6 +370,43 @@ def marks(xmls, cal, berthing, colours: dict, checker=None, depots_done: bool = 
                       f"{names.get(loc, loc)}{', ' + rd if rd else ''}, {when}: {key} "
                       f"({' to '.join(t for t in (tin, tout) if t)}): {kind_names[kind]} – {why}"))
     return [text for *_k, text in sorted(lines)]
+
+
+def _around(best: Dict, cal):
+    """Each day of the chart with a week of the diagrams around it: (day, what tells the week from others, {(weekday,
+    diagram): its version})."""
+    by_day: Dict[int, Dict] = {}
+    for (day, key), d in best.items():
+        by_day.setdefault(day, {})[key] = d
+    for i in range(cal.n):
+        start = max(0, min(i - 1, cal.n - 7))           # (a whole week, kept inside the period at its ends,
+        window = [j for j in range(start, start + 7) if j < cal.n]     # so plain weeks are checked once)
+        week = {(cal.weekday(j), k): d for j in window for k, d in by_day.get(j, {}).items()}
+        yield i, tuple(sorted((w, k, id(d)) for (w, k), d in week.items())), week
+
+
+def over_lines(xmls, cal, holds) -> List[str]:
+    """rules.Checker.over_lines for a dated chart: each berth over capacity, with its dates."""
+    from . import nextday
+    from .rules import over_line
+    from .stays import _choose
+    from .xmlread import platform
+    _b, trains = nextday.chosen(xmls)
+    ends, places = nextday.load_ends(), nextday.Places()
+    nextday.add_signals(places, xmls)
+    known: Dict[tuple, Dict] = {}
+    shown: Dict = {}
+    for i, sig, week in _around(_choose(xmls, None, cal), cal):
+        if i == cal.n - 1:                              # (the last date is only a morning)
+            break
+        if sig not in known:
+            known[sig] = holds.over(nextday.work_out(week, trains, platform, ends, "attune", places).links if week
+                                    else [])
+        for rule, nights in known[sig].items():
+            if cal.weekday(i) in nights:
+                shown.setdefault(rule, {})[i] = nights[cal.weekday(i)]
+    return [over_line(rule, cars.values(), f"the night{'s' if len(cars) > 1 else ''} of "
+                      + date_runs([cal.dates[i] for i in cars])) for rule, cars in shown.items()]
 
 
 def _dated_diagrams(x):

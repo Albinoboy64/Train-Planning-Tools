@@ -29,7 +29,7 @@ PART_HEADERS = ["From", "To", "Days", "Kind", "A run",
                 "Diagrams", "With no version in it", "Weekdays", "Cause", "What changes", "Area",
                 "Diagrams", "Diagram-days", "Weekdays", "Cause", "What changes", "Area",
                 "Operators", "Service groups"]
-PART_WIDTHS = [11, 11, 7, 16, 18, 10, 12, 12, 18, 60, 44, 10, 12, 12, 18, 60, 44, 14, 40]
+PART_WIDTHS = [11, 11, 7, 16, 18, 10, 12, 12, 18, 34, 24, 10, 12, 12, 18, 34, 24, 14, 24]     # (one A3 page wide)
 MAIN_COLS, BEFORE_COLS = (6, 11), (12, 17)          # the two groups of columns, 1-based, without a Part column
 # The tabs a report may add (none unless chosen; cwn_compare.stock_state.SPLIT_TABS names them in the window)
 TABS = ("trains", "crew", "stations", "stock", "calendar", "groups")
@@ -158,10 +158,12 @@ def survey(xml_paths: Sequence[str], names: Optional[Dict[str, str]] = None, log
 
 def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Optional[Dict[str, str]] = None,
           log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None,
-          show_staggers: bool = False, operators: Sequence[str] = (), tabs: Sequence[str] = ()) -> engine.Result:
+          show_staggers: bool = False, operators: Sequence[str] = (), tabs: Sequence[str] = (),
+          put_away: bool = False) -> engine.Result:
     """The date splits report of an XML (or LTP and STP XMLs); `names`: the planner's names for parts;
     `show_staggers`: a staggered change as a part of its own (as before 4.37.28); `operators`: only their
-    diagrams (none: all); `tabs`: the tabs added to it (TABS), none by default."""
+    diagrams (none: all); `tabs`: the tabs added to it (TABS), none by default; `put_away`: on the Crew turns
+    tab, the turns that detach, berth, dispose of or immobilise a train too."""
     from rstools import splitcause as SC
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     got = survey(xml_paths, names, log, progress, show_staggers, operators)
@@ -176,6 +178,8 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
     if operators:
         about.append(["Operators", ", ".join(operators) + " only"])
     about.append(["Date splits", str(len(spans)) if len(spans) > 1 else "None: the diagrams are the same throughout"])
+    if len(spans) < 2 and _comparing(tabs):
+        about.append(["Tabs left out", f"{_comparing(tabs)}: the timetable has no date splits"])
     if main is not None and len(spans) > 1:
         about.append(["Main part", f"{main.label()} ({main.dates()})" if main.name else main.dates()])
         about.append(["A run shows", ", ".join(s.label() for s in got.shown)])
@@ -219,10 +223,10 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
                    "given only for a summer timetable or leaf fall.")
     from . import splitcrew
     parts = splitcrew.Parts(xmls, spans, main, name_of)
-    if "trains" in tabs:
+    if "trains" in tabs and len(spans) > 1:
         progress(0.8, "Comparing the trains...")
         add_sheet(wb, "Train changes", ["Part", "Train", "Days", "From", "To", "Departs", "What changed", "Detail"],
-                  train_rows(parts) if len(spans) > 1 else [], [24, 9, 14, 26, 26, 9, 28, 80],
+                  train_rows(parts), [24, 9, 14, 26, 26, 9, 28, 80],
                   heading="The trains that change in each part",
                   note="Each train (headcode) that runs differently in a part from the main part, on the weekdays "
                        "both have, as the unit diagrams work it: added, removed, renumbered (the same journey and "
@@ -242,6 +246,8 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
               changed, [10, 10, 10] + [16] * len(spans), heading="The diagrams that change",
               note="What each diagram does in each part: the same as in the main part, changed, or not running.")
     crew = splitcrew.load_crew() if "crew" in tabs else None
+    if crew is not None:
+        crew.put_away = put_away
     if crew is not None and len(spans) > 1:
         progress(0.85, "Working out the crew tabs...")
         for title, heads, rows_, widths, heading, note in splitcrew.sheets(parts, crew):
@@ -276,12 +282,15 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
     return engine.Result(path, "", summary, found, look=_nothing_to_compare(tabs) if len(spans) < 2 else [])
 
 
-def _nothing_to_compare(tabs: Sequence[str]) -> List[str]:
-    """What a run with one part says of the chosen tabs that compare parts: left out, or for the trains empty (the
-    crew's Crew turn splits tab needs no split)."""
+def _comparing(tabs: Sequence[str]) -> str:
+    """The chosen tabs that compare parts, so are left out of a report with one part: 'Calendar and Service groups',
+    '' for none (the crew's Crew turn splits tab needs no split)."""
     from cwn_compare.stock_state import SPLIT_TABS
     asked = [SPLIT_TABS[k] for k in SPLIT_TABS if k in tabs and k != "crew"]
-    if not asked:
-        return []
-    said = ", ".join(asked[:-1]) + " and " + asked[-1] if len(asked) > 1 else asked[0]
-    return [f"The XML has no date splits, so there is nothing to show on {said}."]
+    return ", ".join(asked[:-1]) + " and " + asked[-1] if len(asked) > 1 else "".join(asked)
+
+
+def _nothing_to_compare(tabs: Sequence[str]) -> List[str]:
+    """What a run with one part says of them in the window."""
+    said = _comparing(tabs)
+    return [f"The XML has no date splits, so there is nothing to show on {said}."] if said else []

@@ -16,12 +16,19 @@ from rstools.plainerror import because
 DEFAULT_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "berth_locations_default.csv")
 USER_NAME = "berth_locations.csv"
 ANY = "*"
+_PLAT_NUMBER = re.compile(r"\b(plat(?:form)?)(?=\d)")
+
+
+def one_name(text: str) -> str:
+    """A name in small letters with a platform's number apart from its word: 'plat1' is 'plat 1' (5.0.36: the built-in
+    layout's Bognor said 'Plat1' before, as charts, saved layouts and saved notes made from it still do)."""
+    return _PLAT_NUMBER.sub(r"\1 ", text)
 
 
 def norm(text) -> str:
     """Sheet names and berth labels compared loosely: case, spaces, '_' and '.' do not matter
-    ('St. Leonards' = 'St Leonards', 'East_Grinstead' = 'East Grinstead')."""
-    return " ".join(str(text or "").replace("_", " ").replace(".", " ").split()).casefold()
+    ('St. Leonards' = 'St Leonards', 'East_Grinstead' = 'East Grinstead'), nor the space in 'Plat 1' (one_name)."""
+    return one_name(" ".join(str(text or "").replace("_", " ").replace(".", " ").split()).casefold())
 
 
 @dataclass

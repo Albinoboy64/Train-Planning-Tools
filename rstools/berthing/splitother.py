@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from rstools import trainchange as TC
 
-from .layout import CALENDAR
+from .layout import CALENDAR, NO_COLOUR
 from .splitcrew import Parts
 
 ACTIVITY_NAMES = {"CET": "CET", "WASH": "Wash", "FUEL": "Fuel", "STABLD": "Stable", "ATTACH": "Attach",
@@ -113,9 +113,21 @@ def group_rows(p: Parts) -> List[list]:
     return out
 
 
+def left_out_line(spans) -> str:
+    """The Calendar key's line for the dates in no part, those between two parts ('' when there are none): the short
+    weeks a chart leaves out (5.0.36, the owner's words)."""
+    day = datetime.timedelta(days=1)
+    gaps = [(a.end + day, b.start - day) for a, b in zip(spans, spans[1:]) if b.start - a.end > day]
+    if not gaps:
+        return ""
+    said = ", ".join(f"{a:%d/%m/%y}" + (f" to {b:%d/%m/%y}" if b != a else "") for a, b in gaps)
+    return f"{NO_COLOUR} {'a short week' if len(gaps) == 1 else 'short weeks'} left out ({said})"
+
+
 def calendar(wb, spans, main, first: datetime.date, last: datetime.date, colours: Dict[str, str],
              index: Optional[int] = None) -> None:
-    """The Calendar tab: a row for each week (Monday first), each date filled in its part's colour, and a key.
+    """The Calendar tab: a row for each week (Monday first), each date filled in its part's colour, and a key, which
+    also says which dates have no colour (left_out_line).
     `index`: where the tab goes (None: last). Used by the date splits report, the berthing chart (after its cover)
     and the split CWN (4.37.31)."""
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -148,6 +160,9 @@ def calendar(wb, spans, main, first: datetime.date, last: datetime.date, colours
         row += 1
         ws.cell(row, 1).fill = fills[s.dates()]
         ws.cell(row, 2, s.label() + (" (main part)" if s == main else ""))
+    left = left_out_line(spans)
+    if left:
+        ws.cell(row + 1, 2, left)
     ws.freeze_panes = "B4"
     ws.sheet_view.showGridLines = False
     print_setup(ws, 3)

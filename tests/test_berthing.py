@@ -1773,6 +1773,21 @@ def test_audit5_saving_each_part_finds_them_with_the_chart_chosen_as_its_layout(
     assert "Lovers Walk" not in [s.name for s in seen[0].sheets] and len(seen[0].sheets) < 5
 
 
+def test_the_splits_reports_parts_tab_prints_one_a3_page_wide():
+    """Its columns came to 429 characters, two A3 pages across at 60%; the text wraps in the narrower ones."""
+    from rstools.berthing import splitcheck
+    from rstools.timetable.xlstyle import A3_WIDE, add_sheet, new_workbook
+    words = "Diagram SL101 works 1A05 in place of 1A03, " * 6
+    row = [words if h in ("What changes", "Area", "Service groups") else "x" for h in splitcheck.PART_HEADERS]
+    ws = add_sheet(new_workbook(), "Parts", ["Part"] + splitcheck.PART_HEADERS, [["Leaf fall"] + row],
+                   [24] + splitcheck.PART_WIDTHS)
+    assert len(splitcheck.PART_WIDTHS) == len(splitcheck.PART_HEADERS)
+    assert 24 + sum(splitcheck.PART_WIDTHS) <= A3_WIDE                                # a named part's column too
+    assert ws.page_setup.paperSize == 8 and ws.page_setup.fitToWidth == 1 and ws.sheet_properties.pageSetUpPr.fitToPage
+    assert all(c.alignment.wrap_text for c in ws[2]) and ws["K2"].value == words
+    assert ws.row_dimensions[2].height is None                        # no fixed height, so Excel shows every line
+
+
 def test_audit5_an_xml_with_no_dates_makes_a_splits_report_with_its_crew_tab(tmp_path):
     from rstools.berthing import splitcheck
     path = tmp_path / "p.xml"

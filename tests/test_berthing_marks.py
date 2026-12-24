@@ -257,7 +257,7 @@ def test_a_rounds_colour_key_names_the_round_and_earlier_ones(data):
     same = engine.add_round(second.chart, [_plan(data / "late.xml", "02:10:00")],
                             [_plan(data / "late.xml", "02:10:00")],
                             "FFFF00", str(data), "same", "Proof 4", colour_key=True)
-    assert ("Changed in an earlier round", GREEN, "") in _key(same.chart, "Brighton")   # (Proof 3's, carried)
+    assert ("Changed in Proof 3", GREEN, "") in _key(same.chart, "Brighton")   # (carried, with its own words)
     # the key is beside the grid, not on it: the chart reads back the same with it as without
     plain = engine.add_round(second.chart, [_plan(data / "late.xml", "02:10:00")],
                              [_plan(data / "later.xml", "02:20:00")], "FFFF00", str(data), "plain", "Proof 4")

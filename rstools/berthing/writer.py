@@ -13,9 +13,9 @@ from rstools.clock import clock as _hhmm
 from dataclasses import dataclass, field
 
 from .chart import FLAG_FILL, STP_FILL, fix_text
-from .layout import (APP_NAME, COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, NOTE_COLOUR, NOTE_MARK,
-                     OTHER_PREFIX, SECTION_HEAD, SECTION_LINE, Block, Cell, CoverRow, DepotSheet, GridSheet, Layout,
-                     text_shade)
+from .layout import (APP_NAME, COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, KEY_LEFT, KEY_TITLE,
+                     NOTE_COLOUR, NOTE_MARK, OTHER_PREFIX, SECTION_HEAD, SECTION_LINE, Block, Cell, CoverRow,
+                     DepotSheet, GridSheet, Layout, text_shade)
 
 FONT = "Arial"
 HEADER_FILL = "FFFF00"
@@ -58,16 +58,17 @@ class Marking:
     earlier: bool = True
 
 
-KEY_TITLE = "Colour key"
-EARLIER = "Changed in an earlier round"     # a highlight carried from the chart a round was added to
+EARLIER = "Changed in an earlier round"     # a highlight carried from the chart a round was added to ...
+THIS_ROUND = "Changed in this round"        # ... that its own key says this of
+UNKNOWN = "Marked before this round"        # ... and one that key does not name
 
 
 def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words: bool = False,
-              earlier: bool = True) -> List[Tuple[str, str, str]]:
+              earlier: bool = True, before: Optional[Dict[str, str]] = None) -> List[Tuple[str, str, str]]:
     """The key's lines for a sheet: each colour its cells show, in the key's order, with what it means (meanings
     that share a colour are joined). Key kinds: 'fill' (what a cell is), 'change' (a highlight this run made: only
-    the cells it marks) and 'text' (a text colour). Any other fill is a highlight the chart already had, from an
-    earlier round."""
+    the cells it marks) and 'text' (a text colour). Any other fill is a highlight the chart already had: it keeps the
+    words of the chart's own key (`before`, a colour -> its words; 5.0.36, the owner)."""
     fills: Set[str] = set()
     changed: Set[str] = set()
     texts: Set[str] = set()
@@ -96,20 +97,28 @@ def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words:
     marks = {c.upper()[-6:] for kind, c, _m in key if kind == "fill"} | {f.upper() for f in NOT_HIGHLIGHTS}
     for fill in sorted((fills | changed) - marks):
         if earlier and (fill in fills or fill not in made):     # a highlight this run did not make: on the chart
-            out.setdefault(("fill", fill), []).append(EARLIER)
+            out.setdefault(("fill", fill), []).append(_said_before(fill, before))
+    for fill in sorted(shaded - made) if earlier else ():       # (one shown as its changed words)
+        out.setdefault(("words", fill), []).append(_said_before(fill, before))
     out = {k: m for k, m in out.items() if m}
     # a fill only cells a unit has left show (with only the changed words marked, they keep their fill) says so
     left = {(c.fill or "").upper()[-6:] for c in cells if c.vacated} - {
         (c.fill or "").upper()[-6:] for c in cells if not c.vacated}
     # ('words': a highlight shown as its changed words in bold, in the darker shade of its colour)
     return [("text", text_shade(c).upper(), "; ".join(m)) if k == "words" else
-            (k, c, "; ".join(m) + (" – a cell a unit has left" if k == "fill" and c in left else ""))
+            (k, c, "; ".join(m) + (KEY_LEFT if k == "fill" and c in left else ""))
             for (k, c), m in out.items()]
 
 
-def _colour_key(ws, cells: Sequence[Cell], mark: Marking, column: int):
-    """The sheet's colour key in `column` from row 1: each line a cell in its colour (filled, or its text in it)."""
-    lines = key_lines(cells, mark.key or (), mark.words, mark.earlier)
+def _said_before(fill: str, before: Optional[Dict[str, str]]) -> str:
+    """What a highlight the chart already had means: its own key's words, where it had one that names the colour."""
+    return (before or {}).get(fill, UNKNOWN).replace(THIS_ROUND, EARLIER)
+
+
+def _colour_key(ws, cells: Sequence[Cell], mark: Marking, column: int, before: Dict[str, str]):
+    """The sheet's colour key in `column` from row 1: each line a cell in its colour (filled, or its text in it).
+    `before`: the words of the key it had (GridSheet.key)."""
+    lines = key_lines(cells, mark.key or (), mark.words, mark.earlier, before)
     if not lines:
         return
     from openpyxl.styles import Alignment
@@ -259,7 +268,7 @@ def _write(layout: Layout, path: str, cover: Callable[[str], str], legend: Seque
             shown = [c for blk in sheet.blocks for row in blk.units.values() for c in row if c is not None]
         if mark is not None and mark.key is not None:
             # (column T on a location sheet: one clear of the day columns, before the summary's hidden helpers in U)
-            _colour_key(ws, shown, mark, 18 if isinstance(sheet, DepotSheet) else 20)
+            _colour_key(ws, shown, mark, 18 if isinstance(sheet, DepotSheet) else 20, sheet.key)
         if sheet.hidden:
             ws.sheet_state = "hidden"
         if sheet.tab:
@@ -612,7 +621,7 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
     ws.freeze_panes = f"C{hdr + 1}"
     ws.print_title_rows = f"{hdr}:{hdr}"
     ws.print_area = f"A1:{get_column_letter(_last())}{max(r, hdr)}"
-    _print(ws, bool(sheet.heads))
+    _print(ws, len(sheet.heads) // 2, 2)
     if rows.berths:
         rows.first, rows.last = rows.berths[0].first, rows.berths[-1].last
     return rows
@@ -813,16 +822,31 @@ def _depot(ws, sheet: DepotSheet, mark: Optional[Marking] = None):
     for c in range(1, width + 1):
         ws.column_dimensions[get_column_letter(c)].width = 11
     ws.freeze_panes = None
-    _print(ws, bool(sheet.heads))
+    _print(ws, len(sheet.heads) - 1 if sheet.heads else 0, 1)
 
 
-def _print(ws, dated: bool = False):
+ONE_PAGE_NIGHTS, PAGE_NIGHTS = 10, 7    # a dated chart's nights on one page, and on each page of a longer one
+
+
+def _print(ws, nights: int = 0, before: int = 2):
     """The shared page set-up (rstools.timetable.xlstyle.print_setup: A3 for a wide chart, page numbers), with the
-    chart's own gridlines and narrower margins. `dated`: a dated chart's sheet, one page wide however many nights it
-    has (its weekly sheets are the ones to read on paper)."""
+    chart's own gridlines and narrower margins. `nights`: a dated chart's (0: the standard week). Up to
+    ONE_PAGE_NIGHTS are one page wide; a longer chart (5.0.36, the owner) is printed at 60%, PAGE_NIGHTS to a page,
+    with the siding and capacity columns on each. `before`: the columns before the first page's nights (a depot sheet
+    has no sidings: its first day's FINISH, so no day's heading is cut by a page's edge)."""
+    from openpyxl.worksheet.pagebreak import Break
+    from openpyxl.worksheet.properties import PageSetupProperties
+
     from rstools.timetable.xlstyle import print_setup
-    print_setup(ws, 0, gridlines=ws.sheet_view.showGridLines is not False, key_cols=2,
-                one_wide=dated)
+    print_setup(ws, 0, gridlines=ws.sheet_view.showGridLines is not False, key_cols=2, one_wide=nights > 0)
+    if nights > ONE_PAGE_NIGHTS:
+        ws.page_setup.fitToWidth = ws.page_setup.fitToHeight = None
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=False)
+        ws.page_setup.scale, ws.page_setup.paperSize = 60, ws.PAPERSIZE_A3
+        if before == 2:
+            ws.print_title_cols = "A:B"
+        for n in range(PAGE_NIGHTS, nights, PAGE_NIGHTS):
+            ws.col_breaks.append(Break(id=before + 2 * n))
     ws.page_margins.left = ws.page_margins.right = 0.4
     ws.page_margins.top = ws.page_margins.bottom = 0.5
 

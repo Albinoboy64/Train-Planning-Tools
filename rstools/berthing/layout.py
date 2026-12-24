@@ -42,6 +42,9 @@ DATED_COLUMN = re.compile(r"^(MON|TUE|WED|THUR|FRI|SAT|SUN) (\d\d)/(\d\d) (FINIS
 _DEPOT_DAY = re.compile(r"^(MON|TUE|WED|THUR|FRI|SAT|SUN) (\d\d)/(\d\d)$")                  # ... on a depot sheet
 SPLIT_NOTE = re.compile(r"Date splits: .*\bso each has its base tab\b")     # the Notes line of a chart split by date
 CALENDAR = "Every date of the timetable, filled in its part's colour"       # a Calendar tab's first line
+KEY_TITLE = "Colour key"                # the heading of a sheet's colour key (writer._colour_key)
+KEY_LEFT = " \u2013 a cell a unit has left"      # said after a key's line for a colour only such cells show
+NO_COLOUR = "No colour:"                # how its key's line for the dates in no part starts (splitother.left_out_line)
 _DEPOT_TITLE = re.compile(r"^\s*\d{1,2}\s+\d{3}(?:/\d)?\s*$")
 
 
@@ -222,6 +225,7 @@ class GridSheet:
     was_red: bool = False               # (5.0.36) read back: its tab was red, with a unit to check
     # (5.0.36) read back: the cells its part of a date split has left ('berth, COLUMN: note', as the Notes list them)
     part_left: Set[str] = field(default_factory=set)
+    key: Dict[str, str] = field(default_factory=dict)       # (5.0.36) read back: its colour key, 'RRGGBB' -> its words
 
 
 @dataclass
@@ -243,6 +247,7 @@ class DepotSheet:
     first_col: int = 0                                 # as GridSheet's, on a dated chart read back
     week_of: str = ""
     was_red: bool = False                              # as GridSheet's
+    key: Dict[str, str] = field(default_factory=dict)  # as GridSheet's
 
 
 Sheet = Union[GridSheet, DepotSheet]
@@ -417,6 +422,7 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
         for ws in wb.worksheets:
             sheet = _read_sheet(ws, locations, bases.get(ws.title, ""))
             if sheet is not None:
+                sheet.key = _key_words(ws)
                 out.sheets.append(sheet)
             elif not out.cover and not out.sheets:
                 out.cover_name, out.cover = ws.title.strip() or "Cover", _read_cover(ws)
@@ -468,6 +474,25 @@ def _split_bases(wb) -> Dict[str, str]:
     return out
 
 
+def _key_words(ws) -> Dict[str, str]:
+    """What each highlight colour means on a sheet, from its colour key ({} for none): filled lines, then the lines of
+    a highlight shown as its changed words, by the colour their shade came from."""
+    col = next((c for c in range(17, min(ws.max_column, 40) + 1) if _text(ws.cell(1, c).value) == KEY_TITLE), 0)
+    if not col:
+        return {}
+    out: Dict[str, str] = {}
+    shades: Dict[str, str] = {}
+    r = 2
+    while words := _text(ws.cell(r, col).value).removesuffix(KEY_LEFT):
+        cell = ws.cell(r, col)
+        if cell.fill.fill_type == "solid":
+            out.setdefault(_rgb(cell.fill.fgColor), words)
+        elif _rgb(cell.font.color):
+            shades.setdefault(shade_fill(_rgb(cell.font.color)), words)
+        r += 1
+    return {**shades, **out}
+
+
 def _calendar_colours(ws) -> Dict[str, str]:
     """A Calendar tab's key: each part's name or dates and its colour."""
     out: Dict[str, str] = {}
@@ -475,7 +500,7 @@ def _calendar_colours(ws) -> Dict[str, str]:
         if _text(ws.cell(r, 1).value) == "Key":
             break
         label, fill = _text(ws.cell(r, 2).value), _rgb(ws.cell(r, 1).fill.fgColor)
-        if label and fill:
+        if label and fill and not label.startswith(NO_COLOUR):
             out[label.removesuffix(" (main part)")] = fill
     return out
 

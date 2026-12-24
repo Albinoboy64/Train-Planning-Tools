@@ -29,7 +29,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 from rstools.plainerror import because
 
 NO_ATTACH, OVER, BLOCKED, NO_700 = "no_attach", "over", "blocked", "no_700"
@@ -39,6 +39,7 @@ FORMATION = "formation"
 # where CET and washing can be done (not rules a unit breaks): a CET road, a place with a carriage washer, and a
 # place whose CET is done on the way into its sidings in a set time
 CET_ROAD, WASH_AT, CET_AT = "cet_road", "wash_at", "cet_at"
+CHART_SOURCE = "Chart: "                # how the source of a rule read from the chart's layout starts
 FACILITY_KINDS = (CET_ROAD, WASH_AT, CET_AT)
 # from the crew diagram compendium's lists (rstools.crew.compendium, 4.37.27): a class not allowed on a running
 # line it berths on, and three notes for planners (not rules broken): full berth locations, trains prepped by depot
@@ -237,7 +238,7 @@ def from_layout(layout) -> List[Rule]:
             said = [n for _k, n in sorted(b.notes.items())] + [
                 (t, "") for _k, t in sorted(b.data_notes.items()) if len(t) > LONG_DATA_NOTE]
             notes = " ".join(" ".join(n) for n in said)
-            src = f"Chart: {sh.name}, {b.label}"
+            src = f"{CHART_SOURCE}{sh.name}, {b.label}"
             n = _first_cars(b.capacity or "")
             if n:
                 out.append(Rule("cars", sh.name, b.label, n, source=src, text=f"Capacity {b.capacity}",
@@ -294,7 +295,7 @@ def _shared_capacity(rules: List[Rule]) -> List[Rule]:
             done.add(k)
             out.append(dataclasses.replace(
                 r, road=" and ".join(x.road for x in shared), cars=sum(x.cars for x in shared),
-                source=f"Chart: {r.place}, " + " and ".join(x.road for x in shared),
+                source=f"{CHART_SOURCE}{r.place}, " + " and ".join(x.road for x in shared),
                 text=f"Capacity {sum(x.cars for x in shared)} together ("
                      + ", ".join(f"{x.road} {x.cars}" for x in shared) + ")"))
     return out
@@ -993,6 +994,39 @@ def _at_once(links: Sequence, total: Callable[[Sequence], int]) -> Dict[Tuple[st
     return out
 
 
+def _over_full(placed: Sequence[Placed], links: Sequence, cars_of: Callable[[str], Optional[int]]
+               ) -> Iterator[Tuple[str, str, Rule, Dict[int, Tuple]]]:
+    """Each road with more cars on it at once than it holds: (TIPLOC, road, the rule with its cars, {night: (cars, the
+    units there then, all)}), in order. (17 Dec 2026, the owner: 'over capacity' where there is room) The cars are
+    those there at one time, from each unit's arrival and departure: a unit that leaves before another comes is not
+    counted with it."""
+    most: Dict[Tuple[str, str], Rule] = {}
+    for p in placed:
+        for k in p.roads if p.rule.what == "cars" else ():
+            if k not in most or p.rule.cars < most[k].cars:
+                most[k] = p.rule
+    for (loc, rd), nights in sorted(_at_once(links, lambda us: sum(cars_of(u.fleet) or 0 for u in us)).items()):
+        rule = most.get((loc, rd))
+        over = {night: got for night, got in nights.items() if got[0] > rule.cars} if rule is not None else {}
+        if rule is not None and over:
+            yield loc, rd, rule, over
+
+
+def _night_runs(nights: Iterable[int]) -> str:
+    """Weekday nights in words, three or more in a row as one: 'Monday to Sunday nights', 'Tuesday night'."""
+    from rstools.days import DAY_NAMES
+    runs: List[List[int]] = []
+    for n in sorted(set(nights)):
+        if runs and n == runs[-1][-1] + 1:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    said = [t for r in runs for t in ([f"{DAY_NAMES[r[0]]} to {DAY_NAMES[r[-1]]}"] if len(r) > 2 else
+                                      [DAY_NAMES[n] for n in r])]
+    return (", ".join(said[:-1]) + " and " + said[-1] if len(said) > 1 else said[0]) + " night" + \
+        ("s" if sum(map(len, runs)) > 1 else "")
+
+
 def _formations(units: Sequence, cars_of: Callable[[str], Optional[int]]) -> List[int]:
     """The cars of each formation among a night's units at a berth: those one train brought in together."""
     by_train: Dict[Tuple[int, str], int] = defaultdict(int)
@@ -1013,7 +1047,6 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
     from rstools.days import DAY_NAMES
     from .activities import Missing, _day_words, _units
     banned: Dict[Tuple[str, str], Rule] = {}
-    most: Dict[Tuple[str, str], Rule] = {}
     no700: Dict[Tuple[str, str], Rule] = {}
     notes: Dict[str, Dict[Tuple[str, str], Rule]] = defaultdict(dict)       # CLASS_ONLY and the NOTE_KINDS
     blocking: List[Placed] = []
@@ -1023,8 +1056,6 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
         for k in p.roads:
             if p.rule.what == NO_ATTACH:
                 banned.setdefault(k, p.rule)
-            elif p.rule.what == "cars" and (k not in most or p.rule.cars < most[k].cars):
-                most[k] = p.rule
             elif p.rule.what == NO_700:
                 no700.setdefault(k, p.rule)
             elif p.rule.what in (CLASS_ONLY,) + NOTE_KINDS:
@@ -1092,16 +1123,7 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
         names = [DAY_NAMES[n] for n in sorted(set(nights))]
         return (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]) + " night" + \
             ("s" if len(names) > 1 else "")
-    # (17 Dec 2026, the owner: 'over capacity' where there is room) the cars on a road at once, from each unit's
-    # arrival and departure: a unit that leaves before another comes is not counted with it
-    by_road = _at_once(links, total)
-    for (loc, rd), nights in sorted(by_road.items()):
-        rule = most.get((loc, rd))
-        if rule is None:
-            continue
-        over = {night: got for night, got in nights.items() if got[0] > rule.cars}
-        if not over:
-            continue
+    for loc, rd, rule, over in _over_full(placed, links, cars_of):
         what = ("Stabling is not allowed here" if rule.cars == 0 else
                 f"It holds {rule.cars} cars and has up to {max(got[0] for got in over.values())} on "
                 f"{night_words(over)}")
@@ -1170,6 +1192,13 @@ def summary(parts: Sequence[Tuple[str, list]]) -> str:
                                        "sheet)." if noted else "") if x)
 
 
+def over_line(rule: Rule, cars: Iterable[int], nights: str) -> str:
+    """'Hove Yard, Siding 3: holds 12 cars, has 20 on Monday to Sunday nights.'"""
+    most = sorted(set(cars))
+    return (f"{rule.place}, {rule.road}: holds {rule.cars} cars, has {'up to ' if len(most) > 1 else ''}{most[-1]} on "
+            f"{nights}.")
+
+
 class Checker:
     """The rules of one run, placed on the XML(s)' roads, ready to check each part of the timetable."""
 
@@ -1185,6 +1214,21 @@ class Checker:
 
     def check(self, best: Dict, links: Sequence, road) -> list:
         return check(self.placed, best, links, road, self.cars_of)
+
+    def over(self, links: Sequence) -> Dict[Rule, Dict[int, int]]:
+        """The chart's berths with more cars than they hold: each one's rule (its place and road are the sheet and the
+        berth) -> {night: the most cars there at once}."""
+        out: Dict[Rule, Dict[int, int]] = {}
+        for _loc, _rd, rule, nights in _over_full(self.placed, links, self.cars_of):
+            if rule.source.startswith(CHART_SOURCE):
+                got = out.setdefault(rule, {})
+                for night, (cars, *_units) in nights.items():
+                    got[night] = max(got.get(night, 0), cars)
+        return out
+
+    def over_lines(self, links: Sequence) -> List[str]:
+        """The Notes lines for them on a chart whose berthing rules are not checked (5.0.36, the owner's words)."""
+        return [over_line(rule, cars.values(), _night_runs(cars)) for rule, cars in self.over(links).items()]
 
     def for_parts(self, xmls, parts: Sequence[Tuple[str, Any, Any]]) -> List[Tuple[str, list]]:
         """Each part's broken rules ((label, keep, worked) as rstools.berthing.activities.for_parts takes them)."""

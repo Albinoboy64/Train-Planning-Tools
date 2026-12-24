@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import datetime
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
@@ -151,13 +152,15 @@ def dated(f: Fill, original: Sequence[str], updated: Sequence[str]):
 @dataclass
 class _Parts:
     """The parts of a split chart: every part its tabs name, in date order, the main one, the parts each sheet of the
-    chart shows (its own first), whether the original XML has the same parts (or only cuts them further, where the
-    berthing is the same), and whether they are its parts with the short weeks shown."""
+    chart shows (its own first), whether the original XML's splits fit them (every one of its parts' dates is the
+    chart's, or cut further by one of the two), whether they are its parts with the short weeks shown, and the first
+    days of the original XML's own parts."""
     spans: List[Any]
     main: Any
     shown: List[List[Any]]
     same: bool
     short_weeks: bool = False
+    original: Set[datetime.date] = dataclasses.field(default_factory=set)
 
 
 def _parts(chart: Layout, seen) -> _Parts:
@@ -171,13 +174,14 @@ def _parts(chart: Layout, seen) -> _Parts:
     weeks = {runs.own.dates(): runs.week for runs in tabs if runs.week is not None}
     spans = sorted(named.values(), key=lambda s: s.start)
     found = _same_parts(spans, weeks, seen)
+    theirs = E.shown_parts(seen)[0]
     cuts: Dict[str, List[Any]] = {}
     if found is not None:
         spans = [s.named(named[s.dates()].name) if s.dates() in named else s for s in found]
     else:                                       # (the week the tab says it shows, whatever the XML's parts are)
-        theirs = E.shown_parts(seen)[0]
         cuts = _cuts(spans, theirs)
-        if not _only_cut(spans, theirs) or any(
+        # (none of the chart's splits in it: most likely the XML of another timetable)
+        if not _fits(spans, theirs) or not _firsts(spans) & _firsts(theirs) or any(
                 len(c) == 1 and d in weeks and E.week_of(c[0]) != weeks[d] for d, c in cuts.items()):
             cuts = {}
         spans = [cuts[s.dates()][0].named(s.name) if len(cuts.get(s.dates(), ())) == 1 else s for s in spans]
@@ -198,8 +202,8 @@ def _parts(chart: Layout, seen) -> _Parts:
         if runs and own == main:                # (before 4.37.25 a part that is as the main one is was not named)
             parts += [s for s in spans if s.dates() not in said[norm(place_name(sh))]]
         shown.append([own] + [s for s in parts if s != own])
-    short = found is not None and {s.dates() for s in found} != {s.dates() for s in E.shown_parts(seen)[0]}
-    return _Parts(spans, main, shown, found is not None or bool(cuts), short)
+    short = found is not None and {s.dates() for s in found} != {s.dates() for s in theirs}
+    return _Parts(spans, main, shown, found is not None or bool(cuts), short, _firsts(found or theirs))
 
 
 def _same_parts(spans, weeks: Dict[str, Any], seen) -> Optional[list]:
@@ -217,24 +221,58 @@ def _same_parts(spans, weeks: Dict[str, Any], seen) -> Optional[list]:
     return None
 
 
-# ---------------------------------------------------- a split the chart does not have (5.0.36)
+# ---------------------------------------------------- a split the chart does not have, or whose date moved (5.0.36)
+def _firsts(spans) -> Set[datetime.date]:
+    """The first day of every part but the first: the dates the timetable splits on."""
+    return {s.start for s in sorted(spans, key=lambda s: s.start)[1:]}
+
+
+def _clip(span, part):
+    """An XML's part within one of the chart's: itself when it is all inside, else the dates of it that are (with the
+    dates whose diagrams it shows, Span.core, where those are there too)."""
+    start, end = max(span.start, part.start), min(span.end, part.end)
+    if (start, end) == (span.start, span.end):
+        return span
+    core = span.core
+    if core is not None:
+        a, b = max(core.start, start), min(core.end, end)
+        core = dataclasses.replace(core, start=a, end=b) if a <= b else None
+    return dataclasses.replace(span, start=start, end=end, core=core, name="", days=0, kind="")
+
+
 def _cuts(spans, found) -> Dict[str, List[Any]]:
-    """The parts of an XML (`found`) each of the chart's parts is made of, by the chart's part's dates: only a part
-    whose own first and last day both still start and end one, with nothing between them left out. A part the XML
-    moves or no longer has is not there (nor are the parts beside it), so it is never half taken over."""
+    """The parts of an XML (`found`) each of the chart's parts is made of, by the chart's part's dates, each with only
+    the dates inside it: a split the XML moves later cuts the part it was the start of, one it moves earlier the part
+    before. A part with dates in none of them (a short week left out, say) is not there."""
     out: Dict[str, List[Any]] = {}
     for part in spans:
-        inside = sorted((s for s in found if part.start <= s.start and s.end <= part.end), key=lambda s: s.start)
+        inside = [_clip(s, part) for s in sorted(found, key=lambda s: s.start)
+                  if s.start <= part.end and part.start <= s.end]
         if inside and inside[0].start == part.start and inside[-1].end == part.end and all(
                 (b.start - a.end).days == 1 for a, b in zip(inside, inside[1:])):
             out[part.dates()] = inside
     return out
 
 
-def _only_cut(spans, found) -> bool:
-    """Whether an XML's parts are the chart's, or the chart's cut further: none moved, gone or outside them."""
-    cuts = _cuts(spans, found)
-    return len(cuts) == len(spans) and sum(map(len, cuts.values())) == len(found)
+def _fits(spans, found) -> bool:
+    """Whether an XML's parts have every date of the chart's parts, and no other."""
+    return len(_cuts(spans, found)) == len(spans) and found[0].start >= spans[0].start and \
+        found[-1].end <= spans[-1].end
+
+
+def _gone(chart: Set[datetime.date], original: Set[datetime.date], updated: Set[datetime.date]) -> List[datetime.date]:
+    """The chart's splits that the original XML has and the updated one no longer does, but for one that moved: whose
+    place a split new to the updated XML takes, with no other between the two."""
+    every, new = sorted(chart | updated), updated - chart
+    out = []
+    for day in sorted(chart & original - updated):
+        i = every.index(day)
+        beside = {*every[max(i - 1, 0):i], *every[i + 1:i + 2]} & new
+        if beside:
+            new = new - {min(beside, key=lambda d: abs(d - day))}       # (each stands for one split only)
+        else:
+            out.append(day)
+    return out
 
 
 def _cut(p: _Parts, cuts: Dict[str, List[Any]]) -> _Parts:
@@ -299,7 +337,8 @@ def _put_cuts(chart: Layout, was: _Parts, p: _Parts, cuts: Dict[str, List[Any]])
 def split(f: Fill, original: Sequence[str], updated: Sequence[str]):
     """Both sides of a round on a chart split by date, each tab filled from its own part's diagrams: (updated xmls,
     before, after, warnings). A part the changes make differ at a location where it had no tab of its own is given
-    one, on both sides, so its changes are the only ones marked there."""
+    one, on both sides, so its changes are the only ones marked there; so are the dates of a split that is new or has
+    moved, and the tab that showed them keeps only the others (5.0.36, the owner)."""
     from . import engine as E
     chart = f.chart
     empty, where = _by_place(chart)
@@ -324,7 +363,7 @@ def split(f: Fill, original: Sequence[str], updated: Sequence[str]):
             if len(c) > 1 and all(_has(x, s) for x in (was, seen) for s in c)}
     after: Optional[Dict[Any, Layout]] = None
     warnings: List[str] = []
-    if cuts:                                    # (a new split: kept only where it changes the berthing)
+    if cuts:                                    # (a new or moved split: kept only where it changes the berthing)
         after, warnings = _fill_parts(f, _cut(asked, cuts), empty, updated, new, f.next_day, extra, 0.2)
         matter = _matter(cuts, after)
         p = _cut(asked, matter)
@@ -337,12 +376,14 @@ def split(f: Fill, original: Sequence[str], updated: Sequence[str]):
     pieces = {s.dates(): c[0] for c in cuts.values() for s in c[1:]}
     warnings += _new_tabs(chart, p, where, before, after, pieces, colours)
     now, _hidden = E.shown_parts(seen)
-    if _same_parts(p.spans, {}, seen) is None and not _only_cut(p.spans, found):
+    has = _firsts(asked.spans)
+    if _same_parts(p.spans, {}, seen) is None and (not _fits(asked.spans, found)
+                                                   or _gone(has, asked.original if p.same else has, _firsts(found))):
         warnings.append(f"The updated timetable's date splits are not the chart's: it has {plural(len(now), 'part')} ("
                         + ", ".join(s.dates() for s in now) + f") and the chart's tabs {len(p.spans)} ("
                         + ", ".join(s.dates() for s in p.spans) + "). Each tab still shows the dates on it, so a "
                         "change in other weeks may not be on the chart. Make a new chart to split it by the new dates.")
-    elif not p.same:
+    elif not p.same or asked.original - has - _firsts(found) and has - asked.original:
         warnings.append("The original timetable's date splits are not the chart's, so each tab was filled for the week "
                         "on its Runs line. Check the original XML is the one the chart was made from.")
     warnings += E.split_flags(new, now)

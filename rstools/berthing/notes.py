@@ -20,6 +20,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from .auto import _TIPLOC
 from .layout import Block, GridSheet, Layout, split_line
+from .mapping import one_name
 
 FILE_NAME = "berth_notes.json"
 SPLIT = " | "                                   # a note row with text in both columns A and B
@@ -46,7 +47,13 @@ def key(sheet: str, label: str, operator: str = "SNGX") -> str:
 
 
 def _norm(k: str) -> str:
-    return " ".join(k.split()).casefold()
+    return one_name(" ".join(k.split()).casefold())
+
+
+def saved_key(saved: Dict[str, dict], k: str) -> str:
+    """The key a berth's notes are saved under: `k`, or another spelling of it already there ('Bognor|Plat1' for
+    'Bognor|Plat 1')."""
+    return k if k in saved else next((x for x in saved if _norm(x) == _norm(k)), k)
 
 
 # --------------------------------------------------------------------------- timetables

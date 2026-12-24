@@ -1650,17 +1650,100 @@ def test_a_new_split_that_changes_nothing_shown_adds_nothing(plan):
     assert lime(r.chart) == {"Hove Yard 16.10-11.12": {"4 377 23+20"}, "Brighton 16.10-11.12": {"4 377 22+50"}}
 
 
-@pytest.mark.parametrize("ends, starts", [("2027-09-22", "2027-09-23"), ("2027-11-15", "2027-11-16")])
-def test_a_moved_split_is_not_taken_over(plan, ends, starts):
-    """A split whose date moves keeps the chart's tabs and dates and says so, even beside a new split."""
+def split_on(ends, starts):
+    """split_plan with its split on another date."""
+    return split_plan().replace("2027-09-15", ends).replace("2027-09-16", starts)
+
+
+@pytest.mark.parametrize("kw", [{}, {"calendar": True}, {"split_names": {"16/09/27 to 11/12/27": "Autumn"}}])
+def test_a_split_moved_later_gives_its_new_dates_their_own_tab(plan, kw):
+    """The autumn now starts a week later: its new dates have a tab, and the old one keeps the week it still covers,
+    marked as it now runs as the summer does."""
     old, new = plan / "split.xml", plan / "moved.xml"
     old.write_text(split_plan())
-    for text in (split_plan(), cut_plan(cut="2027-11-20")):
-        new.write_text(text.replace("2027-09-15", ends).replace("2027-09-16", starts))
-        chart = engine.generate([str(old)], out_dir=str(plan), split_dates=True).chart
-        r = engine.add_round(chart, [str(old)], [str(new)], "FF92D050", str(plan), "round")
-        assert runs_of(r.chart) == runs_of(chart)
-        assert any(w.startswith("The updated timetable's date splits are not the chart's") for w in r.warnings)
+    new.write_text(split_on("2027-09-29", "2027-09-30"))
+    chart = engine.generate([str(old)], out_dir=str(plan), split_dates=True, **kw).chart
+    r = engine.add_round(chart, [str(old)], [str(new)], "FF92D050", str(plan), "round")
+    first = "Hove Yard Autumn" if "split_names" in kw else "Hove Yard 16.09-29.09"
+    runs = runs_of(r.chart)
+    assert [n for n in runs if n.startswith("Hove")] == ["Hove Yard", first, "Hove Yard 30.09-11.12"]
+    assert runs["Hove Yard"].startswith("Runs 16/05/27 to 15/09/27, week of Fri 21/05/27")
+    assert "16/09/27 to 29/09/27" in runs[first] and "week of Fri 17/09/27 to Sat 25/09/27" in runs[first]
+    assert runs["Hove Yard 30.09-11.12"].startswith("Runs 30/09/27 to 11/12/27, week of Fri 01/10/27")
+    marks = lime(r.chart)
+    assert "4 377 22+30" in marks[first] and not {"Hove Yard", "Hove Yard 30.09-11.12"} & set(marks)
+    shown = {n: {v for (tab, _c), (v, _f, _t) in cells_of(r.chart).items() if tab == n} for n in runs}
+    assert "4 377 23+00" in shown["Hove Yard 30.09-11.12"] and "4 377 23+00" not in shown[first]
+    assert any(w.startswith("Hove Yard 30.09-11.12 is a new tab: with these changes 30/09/27 to 11/12/27 is no longer")
+               for w in r.warnings)
+    assert not any("date splits are not the chart's" in w for w in r.warnings)
+    if kw.get("calendar"):
+        key = [row[1].value for row in openpyxl.load_workbook(r.chart)["Calendar"].iter_rows(max_col=2) if row[1].value]
+        assert {"16/05/27 to 15/09/27 (main part)", "16/09/27 to 29/09/27", "30/09/27 to 11/12/27"} <= set(key)
+    again = engine.add_round(r.chart, [str(new)], [str(new)], "FFFFFF00", str(plan), "again")
+    assert moved_cells(r.chart, again.chart) == set() and runs_of(again.chart) == runs
+    assert not any("date splits are not the chart's" in w for w in again.warnings)
+
+
+@pytest.mark.parametrize("ends, starts, tab", [("2027-08-31", "2027-09-01", "01.09-15.09"),
+                                               ("2027-09-12", "2027-09-13", "13.09-15.09")])
+def test_a_split_moved_earlier_gives_its_new_dates_their_own_tab(plan, ends, starts, tab):
+    """The autumn now starts earlier: the new dates have a tab, and the summer's keeps those before them. (Three days
+    are shown as any part too short for a week is.)"""
+    old, new = plan / "split.xml", plan / "moved.xml"
+    old.write_text(split_plan())
+    new.write_text(split_on(ends, starts))
+    chart = engine.generate([str(old)], out_dir=str(plan), split_dates=True).chart
+    r = engine.add_round(chart, [str(old)], [str(new)], "FF92D050", str(plan), "round")
+    runs = {n: line for n, line in runs_of(r.chart).items() if n.startswith("Hove")}
+    assert set(runs) == {"Hove Yard", f"Hove Yard {tab}", "Hove Yard 16.09-11.12"}
+    assert datetime.date.fromisoformat(ends).strftime("Runs 16/05/27 to %d/%m/%y, ") in runs["Hove Yard"]
+    assert ("shorter than a week" in runs[f"Hove Yard {tab}"]) == (tab == "13.09-15.09")
+    marks = lime(r.chart)
+    assert "4 377 23+00" in marks[f"Hove Yard {tab}"] or tab == "13.09-15.09"
+    assert "Hove Yard" not in marks and "Hove Yard 16.09-11.12" not in marks
+    assert not any("date splits are not the chart's" in w for w in r.warnings)
+    again = engine.add_round(r.chart, [str(new)], [str(new)], "FFFFFF00", str(plan), "again").chart
+    assert moved_cells(r.chart, again) == set()
+
+
+def test_a_split_moved_with_nothing_shown_changed_keeps_the_tabs(plan):
+    """Only the headcode changes at the split, which the chart does not show, and another split makes the tabs."""
+    old, new = plan / "old.xml", plan / "new.xml"
+    old.write_text(cut_plan("23:00:00"))
+    new.write_text(cut_plan("23:00:00", "2027-11-10"))
+    chart = engine.generate([str(old)], out_dir=str(plan), split_dates=True).chart
+    path, given = chart, old
+    for n in range(2):
+        r = engine.add_round(path, [str(given)], [str(new)], "FF92D050", str(plan), f"round{n}")
+        path, given = r.chart, new
+        assert moved_cells(chart, path) == set()
+        assert not any("new tab" in w for w in r.warnings)
+
+
+def test_a_split_that_has_gone_keeps_both_tabs_marked_with_the_warning(plan):
+    old, new = plan / "split.xml", plan / "gone.xml"
+    old.write_text(split_plan())
+    new.write_text(xml([train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+                        train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S3", "")])],
+                       [diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1])],
+                                "BI3 05+00"),
+                        diagram(3, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3])],
+                                "Stabld")], start="2027-05-16", end="2027-12-11"))
+    chart = engine.generate([str(old)], out_dir=str(plan), split_dates=True).chart
+    r = engine.add_round(chart, [str(old)], [str(new)], "FF92D050", str(plan), "round")
+    assert runs_of(r.chart) == runs_of(chart)
+    assert "4 377 22+30" in lime(r.chart)["Hove Yard 16.09-11.12"]
+    assert any(w.startswith("The updated timetable's date splits are not the chart's") for w in r.warnings)
+
+
+def test_a_split_moved_beside_one_that_has_gone_still_warns(plan):
+    from rstools.berthing import rounds
+    d = [datetime.date(2027, m, 1) for m in range(1, 9)]
+    assert rounds._gone({d[2]}, {d[2]}, {d[3]}) == []                       # (moved)
+    assert rounds._gone({d[2], d[5]}, {d[2], d[5]}, {d[3]}) == [d[5]]       # (one moved, one gone)
+    assert rounds._gone({d[2], d[4]}, {d[2], d[4]}, {d[4], d[6]}) == [d[2]]     # (the new one is past another split)
+    assert rounds._gone({d[2], d[3]}, {d[3]}, {d[3]}) == []                 # (gone before this round)
 
 
 # ------------------------------------------------------------- 5.0.36: what a round, a comparison or a week kept
@@ -1790,9 +1873,18 @@ def test_a_report_with_no_date_splits_says_which_tabs_have_nothing_to_show(plan)
     r = splitcheck.check([str(plan / "one.xml")], str(plan), "one", tabs=["trains", "calendar", "crew"])
     assert r.look == ["The XML has no date splits, so there is nothing to show on Train changes and Calendar."]
     assert engine.needs_eye(r)
-    assert not splitcheck.check([str(plan / "one.xml")], str(plan), "two", tabs=["crew"]).look
+
+    def left_out(made):
+        rows = openpyxl.load_workbook(made.chart)["Summary"].iter_rows(values_only=True)
+        return [row[1] for row in rows if row[0] == "Tabs left out"]
+    assert left_out(r) == ["Train changes and Calendar: the timetable has no date splits"]
+    assert not {"Train changes", "Calendar"} & set(openpyxl.load_workbook(r.chart).sheetnames)
+    crew = splitcheck.check([str(plan / "one.xml")], str(plan), "two", tabs=["crew"])
+    assert not crew.look and not left_out(crew)
     (plan / "split.xml").write_text(split_plan())
-    assert not splitcheck.check([str(plan / "split.xml")], str(plan), "three", tabs=["calendar"]).look
+    three = splitcheck.check([str(plan / "split.xml")], str(plan), "three", tabs=["calendar", "trains"])
+    assert not three.look and not left_out(three)
+    assert {"Train changes", "Calendar"} <= set(openpyxl.load_workbook(three.chart).sheetnames)
 
 
 @pytest.mark.parametrize("damage", ["{ not json", '{"sheets": 3}', '{"sheets": [{"kind": "grid"}]}'])
@@ -1812,9 +1904,274 @@ def test_a_saved_location_set_that_cannot_be_read_is_said(plan, damage):
         for r in runs:
             assert any(t.startswith("Your saved SNGX locations could not be read") for t in r.look)
             assert engine.needs_eye(r)
-            assert not any("could not be read" in n for n in notes_of(r.chart))
-        assert not engine.generate([old], runs[0].chart, str(plan)).look          # (laid out from a chart)
+            assert notes_of(r.chart).count("Your saved SNGX berthing locations could not be read, so the built-in ones "
+                                           "were used.") == 1
+        laid = engine.generate([old], runs[0].chart, str(plan))                   # (laid out from a chart)
+        assert not laid.look and not any("could not be read" in n for n in notes_of(laid.chart))
         assert sets.describe("SNGX").startswith("Your saved SNGX locations could not be read")
     finally:
         os.remove(place)
     assert sets.describe("SNGX").startswith("The app's built-in SNGX locations")
+
+
+# ------------------------------------------------------------- 5.0.36: the owner's answers on the outputs
+def key_of(path, tab):
+    """{the words of a tab's colour key: its fill}."""
+    ws = openpyxl.load_workbook(path)[tab]
+    col = next((c for c in (18, 20) if ws.cell(1, c).value == "Colour key"), 0)
+    return {ws.cell(r, col).value: ws.cell(r, col).fill.fgColor.rgb for r in range(2, 20)
+            if col and ws.cell(r, col).value}
+
+
+@pytest.mark.parametrize("words", [False, True])
+def test_an_older_highlight_keeps_its_own_words_in_the_colour_key(plan, words):
+    from rstools.berthing import activities
+    old, new, later = plan / "a.xml", plan / "b.xml", plan / "c.xml"
+    old.write_text(later_plan(arrive="22:45:00"))
+    new.write_text(later_plan(arrive="22:50:00"))
+    later.write_text(later_plan(arrive="22:50:00").replace("06:00:00", "06:10:00").replace("BI8 06+00", "BI8 06+10"))
+    kw = {"colour_key": True, "only_changed": words}
+    chart = engine.generate([str(old)], out_dir=str(plan), split_dates=True, split_colours={},
+                            activity_colours=dict(activities.COLOURS), **kw).chart
+    tab = "Hove Yard 16.09-11.12"
+    was = {w.removesuffix(" \u2013 a cell a unit has left") for w in key_of(chart, tab)}
+    assert "Changed in 16/09/27 to 11/12/27" in was
+    one = engine.add_round(chart, [str(old)], [str(old)], "FF92D050", str(plan), "one", **kw).chart
+    kept = {w.removesuffix(" \u2013 a cell a unit has left") for w in key_of(one, tab)}
+    assert "Changed in 16/09/27 to 11/12/27" in kept and not any("round" in w for w in kept)
+    assert {w for w in was if w.startswith("Missing activity")} <= kept
+    two = engine.add_round(one, [str(old)], [str(new)], "FF92D050", str(plan), "two", **kw).chart
+    assert any(w.startswith("Changed in this round") for w in key_of(two, tab))
+    three = engine.add_round(two, [str(new)], [str(later)], "FFFFFF00", str(plan), "three", issue="Proof 3", **kw).chart
+    said = " / ".join(key_of(three, tab))
+    assert "Changed in an earlier round" in said and "this round" not in said
+    four = engine.add_round(three, [str(later)], [str(later)], "FF00B0F0", str(plan), "four", **kw).chart
+    assert "Changed in Proof 3" in " / ".join(w for t in ("Hove Yard", tab) for w in key_of(four, t))
+
+
+def test_a_highlight_the_chart_has_no_words_for_is_marked_before_this_round(plan):
+    old, new = plan / "a.xml", plan / "b.xml"
+    old.write_text(split_plan())
+    new.write_text(split_plan().replace("22:30:00", "22:40:00"))
+    chart = engine.generate([str(old)], out_dir=str(plan)).chart
+    one = engine.add_round(chart, [str(old)], [str(new)], "FF92D050", str(plan), "one").chart       # (no key)
+    two = engine.add_round(one, [str(new)], [str(new)], "FFFFFF00", str(plan), "two", colour_key=True).chart
+    assert "Marked before this round" in key_of(two, "Hove Yard")
+    assert key_of(two, "Hove Yard")["Marked before this round"] == "FF92D050"
+
+
+def test_a_comparison_says_which_berths_the_newer_chart_does_not_have(plan):
+    (plan / "split.xml").write_text(split_plan())
+    old = engine.generate([str(plan / "split.xml")], out_dir=str(plan), name="old").chart
+    wb = openpyxl.load_workbook(old)
+    ws = wb["Hove Yard"]
+    top = next(r for r in range(1, ws.max_row) if ws.cell(r, 1).value == "Siding 3")
+    end = next((r for r in range(top + 1, ws.max_row) if str(ws.cell(r, 1).value).startswith("Siding ")),
+               ws.max_row + 1)
+    for m in list(ws.merged_cells.ranges):
+        ws.unmerge_cells(str(m))
+    ws.delete_rows(top, end - top)
+    wb.save(plan / "new.xlsx")
+    r = engine.compare_charts(old, str(plan / "new.xlsx"), "FF92D050", str(plan), "compared")
+    rows = list(openpyxl.load_workbook(r.report)["Changes"].iter_rows(min_row=2, values_only=True))
+    n = sum(row[:2] == ("Hove Yard", "Siding 3") for row in rows)
+    line = f"Hove Yard, Siding 3 is not on the newer chart, so its {n} changes are only in the change report."
+    assert n > 1 and r.look == [line] and engine.needs_eye(r)
+    summary = list(openpyxl.load_workbook(r.report)["Summary"].iter_rows(values_only=True))
+    assert any(row[:2] == ("Not on the newer chart", line) for row in summary)
+    same = engine.compare_charts(str(plan / "new.xlsx"), old, "FF92D050", str(plan), "other way")
+    assert not same.look                                                        # (a berth only the newer chart has)
+
+
+def full_plan(units=5):
+    """`units` four-car units a night on Hove Yard's Siding 3, which holds 12 cars."""
+    trains = [train(f"5S0{i}", str(i), [("HOVE", "20:00:00", "HOVEY36", f"21:0{i}:00", "4", "S3")])
+              for i in range(1, units + 1)]
+    return xml(trains, [diagram(i, "377/4", [("HOVE", "20:00:00", "HOVEY36", f"21:0{i}:00", f"5S0{i}", str(i), [])],
+                                "Stabld") for i in range(1, units + 1)], start="2027-05-16", end="2027-12-11")
+
+
+def test_the_notes_list_a_berth_over_capacity_with_the_rules_off(plan):
+    from rstools.berthing import activities, dated as D, rules
+    (plan / "full.xml").write_text(full_plan())
+    (plan / "fits.xml").write_text(full_plan(3))
+    full, line = str(plan / "full.xml"), "Hove Yard, Siding 3: holds 12 cars, has 20 on Monday to Sunday nights."
+    for kw in ({}, {"activity_colours": dict(activities.COLOURS)}, {"split_dates": True}):
+        said = notes_of(engine.generate([full], out_dir=str(plan), **kw).chart)
+        assert said.count(line) == 1 and "Nothing needs checking." not in said
+    on = notes_of(engine.generate([full], out_dir=str(plan), rule_colours=dict(rules.RULE_COLOURS)).chart)
+    assert line not in on and any("It holds 12 cars and has up to 20" in n for n in on)
+    assert not any("holds 12 cars" in n for n in notes_of(engine.generate([str(plan / "fits.xml")],
+                                                                          out_dir=str(plan)).chart))
+    day = datetime.date(2027, 6, 4)
+    dated_ = notes_of(D.generate([full], day, day + DS.DAY * 2, "", str(plan)).chart)
+    assert "Hove Yard, Siding 3: holds 12 cars, has 20 on the nights of Friday 04/06 to Sunday 06/06." in dated_
+
+
+def test_over_capacity_nights_in_words():
+    from rstools.berthing.rules import _night_runs
+    assert [_night_runs(n) for n in ([1], [0, 1], [0, 1, 2, 4], range(7))] == [
+        "Tuesday night", "Monday and Tuesday nights", "Monday to Wednesday and Friday nights",
+        "Monday to Sunday nights"]
+
+
+def test_a_part_of_the_splits_over_capacity_is_named(plan):
+    """Two of the five units berth on another road until the autumn."""
+    trains, diagrams = [], []
+    for i in range(1, 6):
+        for head, road, start, end in ((f"5S0{i}", "S4" if i > 3 else "S3", "2027-05-16", "2027-09-15"),
+                                       (f"5T0{i}", "S3", "2027-09-16", "2027-12-11")):
+            key = f"{i}{road}{head[1]}"
+            trains.append(train(head, key, [("HOVE", "20:00:00", "HOVEY36", f"21:0{i}:00", "4", road)]))
+            diagrams.append(dated(diagram(i, "377/4", [("HOVE", "20:00:00", "HOVEY36", f"21:0{i}:00", head, key, [])],
+                                          "Stabld"), start, end))
+    (plan / "part.xml").write_text(xml(trains, diagrams, start="2027-05-16", end="2027-12-11"))
+    said = notes_of(engine.generate([str(plan / "part.xml")], out_dir=str(plan), split_dates=True).chart)
+    assert [n for n in said if "Siding 3: holds" in n] == [
+        "16/09/27 to 11/12/27: Hove Yard, Siding 3: holds 12 cars, has 20 on Monday to Sunday nights."]
+
+
+def test_the_calendar_key_says_which_dates_have_no_colour(plan):
+    """A week in September runs another way and is left out: said in the key, and still after a round."""
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+              train("5A04", "4", [("BRGHTN", "22:30:00", "HOVEY36", "23:00:00", "", "S3")]),
+              train("5A06", "6", [("BRGHTN", "22:50:00", "HOVEY36", "23:20:00", "", "S3")])]
+    text = xml(trains, [dated(diagram(1, "377/4", [("BRGHTN", leave, "HOVEY36", at, head, head[-1], [1])], "Stabld"),
+                              a, b) for head, leave, at, a, b in (
+        ("5A01", "22:00:00", "22:30:00", "2027-05-16", "2027-09-15"),
+        ("5A04", "22:30:00", "23:00:00", "2027-09-16", "2027-09-22"),
+        ("5A06", "22:50:00", "23:20:00", "2027-09-23", "2027-12-11"))], start="2027-05-16", end="2027-12-11")
+    path = plan / "short.xml"
+    path.write_text(text)
+    chart = engine.generate([str(path)], out_dir=str(plan), split_dates=True, calendar=True).chart
+    again = engine.add_round(chart, [str(path)], [str(path)], "FF92D050", str(plan), "round").chart
+    for made in (chart, again):
+        rows = [(row[0].fill.fill_type, row[1].value) for row in openpyxl.load_workbook(made)["Calendar"].iter_rows()]
+        assert rows[-1] == (None, "No colour: a short week left out (16/09/27 to 22/09/27)")
+    shown = engine.generate([str(path)], out_dir=str(plan), split_dates=True, calendar=True, short_weeks=True).chart
+    assert not any("No colour" in str(row[1].value) for row in openpyxl.load_workbook(shown)["Calendar"].iter_rows())
+
+
+@pytest.mark.parametrize("nights, breaks", [(7, []), (10, []), (11, [16]), (21, [16, 30])])
+def test_a_long_dated_chart_prints_seven_nights_to_a_page(plan, nights, breaks):
+    from rstools.berthing import dated as D
+    (plan / "split.xml").write_text(split_plan())
+    first = datetime.date(2027, 6, 4)
+    chart = D.generate([str(plan / "split.xml")], first, first + DS.DAY * (nights - 1), "", str(plan), "dated",
+                       sheets="both").chart
+    wb = openpyxl.load_workbook(chart)
+    ws = wb["Hove Yard"]
+    assert [b.id for b in ws.col_breaks.brk] == breaks and ws.page_setup.orientation == "landscape"
+    if breaks:
+        assert ws.page_setup.scale == 60 and not ws.sheet_properties.pageSetUpPr.fitToPage
+        assert ws.print_title_cols == "$A:$B" and ws.print_title_rows and ws.page_setup.paperSize == 8
+        # (seven nights and the two columns are no wider than an A3 page at 60%: 26.2 inches at 96 dots, 7 a letter)
+        wide = [ws.column_dimensions[openpyxl.utils.get_column_letter(c)].width for c in range(1, 17)]
+        assert sum(w * 7 + 5 for w in wide) < 26.2 * 96
+    else:
+        assert ws.page_setup.fitToWidth == 1 and ws.sheet_properties.pageSetUpPr.fitToPage
+    for name in wb.sheetnames:
+        if name.startswith("Hove Yard "):                       # (a week's sheet: one page)
+            assert not wb[name].col_breaks.brk and wb[name].page_setup.fitToWidth == 1
+
+
+# ------------------------------------------------------------- 5.0.36: Bognor's Plat1 is Plat 1
+def bognor_plan(arrive="22:30:00"):
+    return xml([train("2B01", "1", [("BRHM", "22:00:00", "BOGNORR", arrive, "", "1")])],
+               [diagram(1, "377/4", [("BRHM", "22:00:00", "BOGNORR", arrive, "2B01", "1", [1])], "Stabld")],
+               start="2027-05-16", end="2027-12-11")
+
+
+def as_plat1(path):
+    """A chart as the versions before made it: Bognor's first platform 'Plat1'."""
+    wb = openpyxl.load_workbook(path)
+    cell = next(c for (c,) in wb["Bognor"].iter_rows(max_col=1) if c.value == "Plat 1")
+    cell.value = "Plat1"
+    out = path.replace(".xlsx", " old.xlsx")
+    wb.save(out)
+    return out
+
+
+def test_bognors_first_platform_is_named_as_its_neighbours_are():
+    from rstools.berthing import mapping
+    from rstools.berthing.layout import load_default
+    sheet = next(s for s in load_default().sheets if s.name == "Bognor")
+    assert [b.label for b in sheet.blocks if b.label.startswith("Plat")][:4] == ["Plat 1", "Plat 2", "Plat 3", "Plat 4"]
+    rows = mapping.Locations(mapping._parse(mapping._read(mapping.DEFAULT_CSV)))
+    assert rows.berth("Bognor", "Plat 1") == rows.berth("Bognor", "Plat1") == mapping.Berth("BOGNORR", ("1", "1F"))
+    assert mapping.norm("Plat1") == mapping.norm("PLAT 1") != mapping.norm("Plat 11") and mapping.norm("Plat") == "plat"
+
+
+def test_a_plat1_chart_compares_and_takes_a_round(plan):
+    old, new = plan / "a.xml", plan / "b.xml"
+    old.write_text(bognor_plan())
+    new.write_text(bognor_plan("22:40:00"))
+    chart = engine.generate([str(old)], out_dir=str(plan), name="new").chart
+    before = as_plat1(chart)
+    for a, b in ((before, chart), (chart, before)):
+        r = engine.compare_charts(a, b, "FF92D050", str(plan), "same")
+        assert r.summary.startswith("No differences") and not r.look
+    r = engine.compare_charts(before, engine.generate([str(new)], out_dir=str(plan), name="b").chart, "FF92D050",
+                              str(plan), "changed")
+    kinds = [row[1:4] for row in openpyxl.load_workbook(r.report)["Changes"].iter_rows(min_row=2, values_only=True)
+             if row[0] == "Bognor"]
+    assert kinds and all(k[0] == "Plat 1" and k[2] == "Changed" for k in kinds)
+    r = engine.add_round(before, [str(old)], [str(new)], "FF92D050", str(plan), "round")
+    ws = openpyxl.load_workbook(r.chart)["Bognor"]
+    assert any(c.value == "Plat1" for (c,) in ws.iter_rows(max_col=1)) and lime(r.chart)["Bognor"] == {"4 377 2240"}
+    made = [engine.generate([str(old)], c, str(plan), f"laid out {n}").chart for n, c in enumerate((before, chart))]
+    assert moved_cells(*made) == {"Bognor"}
+    a, b = ([v for (tab, _c), (v, _f, _n) in cells_of(m).items() if tab == "Bognor"] for m in made)
+    assert [v if v != "Plat1" else "Plat 1" for v in a] == b and "Plat1" in a
+
+
+def test_saved_plat1_locations_notes_and_berth_list_still_match(plan):
+    from rstools.berthing import mapping, notes, rules, sets
+    from rstools.berthing.layout import load_default
+    (plan / "a.xml").write_text(bognor_plan())
+    table = [dict(r, Berth="Plat1") if (r["Sheet"], r["Berth"]) == ("Bognor", "Plat 1") else r
+             for r in sets.rows("SNGX")]
+    assert sum(r["Berth"] == "Plat1" for r in table) == 1
+    note = notes.entry("", ["Mind the gap"])
+    row = {"Sheet": "Bognor", "Berth": "Plat1", "TIPLOC": "BOGNORR", "Codes": "1;1F", "Note": ""}
+    paths = [sets.path("SNGX"), mapping.user_path(), notes.path()]
+    os.makedirs(os.path.dirname(paths[0]), exist_ok=True)
+    try:
+        # the built-in layout, with a berth list and notes saved under the old name
+        from rstools import csvfile
+        csvfile.write(paths[1], list(row), [dict(row, Codes="1;1F;9")])
+        assert mapping.load().berth("Bognor", "Plat 1").codes == ("1", "1F", "9")
+        assert len(mapping.load().sheet("Bognor")) == len(mapping._parse(mapping._read(mapping.DEFAULT_CSV))["bognor"])
+        os.remove(paths[1])
+        for key in ("Bognor|Plat1", "Bognor|Plat 1"):
+            layout = load_default()
+            assert notes.apply(layout, "DEC26", {"DEC26": {key: note}}) == 1
+            assert notes.saved_key({key: note}, "Bognor|Plat 1") == notes.saved_key({key: note}, "Bognor|Plat1") == key
+        # locations saved under the old name: the units still find it, its row in the list is not doubled
+        assert sets.save_rows("SNGX", table)
+        assert sum(mapping.norm(r["Berth"]) == "plat 1" and r["Sheet"] == "Bognor"
+                   for r in mapping._read(paths[1])) == 1
+        chart = engine.generate([str(plan / "a.xml")], out_dir=str(plan), name="mine").chart
+        cells = [v for (tab, _c), (v, _f, _n) in cells_of(chart).items() if tab == "Bognor"]
+        assert "Plat1" in cells and "4 377 2230" in cells and "Plat 1" not in cells
+        assert notes.apply(sets.base_layout("SNGX"), "DEC26", {"DEC26": {"Bognor|Plat 1": note}}) == 1
+        # saved again from the page, with the name put right: it keeps its notes
+        table = [dict(r, Berth="Plat 1") if r["Berth"] == "Plat1" else r for r in sets.rows("SNGX")]
+        assert next(r for r in table if r["Berth"] == "Plat 1" and r["Sheet"] == "Bognor")["TIPLOC"] == "BOGNORR"
+    finally:
+        for p in paths:
+            if os.path.exists(p):
+                os.remove(p)
+    # a rule or capacity file's words for it
+    assert rules.words("Plat1") == rules.words("Plat 1") == rules.words("Platform 1")
+    roads = rules.roads_of([("BOGNORR", "1")], {"BOGNORR": "Bognor Regis"}, load_default())
+    for name in ("Plat1", "Plat 1"):
+        assert rules.match("Bognor", name, roads)[0] == {("BOGNORR", "1")}
+
+
+def test_the_macros_chart_check_reads_plat1_as_plat_1():
+    from rstools import stpmacro
+    with open(os.path.join(os.path.dirname(stpmacro.__file__), "vba", "ChartIssues.bas"), encoding="ascii") as fh:
+        text = fh.read()
+    assert 'If t Like "plat#*" Then t = "plat " & Mid$(t, 5)' in text
+    assert any(line.split("\t")[-2:] == ["bognor", "plat 1"] for line in stpmacro.data_lines())
