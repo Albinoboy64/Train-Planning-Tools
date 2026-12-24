@@ -244,8 +244,11 @@
   (`tests/test_outputs.py`). Writers keep data validations and conditional formats with their rows.
 - **User guide:** the walkthroughs live in `rstools/guide.py` (Help > User guide, F1 opens the current tab's
   section). The README keeps setup, the list of commands, *Known issues*, the licences, the developer notes and the
-  version history; each guide section has a one-line pointer there. Document a new feature in the guide, and a new
-  subcommand or flag in `COMMANDS.md` (see *CLI subcommands*).
+  version history, and lists the guide's chapters a line each. Document a new feature in the guide, and a new
+  subcommand or flag in `COMMANDS.md` (see *CLI subcommands*). Since 5.0.34 the chapters follow the order of the
+  work and no section runs much over 600 words; every task and Settings page has its own section for F1
+  (`TASK_SECTIONS`, `SETTINGS_SECTIONS`); command lines are kept to the appendix, which uses the examples in
+  `rstools/commands/base.py`, apart from jobs the window does not have; the search is `rstools/guidesearch.py`.
 - **Known issues:** the README's *Known issues* lists what is open now (since 5.0.0 only the live feed's unencrypted login, which the app
   cannot change; the owner's choice, Q-028). Items the owner closed
   to come back to later (signing, screen readers on the map, high contrast beyond Windows 11, older Windows 10's
@@ -288,7 +291,15 @@ them in new text; `CHANGELOG.md` has the detail.
 - Sentence case for buttons, tabs, menus and headings (*Open berth list in Excel*); names keep their capitals.
 - One name for each thing, the same everywhere: *Saved settings* (once *Load/Save*), *Back to built-in* (every
   reset), *Highlight colour*, *Swap the two files*, *Locations on this chart...*. Renaming one means renaming it
-  everywhere, the guide and the README included.
+  everywhere, the guide and the README included. Agreed for 5.0.34:
+  - *turnaround* (the verb is *turns round*), *station working book*, *Open in Excel*; *TRENT unit print* and *TRENT
+    crew print* in the window (reports keep *TRENT print*).
+  - *Location* for anything with a TIPLOC, the track map included; *station* only where it is about passengers.
+  - *Original* and *Updated* for two versions of the same thing; *Earlier* and *New* for one timetable and the next.
+  - *Details* for the log in the window (*the log* on the command line); *Live trains* for the feature, *Live
+    records* for the running kept on the PC.
+- One wording for each situation, from `rstools/fsutil.py`, never typed again: `no_file`, `no_folder`,
+  `DATES_WRONG_WAY`, `open_elsewhere`, `damaged`. Dates in the window are dd/mm/yyyy.
 - A task starts with what it does (*Compare...*, *Check...*, *Create...*, *Add...*), and its run button says the
   same. The task name is the same on its own tab and in Side by side, and Side by side's run button uses the tool
   page's own words (`rstools.sidebyside.choices.run_text`).
