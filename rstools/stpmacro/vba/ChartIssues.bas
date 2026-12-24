@@ -769,7 +769,7 @@ Private Function CiNotStation(ByVal name As String) As Boolean
     Next w
 End Function
 
-Private Function CiParted(ByVal s As String) As String
+Public Function CiParted(ByVal s As String) As String
     ' xmlread.RUN_TOGETHER: a space where Attune ran two words together ('Three BridgesTilgate Sdgs'): three
     ' small letters, then a capital and a small letter.
     Dim i As Long, out As String

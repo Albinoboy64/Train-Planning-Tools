@@ -75,6 +75,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     Dim wbOld As Workbook, wbNew As Workbook, mOld As Long, mNew As Long, saved As String, report As String
     Dim coverO As Long, coverN As Long, tabs As Long, colour As String, hintO As String, hintN As String
     Dim work As String, problem As String, isSaved As Boolean, near As String
+    Dim look As String
     On Error GoTo Failed
     DfSweep
     Set dfReport = Nothing
@@ -152,7 +153,18 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
         Application.ScreenUpdating = True
         Exit Function
     End If
+    If DfIsWorkings(mOld) <> DfIsWorkings(mNew) Then
+        CloseQuietly wbOld
+        DropLocal near
+        DfDropWork work
+        DfForget
+        Application.ScreenUpdating = True
+        CompareWith = "One file is a CWN and the other is platform workings, so they cannot be compared. Choose two " & _
+                      "of the same."
+        Exit Function
+    End If
     Progress "comparing"
+    look = DfNothingMatched(mOld, mNew)
     coverO = DfCoverage(mOld, hintO, oldPath)
     coverN = DfCoverage(mNew, hintN, newPath)
     dfShowOldOn = True                               ' (the app's default choices: the workbook has no others)
@@ -179,6 +191,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     DfForget
     Application.ScreenUpdating = True
     CompareWith = Plural(dfNChg, "change") & " found on " & Plural(tabs, "tab") & "." & vbLf & "Saved: " & saved
+    If look <> "" Then CompareWith = look & vbLf & CompareWith
     If report <> "" Then CompareWith = CompareWith & vbLf & "Report: " & report
     If dfLocked <> "" Then
         CompareWith = CompareWith & vbLf & LockedSaid("The", dfLocked, "marked")
@@ -606,8 +619,10 @@ Private Function DfVariantDays(b As Variant) As Long
 End Function
 
 Private Sub DfMatch(ob As Variant, ByVal no As Long, nb As Variant, ByVal nn As Long, pairs As Variant, _
-                    np As Long, removed As Variant, nr As Long, added As Variant, na As Long)
-    ' pairs: Array(old index, new index, 'same' / 'split' / 'merged'); removed and added: indices.
+                    np As Long, removed As Variant, nr As Long, added As Variant, na As Long, _
+                    ByVal coverO As Long, ByVal coverN As Long)
+    ' pairs: Array(old index, new index, 'same' / 'split' / 'merged'); removed and added: indices. coverO and coverN:
+    ' the days each CWN covers, which a train with no day code runs on.
     Dim usedO As Long, usedN As Long, newByKey As Long, oldByBase As Long, newByBase As Long, absorbed As Long
     Dim splitFrom As Long, i As Long, j As Long, k As Variant, ns As Variant, os As Variant, cands As Variant
     Dim nc As Long, ol As Variant, nl As Variant, nol As Long, nnl As Long, oldDays As Long, newDays As Long
@@ -722,10 +737,14 @@ Private Sub DfMatch(ob As Variant, ByVal no As Long, nb As Variant, ByVal nn As 
                         oldCover = 0
                         newCover = 0
                         For i = 1 To UBound(oa)
-                            oldCover = oldCover Or DfVariantDays(ob(oa(i)))
+                            vd = DfVariantDays(ob(oa(i)))
+                            If vd = 0 Then vd = coverO
+                            oldCover = oldCover Or vd
                         Next i
                         For j = 1 To UBound(nae)
-                            newCover = newCover Or DfVariantDays(nb(nae(j)))
+                            vd = DfVariantDays(nb(nae(j)))
+                            If vd = 0 Then vd = coverN
+                            newCover = newCover Or vd
                         Next j
                         nt = 0
                         t = Empty
@@ -813,6 +832,7 @@ Private Sub DfComparePair(o As Variant, n As Variant, ByVal mode As String)
         If Not skip And f = "days" Then
             If (dfSingleOld And DfStr(om, f) = "") Or (dfSingleNew And DfStr(nm, f) = "") Then skip = True
         End If
+        If f = "loc" And Not DfHas(om, f) Then skip = True    ' (the original has no LOC column: nothing to compare)
         If Not skip And f = "dest" Then
             If IsNextWorking(DfStr(orw, "dest")) And IsNextWorking(DfStr(nrw, "dest")) Then skip = True
         End If
@@ -1299,6 +1319,34 @@ Private Function DfIdsAt(ByVal m As Long, ByVal sk As String) As Long
     DfIdsAt = d
 End Function
 
+Private Function DfNothingMatched(ByVal mOld As Long, ByVal mNew As Long) As String
+    ' What to say first when the comparison has nothing to compare, '' when it has (engine._nothing_matched).
+    Dim tabAlias As Long, k As Variant, ok As String, ids As Long, blocks As Variant, i As Long, pairs As Long
+    tabAlias = DfTabPairs(mOld, mNew)
+    For Each k In DfKeys(mNew)
+        ok = ""
+        If DfHas(tabAlias, CStr(k)) Then
+            ok = DfStr(tabAlias, CStr(k))
+        ElseIf DfHas(mOld, CStr(k)) Then
+            ok = k
+        End If
+        If ok <> "" Then
+            pairs = pairs + 1
+            ids = DfIdsAt(mOld, ok)
+            blocks = dfTab(DfNum(mNew, CStr(k)))(DT_BLOCKS)
+            For i = 1 To dfTab(DfNum(mNew, CStr(k)))(DT_NB)
+                If DfHas(ids, CStr(blocks(i)(DB_BASE))) Then Exit Function
+            Next i
+        End If
+    Next k
+    If pairs = 0 Then
+        DfNothingMatched = "Nothing was compared: the two CWNs have no location tab in common."
+    Else
+        DfNothingMatched = "No train is in both CWNs, so every train shows as cancelled or new. Check they are the " & _
+                           "right files."
+    End If
+End Function
+
 Private Function DfNoDayCodes(ByVal m As Long) As Boolean
     Dim k As Variant, at As Long, i As Long
     For Each k In DfKeys(m)
@@ -1420,7 +1468,7 @@ Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose 
         dfNCx = 0
         dfCx = Empty
         ReDim dfCx(0 To 0)
-        DfMatch ob, no, nb, nn, pairs, np, removed, nr, added, na
+        DfMatch ob, no, nb, nn, pairs, np, removed, nr, added, na, coverO, coverN
         pairMap = DfMapNew()
         For p = 1 To np
             DfAppend pairMap, CStr(ob(pairs(p)(0))(DB_KEY)), CStr(nb(pairs(p)(1))(DB_KEY))

@@ -56,6 +56,12 @@ def _app_changes(new: str, old: str) -> List[Tuple[str, ...]]:
     return out
 
 
+def _first_said(new: str, old: str) -> str:
+    """What the app says before anything else when the two files have nothing to compare ('' when they have)."""
+    from cwn_compare.engine import _nothing_matched, load_model
+    return _nothing_matched(load_model(old), load_model(new))
+
+
 def _app_marks(path: str, colour: str = "FFFF00") -> Set[Tuple[str, ...]]:
     """What the app marked on its copy, as DifferencesLastMarks gives it: fills of the highlight colour, struck previous
     values, the change notes column, the tab colours and the cover line."""
@@ -111,7 +117,11 @@ def _compare(new: str, old: str, folder: str, said: Sequence[object], marks: boo
     from cwn_compare import engine
     from cwn_compare.options import Options
     diffs: List[str] = []
-    if not re.match(r"\d+ changes? found on ", str(said[0] or "")):       # (else it says why it could not compare them)
+    look, words = _first_said(new, old), str(said[0] or "")
+    if look and not words.startswith(look):
+        diffs.append(f"said first only by the app: {look}")
+    words = words[len(look):].lstrip() if look and words.startswith(look) else words
+    if not re.match(r"[\d,]+ changes? found on ", words):                 # (else it says why it could not compare them)
         diffs.append(f"macro: {said[0]!r}")
     mine = [tuple(x.split("\t")) for x in str(said[1] or "").split("\n") if x]
     theirs = _app_changes(new, old)

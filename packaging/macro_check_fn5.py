@@ -15,7 +15,7 @@ import os
 import shutil
 import sys
 import tempfile
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, List, Optional, Sequence, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -25,22 +25,28 @@ for _p in (ROOT, HERE):
 
 from macro_check import available, run_vba  # noqa: E402
 
+if TYPE_CHECKING:
+    from cwn_compare import workings_check
 
-def _app_findings(path: str) -> List[Tuple[str, ...]]:
+
+def _app_findings(app: workings_check.Checked) -> List[Tuple[str, ...]]:
     """The app's findings, as the macro's PlatformsLastFindings gives them: its Platform Checks rows, each with the
-    tab and row of the platform cell it marked (the cell whose note starts with the finding)."""
+    tab and row of the platform cell it marked ('' where that cell has no note of it). The cell comes from the
+    finding's own day and row: a headcode that runs on several days has the same note on each."""
     import openpyxl
-    wb = openpyxl.load_workbook(path)
+    from cwn_compare.model import parse_workbook
+    from cwn_compare.workings_berthing import day_tabs
+    wb = openpyxl.load_workbook(app.path)
     rows = [tuple("" if v is None else str(v) for v in row[:7])
             for row in wb["Platform Checks"].iter_rows(min_row=4, values_only=True) if row[0] and row[3]]
-    notes: Dict[str, Tuple[str, str]] = {}
-    for sheet in wb.worksheets:
-        for row in sheet.iter_rows():
-            for c in row:
-                if c.comment is not None:
-                    for line in c.comment.text.strip().splitlines():
-                        notes.setdefault(line, (sheet.title, str(c.row)))
-    return [r + notes.get(f"{r[3]}: {r[6]}", ("", "")) for r in rows]
+    tabs = day_tabs(parse_workbook(wb))
+    out: List[Tuple[str, ...]] = []
+    for r, f in zip(rows, app.findings, strict=True):
+        sm = tabs[f.day]
+        note = wb[sm.title].cell(f.row, sm.cols["plat"]).comment
+        marked = note is not None and f"{r[3]}: {r[6]}" in note.text.strip().splitlines()
+        out.append(r + ((sm.title, str(f.row)) if marked else ("", "")))
+    return out
 
 
 def check_workings(path: str, folder: str) -> List[str]:
@@ -59,8 +65,12 @@ def check_workings(path: str, folder: str) -> List[str]:
     first = str(said[1]).split("\n")[0]
     if first != app.summary:
         diffs.append(f"summary: app '{app.summary}', macro '{first}'")
+    nothing = [[x for x in lines if x.startswith("Nothing was checked")]
+               for lines in (app.unchecked, str(said[1]).split("\n"))]
+    if nothing[0] != nothing[1]:
+        diffs.append(f"nothing checked: app {nothing[0]}, macro {nothing[1]}")
     mine = [tuple(x.split("\t")) for x in str(said[2] or "").splitlines() if x]
-    theirs = _app_findings(app.path)
+    theirs = _app_findings(app)
     for i in range(max(len(mine), len(theirs))):
         a = theirs[i] if i < len(theirs) else None
         m = mine[i] if i < len(mine) else None

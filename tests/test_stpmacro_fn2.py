@@ -25,6 +25,26 @@ def test_a_hand_made_section_and_a_unit_from_the_next_tab(tmp_path):
     assert macro_check_fn2.check(src, str(tmp_path / "run")) == []
 
 
+def test_audit5_a_unit_into_the_siding_after_midnight_and_an_empty_train_out_of_a_berth(tmp_path):
+    """(5.0.25 in the app) The workings' day starts at 03:00: a unit into the siding at 00+40 was taken as there before
+    the 05+28 left, and the road called EMPTY. And a berth note's 05.05 and the empty train's 05+05 are one time."""
+    from cwn_compare import workings_berthing
+
+    def edit(_tab, rows):
+        for row in rows:
+            if row.get("id") == "5V74":
+                row["time"], row["due"] = "00+40", "00.20"
+            if row.get("id") == "1W92":
+                row["id"], row["time"] = "5W92", "05+05"
+        return rows
+    src = wf.make(str(tmp_path / "w.xlsx"), "victoria", edit=edit)
+    said = []
+    app = workings_berthing.add_berthing(src, [], str(tmp_path), "app", said.append)
+    assert not any("no train leaves a berth" in x for x in said) and "by guess" in app.look[0]
+    # the app's own copy again: its guessed roads' notes and colour are taken off and made again
+    assert macro_check_fn2.check_many([(src, ""), (app.chart, "")], str(tmp_path / "run")) == [[], []]
+
+
 def test_the_road_comes_from_an_attune_xml(tmp_path):
     from test_berthing import diagram, train, xml
     trains = [train("5V74", "1", [("VICT", "23:30:00", "VICTCS", "23:50:00", "10", "S2")]),

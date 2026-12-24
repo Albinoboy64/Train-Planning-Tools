@@ -264,11 +264,22 @@ def test_stage14_the_macro_finds_what_the_app_finds_in_platform_workings(tmp_pat
     summary and findings, each marking the same cell (packaging/macro_check_fn5.py)."""
     import macro_check_fn5
     import test_workings_check as T
+    from cwn_compare import workings_check
     import workings_fixture as wf
     own_folders(monkeypatch, tmp_path)
     src = str(tmp_path / "Victoria.xlsx")
     wf.make(src, "victoria", edit=T._faults)
     assert macro_check_fn5.check_workings(src, str(tmp_path / "run")) == []
+    # the same faults every day: each finding's cell is its own day's (5.0.44: the check once took the first day's)
+    daily = str(tmp_path / "Every day.xlsx")
+    wf.make(daily, "victoria", edit=lambda _day, rows: T._faults("MO", rows))
+    assert macro_check_fn5.check_workings(daily, str(tmp_path / "run2")) == []
+    # no train with a platform: said, and not left as "nothing found"
+    empty = str(tmp_path / "No platforms.xlsx")
+    wf.make(empty, "victoria", edit=lambda _day, rows: [{**r, "plat": ""} if "plat" in r else r for r in rows])
+    assert "Nothing was checked: no train on the day tabs has a platform and times." in \
+        workings_check.run(empty, str(tmp_path)).unchecked
+    assert macro_check_fn5.check_workings(empty, str(tmp_path / "run3")) == []
 
 
 def test_a_message_box_excel_stopped_at_is_said_at_once(tmp_path):

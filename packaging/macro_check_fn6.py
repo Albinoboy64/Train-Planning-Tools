@@ -26,16 +26,20 @@ for _p in (ROOT, HERE):
 from macro_check import available, run_vba  # noqa: E402
 
 
-def app_issues(path: str, earlier: str = "") -> Tuple[str, List[Tuple[str, ...]]]:
-    """The app's summary and issues, as the macro's RsidsLastFindings gives them."""
+def app_issues(path: str, earlier: str = "") -> Tuple[str, List[Tuple[str, ...]], List[str]]:
+    """The app's summary, issues (as the macro's RsidsLastFindings gives them) and what it says could not be read."""
     from rstools import rsid
     trains = rsid.read(path)
     before = rsid.read(earlier) if earlier else []
     rsid._brands(trains)
     rsid._brands(before)
     issues = rsid.check(trains, before, rsid.Context(rsid.groups(), rsid.Places()))
+    warned = [w.removeprefix("Warning: ") for w in
+              rsid.unread_words(trains) + rsid.unread_words(before, " in the earlier timetable")]
+    if not any(t.plan != "C" and t.passenger and t.brand in rsid.KNOWN for t in trains):
+        warned.insert(0, "Nothing was checked: there is no GTR passenger train in the file.")
     return rsid.summary(trains, issues), [(i.level, i.kind, i.train.train, rsid.days_words(i.train.days),
-                                           i.train.code(), i.text) for i in issues]
+                                           i.train.code(), i.text) for i in issues], warned
 
 
 def check_file(path: str, folder: str, earlier: str = "") -> List[str]:
@@ -43,7 +47,7 @@ def check_file(path: str, folder: str, earlier: str = "") -> List[str]:
     from cwn_compare import __version__
     from rstools import stpmacro
     os.makedirs(folder, exist_ok=True)
-    summary, theirs = app_issues(path, earlier)
+    summary, theirs, warned = app_issues(path, earlier)
     made = os.path.join(folder, "macro RSID check.xlsx")
     said = run_vba(stpmacro.modules(), [("Front", "SetUp", [__version__, stpmacro.write_data(folder)]),
                                         ("RsidRules", "RsidCheck", [os.path.abspath(path),
@@ -53,6 +57,9 @@ def check_file(path: str, folder: str, earlier: str = "") -> List[str]:
     first = str(said[1]).split("\n")[0]
     if first != summary:
         diffs.append(f"summary: app '{summary}', macro '{first}'")
+    lines = str(said[1]).split("\n")[1:-1]
+    if lines != warned:
+        diffs.append(f"could not be read: app {warned}, macro {lines}")
     mine = [tuple(x.split("\t")) for x in str(said[2] or "").splitlines() if x]
     for i in range(max(len(mine), len(theirs))):
         a = theirs[i] if i < len(theirs) else None

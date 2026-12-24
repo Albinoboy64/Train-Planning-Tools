@@ -35,18 +35,23 @@ def modules() -> List[str]:
 
 
 def _app_sections(path: str) -> List[Tuple[str, ...]]:
-    """Each day tab's section lines in a saved copy: (tab, row, label column, label, text column, text)."""
+    """Each day tab's section lines in a saved copy: (tab, row, label column, label, text column, text, note), the
+    text as its cell has it (the app's reader takes out the second space between two units)."""
     import openpyxl
     from cwn_compare.model import parse_workbook
     from cwn_compare.workings_berthing import day_tabs
-    model = parse_workbook(openpyxl.load_workbook(path))
+    wb = openpyxl.load_workbook(path)
+    model = parse_workbook(wb)
     out: List[Tuple[str, ...]] = []
     for day in sorted(day_tabs(model), key=lambda d: list(model.sheets).index(day_tabs(model)[d].key)):
         sm = day_tabs(model)[day]
         for e in sm.footer:
             if e["label"].endswith("Berthing Arrangements:-"):
                 continue
-            out.append((sm.title.strip(), str(e["r"]), str(e["lcol"]), e["label"], str(e["col"]), e["text"]))
+            cell = wb[sm.title].cell(e["r"], e["col"])
+            noted = cell.comment.text if cell.comment else ""
+            out.append((sm.title.strip(), str(e["r"]), str(e["lcol"]), e["label"], str(e["col"]),
+                        str(cell.value or ""), noted))
     return out
 
 
@@ -89,6 +94,9 @@ def _compare(workings: str, xml: str, folder: str, got: List) -> List[str]:
     wanted = app.summary.replace("(each is listed under Details)", "(listed below)")
     if first != wanted:
         diffs.append(f"summary: app '{wanted}', macro '{first}'")
+    look = " ".join(app.look).replace("marked CHECK under Details", "marked CHECK below")
+    if look and look not in str(got[0] or "").split("\n"):
+        diffs.append(f"to look at: app '{look}', macro '{got[0]}'")
     mine = [tuple(x.split("\t")) for x in str(got[1] or "").splitlines() if x]
     theirs = _app_sections(app.chart)
     for i in range(max(len(mine), len(theirs))):

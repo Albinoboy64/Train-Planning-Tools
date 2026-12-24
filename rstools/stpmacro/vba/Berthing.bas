@@ -41,6 +41,8 @@ Private logText As String, logCount As Long, madeText As String
 Private checksSheet As String          ' the sheet of the saved copy every CHECK, Note and DIFFERENT line is on
 Private xdAll() As Variant, xdN As Long  ' the XML's unit diagrams (ReadDiagram), while the roads are worked out
 Private roads As Long                  ' a map: road key -> road index (0: no XML)
+Private guessed As Long, nGuessed As Long  ' a map: 'day|siding road' -> the units put there by guess; how many units
+Private Const GUESS_NOTE As String = "Check the road"  ' how a guessed road's note starts (workings_berthing.GUESS_NOTE)
 
 ' Maps (key -> value, in the order the keys were first added), for these functions only. Excel's
 ' Scripting.Dictionary is not used: LibreOffice, where packaging/macro_check_fn2.py runs these macros, cannot
@@ -121,7 +123,8 @@ Public Function BerthingLastLog() As String
 End Function
 
 Public Function BerthingLastSections() As String
-    ' The last run's section lines as written (tab, row, label column, label, text column, text; tab-separated).
+    ' The last run's section lines as written (tab, row, label column, label, text column, text and
+    ' its note; tab-separated).
     BerthingLastSections = madeText
 End Function
 
@@ -302,12 +305,15 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     ' beside them, '... (berthing added).xlsx'). Returns the summary, or what went wrong.
     Dim wb As Workbook, ws As Worksheet, d As Long, i As Long, sections(6) As Variant, saved As String
     Dim differ As Long, problem As String, seen As Long, first As Long, locked As String, nLocked As Long
+    Dim look As String
     logText = ""
     logCount = 0
     madeText = ""
     checksSheet = ""
     MapsReset
     roads = 0
+    guessed = MapNew()
+    nGuessed = 0
     On Error GoTo Failed
     BerthingFor = OpenAlready(workingsPath)
     If BerthingFor <> "" Then Exit Function
@@ -341,7 +347,9 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
         Say "Note: " & stName & " has no sidings in its section, so the XML is not needed"
     End If
     Progress "working out the berths"
+    i = Len(logText)
     BuildSections sections
+    look = ToLookAt(Mid$(logText, i + 1))
     Progress "writing the berthing arrangements"
     For i = 0 To nTabs - 1
         d = tabOrder(i)
@@ -365,6 +373,7 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     Else
         BerthingFor = BerthingFor & "."
     End If
+    If look <> "" Then BerthingFor = BerthingFor & vbLf & look
     If nLocked > 0 Then
         BerthingFor = BerthingFor & vbLf & LockedSaid("The", locked, "changed")
     End If
@@ -379,6 +388,44 @@ Failed:
 End Function
 
 ' ------------------------------------------------------------------------------------------ reading the tabs
+Private Function ToLookAt(ByVal lines As String) As String
+    ' What needs looking at, before the lines themselves (add_berthing's look): the units put on a road by guess, and
+    ' how many other CHECK lines there are.
+    Dim l As Variant, others As Long
+    For Each l In Split(lines, vbLf)
+        If Left$(l, 7) = "CHECK: " Then others = others + 1
+    Next l
+    others = others - nGuessed
+    If nGuessed > 0 Then
+        ToLookAt = Plural(nGuessed, "unit") & IIf(nGuessed = 1, " was", " were") & " put on a siding road by guess. " & _
+                   "Check the roads: they are amber on the day tabs, with a note."
+    End If
+    If others > 0 Then
+        ToLookAt = ToLookAt & IIf(nGuessed > 0, " ", "") & Plural(others, IIf(nGuessed > 0, "other line", "line")) & _
+                   " to check, marked CHECK below."
+    End If
+End Function
+
+Private Sub ClearGuesses(ws As Worksheet, ByVal first As Long, ByVal last As Long)
+    ' Takes an earlier run's guessed-road marks (the app's or this macro's) off the section about to be written again.
+    Dim r As Long, c As Variant
+    For r = first To last
+        For Each c In Array(stTextCol, stSidTextCol)
+            If Left$(NoteText(ws.Cells(r, c)), Len(GUESS_NOTE)) = GUESS_NOTE Then
+                ws.Cells(r, c).ClearComments
+                ws.Cells(r, c).MergeArea.Interior.ColorIndex = -4142       ' (none)
+            End If
+        Next c
+    Next r
+End Sub
+
+Private Function NoteText(c As Range) As String
+    ' A cell's hover note, '' when it has none (or LibreOffice, which does not read a note that came with the file).
+    On Error Resume Next
+    NoteText = c.Comment.Text
+    On Error GoTo 0
+End Function
+
 Private Sub ReadTabs(wb As Workbook)
     ' The workings' day tabs (the first tab of each day, in the book's order), each read into blocks of rows as the
     ' app reads them (cwn_compare.model.parse_sheet / build_sheet), with the berthing section under them.
@@ -876,9 +923,39 @@ Private Function MinutesOf(t As String) As Long
     Dim n As Long, s As String
     n = TimeMinutes(t)
     If n < 0 Then Exit Function
-    s = Mid$(Replace(t, " ", ""), 6)
+    s = Replace(t, " ", "")
+    s = Mid$(s, IIf(IsDigitAt(s, 2), 6, 5))
     If InStr(s, "+1") > 0 Then n = n + 1440
     MinutesOf = n
+End Function
+
+Private Function SameTime(ByVal t As String) As String
+    ' A time however it is written ('05.05', '05+05', '5.05'), for matching (workings_berthing._same_time).
+    Dim n As Long
+    n = TimeMinutes(t)
+    If n < 0 Then
+        SameTime = Trim$(t)
+    Else
+        SameTime = Right$("0" & n \ 60, 2) & "." & Right$("0" & n Mod 60, 2)
+    End If
+End Function
+
+Private Function ByTime(deps As Long) As Long
+    ' BerthDepartures' map with each time as SameTime gives it (_by_time).
+    Dim m As Long, k As Variant, parts As Variant, f As Variant
+    m = MapNew()
+    For Each k In MapKeys(deps)
+        parts = Split(CStr(k), SEP)
+        For Each f In MapGet(deps, CStr(k))
+            MapPush m, parts(0) & SEP & SameTime(CStr(parts(1))), f
+        Next f
+    Next k
+    ByTime = m
+End Function
+
+Private Function InDayOrder(ByVal n As Long) As Long
+    ' A time in the workings' day, which starts at 03:00: 01+30 comes after 22+00 (rstools.clock.cwn_day_minutes).
+    If n < DAY_FROM Then InDayOrder = n + 1440 Else InDayOrder = n
 End Function
 
 Private Function Stamp(dayFrom As Long, nd As Long, mins As Long) As Long
@@ -1009,7 +1086,7 @@ Private Sub BuildSections(sections() As Variant)
     Dim k As Variant, parts As Variant, plat As String, c As String, op As String, tm As String, cars As Long
     Dim u As Variant, found As Variant, there As Long, j As Long, rp As Boolean, f As Variant, hit As Boolean
     Dim p As Variant, outRows() As Variant, nr As Long, sidingLines(6) As Variant, extra As Long
-    Dim have As Boolean, fl As Variant
+    Dim have As Boolean, fl As Variant, leaving(6) As Long
     For i = 0 To nTabs - 1
         d = tabOrder(i)
         byDay(d) = MapNew()
@@ -1017,6 +1094,7 @@ Private Sub BuildSections(sections() As Variant)
         unitsAt(d) = MapNew()
         PlatformUnits d, byDay(d)
         BerthDepartures d, departs(d), True
+        leaving(d) = ByTime(departs(d))              ' (a berth note's 05.05 and the empty train's 05+05 are one time)
     Next i
     For i = 0 To nTabs - 1                           ' platforms, checked against the next day's tab
         d = tabOrder(i)
@@ -1034,8 +1112,8 @@ Private Sub BuildSections(sections() As Variant)
                 hit = False
                 rp = False
                 f = Empty
-                If MapHas(departs(nd), plat & SEP & tm) Then
-                    found = MapGet(departs(nd), plat & SEP & tm)
+                If MapHas(leaving(nd), plat & SEP & SameTime(tm)) Then
+                    found = MapGet(leaving(nd), plat & SEP & SameTime(tm))
                     For j = 0 To UBound(found)
                         If found(j)(1) = c Then
                             If Not hit Then f = found(j)
@@ -1071,7 +1149,8 @@ Private Sub BuildSections(sections() As Variant)
                     have = False
                     If MapHas(unitsAt(d), plat) Then
                         For Each p In MapGet(unitsAt(d), plat)
-                            If p(N_TIME) = tm And p(N_DAY) = nd And p(N_CLS) = f(1) Then have = True
+                            If SameTime(CStr(p(N_TIME))) = SameTime(tm) And p(N_DAY) = nd And _
+                               p(N_CLS) = f(1) Then have = True
                         Next p
                     End If
                     If Not have And f(0) <> 0 Then
@@ -1132,7 +1211,7 @@ Private Sub AnywhereElse(d As Long, nd As Long, plat As String, tm As String, c 
     Dim k As Variant, parts As Variant, fl As Variant, j As Long
     For Each k In MapKeys(deps)
         parts = Split(CStr(k), SEP)
-        If parts(1) = tm Then
+        If SameTime(CStr(parts(1))) = SameTime(tm) Then
             fl = MapGet(deps, CStr(k))
             For j = 0 To UBound(fl)
                 If fl(j)(1) = c Then
@@ -1234,7 +1313,7 @@ Private Function SidingEvents(d As Long) As Variant
                     If Not u(U_PORTION) And HasCars(CStr(u(U_CARS))) Then
                         n = n + 1
                         ReDim Preserve out(0 To n)
-                        out(n) = Array(MinutesOf(CStr(b(B_TIME))), True, si, ClassOf(CStr(u(U_UNIT))), UnitOp(b, u), _
+                        out(n) = Array(InDayOrder(MinutesOf(CStr(b(B_TIME)))), True, si, ClassOf(CStr(u(U_UNIT))), UnitOp(b, u), _
                                        CarsOf(CStr(u(U_CARS))), b(B_TIME))
                     End If
                 Next j
@@ -1250,7 +1329,7 @@ Private Function SidingEvents(d As Long) As Variant
                 If si >= 0 And HasCars(CStr(u(U_CARS))) Then
                     n = n + 1
                     ReDim Preserve out(0 To n)
-                    out(n) = Array(MinutesOf(dep), False, si, ClassOf(CStr(u(U_UNIT))), UnitOp(b, u), _
+                    out(n) = Array(InDayOrder(MinutesOf(dep)), False, si, ClassOf(CStr(u(U_UNIT))), UnitOp(b, u), _
                                    CarsOf(CStr(u(U_CARS))), dep)
                 End If
             Next j
@@ -1526,6 +1605,11 @@ Private Function AssignRoads(d As Long, si As Long, groups As Variant) As Varian
                     Say "CHECK: " & DayName(d) & " " & stSidLoc(si) & ": " & u(N_CARS) & " " & u(N_CLS) & " for " & _
                         Tt(CStr(u(N_TIME))) & " " & DayCode(CLng(u(N_DAY))) & " is put on " & sroads(road)(0) & _
                         " " & ChrW(8211) & " check the road" & IIf(roads = 0, "", " (the XML does not give it)")
+                    nGuessed = nGuessed + 1
+                    rk = d & SEP & sroads(road)(0)
+                    k = u(N_CARS) & " " & u(N_CLS) & " for " & Tt(CStr(u(N_TIME))) & " " & DayCode(CLng(u(N_DAY)))
+                    If MapHas(guessed, rk) Then k = MapGet(guessed, rk) & ", " & k
+                    MapSet guessed, rk, k
                 End If
                 AddTo byRoad(road), u
             End If
@@ -2038,7 +2122,7 @@ Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As L
     Dim foot As Variant, start As Long, finish As Long, wide As Long, need As Long, below As Long, r As Long
     Dim c As Long, more As Long, sz As Double, i As Long, labelText As String, txt As String, si As Long, ri As Long
     Dim isSiding As Boolean, seenSiding As Boolean, tc As Long, j As Long, was As String, hasOld As Boolean
-    Dim rowEnd As Long, fs As Variant, grid As Variant
+    Dim rowEnd As Long, fs As Variant, grid As Variant, noted As String
     foot = tabFooter(d)
     If UBound(foot) >= 0 Then
         start = foot(0)(0)
@@ -2050,6 +2134,7 @@ Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As L
     wide = tabMaxCol(d)
     If wide < 12 Then wide = 12
     If finish >= start Then
+        ClearGuesses ws, start, finish
         ws.Range(ws.Cells(start, 1), ws.Cells(finish, wide)).UnMerge
         ws.Range(ws.Cells(start, 1), ws.Cells(finish, wide)).ClearContents
     End If
@@ -2102,8 +2187,18 @@ Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As L
             ws.Range(ws.Cells(r, stMergeA), ws.Cells(r, stMergeB)).Merge
             If stSidTextTo > 0 Then ws.Range(ws.Cells(r, tc), ws.Cells(r, stSidTextTo)).Merge
         End If
+        noted = ""
+        If MapHas(guessed, d & SEP & labelText) Then     ' (a road that is only a guess: amber, with a note)
+            noted = GUESS_NOTE & ": " & MapGet(guessed, d & SEP & labelText) & ". Filled in order, as " & _
+                    IIf(roads = 0, "no Attune XML was given to take the road from", _
+                        "the Attune XML does not give the road") & "."
+            ws.Cells(r, tc).Interior.Color = HexColour("FFEB9C")
+            On Error Resume Next                         ' (a note that cannot be added does not stop the run: the
+            Note ws.Cells(r, tc), noted                  ' road is amber and among the lines to check)
+            On Error GoTo 0
+        End If
         madeText = madeText & Trim$(tabName(d)) & vbTab & r & vbTab & stLabelCol & vbTab & labelText & vbTab & tc & _
-                   vbTab & txt & vbLf
+                   vbTab & txt & vbTab & noted & vbLf
         If UBound(foot) >= 0 Then
             hasOld = False
             For j = 0 To UBound(foot)

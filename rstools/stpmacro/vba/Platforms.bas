@@ -48,7 +48,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     ' checks).xlsx'). Returns the summary, or what went wrong.
     Dim wb As Workbook, ws As Worksheet, lay As Layout, station As String, tabs As Long, saved As String
     Dim stays() As Variant, n As Long, i As Long, counts(4) As Long, summary As String, d As Long
-    Dim haveTab(0 To 6) As Boolean, notes As String
+    Dim haveTab(0 To 6) As Boolean, notes As String, trains As Long
     On Error GoTo Failed
     CheckWorkings = OpenAlready(path)
     If CheckWorkings <> "" Then Exit Function
@@ -70,6 +70,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
                         haveTab(d) = True
                         tabs = tabs + 1
                         n = ReadStays(ws, lay, stays)
+                        trains = trains + n
                         Progress "checking the trains: " & ws.Name
                         CheckTab d, ws.Name, lay.cPlat, stays, n, station
                     End If
@@ -103,6 +104,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     Next i
     summary = Join(Parts(counts), ", ")
     If summary = "" Then summary = "nothing found"
+    If trains = 0 Then notes = vbLf & "Nothing was checked: no train on the day tabs has a platform and times."
     If DataValue("length", station, "", 4, "") = "" Then     ' (the app's notes, workings_check.run)
         notes = notes & vbLf & "Note: no platform lengths are kept for " & station & ", so lengths were not checked."
     End If

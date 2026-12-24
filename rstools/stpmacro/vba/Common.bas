@@ -719,7 +719,8 @@ Public Sub Progress(ByVal what As String)
     If InStr(pgStep, ": ") > 0 Then pgStep = Left$(pgStep, InStr(pgStep, ": ") - 1)   ' (a tab's step counts
     pgAt = Timer                                                                        '  towards its whole step)
     pgShown = pgAt
-    Application.StatusBar = "STP macros: " & what & "..."
+    Application.StatusBar = "STP macros: " & what & "..." & IIf(pgStep = "opening the file" Or pgStep = "saving", _
+                            " On a big file Excel may say Not responding: it is still working.", "")
     TraceWrite what
     ScreenAlive
     On Error GoTo 0
@@ -871,7 +872,9 @@ Public Sub Tell(ByVal said As String, ByVal title As String)
     ' A run's result, or why there is none, in a message box: with an exclamation mark where nothing was saved or
     ' something needs looking at.
     Dim look As Boolean
-    look = (InStr(said, "Saved") = 0 Or InStr(said, "could not ") > 0 Or InStr(said, "with a password") > 0)
+    look = (InStr(said, "Saved") = 0 Or InStr(said, "could not ") > 0 Or InStr(said, "with a password") > 0 Or _
+            InStr(said, "Check the ") > 0 Or InStr(said, "marked CHECK") > 0 Or InStr(said, "Nothing was c") > 0 Or _
+            InStr(said, "cannot read (") > 0)
     If pgLast <> "" Then                             ' (the run's times, cut short to fit: a message box holds 1,024)
         said = said & vbLf & vbLf & "Last run: "
         If Len(said) + Len(pgLast) > 1000 And Len(said) < 900 Then

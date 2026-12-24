@@ -58,7 +58,7 @@ def files(tmp_path, monkeypatch):
 
 
 def test_stage14_the_app_finds_each_fault_the_macro_is_checked_against(files):
-    summary, issues = F.app_issues(write_vpt(files / "plan.vpt"))
+    summary, issues, _unread = F.app_issues(write_vpt(files / "plan.vpt"))
     assert summary == "8 of 9 passenger trains have an RSID; 2 errors, 3 to check."
     assert [(i[1], i[2]) for i in issues] == [       # (1G26BS's STP version shares its LTP version's UID: not twice)
         ("Association", "1B04BS"), ("No RSID", "1G20BS"), ("Other days", "1G21BT"), ("Used twice", "1G25BS"),
@@ -103,14 +103,15 @@ def write_vpt_joins(path):
 
 def test_stage14_every_later_rule_is_found_by_the_app(files):
     rows, earlier = every_rule()
-    summary, issues = F.app_issues(T.write_csv(files / "every.csv", rows), T.write_csv(files / "before.csv", earlier))
+    _summary, issues, _unread = F.app_issues(T.write_csv(files / "every.csv", rows),
+                                             T.write_csv(files / "before.csv", earlier))
     kinds = {(i[2], i[1]) for i in issues}
     assert {("2A08BS", "STP"), ("1Z08BS", "Reused"), ("1A12BS", "STP"), ("1T90BS", "STP"), ("1A16BS", "STP"),
             ("1A16BS", "Other days"), ("1A04BS", "Service group"), ("1A06BS", "Changed"), ("1G12BS", "Time band"),
             ("9N05BS", "Q path")} <= kinds
     assert ("1Z02BS", "Changed") not in kinds
     assert sum((i[2], i[1]) == ("1A16BS", "Changed") for i in issues) == 1        # (the STP train alone)
-    _summary, issues = F.app_issues(write_vpt_joins(files / "joins.vpt"))
+    _summary, issues, _unread = F.app_issues(write_vpt_joins(files / "joins.vpt"))
     assert [(i[1], i[2]) for i in issues] == [("Association", "1B08BS"), ("Association", "1C06BS")]
 
 
@@ -125,9 +126,37 @@ def test_stage14_the_macro_finds_what_the_app_finds(files, kind):
         rows, before = every_rule()
         path, earlier = T.write_csv(files / "every.csv", rows), T.write_csv(files / "before.csv", before)
     else:
-        path = (T.write_csv if kind == "csv" else write_xlsx)(files / f"rsids.{kind}", T.WORLD)
+        path = (T.write_csv if kind == "csv" else write_xlsx)(
+            files / f"rsids.{kind}", [*T.WORLD, T.row("SN022200", "1A22BS", "SX", "00:00")])
         earlier = T.write_csv(files / "before.csv", [T.row("SN020000", "1A02BS", "SX", "06:05")])
     assert F.check_file(path, str(files / "out"), earlier) == []
+
+
+def odd_rows():
+    """Rows with dates as Excel or another program may write them, and some that cannot be read."""
+    rows = [dict(T.row(f"SN02{n:02d}00", f"1A{n:02d}BS", "SX", "08:00"), From=first, To=last)
+            for n, first, last in ((2, "14-Dec-2026", "15 May 2027"), (4, "14-Dec-26", "15-May-27"),
+                                   (6, "2026-12-14 00:00:00", "2027-05-15T00:00"), (8, "14/12/26", "15/05/2027"),
+                                   (10, "31-Feb-2027", "15/05/2027"), (12, "14 December 2026", "15/05/2027"),
+                                   (14, "", "15/05/2027"), (16, "14 Dec 26", "15/05/2027"), (18, "?", "?"),
+                                   (20, "tba", "tba"))]
+    rows.append(dict(T.row("SN022200", "1A22BS", "SX", "08:00"), Days="weekdays"))
+    return rows
+
+
+@NEEDS_LIBREOFFICE
+def test_audit5_the_macro_says_which_rows_it_could_not_read(files):
+    """(5.0.25 in the app) Rows with dates in another form were left out without a word, and a file with no GTR
+    passenger train said that no errors were found."""
+    path = T.write_csv(files / "odd.csv", odd_rows())
+    earlier = T.write_csv(files / "before.csv", odd_rows()[4:6] + odd_rows()[:1])
+    _summary, _issues, unread = F.app_issues(path, earlier)
+    assert [u.split(" the app")[0] for u in unread] == ["6 trains have dates", "1 train has a day code",
+                                                        "2 trains in the earlier timetable have dates"]
+    assert F.check_file(path, str(files / "out"), earlier) == []
+    empty = T.write_csv(files / "ecs.csv", [T.row("", "5A02BS", "SX", "08:00", cat="EE")])
+    assert F.app_issues(empty)[2] == ["Nothing was checked: there is no GTR passenger train in the file."]
+    assert F.check_file(empty, str(files / "out2")) == []
 
 
 def test_audit5_every_macro_function_gives_its_own_result():

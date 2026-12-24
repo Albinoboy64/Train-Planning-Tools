@@ -119,6 +119,90 @@ def test_stage14_the_macro_marks_the_changes_the_app_marks(tmp_path, monkeypatch
     assert {os.path.basename(p[0]): d for p, d in zip(pairs, got) if d} == {}
 
 
+def _later_rule_pairs(d):
+    """Pairs for the app's rules of 5.0.25 to 5.0.31: a cancelled train at '00.05 +1', one with no day code now split
+    by days, an original with no LOC column, the day codes explained on the cover, and nothing in common."""
+    import openpyxl
+    import test_compare as C
+    base = [list(r) for r in C.BTN_ORIG]
+    pairs = []
+
+    def pair(name, new_rows, old_rows, cover=("", ""), no_loc=False, order=("Cover", "BTN", "VIC")):
+        paths = []
+        for kind, rows, words in (("new", new_rows, cover[0]), ("old", old_rows, cover[1])):
+            path = os.path.join(d, f"{name} {kind}.xlsx")
+            C.make(path, rows, C.VIC_ORIG, order=order if kind == "new" else ("Cover", "BTN", "VIC"))
+            wb = openpyxl.load_workbook(path)
+            if words:
+                wb["Cover"]["A3"] = words
+            if kind == "old" and no_loc:
+                for ws in wb.worksheets[1:]:
+                    ws.delete_cols(len(C.HEAD))
+            wb.save(path)
+            paths.append(path)
+        pairs.append(tuple(paths))
+
+    def days(row, code, **kw):
+        out = list(row)
+        out[1] = code
+        for c, v in kw.items():
+            out[{"time": 2, "plat": 3}[c]] = v
+        return out
+    late = [C.T("2C98BT", "23.50", "5", "Hove", "377/3", "BTN", "311", "", "Berth", "", ""),
+            C.T("2C99BT", "00.05 +1", "5", "Seaford", "377/3", "BTN", "312", "", "Berth", "", "")]
+    pair("after midnight", base + late[:1], base + late)
+    split = [days(base[2], "FO", plat="8"), days(base[2], "MTWThO")]
+    pair("no day code", base[:2] + split + base[3:], base)
+    pair("no loc", base, base, no_loc=True)
+    coded = [days(r, "SX") if r[0] else r for r in base]
+    key = "SX = Saturdays excepted, SO \u2013 Saturdays only, SuO: Sundays only"
+    week_end = base[:2] + [days(base[2], "FO"), days(base[2], "SO", plat="8")] + coded[3:]
+    pair("a key", week_end, base[:2] + [base[2]] + coded[3:], (key, key))
+    pair("its own name", base[:2] + [days(base[2], "SO"), days(base[2], "FO", plat="8")] + base[3:], base,
+         ("SO \u2013 Saturdays only", "SO \u2013 Saturdays only"))
+    pair("two days named", week_end, base, ("MFO - Mondays & Fridays only", "FSX - Fridays and Saturdays excepted"))
+    renamed = [(["9" + r[0][1:]] + r[1:]) if r[0] else r for r in base]
+    pair("no train in common", renamed, base, order=("Cover", "BTN"))
+    return pairs
+
+
+@NEEDS_LIBREOFFICE
+def test_audit5_the_macro_follows_the_apps_later_rules(tmp_path, monkeypatch):
+    """Rules the app was given from 5.0.25 to 5.0.31 and the macro was not until 5.0.44: with a train at '+1'
+    cancelled, two real CWNs differed in 1,372 places."""
+    import openpyxl
+
+    import macro_check
+    import macro_check_fn1
+    import test_compare as C
+    import workings_fixture as W
+    from cwn_compare import __version__
+    from cwn_compare.model import TWO_KINDS
+    from rstools import stpmacro
+    own_folders(monkeypatch, tmp_path)
+    files = tmp_path / "files"
+    files.mkdir()
+    pairs = _later_rule_pairs(str(files))
+    first = [os.path.basename(n) for n, o in pairs if macro_check_fn1._first_said(n, o)]
+    assert first == ["no train in common new.xlsx"]
+    got = macro_check_fn1.check_pairs(pairs, str(tmp_path / "run"))
+    assert {os.path.basename(p[0]): d for p, d in zip(pairs, got) if d} == {}
+    # a CWN and platform workings; and two CWNs with no tab in common
+    book, other = W.make(str(files / "workings.xlsx")), str(files / "other.xlsx")
+    wb = openpyxl.load_workbook(pairs[0][1])
+    del wb["VIC"]
+    wb["BTN"].title = "HOV"
+    wb.save(other)
+    only = str(files / "only.xlsx")
+    C.make(only, C.BTN_ORIG, C.VIC_ORIG)
+    said = macro_check.run_vba(stpmacro.modules(), [
+        ("Front", "SetUp", [__version__, stpmacro.write_data(str(tmp_path))]),
+        ("Differences", "CompareWith", [book, only, str(tmp_path / "a.xlsx")]),
+        ("Differences", "CompareWith", [other, only, str(tmp_path / "b.xlsx")])], str(tmp_path))
+    assert said[1] == TWO_KINDS
+    assert said[2].split("\n")[0] == macro_check_fn1._first_said(other, only) != ""
+
+
 @NEEDS_LIBREOFFICE
 def test_phase7_the_macros_notes_go_beside_the_planners_own_column(tmp_path, monkeypatch):
     """(5.0.36, CWN-8 in the macro) Change notes were written over a Remarks column right of the CWN. They go in the

@@ -323,6 +323,7 @@ Private Sub msReadLocation(el As Object)
     desc = Attr(el, "longDesc")
     If desc = "" Then desc = Attr(el, "shortDesc")
     If desc = "" Then desc = tip
+    desc = CiParted(desc)                            ' (as function 4 reads them: 'Three BridgesTilgate Sdgs')
     i = msFound(placeSlot, tip)
     If i = 0 Then
         nPlaceSlots = nPlaceSlots + 1

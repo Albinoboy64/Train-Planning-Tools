@@ -64,7 +64,8 @@ def plan_xml():
                 diagram(7, [move("BRGHTN", "23:30:00", "HOVEY36", "00:10:00", "5A07")]),
                 diagram(7, [move("BRGHTN", "23:30:00", "HOVEY36", "00:10:00", "5A07"), stop("HOVEY36", "STABLD")],
                         MON, plan="S")]
-    return xml(trains, diagrams)
+    # (a long name Attune ran together, as 'Three BridgesTilgate Sdgs': the macro gave it as it came until 5.0.44)
+    return xml(trains, diagrams).replace("Hove Yard Sidings", "Hove YardSidings")
 
 
 def note(loc, text):

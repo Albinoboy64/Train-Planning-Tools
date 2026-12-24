@@ -44,6 +44,9 @@ Private rFreq() As Long
 Private nR As Long
 Private rdFile As Integer, rdNear As String        ' the text file being read, and the copy of it on this PC (OpenText)
 Private unknownBrands As Long
+Private noDates(1) As String, nNoDates(1) As Long  ' the rows left out as a date could not be read: the first five and
+Private noDays(1) As String, nNoDays(1) As Long    ' how many (0: the file checked, 1: the earlier timetable's); and those
+                                                   ' with no day code that could be read
 
 Public Sub CheckRsids()
     ' The front sheet's button: the VPT or RSID list named on it (row 11), checked and saved as a new workbook.
@@ -65,8 +68,18 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     ' Check the RSIDs of one VPT or RSID list (with an earlier timetable's, if named) and save the workbook as
     ' `outPath` (blank: beside it, '... (RSID check).xlsx'). Returns the summary and where it was saved, or what
     ' went wrong.
-    Dim said As String, summary As String, saved As String, why As String
+    Dim said As String, summary As String, saved As String, why As String, look As String, i As Long
     On Error GoTo Failed
+    If earlier <> "" And LCase$(path) = LCase$(earlier) Then
+        RsidCheck = "The timetable and the earlier timetable are the same file, so there is nothing to compare."
+        Exit Function
+    End If
+    For i = 0 To 1
+        noDates(i) = ""
+        nNoDates(i) = 0
+        noDays(i) = ""
+        nNoDays(i) = 0
+    Next i
     rdFile = 0
     rdNear = ""
     nT = 0
@@ -82,7 +95,8 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     ReDim iText(0 To 0)
     Progress "reading the trains"
     said = ReadTrains(path, 0)
-    If said = "" And nT = 0 Then said = "No trains were found in '" & FileNameOf(path) & "'."
+    If said = "" And nT = 0 Then said = "No trains were found in '" & FileNameOf(path) & "'." & _
+                                        IIf(nNoDates(0) > 0, " " & Unread(0, True), "")
     If said = "" And earlier <> "" Then said = ReadTrains(earlier, 1)
     If said <> "" Then
         RsidCheck = said
@@ -95,11 +109,12 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     GiveBrands
     CheckAll
     summary = SummaryText()
+    look = ToLookAt()
     saved = outPath
     If saved = "" Then saved = NewPath(path, "RSID check")
     Progress "writing the workbook"
-    WriteBook saved, path, earlier, summary
-    RsidCheck = summary & vbLf & "Saved: " & saved
+    WriteBook saved, path, earlier, summary, look
+    RsidCheck = summary & vbLf & look & "Saved: " & saved
     Exit Function
 Failed:
     why = Err.Description
@@ -107,6 +122,39 @@ Failed:
     Application.DisplayAlerts = True
     CloseText
     RsidCheck = CouldNot("The RSIDs could not be checked", why)
+End Function
+
+Private Sub LeftOut(list() As String, count() As Long, ByVal setNo As Long, ByVal ref As String)
+    ' One more row whose dates or day code could not be read: the first five are named.
+    count(setNo) = count(setNo) + 1
+    If count(setNo) <= 5 Then list(setNo) = list(setNo) & IIf(list(setNo) = "", "", ", ") & ref
+End Sub
+
+Private Function Unread(ByVal setNo As Long, ByVal dates As Boolean) As String
+    ' What to say of the rows whose dates (or day codes) could not be read, '' when there are none
+    ' (rstools.rsid.unread_words).
+    Dim n As Long, refs As String
+    If dates Then n = nNoDates(setNo) Else n = nNoDays(setNo)
+    If n = 0 Then Exit Function
+    If dates Then refs = noDates(setNo) Else refs = noDays(setNo)
+    If n > 5 Then refs = refs & " and " & (n - 5) & " more"
+    Unread = Counted(n, "train", "trains") & IIf(setNo = 1, " in the earlier timetable", "") & _
+             IIf(n = 1, " has ", " have ") & IIf(dates, "dates", "a day code") & " the app cannot read (" & refs & _
+             "), so " & IIf(n = 1, "it is ", "they are ") & _
+             IIf(dates, "not checked", "not checked against other trains") & "."
+End Function
+
+Private Function ToLookAt() As String
+    ' What needs looking at besides the issues, a line each: nothing checked, and the rows that could not be read.
+    Dim t As Long, s As Long, any1 As Boolean
+    For t = 1 To nT
+        If Needs(t) Then any1 = True: Exit For
+    Next t
+    If Not any1 Then ToLookAt = "Nothing was checked: there is no GTR passenger train in the file." & vbLf
+    For s = 0 To 1
+        If nNoDates(s) > 0 Then ToLookAt = ToLookAt & Unread(s, True) & vbLf
+        If nNoDays(s) > 0 Then ToLookAt = ToLookAt & Unread(s, False) & vbLf
+    Next s
 End Function
 
 Public Function RsidsLastFindings() As String
@@ -197,6 +245,8 @@ Private Function ReadVpt(path As String, setNo As Long) As String
                              InStr(UCase$(Field(h, 43)), "Q") > 0, Field(h, 35), Field(h, 44), "", "", False, _
                              "train " & n, arr, True
                     tPath(nT) = CStr(h(6))
+                Else
+                    LeftOut noDates, nNoDates, setNo, "train " & n
                 End If
             End If
         ElseIf Left$(line, 3) = "04," Then
@@ -277,7 +327,14 @@ End Function
 
 Private Function ListCell(v As Variant) As String
     ' An Excel cell as the app reads the list's cells: a date dd/mm/yyyy, a time HH:MM, anything else as text.
+    ' Excel gives a cell shown as a time as a plain number (a date as a date), so one between 0 and 1 is a time.
     If IsError(v) Or IsEmpty(v) Then Exit Function
+    If VarType(v) = vbDouble Then
+        If v > 0 And v < 1 Then
+            ListCell = Right$("0" & Hour(CDate(v)), 2) & ":" & Right$("0" & Minute(CDate(v)), 2)
+            Exit Function
+        End If
+    End If
     If VarType(v) = vbDate Then
         If CDbl(v) < 1 Then
             ListCell = Right$("0" & Hour(v), 2) & ":" & Right$("0" & Minute(v), 2)
@@ -413,20 +470,23 @@ Private Function ListTrains(rows() As Variant, nRows As Long, path As String, se
         Next i
         If week(d) < 0 Then haveWeek = False
     Next d
-    If col(3) < 0 Then lack = lack & ", train"
-    If col(6) < 0 Then lack = lack & ", first"
-    If col(7) < 0 Then lack = lack & ", last"
-    If col(5) < 0 And Not haveWeek Then lack = lack & ", days"
-    If col(0) < 0 And col(1) < 0 Then lack = lack & ", full RSID"
+    If col(3) < 0 Then lack = lack & " or Headcode"
+    If col(6) < 0 Then lack = lack & " or From"
+    If col(7) < 0 Then lack = lack & " or To"
+    If col(5) < 0 And Not haveWeek Then lack = lack & " or Days"
+    If col(0) < 0 And col(1) < 0 Then lack = lack & " or Full RSID"
     If lack <> "" Then
-        ListTrains = "'" & FileNameOf(path) & "' has no " & Mid$(lack, 3) & " column, so its RSIDs could not " & _
+        ListTrains = "'" & FileNameOf(path) & "' has no " & Mid$(lack, 5) & " column, so its RSIDs could not " & _
                      "be checked. Export the RSID list with its Headcode, Days, From, To and Full RSID columns."
         Exit Function
     End If
     For n = 1 To nRows - 1
         row = rows(n)
         train = RowCell(row, col(3))
-        If train <> "" And ParseDate(RowCell(row, col(6)), first) And ParseDate(RowCell(row, col(7)), last) Then
+        If train = "" Then
+        ElseIf Not (ParseDate(RowCell(row, col(6)), first) And ParseDate(RowCell(row, col(7)), last)) Then
+            LeftOut noDates, nNoDates, setNo, "row " & (n + 1)
+        Else
             days = 0
             If haveWeek Then
                 For d = 0 To 6
@@ -436,6 +496,7 @@ Private Function ListTrains(rows() As Variant, nRows As Long, path As String, se
             Else
                 days = DaysOfCode(RowCell(row, col(5)))
             End If
+            If days = 0 Then LeftOut noDays, nNoDays, setNo, "row " & (n + 1)
             full = UCase$(Replace(RowCell(row, col(0)), " ", ""))
             number = RowCell(row, col(1))
             If FullShape(full) Then
@@ -561,10 +622,34 @@ Private Function FullShape(s As String) As Boolean
 End Function
 
 Private Function ParseDate(ByVal s As String, d As Date) As Boolean
-    ' yyyymmdd, dd/mm/yyyy, yyyy-mm-dd or dd/mm/yy (rstools.rsid._date).
-    Dim p As Variant, y As Long, m As Long, dd As Long
+    ' yyyymmdd, dd/mm/yyyy, yyyy-mm-dd, dd/mm/yy, dd-mmm-yyyy, dd mmm yyyy or dd-mmm-yy, a midnight after it left out
+    ' (rstools.rsid._date).
+    Dim p As Variant, y As Long, m As Long, dd As Long, spaced As Boolean
     s = Trim$(s)
     On Error GoTo Nope
+    m = InStr(s, "00:00")
+    If m > 2 Then
+        If (Mid$(s, m - 1, 1) = " " Or Mid$(s, m - 1, 1) = "T") And (Mid$(s, m) = "00:00" Or Mid$(s, m) = "00:00:00" _
+           Or (Left$(Mid$(s, m), 9) = "00:00:00." And Replace(Mid$(s, m + 9), "0", "") = "")) Then
+            s = Left$(s, m - 2)
+        End If
+        m = 0
+    End If
+    p = Split(Replace(OneSpaced(s), "-", " "), " ")
+    If UBound(p) = 2 And InStr(s, "/") = 0 Then
+        If Len(p(1)) = 3 And Not AllDigits(CStr(p(1))) Then       ' (the month in letters)
+            m = InStr("jan feb mar apr may jun jul aug sep oct nov dec", LCase$(p(1)))
+            spaced = (InStr(s, "-") = 0)
+            If m = 0 Or Not AllDigits(CStr(p(0))) Or Not AllDigits(CStr(p(2))) Then Exit Function
+            If Len(p(0)) > 2 Or Not (Len(p(2)) = 4 Or (Len(p(2)) = 2 And Not spaced)) Then Exit Function
+            dd = CLng(p(0)): m = (m + 3) \ 4: y = CLng(p(2))
+            If Len(p(2)) = 2 Then y = y + IIf(y < 69, 2000, 1900)
+            If dd < 1 Or dd > 31 Then Exit Function
+            d = DateSerial(y, m, dd)
+            If Day(d) = dd Then ParseDate = True
+            Exit Function
+        End If
+    End If
     If Len(s) = 8 And AllDigits(s) Then
         y = CLng(Left$(s, 4)): m = CLng(Mid$(s, 5, 2)): dd = CLng(Right$(s, 2))
     ElseIf InStr(s, "/") > 0 Then
@@ -602,6 +687,7 @@ Private Function TimeOf(ByVal s As String) As Long
     TimeOf = -1
     s = Trim$(s)
     If s = "" Then Exit Function
+    If s = "0" Then s = "00:00"                      ' (midnight in a cell Excel keeps as a time)
     If UCase$(Right$(s, 1)) = "H" Or Right$(s, 1) = ChrW(189) Then
         half = 30
         s = Left$(s, Len(s) - 1)
@@ -1899,10 +1985,11 @@ Private Function SummaryText() As String
     SummaryText = SummaryText & "; " & parts & "."
 End Function
 
-Private Sub WriteBook(saved As String, path As String, earlier As String, summary As String)
+Private Sub WriteBook(saved As String, path As String, earlier As String, summary As String, look As String)
     ' A new workbook: Summary (what was checked) and RSID Issues, the app's layout.
     Dim wb As Workbook, ws As Worksheet, sm As Worksheet, heads As Variant, c As Long, i As Long, t As Long, r As Long
     Dim n As Long, d As String, src As String, vals As Variant, trains As Variant, dates As Variant, more As Variant
+    Dim x As Variant
     Application.ScreenUpdating = False
     On Error GoTo Tidy
     Set wb = Workbooks.Add
@@ -1979,6 +2066,12 @@ Private Sub WriteBook(saved As String, path As String, earlier As String, summar
     sm.Cells(r + 2, 1).Value = "The rules are those of the Revised RSID Process from the December 2027 timetable. " & _
         "Until then only trains in an attach or divide need an RSID, so trains with none are expected in earlier " & _
         "timetables."
+    For Each x In Split(look, vbLf)
+        If x <> "" Then
+            r = r + 1
+            sm.Cells(r + 2, 1).Value = x
+        End If
+    Next x
     If unknownBrands > 0 Then
         sm.Cells(r + 3, 1).Value = Counted(unknownBrands, "train", "trains") & " had a service code the app does " & _
             "not know, so their brand was not known: their RSIDs are checked against every GTR range."

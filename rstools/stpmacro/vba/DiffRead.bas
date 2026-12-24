@@ -482,6 +482,14 @@ Public Function DfMinutes(ByVal t As String) As Long
     DfMinutes = CLng(h) * 60 + CLng(m)
 End Function
 
+Private Function DfRunMinutes(ByVal t As String) As Long
+    ' DfMinutes, a day later where the time ends '+1' ('00.05 +1': past midnight; rstools.clock.cwn_run_minutes).
+    DfRunMinutes = DfMinutes(t)
+    If DfRunMinutes < 0 Then Exit Function
+    t = Replace(t, " ", "")
+    If InStr(Mid$(t, IIf(DfDigit(Mid$(t, 2, 1)), 6, 5)), "+1") > 0 Then DfRunMinutes = DfRunMinutes + 1440
+End Function
+
 ' ---------------------------------------------------------------------------------------------------------------
 ' Day codes (rstools/days.py); a set of days is a number, bit 0 Monday
 ' ---------------------------------------------------------------------------------------------------------------
@@ -1189,9 +1197,9 @@ Private Sub DfBuildBlocks(sh As Variant, rows() As Long, ByVal nr As Long)
         DfAddTo seen, k, 1
         If DfNum(seen, k) = 1 Then b(DB_KEY) = k Else b(DB_KEY) = k & "#" & DfNum(seen, k)
         If DfStr(main, "time") <> "" Then
-            b(DB_SORT) = DfMinutes(DfStr(main, "time"))
+            b(DB_SORT) = DfRunMinutes(DfStr(main, "time"))
         Else
-            b(DB_SORT) = DfMinutes(DfStr(main, "inwards"))
+            b(DB_SORT) = DfRunMinutes(DfStr(main, "inwards"))
         End If
         blocks(i) = b
     Next i
@@ -1407,12 +1415,106 @@ Private Function DfAnyPhrase(ByVal text As String, words As Variant) As Boolean
     Next w
 End Function
 
+Private Function DfPastSpaces(ByVal t As String, ByVal p As Long, ByVal more As String) As Long
+    ' The place in `t` from `p` on that is neither a space nor one of `more`.
+    Dim c As String
+    c = Mid$(t, p, 1)
+    Do While c <> "" And InStr(" " & vbTab & vbLf & vbCr & ChrW(160) & more, c) > 0
+        p = p + 1
+        c = Mid$(t, p, 1)
+    Loop
+    DfPastSpaces = p
+End Function
+
+Private Function DfLegendEnd(ByVal low As String, ByVal p As Long) As Long
+    ' Where the words that explain a day code end ('- Saturdays only', '= Mondays and Fridays excepted'), from the
+    ' place after the code; 0 when they do not explain it.
+    Dim c As String, d As Variant, hit As Long, days As Long
+    p = DfPastSpaces(low, p, "")
+    c = Mid$(low, p, 1)
+    If c = "" Then Exit Function
+    If InStr("-:=" & ChrW(8211), c) = 0 Then Exit Function
+    p = DfPastSpaces(low, p + 1, "")
+    Do
+        hit = 0
+        For Each d In Array("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+            If Mid$(low, p, Len(d)) = d Then hit = p + Len(d)
+        Next d
+        If hit = 0 Then Exit Do
+        days = days + 1
+        If Mid$(low, hit, 1) = "s" Then hit = hit + 1
+        p = DfPastSpaces(low, hit, ",&")
+        If Mid$(low, p, 3) = "and" Then
+            hit = DfPastSpaces(low, p + 3, "")
+            If hit > p + 3 Then p = hit
+        End If
+    Loop
+    If days = 0 Then Exit Function
+    For Each d In Array("only", "excepted", "except", "excluded")
+        If Mid$(low, p, Len(d)) = d And Not WordChar(Mid$(low, p + Len(d), 1)) Then
+            DfLegendEnd = p + Len(d)
+            Exit Function
+        End If
+    Next d
+End Function
+
+Private Function DfNoLegends(ByVal text As String, ByVal codes As Long) As String
+    ' `text` without a key to the day codes ('SO - Saturdays only', 'SX = Saturdays excepted'), which says nothing about
+    ' the days the CWN is for; the codes explained are put in the map `codes` (days._LEGEND, _not_a_legend).
+    Dim low As String, i As Long, j As Long, done As Long, e As Long, out As String, tokens As Variant, suffix As String
+    low = LCase$(text)
+    done = 1
+    i = 1
+    Do While i <= Len(low)
+        j = i
+        Do While Mid$(low, j, 1) >= "a" And Mid$(low, j, 1) <= "z"
+            j = j + 1
+        Loop
+        If j = i Then
+            i = i + 1
+        Else
+            e = 0
+            If j - i >= 2 And j - i <= 7 Then
+                If i = 1 Then
+                    e = DfLegendEnd(low, j)
+                ElseIf Not WordChar(Mid$(low, i - 1, 1)) Then
+                    e = DfLegendEnd(low, j)
+                End If
+            End If
+            If e = 0 Then
+                i = j
+            Else
+                If DfSplitCode(Mid$(text, i, j - i), tokens, suffix) Then
+                    DfPut codes, Mid$(low, i, j - i), Mid$(text, i, j - i)
+                    out = out & Mid$(text, done, i - done) & " "
+                    done = e
+                End If
+                i = e
+            End If
+        End If
+    Loop
+    DfNoLegends = out & Mid$(text, done)
+End Function
+
+Public Function DfIsWorkings(ByVal m As Long) As Boolean
+    ' Platform workings, not a CWN: they have columns a CWN never has (model.CWNModel.workings).
+    Dim k As Variant, f As Variant
+    For Each k In DfKeys(m)
+        For Each f In Array("line", "in_line", "op", "cars")
+            If DfHas(CLng(dfTab(DfNum(m, CStr(k)))(DT_COLS)), CStr(f)) Then
+                DfIsWorkings = True
+                Exit Function
+            End If
+        Next f
+    Next k
+End Function
+
 Public Function DfCoverage(ByVal m As Long, ByVal hint As String, ByVal path As String) As Long
     ' The days a CWN covers: a workings book's day tabs, else its wording and DAYS codes (days.coverage).
     Dim k As Variant, at As Long, d As Long, tabDays As Long, text As String, nameStem As String
     Dim found As Long, hinted As Boolean, mons As Variant, i As Long, j As Long, hasBlank As Boolean
     Dim parts As Variant, tokens As Variant, suffix As String, listed As Long, toks As Variant, t As String
-    Dim code As String
+    Dim code As String, codes As Long, own As Long
     For Each k In DfKeys(m)
         d = DfSheetDay(dfTab(DfNum(m, CStr(k))))
         If d >= 0 Then tabDays = tabDays Or (2 ^ d)
@@ -1423,7 +1525,8 @@ Public Function DfCoverage(ByVal m As Long, ByVal hint As String, ByVal path As 
     End If
     nameStem = Mid$(path, InStrRev(path, Application.PathSeparator) + 1)
     If InStrRev(nameStem, ".") > 0 Then nameStem = Left$(nameStem, InStrRev(nameStem, ".") - 1)
-    text = LCase$(DfSquash(hint & " " & Replace(nameStem, "_", " ")))
+    codes = DfMapNew()
+    text = LCase$(DfSquash(DfNoLegends(hint, codes) & " " & Replace(nameStem, "_", " ")))
     mons = Array("mon", "mons", "monday", "mondays")
     If DfAnyPhrase(text, Array("daily", "every day", "everyday", "7 day", "7day", "seven day", "sevenday")) Or _
        DfHasRange(text, mons, Array("sun", "suns", "sunday", "sundays")) Then
@@ -1486,6 +1589,15 @@ Public Function DfCoverage(ByVal m As Long, ByVal hint As String, ByVal path As 
             End If
         Next i
     Next k
+    If Not hinted And DfCount(codes) = 1 Then          ' one code explained and no other wording: the CWN's own name
+        For Each k In DfKeys(codes)                    ' ('SO - Saturdays only'), unless its trains run on other days
+            own = DfCodeDays(DfStr(codes, CStr(k)), 31)
+        Next k
+        If own > 0 And (found And Not own) = 0 Then
+            found = own
+            hinted = True
+        End If
+    End If
     If found = 0 Then
         DfCoverage = 127
     ElseIf hasBlank And Not hinted And (found And 31) <> 0 Then
