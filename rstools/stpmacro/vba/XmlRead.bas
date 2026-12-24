@@ -7,7 +7,7 @@ Option Explicit
 ' streams it), so the macros read one of up to 1,000 MB, not the app's 4 GB.
 
 Public Const XML_MAX_BYTES As Double = 1000000000#
-Public Const XML_MAX_BYTES_32 As Double = 200000000#  ' 32-bit Excel: the document takes several times the file
+Public Const XML_MAX_BYTES_32 As Double = 200000000#  ' 32-bit Excel: a 191 MB XML took 1.5 to 1.7 GB (5.0.40)
 
 Private xrPath As String, xrDoc As Object        ' the last XML read, while a function runs (XmlShared)
 

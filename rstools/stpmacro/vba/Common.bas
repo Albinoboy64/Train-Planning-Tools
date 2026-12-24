@@ -123,7 +123,7 @@ Public Function DayOfTab(tabName As String) As Long
     DayOfTab = DfTabDay(tabName)
 End Function
 
-Public Function DayName(d As Long) As String
+Public Function DayName(ByVal d As Long) As String
     DayName = Choose(d + 1, "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 End Function
 
@@ -404,7 +404,7 @@ Private Function DataCell(r As Long, c As Long) As String
     End If
 End Function
 
-Public Function DataValue(kind As String, key1 As String, Optional key2 As String = "", _
+Public Function DataValue(ByVal kind As String, ByVal key1 As String, Optional ByVal key2 As String = "", _
                           Optional col As Long = 4, Optional fallback As Variant = "") As Variant
     ' A value from the Data sheet the app wrote (kind, key, key, value...), or `fallback`.
     Dim r As Long, k As String
@@ -715,7 +715,7 @@ Public Sub Progress(ByVal what As String)
     pgShown = pgAt
     Application.StatusBar = "STP macros: " & what & "..."
     TraceWrite what
-    DoEvents                                         ' (the screen kept alive: Excel otherwise says Not responding)
+    ScreenAlive
     On Error GoTo 0
 End Sub
 
@@ -740,8 +740,14 @@ Public Sub Tick(ByVal done As Long, ByVal total As Long)
     On Error Resume Next
     Application.StatusBar = "STP macros: " & pgWhat & "... " & Format$(done, "#,##0") & _
                             IIf(total > 0, " of " & Format$(total, "#,##0"), "")
-    DoEvents
+    ScreenAlive
     On Error GoTo 0
+End Sub
+
+Private Sub ScreenAlive()
+    ' Excel otherwise says Not responding. Not in LibreOffice, whose Version is 11.0: it closes a workbook's window
+    ' while a macro lets events run, and then lost a workbook the macro still used, or ended.
+    If Val(Application.Version) >= 12 Then DoEvents
 End Sub
 
 Private Function TracePath() As String

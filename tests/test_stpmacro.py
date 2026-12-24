@@ -85,9 +85,22 @@ def _typed(decl):
     return (m.group(1).lower(), (m.group(3) or "variant").lower(), bool(m.group(2))) if m else None
 
 
+def _one_item(text):
+    """How many (...) follow each other in `text` when that is all it holds: '(i)(2)' is 2, '(i) & x' is 0."""
+    depth = n = 0
+    for ch in text:
+        if depth == 0 and ch != "(":
+            return 0
+        depth += (ch == "(") - (ch == ")")
+        n += ch == ")" and depth == 0
+    return n
+
+
 def test_no_variable_is_passed_to_a_byref_argument_of_another_type():
     """Excel's compiler refuses a variable passed to a typed ByRef argument when the variable is declared another
-    type ('ByRef argument type mismatch'); LibreOffice, which runs the checks, accepts it (5.0.6)."""
+    type ('ByRef argument type mismatch'); LibreOffice, which runs the checks, accepts it (5.0.6). An item of a
+    Variant's array is a Variant too, and a module's own variables count (5.0.40: Excel would run neither Check
+    platform workings nor Find missing activities)."""
     mods = {}
     for path in stpmacro.modules():
         with open(path, encoding="ascii") as fh:
@@ -104,11 +117,17 @@ def test_no_variable_is_passed_to_a_byref_argument_of_another_type():
                 procs[(None if (m.group(1) or "Public ").startswith("Public") else mod, m.group(2).lower())] = params
     found = []
     for mod, lines in mods.items():
-        scope = {}
+        whole, scope, inside = {}, {}, False
         for line in lines:
             m = _PROC.match(line)
             if m:
-                scope = {t[0]: t[1:] for t in map(_typed, filter(None, m.group(3).split(","))) if t}
+                inside = True
+                scope = {**whole, **{t[0]: t[1:] for t in map(_typed, filter(None, m.group(3).split(","))) if t}}
+                continue
+            if not inside:
+                d = re.match(r"\s*(?:Private|Public|Dim)\s+(?!Const\b|Type\b|Declare\b|Enum\b)(.*)", line)
+                if d:
+                    whole.update({t[0]: t[1:] for t in map(_typed, d.group(1).split(",")) if t})
                 continue
             for d in re.finditer(r"\b(?:Dim|Static)\s+(.*)", line):
                 scope.update({t[0]: t[1:] for t in map(_typed, d.group(1).split(",")) if t})
@@ -129,9 +148,14 @@ def test_no_variable_is_passed_to_a_byref_argument_of_another_type():
                     args.append(cur)
                     for (byval, typ, arr), arg in zip(params, (a.strip().lower() for a in args)):
                         have = scope.get(arg)
+                        item = re.match(r"(\w+)\s*\(", arg)
+                        if item and scope.get(item.group(1)) and _one_item(arg[item.end() - 1:]):
+                            kept, is_list = scope[item.group(1)]     # an item of it: found(i), or found(i)(2)
+                            nested = _one_item(arg[item.end() - 1:]) > 1
+                            have = ("variant" if nested or not is_list else kept, False)
                         if have and not byval and (typ != "variant" or arr) and have != (typ, arr):
                             found.append(f"{mod}.bas: {name}({arg}) {have} for {(typ, arr)}: {line.strip()[:90]}")
-    assert found == []
+    assert found == [], "\n".join(found)
 
 
 def test_it_saves_a_new_xlsm_and_never_over_one_already_there(tmp_path):

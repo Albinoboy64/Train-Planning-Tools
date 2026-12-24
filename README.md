@@ -129,6 +129,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.40** - The STP macro workbook: far less memory, for 32-bit Excel
+* **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed. A workbook made before keeps its old macros.
+* **Find missing activities** and **Check platform workings:** both stopped with a compile error in Excel, in every version so far. They run now.
+* **Compare two CWNs:** one workbook is open at a time, and rows taken out are put back in blocks. Two 17 MB CWNs take under a third of the memory and about 60% of the time; what it writes is unchanged.
+* **The other buttons:** the XML is read once and let go of early, and lists are sorted and written in blocks, so each is quicker and Excel seldom says *Not responding*.
+* **A run that stops:** the message says which step it stopped at and why, with what to do when Excel is out of memory. The status bar shows each step with a count, and *Last run* on the *Trial* sheet keeps each step's time.
+
 **5.0.39** - The rest of the audit's open items
 * **CIF files:** an STP train replaces the LTP one with the same dates and days whichever comes first in the file. It was dropped when it came second.
 * **Track map:** other operators' trains from Network Rail's timetable stay on the map after midnight (on today's map). They left it at 00:00.
@@ -144,17 +151,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Compare two berthing charts:** a tab that is red on the newer chart stays red, and the comparison's *Notes* list it.
 * **Berthing chart:** a red tab that is put right has its usual colour again, or its part's on a chart split by date. It had none.
 * **Capacity reports:** the hourly table's title says *Total capacity by hour*, and one service group's description has en dashes (*Bognor Regis – Barnham, Brighton – Hove*).
-
-**5.0.36** - The last of the audit: smaller faults and the choices made on them
-* **After updating:** make the STP macro workbook again (its messages and Bognor's *Plat 1* have changed, and *Find missing activities* no longer lists maintenance moves, or an attach or detach that another unit's diagram has), and read your crew prints again under *Settings > Crew rules*, each with its own trains' XML.
-* **Berthing chart:** in a round of changes, a date split that is new or has moved gets its own tab. Older highlights keep their own words in the colour key, red tabs stay red, and *Notes* lists berths over their capacity with the rules off. A long dated chart prints seven nights to a page.
-* **Crew:** turns that attach to or assist with a changed train are listed, and those that detach, berth, dispose of or immobilise it when you tick them. Places are linked only from the prints' own trains, and a choice of work is marked. The robustness check counts platform changes and the crew's own journeys (*PASS*, taxi, staff car).
-* **CWNs:** columns of your own (*Remarks*), filter buttons and the cover's merged cells are kept when CWNs are combined, a location a later CWN has no tab for is not compared, and a CWN made from the XML lists every train at its own time.
-* **Timing Tools:** Section 4 notes leave out text struck through, a changes sheet reads *Daily* and *SUN*, and matched trains that run on different days are said, with the days.
-* **Stats Pack and reports:** a note above a table starts at the left and wraps. The date splits report's *Parts* sheet prints one page wide. The built-in corridors' names have en dashes; the old names still work.
-* **Settings:** paste rows copied in Excel into the lists (**Ctrl+V**), add a desktop shortcut, and make the backup folder from the page. A built-in fleet or depot row you remove stays removed.
-* **Track map:** *Play* goes on into the next day, trains running after midnight stay on the track diagrams, *Show* says why a choice is grey, and more depots and sidings are at their real places. **Live trains:** blue is on time and pale blue early, in place of green beside red.
-* **Window:** Stock Tools' tasks are regrouped, with *Checks* and *STP macro* on their own; a file on a slow network drive no longer holds the window up, and the name an output will have is shown when the one typed cannot be used.
 
 ## Command line (optional)
 

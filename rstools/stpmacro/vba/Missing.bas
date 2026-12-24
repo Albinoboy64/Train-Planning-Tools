@@ -194,11 +194,11 @@ Public Function MissingLastChartFills() As String
 End Function
 
 ' --------------------------------------------------------------------------- the words
-Private Function msKindName(k As Long) As String
+Private Function msKindName(ByVal k As Long) As String
     msKindName = Choose(k + 1, "Stabled", "CET", "Wash", "Attach", "Detach")
 End Function
 
-Private Function msColour(k As Long) As String
+Private Function msColour(ByVal k As Long) As String
     msColour = Choose(k + 1, "FF99CC", "9BC2E6", "92D050", "FFFF00", "FFC000")     ' activities.COLOURS
 End Function
 

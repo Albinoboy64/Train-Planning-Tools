@@ -6,6 +6,17 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.36** - The last of the audit: smaller faults and the choices made on them
+* **After updating:** make the STP macro workbook again (its messages and Bognor's *Plat 1* have changed, and *Find missing activities* no longer lists maintenance moves, or an attach or detach that another unit's diagram has), and read your crew prints again under *Settings > Crew rules*, each with its own trains' XML.
+* **Berthing chart:** in a round of changes, a date split that is new or has moved gets its own tab. Older highlights keep their own words in the colour key, red tabs stay red, and *Notes* lists berths over their capacity with the rules off. A long dated chart prints seven nights to a page.
+* **Crew:** turns that attach to or assist with a changed train are listed, and those that detach, berth, dispose of or immobilise it when you tick them. Places are linked only from the prints' own trains, and a choice of work is marked. The robustness check counts platform changes and the crew's own journeys (*PASS*, taxi, staff car).
+* **CWNs:** columns of your own (*Remarks*), filter buttons and the cover's merged cells are kept when CWNs are combined, a location a later CWN has no tab for is not compared, and a CWN made from the XML lists every train at its own time.
+* **Timing Tools:** Section 4 notes leave out text struck through, a changes sheet reads *Daily* and *SUN*, and matched trains that run on different days are said, with the days.
+* **Stats Pack and reports:** a note above a table starts at the left and wraps. The date splits report's *Parts* sheet prints one page wide. The built-in corridors' names have en dashes; the old names still work.
+* **Settings:** paste rows copied in Excel into the lists (**Ctrl+V**), add a desktop shortcut, and make the backup folder from the page. A built-in fleet or depot row you remove stays removed.
+* **Track map:** *Play* goes on into the next day, trains running after midnight stay on the track diagrams, *Show* says why a choice is grey, and more depots and sidings are at their real places. **Live trains:** blue is on time and pale blue early, in place of green beside red.
+* **Window:** Stock Tools' tasks are regrouped, with *Checks* and *STP macro* on their own; a file on a slow network drive no longer holds the window up, and the name an output will have is shown when the one typed cannot be used.
+
 **5.0.35** - The map's colours and key, tidier Settings and reports
 * **Track map, key:** it stays in the map's top left corner while there is something to explain, and is under every picture and print of the map. Click its heading to close it; *Show > Key to the colours and marks* takes it away.
 * **Track map, colours:** line speeds and gradients have new colours, and trains an hour, seats and crowding too, with no red beside green in a scale. The fastest and steepest lines are also drawn wider.

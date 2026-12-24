@@ -38,6 +38,7 @@ Private Const RW_N As Long = 19                         ' the fields a row can h
 Private rwText() As String, rwMask() As Long, rwN As Long   ' each row's shown text, and the fields its tab has
 Private rwKey As Variant, rwCol As Variant, rwPlace As Variant, rwTop As Long   ' the tab's fields, in its order
 Private dfGrid As Variant, dfGridRows As Long, dfGridCols As Long   ' the tab being read (DfLoadGrid)
+Private mdSlots As Long, mdMaps As Long, mdTabs As Long, mdRows As Long   ' where a model began (DfModelMark)
 Private mpHead() As Long, mpTail() As Long, mpCnt() As Long, mpMaps As Long, mpReady As Boolean
 
 Public Sub DfMapReset()
@@ -82,6 +83,32 @@ Public Sub DfMapRelease(ByVal slots As Long, ByVal maps As Long)
     Next s
     mpSlots = slots
     mpMaps = maps
+End Sub
+
+Public Sub DfModelMark()
+    ' The model read next is dropped, with every map made after it, by DfModelDrop.
+    mdSlots = mpSlots
+    mdMaps = mpMaps
+    mdTabs = dfTabN
+    mdRows = rwN
+End Sub
+
+Public Sub DfModelDrop()
+    ' The model read since DfModelMark forgotten and its memory given back: 32-bit Excel has 2 GB for everything.
+    Dim i As Long
+    DfMapRelease mdSlots, mdMaps
+    ReDim Preserve mpChain(0 To mpSlots + 255)
+    ReDim Preserve mpOf(0 To mpSlots + 255)
+    ReDim Preserve mpKey(0 To mpSlots + 255)
+    ReDim Preserve mpVal(0 To mpSlots + 255)
+    ReDim Preserve mpNext(0 To mpSlots + 255)
+    ReDim Preserve mpGone(0 To mpSlots + 255)
+    For i = mdTabs + 1 To dfTabN
+        dfTab(i) = Empty
+    Next i
+    dfTabN = mdTabs
+    rwN = mdRows
+    ReDim Preserve rwText(0 To (rwN + 1) * RW_N - 1)     ' (RW_N texts a row)
 End Sub
 
 Public Function DfMapNew() As Long

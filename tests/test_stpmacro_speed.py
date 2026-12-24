@@ -2,6 +2,7 @@
 Differences.bas), checked in LibreOffice on made-up files: records sorted by their places, tabs formatted far below
 their last train, results put in a block at a time, the XML read once, and the settings put back after a fault."""
 import os
+import time
 
 import pytest
 
@@ -106,8 +107,14 @@ def test_a_cwn_formatted_far_below_its_trains_is_compared_as_the_app_compares_it
     from openpyxl.comments import Comment
     own_folders(monkeypatch, tmp_path)
     old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
-    C.make(old, C.BTN_ORIG, C.VIC_ORIG)
-    C.make(new, C.BTN_ORIG[:2] + C.BTN_ORIG[4:], C.VIC_ORIG[1:])
+    many = []                                            # (enough trains for the stores to grow and be cut back)
+    for i in range(90):
+        many.append([f"2X{i:02d}", *C.BTN_ORIG[0][1:]])
+        many.append(C.U("(377/4", "XBI", f"{200 + i})"))
+    fewer = many[6:100] + many[112:]
+    fewer[-1] = C.U("(377/4", "LIT", "289)")             # (a unit row near the end: found again by its diagram)
+    C.make(old, C.BTN_ORIG + many, C.VIC_ORIG)
+    C.make(new, C.BTN_ORIG[:2] + C.BTN_ORIG[4:] + fewer, C.VIC_ORIG[1:])
     for path in (old, new):
         wb = openpyxl.load_workbook(path)
         for ws in wb.worksheets:
@@ -149,7 +156,9 @@ def test_the_xml_is_read_once_for_a_run(tmp_path, monkeypatch, modules):
 
 @NEEDS_LIBREOFFICE
 def test_a_run_that_fails_puts_excels_settings_back_and_names_its_step(tmp_path, monkeypatch, modules):
-    """The planner's own settings return after a fault, nothing half-made is left, and the next run works."""
+    """The planner's own settings return after a fault and nothing half-made is left. A working folder an earlier
+    run left behind is cleared; one made today stays, as another Excel may be in the middle of a run with it (the
+    copy it was using vanished in 1 run in 5 beside another before 5.0.40 went out)."""
     import macro_check
     import test_compare as C
     from cwn_compare import __version__
@@ -159,6 +168,12 @@ def test_a_run_that_fails_puts_excels_settings_back_and_names_its_step(tmp_path,
     C.make(good, C.BTN_ORIG, C.VIC_ORIG)
     bad.write_bytes(b"not a workbook at all")
     made = str(tmp_path / "copy.xlsx")
+    temp = tmp_path / "temp"
+    for name in ("~tpt-compare-000000001", "~tpt-compare-000000002"):
+        (temp / name).mkdir(parents=True)
+        (temp / name / "copy.xlsx").write_bytes(b"a copy")
+    os.utime(temp / "~tpt-compare-000000001", (time.time() - 3 * 86400,) * 2)
+    monkeypatch.setenv("TEMP", str(temp))
     said = macro_check.run_vba(modules, [
         ("Front", "SetUp", [__version__, stpmacro.write_data(str(tmp_path))]), ("Probe", "Settings", []),
         ("Differences", "CompareWith", [good, str(bad), made]), ("Common", "RunDone", ["Compare"]),
@@ -166,3 +181,5 @@ def test_a_run_that_fails_puts_excels_settings_back_and_names_its_step(tmp_path,
     assert said[2] and "Saved:" not in said[2]
     assert said[4] == said[1]
     assert not os.path.exists(made)
+    assert [x for x in os.listdir(temp) if x.startswith("~tpt-compare-")] == ["~tpt-compare-000000002"]
+    assert (temp / "~tpt-compare-000000002" / "copy.xlsx").exists()
