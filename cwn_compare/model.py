@@ -199,6 +199,7 @@ class SheetModel:
     max_col: int
     blocks: List[Block]
     footer: List[dict] = field(default_factory=list)   # platform workings: the berthing arrangements below the trains
+    extra: Dict[int, str] = field(default_factory=dict)   # the planner's own columns after them: {column: heading}
     _by_key: Optional[Dict[str, Block]] = field(default=None, repr=False, compare=False)
 
     def block_by_key(self) -> Dict[str, Block]:
@@ -289,8 +290,9 @@ def find_header(rows) -> Optional[tuple]:
 # --------------------------------------------------------------------------- #
 # Parsing
 # --------------------------------------------------------------------------- #
-def parse_workbook(wb) -> CWNModel:
-    """Works with normal and read-only openpyxl workbooks."""
+def parse_workbook(wb, extra: bool = False) -> CWNModel:
+    """Works with normal and read-only openpyxl workbooks. `extra`: also reads the planner's own columns on the right
+    (parse_sheet)."""
     sheets: Dict[str, SheetModel] = {}
     others: List[str] = []
     warnings: List[str] = []
@@ -300,7 +302,7 @@ def parse_workbook(wb) -> CWNModel:
         if ws.title.startswith("_CWNCompare"):
             continue
         try:
-            sm = parse_sheet(ws)
+            sm = parse_sheet(ws, extra)
         except Exception as exc:   # one odd tab must not stop the whole comparison
             warnings.append(f"Tab '{ws.title}' could not be read and was skipped."
                             + logged(f"Reading tab '{ws.title}' failed", exc))
@@ -401,7 +403,18 @@ def _footer_entry(r: int, vals) -> Optional[dict]:
             "text": " ".join(t for _c, t in rest)}
 
 
-def parse_sheet(ws) -> Optional[SheetModel]:
+MOST_EXTRA = 50         # how far right of the table a planner's own columns are looked for
+
+
+def _own_cells(cells, max_col: int) -> Dict[int, tuple]:
+    """What a row has right of the table: {column: (value, number format)}."""
+    return {c: (cell.value, cell.number_format) for c, cell in enumerate(cells[max_col:], start=max_col + 1)
+            if cell_text(cell.value)}
+
+
+def parse_sheet(ws, extra: bool = False) -> Optional[SheetModel]:
+    """One tab's trains (None: not a location tab). `extra`: the planner's own columns right of the table (Remarks...)
+    are read too, their headings into SheetModel.extra and each row's cells into its spec ('x'), as they are."""
     head_rows = list(ws.iter_rows(min_row=1, max_row=15, values_only=True))
     found = find_header(head_rows)
     if not found:
@@ -409,10 +422,19 @@ def parse_sheet(ws) -> Optional[SheetModel]:
     header_row, cols, max_col = found
     id_i = cols["id"] - 1
     check = [c - 1 for f, c in cols.items() if f != "loc"]
-    specs = []
+    specs: List[dict] = []
     footer: List[dict] = []
     in_footer = False
-    for r, cells in enumerate(ws.iter_rows(min_row=header_row + 1, max_col=max_col), start=header_row + 1):
+    most = max_col
+    heads: Dict[int, str] = {}
+    if extra:
+        most = max(max_col, min(ws.max_column or max_col + MOST_EXTRA, max_col + MOST_EXTRA))
+        heads = {c: cell_text(v) for c, v in enumerate(head_rows[header_row - 1][:most], start=1)
+                 if c > max_col and cell_text(v)}
+    own: Dict[int, str] = {}
+    for r, cells in enumerate(ws.iter_rows(min_row=header_row + 1, max_col=most), start=header_row + 1):
+        beside = _own_cells(cells, max_col) if most > max_col else {}
+        cells = cells[:max_col]
         vals = [c.value for c in cells]
         first = cell_text(next((v for v in vals if cell_text(v)), "")).casefold()
         if first.startswith(_DAY_NAMES) and "berthing arrangements" in first:
@@ -423,8 +445,12 @@ def parse_sheet(ws) -> Optional[SheetModel]:
                 footer.append(entry)
             continue
         if not any(i < len(vals) and vals[i] not in (None, "") and cell_text(vals[i]) for i in check):
-            continue
-        spec = {"r": r, "v": [_spec_value(v) for v in vals]}
+            if not beside or not specs:         # (a row with only a remark goes with the train above it)
+                continue
+        spec: dict = {"r": r, "v": [_spec_value(v) for v in vals]}
+        if beside:
+            spec["x"] = beside
+            own.update((c, heads.get(c, "")) for c in beside)
         fmts = {str(i): c.number_format for i, c in enumerate(cells) if _is_clock(c.value) and c.number_format}
         if fmts:                        # a time's own format, for when the row is put back (LOW-12)
             spec["nf"] = fmts
@@ -432,6 +458,7 @@ def parse_sheet(ws) -> Optional[SheetModel]:
         specs.append(spec)
     sm = build_sheet(ws.title, header_row, cols, max_col, specs)
     sm.footer = footer
+    sm.extra = dict(sorted({**own, **heads}.items()))
     return sm
 
 

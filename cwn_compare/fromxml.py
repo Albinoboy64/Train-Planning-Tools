@@ -446,11 +446,11 @@ def build(xml, acts: Optional[dict], learned: Learned, monday: datetime.date, ba
     out = []
     for (code, title, tips), groups in zip(chosen, found):
         tab = Tab(code, title, frozenset(tips))
+        # each version at its own time, as TRENT lists them (one headcode can be two trains, hours apart); versions at
+        # the same time by day
         for variants in groups.values():
-            ordered = sorted(variants.items(), key=lambda kv: min(kv[1]))
-            first = _order_key(ordered[0][0])
-            for j, (content, days) in enumerate(ordered):
-                tab.blocks.append(Block(content, days, first + (j,)))
+            for content, days in variants.items():
+                tab.blocks.append(Block(content, days, _order_key(content) + (min(days),)))
         tab.blocks.sort(key=lambda b: b.order)
         out.append(tab)
     return out

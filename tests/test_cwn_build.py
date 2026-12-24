@@ -341,3 +341,18 @@ def test_a_location_code_excel_will_not_take_as_a_tab_name_is_made_safe(tmp_path
              str(path))
     names = openpyxl.load_workbook(path).sheetnames
     assert names[0] == "Cover" and names[2] == "BTN" and len({n.lower() for n in names}) == 4 and "/" not in names[1]
+
+
+def test_phase7_two_trains_of_one_headcode_are_each_at_their_own_time(tmp_path):
+    """(5.0.36) 5C01BS runs at 09:10 on Mondays to Thursdays and, another train, at 21:10 on Fridays: the evening one
+    stood under the morning one, above the 10:00. TRENT lists every row by its time."""
+    trains = [train("5C01BS", "1", [("BRGHTN", "09:10:00", "HOVE", "09:20:00", "1", "1")], MON_TO_THU),
+              train("5C01BS", "2", [("BRGHTN", "21:10:00", "HOVE", "21:20:00", "1", "1")], FRI),
+              train("2B50BS", "3", [("BRGHTN", "10:00:00", "HOVE", "10:10:00", "1", "1")], WEEKDAYS)]
+    path = tmp_path / "two.xml"
+    diagrams = [diagram(1, "387/3", [("BRGHTN", "10:00:00", "HOVE", "10:10:00", "2B50BS", "3", [])], "Stabld",
+                        WEEKDAYS)]
+    path.write_text(xml(trains, diagrams, start="2026-12-13", end="2027-05-15"))
+    tab = FX.build(read_xml(str(path)), None, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={}, tabs=TABS)[0]
+    assert [(b.content.id, b.content.time, b.code(FX.WEEKDAYS)) for b in tab.blocks] == [
+        ("5C01BS", "09+10", "FSX"), ("2B50BS", "10.00", ""), ("5C01BS", "21+10", "FO")]

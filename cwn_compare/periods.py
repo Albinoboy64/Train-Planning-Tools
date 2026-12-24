@@ -93,7 +93,7 @@ def read_period(path: str, progress: Callable[[float], None] = lambda f: None, f
     except LoadError as exc:
         raise PeriodsError(str(exc)) from exc
     try:
-        return _period_of(path, wb, parse_workbook(wb), coverage)
+        return _period_of(path, wb, parse_workbook(wb, extra=True), coverage)
     finally:
         if not formats:
             wb.close()                            # (its tabs' names stay)
@@ -247,6 +247,55 @@ def _line_up(base: Period, p: Period) -> List[str]:
         sheets[key] = sm
     p.model = replace(p.model, sheets=sheets)
     return list(dict.fromkeys(lone))
+
+
+def _named_columns(sm) -> Dict[Tuple[str, int], int]:
+    """The planner's own columns of a tab by heading and which of that heading it is (one with no heading: by its place
+    after the table). The app's own Change notes column (a comparison's) is not one."""
+    from .writer import NOTES_HEADING
+    nth: Dict[str, int] = defaultdict(int)
+    out = {}
+    for c, heading in sm.extra.items():
+        if heading != NOTES_HEADING:
+            nth[heading.casefold()] += 1
+            out[(heading.casefold(), nth[heading.casefold()] if heading else c - sm.max_col)] = c
+    return out
+
+
+def _own_columns(base: Period, others: Sequence[Period], every_row: bool, warnings: List[str]
+                 ) -> Dict[str, Dict[int, str]]:
+    """The planner's own columns right of the table (Remarks...): the base's keep their places, and a later period's go
+    under the base's of the same heading or in columns after them, which are returned for each tab ({column: heading}).
+    They are shown, never compared, so a warning says which of a later period's rows show theirs (`every_row`: its
+    tabs have all of them). Done before the periods are laid out in the base's columns (_line_up)."""
+    after: Dict[str, Dict[int, str]] = {}
+    said: Dict[int, Dict[str, None]] = defaultdict(dict)
+    for key, sm in base.model.sheets.items():
+        names = _named_columns(sm)
+        sm.extra = {c: sm.extra[c] for c in names.values()}
+        after[key] = {}
+        for n, p in enumerate(others):
+            psm = p.model.sheets.get(key)
+            if psm is None or not psm.extra:
+                continue
+            to: Dict[int, int] = {}
+            for name, c in _named_columns(psm).items():
+                if name not in names:
+                    names[name] = max(sm.max_col, *names.values(), 0) + 1
+                    after[key][names[name]] = psm.extra[c]
+                to[c] = names[name]
+            used = set()
+            for r in (r for b in psm.blocks for r in b.rows if r.get("x")):
+                used |= to.keys() & r["x"].keys()
+                r["x"] = {to[c]: v for c, v in r["x"].items() if c in to}
+            said[n].update((psm.extra[c] or "with no heading", None) for c in sorted(used))
+    for n, heads in said.items():
+        if heads:
+            one = len(heads) == 1
+            warnings.append(f"{others[n].name}'s own {'column' if one else 'columns'} {', '.join(heads)} "
+                            f"{'is' if one else 'are'} not compared, and {'is' if one else 'are'} shown only on "
+                            f"{'the tabs it has here' if every_row else 'the trains it changes or adds'}.")
+    return after
 
 
 # --------------------------------------------------------------------------- #
@@ -655,6 +704,8 @@ class _Writer:
         return self.wb.create_sheet(title)
 
     def copy_cover(self):
+        from openpyxl.styles import Alignment
+
         from .fromxml import text_cell
         for title in self.base.model.other_sheets[:1]:
             src = self.base.wb[title]
@@ -664,6 +715,9 @@ class _Writer:
                     ws.column_dimensions[col].width = dim.width
             from rstools.printfit import fit
             fit(ws)                          # (before the first row: a write-only sheet writes its set-up then)
+            merged = {(m.min_row, m.min_col): m for m in src.merged_cells.ranges if m.max_row <= 200}
+            for m in merged.values():
+                ws.merged_cells.add(m.coord)
             for row in src.iter_rows(min_row=1, max_row=min(src.max_row, 200)):
                 cells = []
                 for c in row:
@@ -671,24 +725,35 @@ class _Writer:
                     if c.value is not None:
                         cell.font = self.font(c.font.name or "Calibri", float(c.font.sz or 11), bool(c.font.b),
                                               bool(c.font.i))
+                        if (c.row, c.column) in merged and c.alignment.horizontal:
+                            cell.alignment = Alignment(horizontal=c.alignment.horizontal)
                     cells.append(cell)
                 ws.append(cells)
 
     def tab(self, name: str, src_title: str, sm, rows: List[Tuple[list, dict, Dict[int, str], str]],
-            title_suffix: str = "") -> None:
-        """rows: (values, the row's spec, {column: fill colour}, note)."""
+            title_suffix: str = "", after: Optional[Dict[int, str]] = None) -> None:
+        """rows: (values, the row's spec, {column: fill colour}, note). `after`: a later period's own columns, each
+        shown where a row has something in it (_own_columns)."""
         from openpyxl.styles import Alignment, Border, Side
 
         from .fromxml import text_cell
         src = self.base.wb[src_title] if src_title in self.base.wb.sheetnames else None
         ws = self.sheet(name)
         width = sm.max_col
-        note_col = width + 1
+        used = {c for _v, spec, _f, _n in rows for c in spec.get("x", ())}
+        shown = {c: c for c in sm.extra}                # the planner's own columns: {its number: where it goes}
+        heads: Dict[int, str] = {}
+        for c in sorted(used & set(after or ())):
+            shown[c] = max(width, *shown.values(), 0) + 1
+            heads[shown[c]] = (after or {})[c]
+        note_col = max(width, *shown.values(), 0) + 1
         if src is not None:
             for col, dim in src.column_dimensions.items():
                 if dim.width:
                     ws.column_dimensions[col].width = dim.width
         from openpyxl.utils import get_column_letter
+        for at in heads:
+            ws.column_dimensions[get_column_letter(at)].width = 30
         ws.column_dimensions[get_column_letter(note_col)].width = 60
         ws.freeze_panes = f"A{sm.header_row + 1}"
         from rstools.printfit import fit
@@ -704,8 +769,10 @@ class _Writer:
         hair = Border(bottom=Side(style="hair"))
         for r in range(1, sm.header_row + 1):          # the title and heading rows as they are
             cells = []
-            for c in range(1, width + 2):
-                v = src.cell(r, c).value if src is not None and c <= width else None
+            for c in range(1, note_col + 1):
+                v = src.cell(r, c).value if src is not None and (c <= width or c in sm.extra) else None
+                if r == sm.header_row and c in heads:
+                    v = heads[c] or None
                 if r == 1 and c == 1 and title_suffix:
                     v = f"{_clean(v)} – {title_suffix}"
                 if r == sm.header_row and c == note_col:
@@ -718,15 +785,21 @@ class _Writer:
         for values, spec, fills, note in rows:
             font = self.font(fname, fsize, bool(spec.get("b")), bool(spec.get("i")))
             base_fill = spec.get("fill")
+            own = {shown[c]: v for c, v in spec.get("x", {}).items() if c in shown}
             cells = []
             for c in range(1, note_col + 1):
-                v = values[c - 1] if c <= len(values) else None
+                if width < c < note_col and c not in own:
+                    cells.append(None)
+                    continue
+                v = own[c][0] if c in own else values[c - 1] if c <= len(values) else None
                 if c == note_col:
                     if not note:                    # no format on an empty cell (Excel counts each one)
                         cells.append(None)
                         continue
                     v = note
                 cell = text_cell(ws, v if v not in (None, "") else None)
+                if c in own:
+                    cell.number_format = own[c][1]
                 cell.font = font
                 if c < note_col:
                     cell.border = hair
@@ -737,6 +810,9 @@ class _Writer:
                     cell.fill = self.fill(colour)
                 cells.append(cell)
             ws.append(cells)
+        if src is not None and src.auto_filter.ref:     # its filter buttons, over the rows and columns there are now
+            first = src.auto_filter.ref.split(":")[0].replace("$", "")
+            ws.auto_filter.ref = f"{first}:{get_column_letter(note_col)}{sm.header_row + len(rows)}"
 
     def save(self, path: str):
         from rstools.fsutil import atomic_new_path
@@ -1001,11 +1077,15 @@ def _tab_diffs(base: Period, others: List[Period], against: List[object],
     """Each base tab's differences from every later period; warns of changes the CWN has no row for."""
     by_tab: Dict[str, List[Diff]] = {}
     not_on: Dict[int, int] = defaultdict(int)
+    no_tab: Dict[int, List[str]] = defaultdict(list)    # later CWN -> the base's tabs it does not have
     for key, sm in base.model.sheets.items():
         found: List[Diff] = []
         for n, p in enumerate(others):
             ag = against[n]
             if ag is None:
+                if key not in p.model.sheets:           # (it may only have been left out: not 'Does not run')
+                    no_tab[n].append(sm.title.strip())
+                    continue
                 found += compare_tab(sm, p.model.sheets.get(key), base.cover, p.cover, n, count_diagrams,
                                      p.without.get(key, frozenset()))
                 continue
@@ -1017,8 +1097,14 @@ def _tab_diffs(base: Period, others: List[Period], against: List[object],
             found += laid
             not_on[n] += missed
         for n, changes in enumerate(full):
-            found += _elsewhere(sm, found, changes, n, base.cover)
+            if against[n] is not None or key in others[n].model.sheets:
+                found += _elsewhere(sm, found, changes, n, base.cover)
         by_tab[key] = found
+    for n, titles in no_tab.items():
+        # (with no tab or no day in common, that is said first: _same_days)
+        if len(titles) < len(base.model.sheets) and (base.model.workings() or base.cover & others[n].cover):
+            warnings.append(f"{others[n].name} has no {'tab' if len(titles) == 1 else 'tabs'} for {', '.join(titles)}, "
+                            "so the trains there were not compared.")
     for n, missed in not_on.items():
         if missed:
             warnings.append(f"{others[n].name}: {plural(missed, 'change')} to trains this CWN has no row for "
@@ -1072,7 +1158,7 @@ def _base_tab_rows(sm, diffs: List[Diff], base: Period, others: List[Period], lo
 
 
 def _period_tabs(w: _Writer, key: str, sm, diffs: List[Diff], base: Period, others: List[Period],
-                 look: _Look) -> None:
+                 look: _Look, after: Dict[int, str]) -> None:
     """Separate layout: beside a base tab, a tab for each later period that differs there."""
     only_changes, highlight, whole_row, detailed = look.only_changes, look.highlight, look.whole_row, look.detailed
     for n, p in enumerate(others):
@@ -1099,7 +1185,8 @@ def _period_tabs(w: _Writer, key: str, sm, diffs: List[Diff], base: Period, othe
                               f"{d.words if detailed else d.short}" for d in ds)
             prow += _block_rows(b, fills, note, whole)
         # (the period's rows are in the base's columns by now, so its headings are the base tab's)
-        w.tab(f"{sm.title} {p.name}", sm.title, sm, prow, p.name + (" (changes only)" if only_changes else ""))
+        w.tab(f"{sm.title} {p.name}", sm.title, sm, prow, p.name + (" (changes only)" if only_changes else ""),
+              after)
 
 
 def _summary(base: Period, others: List[Period], counts: Dict[str, Dict[str, int]], layout: str,
@@ -1147,6 +1234,8 @@ def combine(base_path: str, other_paths: Sequence[str], names: Optional[Sequence
         say_first = _no_trains(base, others, against)
     else:
         say_first = _same_days(base, others, warnings)
+    after = _own_columns(base, others, layout == "separate" and not only_changes, warnings)
+    if not xml_path:
         _say_columns(base, others, warnings)
     progress(0.6, "Comparing the periods...")
     by_tab = _tab_diffs(base, others, against, full, count_diagrams, warnings)
@@ -1160,9 +1249,9 @@ def combine(base_path: str, other_paths: Sequence[str], names: Optional[Sequence
         diffs = by_tab[key]
         for d in diffs:                     # each train once, however many tabs show it
             trains[(d.period, d.kind)].add(ident((d.base if d.base is not None else d.other))[1])
-        w.tab(sm.title, sm.title, sm, _base_tab_rows(sm, diffs, base, others, look))
+        w.tab(sm.title, sm.title, sm, _base_tab_rows(sm, diffs, base, others, look), after=after[key])
         if layout == "separate":
-            _period_tabs(w, key, sm, diffs, base, others, look)
+            _period_tabs(w, key, sm, diffs, base, others, look, after[key])
     folder = output_folder(out_dir)
     stem = output_stem(name) or default_stem(base, others)
     out = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")

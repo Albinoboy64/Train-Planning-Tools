@@ -692,3 +692,115 @@ def test_cwn14_times_kept_as_excel_times_are_compared_and_written_as_times(pair)
     notes = " ".join(str(r[-1]) for r in rows if r[-1])
     assert "0.2" not in notes and "Time 07.05 (was 07.00)" in notes
     assert not any(r[0] == "1A01" and r[-1] for r in rows)
+
+
+def _beside(path, heading, at, remarks):
+    """Adds the planner's own column to the CWN: `heading` in column `at`, and {headcode: what it says}."""
+    wb = load_workbook(path)
+    ws = wb["BTN"]
+    ws.cell(2, at, heading)
+    for r in range(3, ws.max_row + 1):
+        if ws.cell(r, 1).value in remarks:
+            ws.cell(r, at, remarks[ws.cell(r, 1).value])
+    wb.save(path)
+    return path
+
+
+def _trains(path, sheet="BTN"):
+    """The heading row, and each train's row by (headcode, days)."""
+    ws = load_workbook(path)[sheet]
+    rows = [[c.value for c in r] for r in ws.iter_rows(min_row=2)]
+    return rows[0], {(r[0], r[1]): r for r in rows[1:] if r[0]}
+
+
+def test_phase7_the_planners_own_columns_are_kept(pair):
+    """(5.0.36) A Remarks column right of the table was dropped. The base's stays where it is, the later CWN's goes
+    under the same heading, and what is only in the later one goes after it, before the notes."""
+    import datetime
+    may, sep, out = pair
+    _beside(may, "Remarks", 16, {"1A01": "Crew change", "1A05": datetime.time(8, 15)})
+    _beside(sep, "Checked", 16, {"1A07": "AB"})
+    _beside(sep, "REMARKS", 18, {"1A07": "Agreed with NR", "1A01": "Nobody sees this"})
+    r = P.combine(may, [sep], out_dir=str(out), name="own")
+    heads, trains = _trains(r["path"])
+    assert heads[15:] == ["Remarks", "Checked", "NOTES"]
+    assert trains[("1A01", None)][15:] == ["Crew change", None, None]
+    assert trains[("1A05", None)][15] == datetime.time(8, 15)                           # (still a time)
+    assert trains[("1A07", None)][15:] == ["Agreed with NR", "AB", "SX September 27 (every day): Added"]
+    assert "1 train change, 1 added train, 1 train not running" in r["summary"]         # never compared
+    assert r["warnings"] == ["SX September 27's own columns Checked, REMARKS are not compared, and are shown only on "
+                             "the trains it changes or adds."]
+    ws = load_workbook(r["path"])["BTN"]
+    assert not any(c.has_style for row in ws.iter_rows(min_row=3, min_col=16) for c in row if c.value is None)
+
+
+def test_phase7_own_columns_on_each_periods_tab_and_a_remark_under_a_train(pair):
+    may, sep, out = pair
+    wb = load_workbook(may)
+    ws = wb["BTN"]
+    ws.cell(ws.max_row + 1, 17, "Last train of the day")             # (nothing in the table on its row, no heading)
+    wb.save(may)
+    _beside(sep, "Remarks", 16, {"1A01": "Kept"})
+    r = P.combine(may, [sep], layout="separate", out_dir=str(out), name="own")
+    ws = load_workbook(r["path"])["BTN"]
+    assert ws.cell(ws.max_row, 17).value == "Last train of the day" and ws.cell(2, 18).value == "NOTES"
+    heads, trains = _trains(r["path"], "BTN SX September 27")
+    assert heads[17:] == ["Remarks", "NOTES"] and trains[("1A01", None)][17] == "Kept"
+    assert r["warnings"] == ["SX September 27's own column Remarks is not compared, and is shown only on the tabs it "
+                             "has here."]
+
+
+def test_phase7_a_comparisons_change_notes_are_not_the_planners(pair):
+    may, sep, out = pair
+    _beside(may, "Change notes", 16, {"1A01": "Retimed"})
+    r = P.combine(may, [sep], out_dir=str(out), name="own")
+    assert _trains(r["path"])[0][15:] == ["NOTES"] and r["warnings"] == []
+
+
+def _two_tabs(path, name, tabs):
+    X.write([X.Tab(code, code, frozenset({code}), [_block(hc, "06.00", "Victoria") for hc in hcs])
+             for code, hcs in tabs], BASE, ["Operator", "Carriage Working Notice", name, "17/05/27 To 10/12/27"],
+            str(path))
+    return str(path)
+
+
+def test_phase7_a_tab_the_later_cwn_does_not_have_is_not_compared(tmp_path):
+    """(5.0.36) Every train of the tab read 'Does not run'."""
+    a = _two_tabs(tmp_path / "a.xlsx", "a", [("BTN", ["1A01"]), ("HOV", ["2B01", "2B03"]), ("LEW", ["2C01"])])
+    b = _two_tabs(tmp_path / "b.xlsx", "b", [("BTN", ["1A01"])])
+    c = _two_tabs(tmp_path / "c.xlsx", "c", [("BTN", ["1A01"]), ("LEW", ["2C01"]), ("HOV", ["2B01"])])
+    r = P.combine(a, [b, c], out_dir=str(tmp_path), name="out")
+    assert r["summary"].endswith("b: no changes; c: 1 train not running.")
+    assert r["warnings"] == ["b has no tabs for HOV, LEW, so the trains there were not compared."]
+    assert [row[15] for row in _rows(r["path"], "HOV")[0] if row[0]] == [None, "c (every day): Does not run"]
+    from rstools.run_texts import to_heed
+    assert to_heed(r["warnings"]) == r["warnings"]                                      # (amber)
+    one = P.combine(a, [_two_tabs(tmp_path / "d.xlsx", "d", [("BTN", ["1A01"]), ("LEW", ["2C01"])])],
+                    layout="separate", out_dir=str(tmp_path), name="one")
+    assert one["warnings"] == ["d has no tab for HOV, so the trains there were not compared."]
+
+
+def test_phase7_every_part_is_not_checked_on_a_tab_the_later_cwn_does_not_have(tmp_path):
+    a = _two_tabs(tmp_path / "a.xlsx", "a", [("BTN", ["1A01"]), ("HOV", ["1A01"])])
+    b = _two_tabs(tmp_path / "b.xlsx", "b", [("BTN", ["1A01"])])
+    r = P.combine(a, [b], out_dir=str(tmp_path), name="out", all_changes=True,
+                  vpts=[_vpt(tmp_path / "a.vpt"), _vpt(tmp_path / "b.vpt", line="SL")])
+    assert "elsewhere" not in str(r["warnings"]) and r["counts"]["b"]["elsewhere"] == 1
+    assert [row[15] for row in _rows(r["path"], "HOV")[0] if row[0]] == [None]
+
+
+@pytest.mark.parametrize("layout", P.LAYOUTS)
+def test_phase7_the_filter_buttons_and_the_covers_merged_cells_are_kept(pair, layout):
+    from openpyxl.styles import Alignment
+    may, sep, out = pair
+    wb = load_workbook(may)
+    wb["BTN"].auto_filter.ref = f"A1:O{wb['BTN'].max_row}"
+    wb["Cover"].merge_cells("A1:O1")
+    wb["Cover"]["A1"].alignment = Alignment(horizontal="center")
+    wb.save(may)
+    r = P.combine(may, [sep], layout=layout, out_dir=str(out), name="look")
+    wb = load_workbook(r["path"])
+    assert [str(m) for m in wb["Cover"].merged_cells.ranges] == ["A1:O1"]
+    assert wb["Cover"]["A1"].alignment.horizontal == "center"
+    for ws in wb.worksheets[1:]:
+        assert ws.auto_filter.ref == f"A1:P{ws.max_row}" and ws.cell(2, 16).value == "NOTES"
