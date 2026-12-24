@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools.run_texts import by_day
 from rstools import naming
@@ -17,14 +17,14 @@ from rstools.docexport import ext_for
 from .compare import CompareOptions
 from .labels import DASH, OUTPUTS, UNIT_REPORTS  # (named here too, as before)
 from .attune import AttuneData, AttuneError, parse_attune_xml
-from rstools.days import DAYS, DAY_NAMES
+from rstools.days import DAYS, DAY_LABELS, DAY_NAMES
 from .fleet import FleetTable
 from .model import MAINT, build_day
 from .stats import TAB_ORDER, Table, build_tables, day_tab, weekly_tables
 from .trent import FORMAT_HELP, TrentData, TrentFormatError, parse_vehicle_layout
 from .output import save_sink, sink_for
 from .report_compare import compare_reports
-from rstools.naming import agree, plural
+from rstools.naming import agree, first_lower, plural
 
 # Power Type values that mean a diesel unit (exactly: a prefix match would take any type starting with 'D')
 DIESEL_POWER = frozenset({"D", "DMU", "DEMU", "DIESEL"})
@@ -145,16 +145,25 @@ def load_plan(inputs: PlanInputs, log: Callable[[str], None] = lambda m: None,
     return LoadedPlan(trent, attune, warnings)
 
 
+def _days_listed(days: Sequence[int]) -> str:
+    """'Wed', 'Wed and Fri', 'Mon, Wed and Fri', and three days or more in a row as 'Wed to Sun'."""
+    names = [DAY_LABELS[d] for d in days]
+    if len(days) > 2 and list(days) == list(range(days[0], days[-1] + 1)):
+        return f"{names[0]} to {names[-1]}"
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
 def day_availability(plan: LoadedPlan, days: Sequence[int]) -> List[str]:
-    """Messages for ticked days missing from the TRENT print or the XML."""
-    msgs = []
+    """What to say about ticked days missing from the TRENT print or the XML: one line for all the days missing from
+    the same files."""
     t_days, x_days = plan.trent.days(), plan.attune.days()
     sources = (("TRENT print", t_days),) + ((("XML", x_days),) if plan.attune.path else ())
-    for d in days:
+    gone: Dict[str, List[int]] = {}                      # the files -> the days they lack
+    for d in sorted(set(days)):
         missing = [src for src, have in sources if d not in have]
         if missing:
-            msgs.append(f"{DAY_NAMES[d]} ({DAYS[d]}) is not in the {' or the '.join(missing)}.")
-    return msgs
+            gone.setdefault(" or the ".join(missing), []).append(d)
+    return [f"Not in the {files}: {_days_listed(lacking)}." for files, lacking in gone.items()]
 
 
 def default_name() -> str:
@@ -889,7 +898,7 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
                                           st.get("from", ""), st.get("to", ""), progress, st.get("rail", ""))
         return outs, warnings + w, "Mileage created for " + summary
     for pre, p in zip(labels, plans):
-        flagged += [pre + m for m in day_availability(p, opts.days)]
+        flagged += [pre + (first_lower(m) if pre else m) for m in day_availability(p, opts.days)]
         warnings += [pre + w for w in p.warnings]
     usable = sorted(set(opts.days).intersection(*[p.trent.days() for p in plans]))
     if not usable:

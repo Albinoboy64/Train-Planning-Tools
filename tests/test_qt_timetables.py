@@ -408,3 +408,23 @@ def test_audit5_the_train_menu_reads_the_crew_lists_only_when_they_change(window
     compendium.save({"crew_work": []}, str(tmp_path))
     os.utime(os.path.join(str(tmp_path), "crew_work.csv"), ns=(1, 1))     # (changed, even within one tick)
     assert not trainmenu.train_for(window, "1F04").crew and len(reads) == 2
+
+
+def test_a_trains_crew_turns_say_which_of_the_sets_prints_was_not_linked(window, qtbot, monkeypatch, tmp_path):
+    """The set's crew prints are read for this window, and a print not linked to the XML went unmentioned."""
+    import test_crew_prints as made
+    from rstools import trainmenu as M
+    from tpt_qt import trainmenu
+    print_, xml = made.docx(tmp_path / "tlgn.docx", made.TLGN), made.allowance_xml(tmp_path / "plan.xml")
+    monkeypatch.setattr(trainmenu, "_set_prints", lambda w: [print_])
+    shown = []
+    monkeypatch.setattr(trainmenu.TableWindow, "open", lambda self: shown.append(self))
+    none = "No crew turn in the crew prints works 9Z99."
+    for share, more in (((90, 100), ""), ((1, 100), " tlgn.docx was not linked: the XML has only 1 of its 100 train "
+                                                    "times, so choose the XML of its own trains.")):
+        monkeypatch.setattr("rstools.crew.reliefs.found_share", lambda versions, calls, share=share: share)
+        shown.clear()
+        trainmenu._Jobs(window).read(M.Train("9Z99", xml=xml), M.CREW)
+        qtbot.waitUntil(lambda: bool(shown), timeout=20000)
+        assert shown[0].findChildren(trainmenu.QLabel)[0].text() == none + more
+        shown[0].close()

@@ -74,6 +74,12 @@ class TovrError(TimetableRunError):
     pass
 
 
+def days_of(code: str) -> Set[int]:
+    """The days of a train's days code in the report (rstools.days.days_of_code), 'Daily' and 'SUN' too; none when it
+    cannot be read."""
+    return {"daily": set(range(7)), "sun": {6}}.get(code.strip().lower()) or daycodes.days_of_code(code)
+
+
 @dataclass
 class Entry:
     """One train of the report."""
@@ -87,7 +93,7 @@ class Entry:
 
     @property
     def dayset(self) -> Set[int]:
-        return daycodes.days_of_code(self.days)
+        return days_of(self.days)
 
 
 @dataclass
@@ -310,7 +316,7 @@ class Said:
     days_from: str = ""                                        # Date Validity: the days before and after
     days_to: str = ""
     dated: List[str] = field(default_factory=list)            # 'Re-dated to start 4/10/27'
-    raw: List[str] = field(default_factory=list)              # lines copied as Attune words them (not understood)
+    unread: List[str] = field(default_factory=list)           # changes to the start whose times could not be read
 
 
 def said(e: Entry) -> Said:
@@ -320,7 +326,7 @@ def said(e: Entry) -> Said:
         place = short(at) if at else ""
         m = re.match(r"Date Validity changed from (\S+) -> (\S+) (\S+) to (\S+) -> (\S+) (\S+)", item)
         if m:
-            if daycodes.days_of_code(m.group(3)) != daycodes.days_of_code(m.group(6)):
+            if (days_of(m.group(3)) or m.group(3)) != (days_of(m.group(6)) or m.group(6)):
                 s.days_from, s.days_to = days_shown(m.group(3)), days_shown(m.group(6))
                 continue                               # (its first and last dates follow from the new days)
             if m.group(1) != m.group(4):
@@ -340,8 +346,16 @@ def said(e: Entry) -> Said:
             s.platforms[place] = (m.group(1), m.group(2))
             continue
         m = re.match(r"Departure Time changed from (\S+) to (\S+)", item)
-        if m and at == e.origin:
-            s.starts = (s.starts or 0) + _moved(secs(m.group(1)), secs(m.group(2)))
+        if at == e.origin and item.startswith("Departure Time"):
+            try:
+                moved = _moved(secs(m.group(1)), secs(m.group(2))) if m else None
+            except ValueError:
+                moved = None
+            if moved is None:                                      # (copied as Attune words it, with a warning)
+                s.other.append(f"{place}: {item}")
+                s.unread.append(item)
+            else:
+                s.starts = (s.starts or 0) + moved
             continue
         if m or re.match(r"(Arrival Time|Journey Time|Running Time|SRT adjustment|Pathing allowance|Engineering "
                          r"allowance|Performance allowance|Adjustment allowance|Dwell)", item, re.I):
@@ -372,7 +386,6 @@ def said(e: Entry) -> Said:
             s.other.append(f"{text} at {place}" if place else text)
             continue
         s.other.append(f"{place}: {item}" if place else item)       # (copied as Attune words it)
-        s.raw.append(item)
     if vias and not s.lines:                         # (a pass added with a line change is the way the line runs)
         s.other.append("Now runs via " + " and ".join(dict.fromkeys(vias)))
     return s
@@ -459,7 +472,7 @@ def _split_words(e: Entry, s: Said, parts: Sequence[Entry], plan: Optional[Plan]
     text = "Day split: " + " and ".join(names)
     changes = _changes(e, s, plan, [], shown_days=False)
     out = [text] + ([f"{s.days_to} " + ", ".join(changes)] if changes else [])
-    rest = set(daycodes.days_of_code(s.days_from)) - daycodes.days_of_code(s.days_to)
+    rest = set(days_of(s.days_from)) - days_of(s.days_to)
     for p in parts:
         rest -= p.dayset
         if p.time != e.time:
@@ -487,7 +500,7 @@ def _split_words(e: Entry, s: Said, parts: Sequence[Entry], plan: Optional[Plan]
 
 def _merge_words(e: Entry, s: Said, gone: Sequence[Entry], plan: Optional[Plan]) -> str:
     """One row for a day merge: the train extended over the days of the cancelled ones."""
-    before, after = daycodes.days_of_code(s.days_from), daycodes.days_of_code(s.days_to)
+    before, after = days_of(s.days_from), days_of(s.days_to)
     names = [s.days_from] + [days_shown(c.days) + (f" ({c.tid})" if c.tid != e.tid else "") for c in gone]
     out = [f"Day merge: now runs {s.days_to} vice " + " and ".join(names)]
     changes = _changes(e, s, plan, [], shown_days=False)
@@ -508,7 +521,7 @@ def _merge_words(e: Entry, s: Said, gone: Sequence[Entry], plan: Optional[Plan])
 def _merged_into(e: Entry, s: Said, entries: Sequence[Entry], used: Set[int]) -> List[Entry]:
     """The cancelled trains an Amended train took the days of: its own TID first, else the same route within
     REPLACE_WITHIN of its start, on days it gained (each day taken once, the nearest in time first)."""
-    gained = daycodes.days_of_code(s.days_to) - daycodes.days_of_code(s.days_from)
+    gained = days_of(s.days_to) - days_of(s.days_from)
     if not gained:
         return []
     free = [c for c in entries if c.kind == "Cancelled" and id(c) not in used and c.dayset and c.dayset <= gained]
@@ -536,7 +549,7 @@ def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
         s = saids.get(id(e))
         if s is None or not s.days_to:
             continue
-        before, after = daycodes.days_of_code(s.days_from), daycodes.days_of_code(s.days_to)
+        before, after = days_of(s.days_from), days_of(s.days_to)
         rest = before - after
         parts = [p for p in entries if p.kind == "Additional" and p.tid == e.tid and id(p) not in used
                  and p.dayset and p.dayset <= rest]
@@ -552,7 +565,7 @@ def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
         if gone:
             merged_of[id(e)] = gone
             used.update(id(c) for c in gone)
-        elif daycodes.days_of_code(s.days_to) - daycodes.days_of_code(s.days_from):
+        elif days_of(s.days_to) - days_of(s.days_from):
             warnings.append(f"{e.tid} {days_shown(e.days)} {hhmm(e.time)} now runs {s.days_to} (was {s.days_from}), "
                             "but no train on the days it gained is cancelled in the report: check whether one "
                             "should be.")
@@ -605,7 +618,13 @@ def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
         if e.kind in ("Additional", "Cancelled") and any(not i.startswith("Bid / Offer Status") for _a, i in e.items):
             warnings.append(f"{e.tid} {days} {hhmm(e.time)} is {e.kind.lower()}, and the report lists changes to it "
                             "as well, which the sheet does not show: check them in the report.")
-        dayset = daycodes.days_of_code(days) or e.dayset
+        dayset = days_of(days) or e.dayset
+        if not dayset:
+            warnings.append(f"{e.tid} {days} {hhmm(e.time)}: its days ({days}) could not be read, so it is on the SX "
+                            "tab only. Check which tabs it belongs on.")
+        for item in saids[id(e)].unread if id(e) in saids else []:
+            warnings.append(f"{e.tid} {days} {hhmm(e.time)}: its new start time could not be read, so Alteration has "
+                            f"the report's own line ({item}). Check it in Attune.")
         out.append(Row(e.tid, days, e.time, short(e.origin), short(e.dest), text, sheets_of(dayset),
                        [e] + split_of.get(id(e), []) + merged_of.get(id(e), []), related=related))
     out.sort(key=lambda r: (r.tid, r.days, r.time))
@@ -1225,7 +1244,7 @@ def compare_before(rows: Sequence[Row], now: Plans, old: Plans) -> None:
                 r.before = "in the previous plan"
             continue
         e = live[0]
-        t, kind = find_with_kind(now, e.tid, daycodes.days_of_code(r.days) or e.dayset, e.time)
+        t, kind = find_with_kind(now, e.tid, days_of(r.days) or e.dayset, e.time)
         if t is None:
             continue
         was, kind_was = find_with_kind(old, e.tid, set(t.days), _first(t))

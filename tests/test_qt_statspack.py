@@ -107,6 +107,44 @@ def test_the_fleets_in_the_print_are_listed_and_days_noted(tab, qtbot, tmp_path)
     assert tab.out_name.placeholderText() != choices.NAME_EXAMPLES["create"]       # named from the print
 
 
+def test_the_sample_files_tick_only_their_own_days_and_the_planners_come_back(tab, qtbot, tmp_path, monkeypatch):
+    """5.0.36 (UXT-6): a sample run had every day ticked, so it ended amber with five lines of missing days (ten for
+    two plans). The planner's own days are the ones saved, and are ticked again with their own files."""
+    monkeypatch.setattr("rstools.branding.settings_dir", lambda: str(tmp_path / "data"))
+    out = tmp_path / "out"
+    out.mkdir()
+    f = _plans(str(tmp_path / "in"))
+    _show(tab, qtbot, "create", {"xml_a": f["xml_a"], "trent_a": f["trent_a"]}, days=[0, 1, 2, 3], output_dir=str(out))
+    assert tab.timetable_line.try_samples() and tab.timetable_line.try_samples()        # (twice: the same)
+    assert tab.days.chosen() == ["0", "1"]
+    tab.save_settings()
+    assert tab._load_settings()["days"] == [0, 1, 2, 3]
+    qtbot.waitUntil(lambda: not tab._trent_pending() and not tab._reading, timeout=30000)
+    assert not tab.day_note.text()
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running and bool(tab.outputs), timeout=120000)
+    assert tab.action_bar.result.state == "ok", _result(tab)
+    tab.fill_boxes({"xml_a": f["xml_a"]})
+    assert tab.days.chosen() == ["0", "1"]                             # (the other boxes still have samples)
+    tab.fill_boxes(f)
+    assert tab.days.chosen() == ["0", "1", "2", "3"]
+    assert tab.timetable_line.try_samples()                            # days changed since are the planner's
+    tab.days.set_chosen(["1"])
+    tab.fill_boxes(f)
+    assert tab.days.chosen() == ["1"]
+
+
+def test_two_plans_missing_days_take_a_line_each(tab, qtbot, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    _show(tab, qtbot, "plans", _plans(str(tmp_path / "in")), output_dir=str(out))
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running and bool(tab.outputs), timeout=120000)
+    assert tab.action_bar.result.state == "warn"
+    said = [line for line in _result(tab).splitlines() if "XML: " in line]
+    assert said == [f"{plan} plan: not in the TRENT print or the XML: Wed to Sun." for plan in ("Original", "Updated")]
+
+
 def test_saved_settings_round_trip_and_clear(tab, qtbot, tmp_path):
     f = _plans(str(tmp_path))
     _show(tab, qtbot, "seats", {"xml_a": f["xml_a"], "trent_a": f["trent_a"]}, output_name="Mine",

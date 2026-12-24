@@ -82,8 +82,35 @@ def test_trent_boxes_take_the_prints_dropped_in_place_of_their_set_and_other_box
     assert choices.drop_plan(["b.log.gz"], "seats", {}, key="consists").files == {"consists": "b.log.gz"}
 
 
+def test_files_left_in_boxes_the_task_does_not_show_do_not_stop_it(tmp_path):
+    """5.0.36: the same files left in the updated boxes by Compare two plans refused every task for one plan, two
+    packs alike refused Compare two plans, and a TRENT print of its own hid that a comparison's two XMLs were one."""
+    paths = {}
+    for name in ("one.xml", "two.xml", "one.docx", "two.docx", "pack.xlsx"):
+        paths[name] = str(tmp_path / name)
+        (tmp_path / name).write_text("x")
+
+    def state(mode, **boxes):
+        st = choices.defaults()
+        return {**st, "mode": mode, "files": {**st["files"], **{k: paths[n] for k, n in boxes.items()}}}
+    same = dict(xml_a="one.xml", trent_a="one.docx", xml_b="one.xml", trent_b="one.docx")
+    for mode in ("create", "mileage", "units", "seats", "summary"):
+        assert choices.check(state(mode, **same), None, "before") == "", mode
+        files, _opts, _extra = choices.run_args(state(mode, **same), None)
+        assert files["xml_a"] == paths["one.xml"] and not files["xml_b"] and not files["trent_b"], mode
+    plans = dict(same, xml_b="two.xml", trent_b="two.docx")
+    packs = dict(plans, pack_a="pack.xlsx", pack_b="pack.xlsx")
+    for mode in ("plans", "units_compare", "seats_compare", "summaries"):
+        assert choices.check(state(mode, **packs), None, "before") == "", mode
+        files, _opts, _extra = choices.run_args(state(mode, **packs), None)
+        assert files["xml_b"] == paths["two.xml"] and not files["pack_a"], mode
+    said = "The original and updated files are the same, so there is nothing to compare."
+    assert choices.check(state("plans", **same), None, "before") == said
+    assert choices.check(state("summaries", **dict(same, trent_b="two.docx")), None, "before") == said
+
+
 def test_the_missing_days_text_reads_as_a_note():
-    text = choices.missing_days_text(["Wednesday (WO) is not in the TRENT print."])
+    text = choices.missing_days_text(["Not in the TRENT print: Wed."])
     assert text.startswith("Some ticked days are not in the files") and "\n\n" not in text
     assert "left out" in text
 
@@ -243,7 +270,8 @@ def test_missing_days_are_a_note_after_the_run_not_a_box(page, qtbot, tmp_path):
     assert page.outputs and not page.boxes_said
     bar = page.action_bar.result
     assert bar.state == "warn" and "Some ticked days are not in the files" in bar.accessibleDescription()
-    assert "Wednesday" in bar.accessibleDescription() and "Missing day: Wednesday" in page.log.toPlainText()
+    said = "Not in the TRENT print or the XML: Wed."
+    assert said in bar.accessibleDescription() and f"Missing days: {said}" in page.log.toPlainText()
     _show(page, qtbot, "create", {"xml_a": f["xml_a"], "trent_a": f["trent_a"]}, days=[0, 1])
     page.run()                                           # the next run starts afresh
     qtbot.waitUntil(lambda: not page.running, timeout=120000)

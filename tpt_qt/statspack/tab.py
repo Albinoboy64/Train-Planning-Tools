@@ -96,6 +96,7 @@ class StatsTab(RunPage, QWidget):
         self._run_mode = "create"             # the task of the run going (or last run)
         self._ran: Dict[str, str] = {}        # its files (box_texts), for Side by side's button after it
         self._missing_days: List[str] = []    # ticked days the run's files do not have (said after the run)
+        self._own_days: Optional[List[str]] = None  # the planner's days while the sample files' days are ticked
         self._tokens: Counter = Counter()
         self._started = 0.0
         self.q = workers.SignalQueue()
@@ -552,8 +553,13 @@ class StatsTab(RunPage, QWidget):
 
     def fill_boxes(self, files: Dict[str, str]) -> None:
         """Files put in the boxes by key (choices.BOXES), as Side by side's 'Make the report...' gives them; the last
-        run's result goes (it was another run's)."""
+        run's result goes (it was another run's). With the sample files, only the days they have are ticked."""
+        from rstools import samplefill
         self.forget_run()
+        if samplefill.any_sample(list(files.values())) and self._own_days is None:
+            self._own_days = self.days.chosen()
+            self.days.set_chosen(samplefill.STATS_DAYS)
+            self._days_changed()
         for key, text in files.items():
             if key in self.boxes:
                 self.boxes[key].set_text(text)
@@ -595,6 +601,7 @@ class StatsTab(RunPage, QWidget):
     def _apply(self, st: Dict[str, Any]) -> None:
         """Show a complete state (choices.normalise gives one)."""
         self._quiet = True
+        self._own_days = None
         try:
             self._mode = st["mode"]
             for k, box in self.boxes.items():
@@ -669,7 +676,10 @@ class StatsTab(RunPage, QWidget):
 
     def save_settings(self) -> None:
         from rstools.fsutil import write_json
-        write_json(choices.settings_path(), choices.settings_of(self._state(), self._shown_fleets()))
+        state = self._state()
+        if self._own_days is not None:                    # (a sample run's days are not the planner's)
+            state["days"] = [int(k) for k in self._own_days]
+        write_json(choices.settings_path(), choices.settings_of(state, self._shown_fleets()))
 
     def fleets(self) -> Optional[set]:
         return choices.chosen_fleets(self.fleet_info, {f: b.isChecked() for f, b in self.fleet_boxes.items()})
@@ -789,10 +799,21 @@ class StatsTab(RunPage, QWidget):
     def _file_changed(self, key: str) -> None:
         if getattr(self, "_quiet", False):
             return
+        self._samples_gone()
         kind = choices.kind_of(key)
         if kind in ("xml", "trent") and self._mode != "packs":     # read once typing in the box pauses
             self._later(f"read_{kind}", 400, lambda: self._read_inputs(only=kind))
         self._update_name_hint()
+
+    def _samples_gone(self) -> None:
+        """The planner's own days ticked again once no box has a sample file (days they changed since are kept)."""
+        from rstools.samplefill import STATS_DAYS, any_sample
+        if self._own_days is None or any_sample(list(self.box_texts().values())):
+            return
+        own, self._own_days = self._own_days, None
+        if tuple(self.days.chosen()) == STATS_DAYS:
+            self.days.set_chosen(own)
+            self._days_changed()
 
     def _later(self, name: str, ms: int, fn) -> None:
         """fn once, `ms` after the last of a burst of calls (each key typed in a box)."""
@@ -1151,18 +1172,30 @@ class StatsTab(RunPage, QWidget):
         self._run_when_read = False
         state = self._state()
         fleets = self.fleets()
-        problem = choices.check(state, fleets, "before")
+        places = self._places
+
+        def check() -> Tuple[str, str, str]:
+            """What stops the run before the output folder is asked about, what does after it, and the box."""
+            before = choices.check(state, fleets, "before")
+            if before:
+                return before, "", choices.problem_box(state, "before")
+            after = choices.check(state, fleets, "after", places)
+            return "", after, choices.problem_box(state, "after", places) if after else ""
+        self.look_first([*state["files"].values(), *state["seats"]["loadings"], *state["seats"]["consists"]], check,
+                        lambda found: self._start(state, fleets, *found))
+
+    def _start(self, state: Dict[str, Any], fleets: Optional[set], problem: str, later: str, box: str) -> None:
+        """The run itself, once its checks are done (run): `problem`, `later` and `box` are what they found."""
         if problem:
-            self.refused(problem, choices.problem_box(state, "before"))
+            self.refused(problem, box)
             return
         own = state["output_dir"].strip().strip('"')
         folder = self.window_.opts.save_folder(own)   # (left blank: the output folder in Settings > General)
         if not folder_ready(self, TITLE, folder):
             self.refused("Choose another output folder, then run again.")
             return
-        problem = choices.check(state, fleets, "after", self._places)
-        if problem:
-            self.refused(problem, choices.problem_box(state, "after", self._places))
+        if later:
+            self.refused(later, box)
             return
         files, opts, extra = choices.run_args(dict(state, output_dir=folder), fleets)
         mode = self._run_mode = state["mode"]
@@ -1197,7 +1230,7 @@ class StatsTab(RunPage, QWidget):
                 q.put(("error", str(exc)))
             except Exception as exc:              # shown, and in the error log
                 q.put(("error", errorlog.describe(exc)))
-        workers.start(work)
+        self.start_run(work)
 
     def _trent_pending(self) -> bool:
         """A TRENT print is being read, or is about to be (typing in its box has just paused)."""
@@ -1209,7 +1242,7 @@ class StatsTab(RunPage, QWidget):
         run goes on without them, as it always has; there is nothing to answer)."""
         self._missing_days += list(flagged)
         for m in flagged:
-            self.log_line("Missing day: " + m, "warn")
+            self.log_line("Missing days: " + m, "warn")
 
     def _done(self, outs: List[str], warnings: List[str], summary: str) -> None:
         from rstools.fsutil import excel_warning

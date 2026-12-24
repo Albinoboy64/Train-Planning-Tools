@@ -140,7 +140,7 @@ def needed(keys) -> Tuple[List[str], List[str], bool]:
 
 
 def _warned(warnings: Sequence[str]) -> str:
-    return f"{plural(len(warnings), 'warning')}: see the log." if warnings else ""
+    return f"{plural(len(warnings), 'warning')}, listed under Details." if warnings else ""
 
 
 def _date_splits(s: TimetableSet, _e, folder: str, log: Log) -> Found:

@@ -490,6 +490,41 @@ def test_changes_that_once_slipped_through_are_shown_or_warned():
     assert tovr.missing_pages(lines) == [2] and tovr.missing_pages(REPORT) == []
 
 
+def test_a_daily_train_is_on_every_tab_and_days_not_read_are_named():
+    """5.0.36: 'Daily', 'SUN' and any code not read all went on the SX tab only, and nothing said so."""
+    lines = [f"Additional: 1A0{n}XX {days} 05:02 from Brighton to Hove"
+             for n, days in enumerate(["Daily", "SUN", "Su", "SX", "MSX", "MTWThFO", "EWD"], 1)]
+    warnings = []
+    rows = {r.tid: r.sheets for r in tovr.rows_of(tovr.parse(lines), None, warnings)}
+    assert rows == {"1A01XX": ("SX", "Sat", "Sun"), "1A02XX": ("Sun",), "1A03XX": ("Sun",), "1A04XX": ("SX",),
+                    "1A05XX": ("SX",), "1A06XX": ("SX",), "1A07XX": ("SX",)}
+    assert warnings == ["1A07XX EWD 05.02: its days (EWD) could not be read, so it is on the SX tab only. Check which "
+                        "tabs it belongs on."]
+    # a Daily train cut to SX with its Saturday part added is one split row, on the tabs of the days it ran
+    split = tovr.parse(["Amended: 1B01XX SX 06:00 from Brighton to Hove",
+                        "Date Validity changed from 17/05/2027 -> 10/12/2027 Daily to 17/05/2027 -> 10/12/2027 SX",
+                        "Additional: 1B01XX SO 06:00 from Brighton to Hove"])
+    (row,) = tovr.rows_of(split, None, warnings)
+    assert row.sheets == ("SX", "Sat", "Sun") and row.days == "Daily"
+    assert row.alteration.startswith("Day split: SX and SO") and len(warnings) == 1
+
+
+@pytest.mark.parametrize("line", ["Departure Time changed from -- to 05:02:00", "Departure Time changed from 05:01 to",
+                                  "Departure Time changed from 05:01 to n/a"])
+def test_a_new_start_time_that_cannot_be_read_is_copied_and_named(line):
+    """5.0.36: 'from -- to 05:02:00' stopped the whole run, and a line cut short was copied with nothing said."""
+    lines = ["Amended: 1A07XX SX 05:02 from Brighton to Hove", "Changes at Brighton", line,
+             "Platform changed from 1 to 2",
+             "Amended: 1A08XX SX 06:00 from Brighton to Hove", "Changes at Brighton",
+             "Departure Time changed from 05:58 to 06:00"]
+    warnings = []
+    rows = _by(tovr.rows_of(tovr.parse(lines), None, warnings))
+    assert rows[("1A07XX", "SX")].alteration == f"Brighton platform 2, Brighton: {line}"
+    assert rows[("1A08XX", "SX")].alteration == "Starts 2 minutes later"
+    assert warnings == [f"1A07XX SX 05.02: its new start time could not be read, so Alteration has the report's own "
+                        f"line ({line}). Check it in Attune."]
+
+
 def _op_xml(path):
     """1A10XX worked by a 377 (Southern), 1H80XX by a 700 (Thameslink), 5C31XX by a 387/2 (Gatwick Express)."""
     def d(num, res, tid):

@@ -82,6 +82,9 @@ TEXTS: Dict[str, Dict[str, Dict[str, str]]] = {
               "berth_dated": {"period": "04/01/2027 to 10/01/2027"}},
 }
 
+# the days the Stats Pack's sample prints and XMLs have ('0' is Monday), ticked while they are in its boxes
+STATS_DAYS = ("0", "1")
+
 NO_SAMPLES = "This task has no sample files: choose your own."
 # why a task has none, where there is more to say than that
 WHY_NONE: Dict[str, Dict[str, str]] = {

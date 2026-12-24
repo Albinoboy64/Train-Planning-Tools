@@ -466,8 +466,8 @@ def test_list_against_timetable():
 
 
 def test_role_rule_and_days():
-    from rstools.timetable.compare import (ISSUE_DEP_FOR_ARR, ISSUE_MISSING, _calls, _index, _issues, _line_up,
-                                           parse_days)
+    from rstools.timetable.compare import (ISSUE_DEP_FOR_ARR, ISSUE_MISSING, _calls, _index, _issues, _line_up)
+    from rstools.days import timetable_days
     from rstools.timetable.parse import Event, TTrain
 
     def said(events, shown):
@@ -479,7 +479,7 @@ def test_role_rule_and_days():
     terminating = [Event("cyp", "Crystal Palace", "arr", "0700", "")]
     other = TTrain("", "1A01", "", "SN", "SX", "", 0, [Event("cyp", "Crystal Palace", "dep", "0700", "")])
     assert said(terminating, other) == [ISSUE_DEP_FOR_ARR]
-    assert parse_days("MSX") == {1, 2, 3, 4} and parse_days("TThO") == {1, 3} and parse_days("XYZ") is None
+    assert timetable_days("MSX") == {1, 2, 3, 4} and timetable_days("TThO") == {1, 3} and timetable_days("XYZ") is None
 
 
 def test_train_on_next_days_sheet():
@@ -864,7 +864,8 @@ def write_s4_pdf(path, rows, period="Periods A and B 13.12.2026 to 14.02.2027", 
     construction: (stretch of line, note text); notes: NOTES text. A cell's text can take two lines ('
 ');
     `underline` draws a red line between them inside the cell, as Network Rail marks changed text. A cell's text
-    between tildes ('~0350~ 0400 Mon') is struck through in red, as it marks text no longer in force."""
+    between tildes ('~0350~ 0400 Mon') is struck through in red, as it marks text no longer in force, and so is a
+    note's (one that starts '~~' has its NOTES: struck through too)."""
     from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(path, pagesize=(1100, 600))           # displayed size; the content is 600 wide, 1100 high
@@ -876,6 +877,16 @@ def write_s4_pdf(path, rows, period="Periods A and B 13.12.2026 to 14.02.2027", 
         c.setFont("Helvetica", size)
         c.drawString(0, 0, s)
         c.restoreState()
+
+    def marked(x, y, s, size=6):
+        text(x, y, s.replace("~", ""), size)
+        for k, piece in enumerate(s.split("~")):
+            wide = stringWidth(piece, "Helvetica", size)
+            if k % 2:
+                c.setFillColorRGB(1, 0, 0)
+                c.rect(x - size / 3, y, 0.4, wide, stroke=0, fill=1)
+                c.setFillColorRGB(0, 0, 0)
+            y += wide
 
     def page(n):
         c.setPageRotation(90)
@@ -906,22 +917,14 @@ def write_s4_pdf(path, rows, period="Periods A and B 13.12.2026 to 14.02.2027", 
             first, _, second = t.rpartition("\n")
             if first:
                 text(x1 - 18, a_ + 3, first + " ")
-            text(x1 - 6, a_ + 3, second.replace("~", ""))
-            at = a_ + 3
-            for k, piece in enumerate(second.split("~")):
-                wide = stringWidth(piece, "Helvetica", 6)
-                if k % 2:
-                    c.setFillColorRGB(1, 0, 0)
-                    c.rect(x1 - 8, at, 0.4, wide, stroke=0, fill=1)
-                    c.setFillColorRGB(0, 0, 0)
-                at += wide
+            marked(x1 - 6, a_ + 3, second)
         if underline:
             c.setFillColorRGB(1, 0, 0)
             c.rect(x1 - 15.2, cols[2] + 20, 0.4, cols[3] - cols[2] - 40, stroke=0, fill=1)
             c.setFillColorRGB(0, 0, 0)
     x = edges[-1] + 28
     for note in notes:
-        text(x, 60, "NOTES: " + note, 8)
+        marked(x, 60, ("NOTES: " + note).replace("NOTES: ~~", "~NOTES: "), 8)
         x += 22
     c.showPage()
     c.save()
@@ -1533,9 +1536,10 @@ def test_train_lists_with_different_headings_pair_by_column_role():
 
 
 def test_day_codes_without_o_or_x_are_read_and_unreadable_ones_are_not_everywhere():
-    from rstools.timetable.compare import day_set, parse_days
-    assert parse_days("MTWThF") == {0, 1, 2, 3, 4} and parse_days("TTh") == {1, 3}
-    assert parse_days("??") is None and day_set("MTWThF", "OUT SO") == {0, 1, 2, 3, 4}
+    from rstools.days import timetable_days
+    from rstools.timetable.compare import day_set
+    assert timetable_days("MTWThF") == {0, 1, 2, 3, 4} and timetable_days("TTh") == {1, 3}
+    assert timetable_days("??") is None and day_set("MTWThF", "OUT SO") == {0, 1, 2, 3, 4}
 
 
 def test_times_past_midnight_and_with_seconds_are_read():
@@ -1657,10 +1661,10 @@ def test_great_northern_trains_are_in_scope_and_all_out_of_scope_warns():
 
 def test_x_day_codes_follow_one_rule_and_daily_is_read():
     """LOW-67: every 'X' code is Monday-Saturday except those days ('MX' like 'ThX'), and 'Daily' is a day code."""
-    from rstools.timetable.compare import parse_days
-    assert parse_days("MX") == {1, 2, 3, 4, 5} and parse_days("FX") == {0, 1, 2, 3, 5}
-    assert parse_days("ThX") == {0, 1, 2, 4, 5} and parse_days("MSX") == {1, 2, 3, 4}
-    assert parse_days("Daily") == set(range(7))
+    from rstools.days import timetable_days
+    assert timetable_days("MX") == {1, 2, 3, 4, 5} and timetable_days("FX") == {0, 1, 2, 3, 5}
+    assert timetable_days("ThX") == {0, 1, 2, 4, 5} and timetable_days("MSX") == {1, 2, 3, 4}
+    assert timetable_days("Daily") == set(range(7))
 
 
 def test_timetable_report_notes_with_control_characters_save(tmp_path):
@@ -1991,6 +1995,29 @@ def test_section4_trains_sharing_a_headcode_each_keep_their_row(tmp_path):
     assert len(res.clashes) == 25 and res.other_trains == 4         # (5.0.32: was 2, one for each headcode)
 
 
+def test_section4_another_operators_train_replaced_by_its_own_stp_version_is_not_listed(tmp_path):
+    """5.0.36: a version replaced for the whole period by a stronger one of the same train (STP over LTP) was left out
+    for our own trains only. In a CIF the ID is only the headcode, so it is the UID that says which train it is."""
+    from others_fixture import make_cif, schedule
+    from rstools import stationbook as SB
+    from rstools.timetable import section4 as S4
+    st = S4.Statement([_s4_poss("1.1", "0140 M-F to 0350 M-F 0300 M-F to 0340 M-F")])
+    own = _s4_plan(tmp_path / "own.xml", [("9Z99", "AAA", "12:00:00", "BBB", "12:10:00")])
+
+    def listed(schedules, name):
+        cif = make_cif(str(tmp_path / name), schedules, {"AAA": "Alpha", "BBB": "Beta Jn"})
+        res = S4.check(own, st, others=[SB.read_plan(cif)])
+        return sorted((c.train, c.at_a) for c in res.clashes if c.day == 1)
+
+    ltp = schedule("Y10001", "2T80", "1111100", "SE", [("AAA", "", "0200", ""), ("BBB", "0210", "", "3")])
+    stp = [("AAA", "", "0205", ""), ("BBB", "0215", "", "3")]
+    assert listed([ltp, schedule("Y10001", "2T80", "1111110", "SE", stp, stp="O")], "a.cif") == [("2T80", "Tue 0205")]
+    # another train with the same headcode, and a version for part of the timetable, replace nothing
+    both = [("2T80", "Tue 0200"), ("2T80", "Tue 0205")]
+    assert listed([ltp, schedule("Y10002", "2T80", "1111110", "SE", stp, stp="O")], "b.cif") == both
+    assert listed([ltp, schedule("Y10001", "2T80", "1111110", "SE", stp, stp="O", end="270115")], "c.cif") == both
+
+
 def test_section4_text_struck_through_is_not_in_force(tmp_path):
     """5.0.32: an issue shows a changed time in red with the old one struck through beside it. The struck text was read
     as if it stood: '0350 0400 Mon' could not be read at all, and a whole struck window was checked."""
@@ -2011,6 +2038,20 @@ def test_section4_text_struck_through_is_not_in_force(tmp_path):
     write_s4_pdf(path, [("Alpha and Beta 100.1", "MID WEEK", "0100 T to\n0400 T Up BLOCKED", "")], underline=True)
     (one,) = S4.read_statement([path]).possessions                    # a line under the text marks nothing
     assert [w.text for w in one.windows] == ["0100 Tue to 0400 Tue"]
+
+
+def test_section4_notes_struck_through_are_not_in_force(tmp_path):
+    """5.0.36: text struck through in the NOTES outside the tables was read as if it stood, so 'Compare Section 4
+    documents' showed the old wording and the new one run together ('week 5 week 6')."""
+    from rstools.timetable import section4 as S4
+    path = str(tmp_path / "s4.pdf")
+    write_s4_pdf(path, [("Alpha and Beta 100.1", "MID WEEK", "0100 T to 0400 T Up BLOCKED", "")],
+                 notes=["Applies from ~week 5~ week 6 only.", "~~Not in week 9.~", "Not after K22~37~ is out of use."])
+    st = S4.read_statement([path])
+    assert [n.text for n in st.notes if n.kind == "Notes"] == ["Applies from week 6 only.",
+                                                               "Not after K22 is out of use."]
+    assert [w.text for p in st.possessions for w in p.windows] == ["0100 Tue to 0400 Tue"]
+    assert all(n.refs for n in st.notes)                              # (each can still be highlighted in its PDF)
 
 
 @pytest.mark.parametrize("night, text, windows, blocked", [

@@ -268,8 +268,10 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         extra: List[str] = []
         if highlight_pdfs:
             from .pdfmark import highlight_pdfs as make_highlights
-            p(0.9, "Highlighting the PDFs...")
-            extra = make_highlights(cmp, os.path.dirname(path), lg)
+            from rstools import cancel
+            with cancel.finishing():        # (the comparison is saved: a Stop now would leave it without its PDFs)
+                p(0.9, "Highlighting the PDFs...")
+                extra = make_highlights(cmp, os.path.dirname(path), lg)
         same = any(i.status in ("same", "changed") for i in cmp.items)
         look = [] if same else [
             "Nothing is in both sides, so nothing was compared: check the files are the right ones."]

@@ -125,6 +125,12 @@ def test_each_outcome_has_one_log_line_and_a_failure_is_a_warning():
         "Warning: Crowding check: failed. No XML.")
 
 
+def test_a_checks_warnings_are_said_to_be_under_details():
+    """5.0.36: the result bar said 'see the log', which the window calls Details everywhere else."""
+    assert C._warned(["a", "b"]) == "2 warnings, listed under Details."
+    assert C._warned(["a"]) == "1 warning, listed under Details." and C._warned([]) == ""
+
+
 def test_audit5_the_earlier_timetables_loadings_and_crew_prints_and_both_stp_xmls_are_used(monkeypatch):
     """TIM-1: the change summary was given the new timetable's loadings and the crew changes its crew prints, where
     both want the earlier timetable's (what ran, and the turns that worked it); the STP XMLs were left out."""

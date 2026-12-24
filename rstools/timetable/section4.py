@@ -16,26 +16,22 @@ from __future__ import annotations
 import copy
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools.run_texts import warned
 from rstools.plainerror import because, sentence
-from rstools.days import DAY_LABELS as DAY_SHORT, DAY_LETTERS, days_in_order
+from rstools.days import DAY_LABELS as DAY_SHORT, DAY_LETTERS, DAY_WORDS, days_in_order
 from rstools.naming import agree, plural
 
 from . import s4lines as S4L
 from .s4lines import line_codes, verdict as line_verdict
 from .prints import PrintError
 from .s4remarks import EXEMPT as R_EXEMPT
-from .pdfgrid import (cluster, find_furniture, line_text, lines_of, not_a_pdf, rect_from_visual, rect_to_visual,
+from .pdfgrid import (Run, cluster, find_furniture, line_text, lines_of, not_a_pdf, rect_from_visual, rect_to_visual,
                       segments, text_in, text_runs, to_visual)
 
-DAY_CODES = {"m": 0, "mo": 0, "mon": 0, "t": 1, "tu": 1, "tue": 1, "tues": 1, "w": 2, "we": 2, "wed": 2,
-             "th": 3, "thu": 3, "thur": 3, "thurs": 3, "f": 4, "fr": 4, "fri": 4, "s": 5, "sa": 5, "sat": 5,
-             "su": 6, "sun": 6, "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4,
-             "saturday": 5, "sunday": 6}
 WEEK = 7 * 1440
 # a window as written: '0140 T-F to 0350 T-F', or with its days once, after the times ('0005 to 0550 TWTh'). The
 # days are up to nine letters ('Wednesday', 'MTWThFSSu') and may be missing, so that a window the reader cannot
@@ -130,9 +126,9 @@ def _days(code: str) -> List[int]:
     ('TWThF' -> [1, 2, 3, 4], 'FS' -> [4, 5]: rstools.days.days_in_order), Thursday written as H between Wednesday
     and the next day too ('TWHFSa'); 'T/Th' -> [1, 3], the days on either side of the stroke; '' / unknown -> []."""
     parts = [p.strip().lower() for p in re.split(r"\s*[-/]\s*", code.strip()) if p.strip()]
-    if len(parts) == 1 and parts[0] not in DAY_CODES:
+    if len(parts) == 1 and parts[0] not in DAY_WORDS:
         return days_in_order(re.sub(r"(?<=w)h(?=[fs]|$)", "th", parts[0]))
-    found = [DAY_CODES.get(p) for p in parts]
+    found = [DAY_WORDS.get(p) for p in parts]
     if not found or any(n is None for n in found):
         return []
     nums = [n for n in found if n is not None]
@@ -295,6 +291,23 @@ def _text_in(tp, x0: float, y0: float, x1: float, y1: float, struck: Optional[_S
         if any(gone for _c, gone in inside):
             text = "".join(" " if gone else c for c, gone in inside).replace("\ufffe", "").replace("\x02", "-")
     return " ".join(clean_cell(text).split())
+
+
+def _runs_in_force(page) -> List[Run]:
+    """A page's text as drawn (pdfgrid.text_runs) with the letters struck through left out: a space stands for each,
+    so the words either side stay apart and a line struck out whole still parts the paragraphs around it."""
+    runs = text_runs(page)
+    struck = _struck_text(page.get_textpage(), _coloured_rows(page))
+    if struck is None:
+        return runs
+    out = []
+    for r in runs:
+        inside = [(c, gone) for c, x, y, gone in struck if r.x0 <= x <= r.x1 and r.y0 <= y <= r.y1]
+        if any(gone for _c, gone in inside):
+            text = "".join(" " if gone else c for c, gone in inside).replace("\ufffe", "").replace("\x02", "-")
+            r = replace(r, text=text)
+        out.append(r)
+    return out
 
 
 def _coloured_rows(page) -> Set[Tuple[float, float, float]]:
@@ -537,12 +550,12 @@ _SCOPE = re.compile(r"\s*Timetable Construction Notes\s*$", re.I)
 
 def _read_notes(pdf, path: str, boxes: Dict[int, Tuple[float, float, float, float]], st: Statement):
     """Each route's NOTES and Timetable Construction Notes: the text outside the possession tables, with the page
-    header and footer (found by repetition) left out and kept as information."""
+    header and footer (found by repetition) left out and kept as information, and text struck through left out."""
     name = os.path.basename(path)
     pages, lines, heights = [], [], []
     for i in range(len(pdf)):
         page = pdf[i]
-        runs = [r for r in to_visual(text_runs(page), page)]
+        runs = to_visual(_runs_in_force(page), page)
         pages.append(page)
         lines.append(lines_of(runs))
         heights.append(page.get_size()[1])
@@ -556,12 +569,12 @@ def _read_notes(pdf, path: str, boxes: Dict[int, Tuple[float, float, float, floa
     last_y, last_size = 0.0, 10.0
 
     def flush(page_no: int):
-        if para:
+        if any(c.isalnum() for c in "".join(para)):         # (a bullet whose words are all struck through says nothing)
             refs = []
             if para_box:
                 refs = [(path, page_no - 1, rect_from_visual(pages[page_no - 1], *para_box))]
             st.notes.append(RouteNote(route, kind, scope, " ".join(para), f"{name} p{page_no}", refs))
-            para.clear()
+        para.clear()
         para_box.clear()
     for pno, page_lines in enumerate(lines):
         box = rect_to_visual(pages[pno], *boxes[pno]) if pno in boxes else None
@@ -898,15 +911,17 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                 skipped[t.id] = why
                 continue
             versions.append((t, _times_of(t)))
-            rivals[id(t)] = vs
+            rivals[id(t)] = _versions_of(t, vs)
     for other in others:                                   # other operators: nothing says RAR or MAINT, all checked
         op = other.operator or os.path.splitext(os.path.basename(other.path))[0][:12]
         for vs in other.trains.values():
             for t in vs:
+                same = _versions_of(t, vs)
                 if not t.operator:                  # an F3 print names each train's own operator
                     t = copy.copy(t)                # the plan may be shared with the file cache: never change it
                     t.operator = op
                 versions.append((t, _times_of(t)))
+                rivals[id(t)] = same
     by_id: Dict[str, List[Any]] = {}
     for vs in (lines.trains.values() if lines is not None else ()):
         for vt in vs:
@@ -1143,6 +1158,12 @@ def _valid_in(t, per: Period, start, end) -> bool:
     if b and per.start > b:
         return False
     return True
+
+
+def _versions_of(t, trains: Sequence[Any]) -> List[Any]:
+    """Of the trains with t's ID, the versions of the train t is (itself included): all of them in Attune's files,
+    where an ID is one train's; those with its UID in a CIF, where the ID is only the headcode."""
+    return [o for o in trains if o.uid == t.uid]
 
 
 def _superseded(t, day: int, per: Period, rivals, start, end) -> bool:

@@ -743,6 +743,13 @@ def same_both_sides(files: Dict[str, str]) -> str:
     return ""
 
 
+def shown_files(state: Dict[str, Any]) -> Dict[str, str]:
+    """Each file box's text, '' for a box the task does not show: it keeps another task's file, which is not this
+    task's to check or read."""
+    shown = {k for k, _label in files_for(state["mode"])}
+    return {k: (v or "").strip().strip('"') if k in shown else "" for k, v in state["files"].items()}
+
+
 def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all", places: Sequence[Any] = ()) -> str:
     """What stops a run, as the message shown ('' when it can run). part 'before': the files, the mileage period,
     days, operators and fleets; 'after': the mileage flag, the unit reports and the capacity report's choices. The
@@ -753,7 +760,7 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all", place
     mode = state["mode"]
     if part == "after":
         return _check_options(state) or _check_names(state, places)[0]
-    files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
+    files = shown_files(state)
     for key, label in files_for(mode):
         if not files.get(key):
             if (mode, key) in OPTIONAL:
@@ -821,7 +828,7 @@ def problem_box(state: Dict[str, Any], part: str, places: Sequence[Any] = ()) ->
     'journey_0', 'journey_1', 'station'); '' when the message is not about a box."""
     mode = report_of(state["mode"])
     if part == "before":
-        files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
+        files = shown_files(state)
         for key, _label in files_for(state["mode"]):
             if not files.get(key):
                 if (state["mode"], key) in OPTIONAL:
@@ -830,7 +837,7 @@ def problem_box(state: Dict[str, Any], part: str, places: Sequence[Any] = ()) ->
             parts = split_paths(files[key]) if kind_of(key) == "trent" else [files[key]]
             if any(not os.path.isfile(p) or not p.lower().endswith(EXT[kind_of(key)]) for p in parts):
                 return key
-        if state["mode"] == "mileage" and not same_both_sides(files):
+        if state["mode"] == "mileage":
             return {"month": "month", "rail_period": "rail"}.get(mileage_state(state)["kind"], "")
         return ""
     seat = seat_state(state)
@@ -922,7 +929,7 @@ def run_args(state: Dict[str, Any], fleets: Optional[set]) -> Tuple[Dict[str, st
     from .compare import CompareOptions
     from .engine import PackOptions
     mode = state["mode"]
-    files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
+    files = shown_files(state)
     opts = PackOptions(days=list(state["days"]), operators={op for op, on in state["operators"].items() if on},
                        fleets=fleets, output=state["output"], output_dir=state["output_dir"].strip().strip('"'),
                        output_name=state["output_name"].strip(),

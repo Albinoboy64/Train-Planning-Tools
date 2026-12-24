@@ -38,6 +38,9 @@ ABOUT = ("Check timetables, train prints, Section 4, Timetable Planning Rules, a
          "create changes sheets.")
 COLUMN_EMS = 66                     # the page's one column: at most this many text heights wide (wider reads badly)
 DATE_FORMAT = "dd/MM/yyyy"          # (rstools.statspack.period.parse_date reads it)
+# the tasks that may ask HSP, and which of their choices says so (the running check always does)
+HSP_SOURCE = {choices.RUNNING: "", choices.DELAYS: "dl_source", choices.CHECK: "cc_source",
+              choices.CROWDING: "cr_source", choices.ROBUST: "rb_source"}
 
 
 def _pair(first: QWidget, second: QWidget) -> QWidget:
@@ -1231,44 +1234,43 @@ class TimingTab(RunPage, QWidget):
             self._share_others()                     # (typed in the box and not yet in the shared list)
         state = self._state()
         mode = state["mode"]
-        if mode == choices.S4:
-            xml, pdfs, vpt, others = choices.section4_inputs(state)
-            problem = choices.check_section4(xml, pdfs, vpt, others)
-        elif mode == choices.ASSOC:
-            files = choices.associations_inputs(state)
-            problem = choices.check_associations(files)
-        elif mode == choices.TOVR:
-            files = choices.tovr_inputs(state)
-            problem = choices.check_tovr(files, bool(state["tv_opcol"]))
-        elif mode == choices.RUNNING:
-            from rstools.livefeed import account
-            key = account.hsp_key()
-            problem = choices.check_running(state, bool(key))
-        elif mode == choices.DELAYS:
-            from rstools.livefeed import account
-            key = account.hsp_key() if state["dl_source"] != "live" else ""
-            problem = choices.check_delays(state, bool(key))
-        elif mode == choices.CHANGES:
-            cs = choices.changes_inputs(state)
-            problem = choices.check_changes(cs)
-        elif mode == choices.CHECK:
-            from rstools.livefeed import account
-            key = account.hsp_key() if state["cc_source"] != "live" else ""
-            problem = choices.check_check(state, bool(key))
-        elif mode == choices.CROWDING:
-            from rstools.livefeed import account
-            key = account.hsp_key() if state["cr_source"] in ("hsp", "both") else ""
-            problem = choices.check_crowding(state, bool(key))
-        elif mode == choices.ROBUST:
-            from rstools.livefeed import account
-            key = account.hsp_key() if state["rb_source"] in ("hsp", "both") else ""
-            problem = choices.check_robust(state, bool(key))
-        elif mode == choices.WORK:
-            problem = choices.check_work(state)
-        elif mode == choices.RSID:
-            problem = choices.check_rsids(state)
-        else:
-            problem = choices.check_compare(mode, state["a"], state["b"])
+
+        def check() -> Tuple[str, Any, str]:
+            """What stops the run, the task's files as the run takes them, and the HSP key when it asks for one."""
+            files: Any = None
+            key = ""
+            if mode in HSP_SOURCE:
+                from rstools.livefeed import account
+                source = state.get(HSP_SOURCE[mode], "")
+                if not source or source in ("hsp", "both"):
+                    key = account.hsp_key()
+            if mode == choices.S4:
+                files = choices.section4_inputs(state)
+                problem = choices.check_section4(*files)
+            elif mode == choices.ASSOC:
+                files = choices.associations_inputs(state)
+                problem = choices.check_associations(files)
+            elif mode == choices.TOVR:
+                files = choices.tovr_inputs(state)
+                problem = choices.check_tovr(files, bool(state["tv_opcol"]))
+            elif mode == choices.CHANGES:
+                files = choices.changes_inputs(state)
+                problem = choices.check_changes(files)
+            elif mode in (choices.WORK, choices.RSID):
+                problem = (choices.check_work if mode == choices.WORK else choices.check_rsids)(state)
+            elif mode in HSP_SOURCE:
+                look = {choices.RUNNING: choices.check_running, choices.DELAYS: choices.check_delays,
+                        choices.CHECK: choices.check_check, choices.CROWDING: choices.check_crowding,
+                        choices.ROBUST: choices.check_robust}[mode]
+                problem = look(state, bool(key))
+            else:
+                problem = choices.check_compare(mode, state["a"], state["b"])
+            return problem, files, key
+        self.look_first(self.box_texts().values(), check, lambda found: self._start(state, *found))
+
+    def _start(self, state: Dict[str, Any], problem: str, files: Any, key: str) -> None:
+        """The run itself, once its checks are done (run): `problem`, `files` and `key` are what they found."""
+        mode = state["mode"]
         if problem:
             self.refused(problem)
             return
@@ -1280,13 +1282,14 @@ class TimingTab(RunPage, QWidget):
         from rstools.naming import output_stem
         out_dir, name, fmt = output_folder(folder), output_stem(state["output_name"]), state["fmt"]
         if mode == choices.S4:
+            xml, pdfs, vpt, others = files
             work = self._job_section4(xml, pdfs, vpt, others, out_dir, name, fmt)
         elif mode == choices.RUNNING:
             work = self._job_running(state, key, out_dir, name)
         elif mode == choices.DELAYS:
             work = self._job_delays(state, key, out_dir, name)
         elif mode == choices.CHANGES:
-            work = self._job_changes(state, cs, out_dir, name)
+            work = self._job_changes(state, files, out_dir, name)
         elif mode == choices.CHECK:
             work = self._job_check(state, key, out_dir, name)
         elif mode == choices.CROWDING:
@@ -1307,7 +1310,7 @@ class TimingTab(RunPage, QWidget):
         self.window_.save_app_settings()
         self._ran = (mode, self.box_texts())       # (for Side by side's button after the run: the files it used)
         self._begin()
-        workers.start(work)
+        self.start_run(work)
 
     def _job_section4(self, xml: str, pdfs: List[str], vpt: str, others: List[str], out_dir: str, name: str,
                       fmt: str) -> Callable[[], None]:
@@ -1670,7 +1673,7 @@ class TimingTab(RunPage, QWidget):
                 q.put(("error", choices.readable_error(exc)))
         self._ran = (choices.TOVR, self.box_texts())
         self._begin()
-        workers.start(work)
+        self.start_run(work)
 
     def _tv_read(self, report: str, rows: List[Tuple[str, str, str, str, str, str]],
                  saved: Dict[str, Dict[str, Any]], nwarn: int) -> None:

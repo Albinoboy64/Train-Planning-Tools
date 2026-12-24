@@ -61,6 +61,20 @@ def test_the_samples_are_unpacked_once_and_a_task_gets_its_files(tmp_path, monke
     assert not F.has("nothing", "x")
 
 
+def test_the_stats_packs_sample_days_are_the_ones_its_sample_files_have(tmp_path, monkeypatch):
+    """5.0.36 (UXT-6): the page ticks STATS_DAYS with the sample files, so every one of them must have those days."""
+    from rstools.statspack import choices as sp
+    monkeypatch.setattr("rstools.branding.settings_dir", lambda: str(tmp_path))
+    where, days = F.unpacked(), {int(d) for d in F.STATS_DAYS}
+    for mode in F.SAMPLES["stats"]:
+        files = F.files_for("stats", mode, where)
+        for path in {p for paths in sp.box_paths(mode, files, "trent") for p in paths}:
+            assert sp.read_trents([[path]])[1] == days, path
+        for path in sp.box_paths(mode, files, "xml"):
+            _unit, _g, _s, _start, trains, _places = sp.read_xmls([path])
+            assert _unit == trains == days, path
+
+
 def test_a_comparisons_samples_are_two_different_files():
     """UXW-2 and UXT-7: both sides had the same file, so Side by side refused them and a report found no difference."""
     two = 0

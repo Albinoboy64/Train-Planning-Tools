@@ -23,6 +23,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools.plainerror import because
 from rstools import safexml
+from rstools.days import DAYS
 from .labels import DASH
 from .stats import Clock, Dur, Row, Table, TAB_ORDER, day_tab
 from .xlsxw import HIGHLIGHT, LAYOUT, PLAIN, Workbook, nowrap, font_size, fit_columns, fmt_dur
@@ -603,7 +604,7 @@ def _base_name(sheet: str) -> Optional[str]:
     if sheet in LAYOUT:
         return sheet
     for name in TAB_ORDER:
-        for code in ("MO", "TO", "WO", "ThO", "FO", "SO", "Su"):
+        for code in DAYS:
             if sheet.rstrip() == day_tab(code, name):
                 return name
     return None

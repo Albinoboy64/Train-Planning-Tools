@@ -82,6 +82,7 @@ class Train:
     operator: str = ""          # another operator's train merged in from its own XML ('' for the book's own)
     lines: Dict[int, str] = field(default_factory=dict)     # VPT only: call index -> line of the leg ending there
     service: str = ""           # CIF only: Network Rail's 8-digit train service code
+    uid: str = ""               # CIF only: the train's UID, the same on every version of it
 
     @property
     def passenger(self) -> bool:
