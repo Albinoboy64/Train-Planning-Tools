@@ -6,6 +6,15 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.34** - A new user guide, and one name for each thing
+* **User guide:** rewritten in the order the work goes, in 14 shorter chapters: a first run with the sample files, the files you need and where each comes from, what the result colours mean, what to do when something goes wrong, and a glossary. **F1** opens a section of its own for every task and Settings page.
+* **Searching it:** words are found in any order and form (*back up* finds *Backups*), the best match first and highlighted; Enter goes to the next. A search with no match suggests near words.
+* **One name for each thing:** *TRENT unit print* and *TRENT crew print*, *turnaround*, *Location* on the track map, *Details* for the log, *Live trains* and *Live records*, *Station working books*. *Earlier* and *New* are one timetable and the next; *Original* and *Updated* are two versions of one plan.
+* **Messages:** a missing file or folder, a damaged or open file, dates the wrong way round and a mistyped date or time are each said in one way, with what to do. Dates in the window are day first.
+* **Reports:** a few lines follow the same names: *turnaround* in the crowding report, change summary, next-day list and TPR check; day-first dates in the associations report and the stats pack's Summary; *+1 train* in place of *+1 trains* in the timetable summary. No figures change.
+* **Command line:** each command's help ends with a whole example, and a mistyped command names the nearest one.
+* **Track map:** a fault that could end the app as the map closed is fixed.
+
 **5.0.33** - Pages that remember, sample files and smaller windows
 * **Berthing chart:** a round of changes on a chart split by date fills each tab from its own dates, and a dated chart can have a round. Boxes keep the size the chart was made with, the *Runs* line stays with location notes off, and a short note in a day column is no longer lost. Make again any split chart that had a round before this version, and any split chart made with notes off before adding a round.
 * **Crew:** a turn that only prepares a train is listed again, marked *prep*. Where there is no signing-on point or walk, *Relief points and walking* says how the crew gets there (*PASS* on a train, a taxi) with its time, or why it is not known; long walks are no longer estimated from the map. Reliefs after midnight are placed on their own day, and two operators' compendiums are kept side by side. Read your crew prints again with their XML, and each operator's compendium, in *Settings > Crew rules*.

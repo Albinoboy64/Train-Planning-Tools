@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.38** - One more en dash
+* **Capacity reports and summaries:** service group 9C reads *Rainham (Kent) – West Hampstead Thameslink*.
+
 **5.0.37** - Red tabs kept, and tabs put right get their colour back
 * **Compare two berthing charts:** a tab that is red on the newer chart stays red, and the comparison's *Notes* list it.
 * **Berthing chart:** a red tab that is put right has its usual colour again, or its part's on a chart split by date. It had none.
@@ -152,15 +155,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Settings:** the pages are in groups, with a search over them, and each says how it saves. The lists show every column, berthing rows can be inserted and moved, and *File limits* shows the common ones first. The window opens wider, and then at the size you left it.
 * **Task pages:** labels are no longer cut short, and the cards line up.
 * **Reports:** every Excel report has a *Made* line with the date, time and version (CWNs, station working books and berthing charts have none). A stats pack has a *Contents* tab, and a stats pack comparison has its totals on a *Summary* tab. The Section 4 clashes and dated berthing charts print one page wide. No figures change.
-
-**5.0.34** - A new user guide, and one name for each thing
-* **User guide:** rewritten in the order the work goes, in 14 shorter chapters: a first run with the sample files, the files you need and where each comes from, what the result colours mean, what to do when something goes wrong, and a glossary. **F1** opens a section of its own for every task and Settings page.
-* **Searching it:** words are found in any order and form (*back up* finds *Backups*), the best match first and highlighted; Enter goes to the next. A search with no match suggests near words.
-* **One name for each thing:** *TRENT unit print* and *TRENT crew print*, *turnaround*, *Location* on the track map, *Details* for the log, *Live trains* and *Live records*, *Station working books*. *Earlier* and *New* are one timetable and the next; *Original* and *Updated* are two versions of one plan.
-* **Messages:** a missing file or folder, a damaged or open file, dates the wrong way round and a mistyped date or time are each said in one way, with what to do. Dates in the window are day first.
-* **Reports:** a few lines follow the same names: *turnaround* in the crowding report, change summary, next-day list and TPR check; day-first dates in the associations report and the stats pack's Summary; *+1 train* in place of *+1 trains* in the timetable summary. No figures change.
-* **Command line:** each command's help ends with a whole example, and a mistyped command names the nearest one.
-* **Track map:** a fault that could end the app as the map closed is fixed.
 
 ## Command line (optional)
 
