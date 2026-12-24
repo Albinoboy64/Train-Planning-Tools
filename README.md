@@ -129,6 +129,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.41** - CWNs made from the XML in less time
+* **CWNs by period:** laying the XML's date splits onto a CWN takes about 60% less time.
+* **Create a CWN:** it takes about 40% less time, or 25% less when it learns from an earlier CWN. The workbooks themselves have not changed.
+
 **5.0.40** - The STP macro workbook: far less memory, for 32-bit Excel
 * **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed. A workbook made before keeps its old macros.
 * **Find missing activities** and **Check platform workings:** both stopped with a compile error in Excel, in every version so far. They run now.
@@ -147,11 +151,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.38** - One more en dash
 * **Capacity reports and summaries:** service group 9C reads *Rainham (Kent) – West Hampstead Thameslink*.
-
-**5.0.37** - Red tabs kept, and tabs put right get their colour back
-* **Compare two berthing charts:** a tab that is red on the newer chart stays red, and the comparison's *Notes* list it.
-* **Berthing chart:** a red tab that is put right has its usual colour again, or its part's on a chart split by date. It had none.
-* **Capacity reports:** the hourly table's title says *Total capacity by hour*, and one service group's description has en dashes (*Bognor Regis – Barnham, Brighton – Hove*).
 
 ## Command line (optional)
 

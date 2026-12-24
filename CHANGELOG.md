@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.37** - Red tabs kept, and tabs put right get their colour back
+* **Compare two berthing charts:** a tab that is red on the newer chart stays red, and the comparison's *Notes* list it.
+* **Berthing chart:** a red tab that is put right has its usual colour again, or its part's on a chart split by date. It had none.
+* **Capacity reports:** the hourly table's title says *Total capacity by hour*, and one service group's description has en dashes (*Bognor Regis – Barnham, Brighton – Hove*).
+
 **5.0.36** - The last of the audit: smaller faults and the choices made on them
 * **After updating:** make the STP macro workbook again (its messages and Bognor's *Plat 1* have changed, and *Find missing activities* no longer lists maintenance moves, or an attach or detach that another unit's diagram has), and read your crew prints again under *Settings > Crew rules*, each with its own trains' XML.
 * **Berthing chart:** in a round of changes, a date split that is new or has moved gets its own tab. Older highlights keep their own words in the colour key, red tabs stay red, and *Notes* lists berths over their capacity with the rules off. A long dated chart prints seven nights to a page.
