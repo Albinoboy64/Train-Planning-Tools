@@ -273,4 +273,15 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
         summary = (f"{plural(len(spans), 'date split')}: {', '.join(s.label() for s in spans)}; "
                    f"{plural(len(changed), 'diagram')} {naming.agree(len(changed), 'changes', 'change')}"
                    + (f"; {plural(len(found), 'thing')} to check." if found else "."))
-    return engine.Result(path, "", summary, found)
+    return engine.Result(path, "", summary, found, look=_nothing_to_compare(tabs) if len(spans) < 2 else [])
+
+
+def _nothing_to_compare(tabs: Sequence[str]) -> List[str]:
+    """What a run with one part says of the chosen tabs that compare parts: left out, or for the trains empty (the
+    crew's Crew turn splits tab needs no split)."""
+    from cwn_compare.stock_state import SPLIT_TABS
+    asked = [SPLIT_TABS[k] for k in SPLIT_TABS if k in tabs and k != "crew"]
+    if not asked:
+        return []
+    said = ", ".join(asked[:-1]) + " and " + asked[-1] if len(asked) > 1 else asked[0]
+    return [f"The XML has no date splits, so there is nothing to show on {said}."]

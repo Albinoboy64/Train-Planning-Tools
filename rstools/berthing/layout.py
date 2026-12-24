@@ -9,7 +9,8 @@ import datetime as _dt
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from itertools import takewhile
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from .mapping import Locations, norm
 from .xmlread import BerthingError
@@ -218,6 +219,9 @@ class GridSheet:
     box_rows: int = 0
     base: str = ""
     runs: Optional[Runs] = None         # (5.0.33) a date split's tab, read back: the parts it shows
+    was_red: bool = False               # (5.0.36) read back: its tab was red, with a unit to check
+    # (5.0.36) read back: the cells its part of a date split has left ('berth, COLUMN: note', as the Notes list them)
+    part_left: Set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -238,6 +242,7 @@ class DepotSheet:
     heads: List[str] = field(default_factory=list)     # a dated chart's days, the first night's to the last morning
     first_col: int = 0                                 # as GridSheet's, on a dated chart read back
     week_of: str = ""
+    was_red: bool = False                              # as GridSheet's
 
 
 Sheet = Union[GridSheet, DepotSheet]
@@ -421,7 +426,12 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
         red = {n for v in said if (m := _RED_NOTE.match(v)) for n in m.group(1).split(", ")}
         for sh in out.sheets:
             if sh.name in red and sh.tab.upper()[-6:] == RED_TAB:
-                sh.tab = ""
+                sh.tab, sh.was_red = "", True
+        at = said.index(PART_LEFT) + 1 if PART_LEFT in said else len(said)
+        left = list(takewhile(lambda v: f": {VACATED}" in v, said[at:]))
+        for sh in out.sheets:
+            if isinstance(sh, GridSheet):
+                sh.part_left = {v[len(sh.name) + 2:] for v in left if v.startswith(f"{sh.name}, ")}
         out.split_noted = any(SPLIT_NOTE.match(v) for v in said)
         out.calendar = next((_calendar_colours(ws) for ws in wb.worksheets
                              if _text(ws.cell(1, 1).value) == CALENDAR), {})
@@ -632,6 +642,10 @@ ORDER_ONLY_LINE = ("This date split may only be due to an error: the trains, tim
                    "dates' diagrams in Attune.")
 RED_TAB = "FF0000"
 _RED_NOTE = re.compile(r"\d+ tabs? in red, with a unit to check: (.*)\.$")
+
+
+# The Notes heading over the cells a date split's parts have left (engine), which a round of changes keeps
+PART_LEFT = "Cells a unit has left, filled in their part's colour with a note:"
 
 
 def red_note(names: Sequence[str]) -> str:

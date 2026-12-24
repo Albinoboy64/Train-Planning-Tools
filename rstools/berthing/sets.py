@@ -56,6 +56,22 @@ def stored_sheets(operator: str) -> Optional[list]:
         return None
 
 
+def unreadable(operator: str) -> bool:
+    """Whether the operator has a saved set that cannot be used: damaged, too large or not one the app wrote."""
+    return os.path.exists(path(operator)) and stored_sheets(operator) is None
+
+
+def unread(operator: str) -> List[str]:
+    """What a run that starts from the operator's locations says when the saved ones could not be read (in the window
+    and the log only), else nothing."""
+    op = operator.upper()
+    if not unreadable(op):
+        return []
+    return [f"Your saved {op} locations could not be read, so this chart uses " +
+            ("the app's built-in ones" if op == "SNGX" else "the locations in the XML")
+            + ". Settings > Berthing locations says what to do."]
+
+
 def has_set(operator: str) -> bool:
     return stored_sheets(operator) is not None
 
@@ -119,6 +135,11 @@ def describe(operator: str) -> str:
     """The line above the table: whose locations are shown and how many."""
     from rstools.naming import plain_file_name, plural
     op = operator.upper()
+    if unreadable(op):
+        return (f"Your saved {op} locations could not be read, so " +
+                ("the app's built-in ones are shown" if op == "SNGX" else "none are shown") + " and used. To get yours "
+                "back, restore them from a backup (Settings > General). Save replaces the saved file with what is "
+                "shown here.")
     i = info(op)
     counts = f"{plural(i['sheets'], 'sheet')}, {plural(i['berths'], 'berth')}"
     if i["saved"]:

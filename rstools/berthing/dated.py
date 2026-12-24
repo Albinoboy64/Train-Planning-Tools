@@ -120,8 +120,11 @@ def heads_on(layout: Layout, dates: Sequence[_dt.date]) -> None:
 
 
 def weekly(layout: Layout, dates: Sequence[_dt.date]) -> List:
-    """Each sheet of a filled dated chart cut into its weeks (weeks), named with the week's first date."""
+    """Each sheet of a filled dated chart cut into its weeks (weeks), named with the week's first date. A note typed
+    in a day's column is on the week (or, a Friday night's, the weeks) with that column; a long one typed in the
+    first column, which goes across the whole box, is on every week (5.0.36)."""
     from .layout import DepotSheet, GridSheet
+    from .writer import LONG_DATA_NOTE
     out: List = []
     for a, b in weeks(dates):
         part = dates[a:b + 1]
@@ -137,7 +140,8 @@ def weekly(layout: Layout, dates: Sequence[_dt.date]) -> List:
             elif isinstance(cut, GridSheet):
                 for gblk in cut.blocks:
                     gblk.units = {off: row[2 * a:2 * b] for off, row in gblk.units.items()}
-                    gblk.data_notes = {}
+                    gblk.data_notes = {(off, 0 if i == 0 else i - 2 * a): t for (off, i), t in gblk.data_notes.items()
+                                       if 2 * a <= i < 2 * b or (i == 0 and len(t) > LONG_DATA_NOTE)}
                 cut.heads = grid_heads(part)
             out.append(cut)
     return out
@@ -197,6 +201,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     if layout_path and operator != "SNGX":
         raise BerthingError(f"A {operator} chart is laid out from the XML, so it cannot take the layout of a chart.")
     layout = E.read_layout(layout_path) if layout_path else sets.base_layout(operator)
+    unread = sets.unread(operator) if not layout_path else []
     E._clear_units(layout)
     progress(0.1, "Reading the timetables...")
     dates = days_of(first, last)
@@ -262,7 +267,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     return E.Result(path, "", f"{plural(on_chart, 'unit stay')} placed over "
                     f"{plural(len(dates) - 1, 'night')} on {plural(len(filled.sheets), 'sheet')}."
                     + (" STP trains are in bold on lavender." if stp else ""), warnings, informs,
-                    ([] if E._count(filled) else [E.NO_UNITS]) + look)
+                    ([] if E._count(filled) else [E.NO_UNITS]) + unread + look)
 
 
 def on_dates(stays, cal) -> list:

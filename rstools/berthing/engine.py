@@ -11,14 +11,14 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.run_texts import warned
-from rstools import made, naming
+from rstools import cancel, made, naming
 from rstools.fsutil import given_twice, no_file, output_folder, same_file, unique_stem
 
 from . import auto, writer
 from .chart import STP_FILL, Units, place
 from .compare import carry_colours, carry_vacated, colour_name, diff_all, highlight, other_days, write_report
-from .layout import (COVER_DATES, DAY_COLUMNS, ORDER_ONLY_LINE, RED_TAB, DepotSheet, GridSheet,
-                     Layout, changed_words, drop_other, one_sheet_each, read_chart, red_note)
+from .layout import (COVER_DATES, DAY_COLUMNS, ORDER_ONLY_LINE, PART_LEFT, RED_TAB, DepotSheet, GridSheet,
+                     Layout, changed_words, drop_other, one_sheet_each, other_label, read_chart, red_note)
 from .mapping import load as load_locations
 from .names import default_name  # (named here too, as before)
 from .stays import build
@@ -82,6 +82,9 @@ def _front(on: bool, title: str, xmls=(), operator: str = "SNGX", table=None, da
     return (title, counts) if dates is None else (title, counts, list(dates))
 
 
+RULES_LEGEND = "Berthing rules broken (each listed in the Notes):"
+
+
 def mark_legend(activity_colours: Optional[dict], rule_colours: Optional[dict], checker=None) -> List[str]:
     """The legend's lines for the missing activities and the berthing rules broken that a chart marks."""
     from cwn_compare.options import colour_name
@@ -92,7 +95,7 @@ def mark_legend(activity_colours: Optional[dict], rule_colours: Optional[dict], 
             f"{A.KIND_NAMES[k]} {colour_name(c).lower()}" for k, c in activity_colours.items() if c) + " fill.")
     if rule_colours:
         from . import rules as R
-        out.append("Berthing rules broken (each listed in the Notes): " + ", ".join(
+        out.append(RULES_LEGEND + " " + ", ".join(
             f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items()
             if c and k not in R.NOTE_KINDS and (checker is None or checker.shown(k))) + " fill.")
         said = [f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items()
@@ -912,16 +915,24 @@ def _mark_changes(main, part, colour: str) -> List[Tuple[str, int, str]]:
     """Fill the cells of a part's copy of a sheet that differ from the main part's in `colour`: each of its rows
     not on the main tab is matched with the main row most like it (by its cells), and only the cells that differ
     are filled, each with the words that changed (Cell.words, for marking only those); a row like none is filled
-    whole. A cell the part no longer has (on a matched row, or a whole main row the part has no match for) is
-    vacated (4.37.26): filled too, with a note of what was there, in the same place where the part leaves it free.
+    whole, and a berth the main tab does not have ('Other – ...') is all the part's. A cell the part no longer has
+    (on a matched row, or a whole main row the part has no match for) is vacated (4.37.26): filled too, with a note
+    of what was there, in the same place where the part leaves it free.
     Returns the vacated cells: (berth, column, note)."""
     from .compare import sheet_room
     vacated: List[Tuple[str, int, str]] = []
     room = sheet_room(part)
-    for mb, pb in zip(main.blocks, part.blocks):
+    # (5.0.36) by name: each side has its own 'Other – ...' berths, so the two can differ in number and place
+    ours: Dict[tuple, list] = defaultdict(list)
+    for b in main.blocks:
+        ours[(b.label, b.section if not other_label(b.label) else "")].append(b.units)
+    for pb in part.blocks:
+        same_berth = ours[(pb.label, pb.section if not other_label(pb.label) else "")]
+        was_there = same_berth.pop(0) if same_berth else {}
+
         def shown(row):
             return tuple((c.text, c.colour) if c is not None else ("", "") for c in row)
-        left = [(o, shown(r)) for o, r in sorted(mb.units.items())]
+        left = [(o, shown(r)) for o, r in sorted(was_there.items())]
         rows = sorted(pb.units.items())
         odd = []
         for o, row in rows:
@@ -943,12 +954,12 @@ def _mark_changes(main, part, colour: str) -> List[Tuple[str, int, str]]:
                     if best is not None and best[1][i][0]:
                         c.words = changed_words(best[1][i][0], c.text) or None
             if best is not None:
-                was = mb.units[best[0]]
+                was = was_there[best[0]]
                 for i, w in enumerate(was):
                     if w is not None and w.text and not (i < len(row) and row[i] is not None and row[i].text):
                         vacated.append(_vacate(pb, o, i, w, colour, room))
         for mo, _sig in left:                       # whole main rows the part has no match for
-            for i, w in enumerate(mb.units[mo]):
+            for i, w in enumerate(was_there[mo]):
                 if w is not None and w.text:
                     vacated.append(_vacate(pb, mo, i, w, colour, room))
     return vacated
@@ -1075,6 +1086,40 @@ def _faulty(sheet, rule_colours: Optional[dict]) -> bool:
     return any(c is not None and c.fill and (c.fill.upper()[-6:] == FLAG_FILL
                                              or (c.rule and c.fill.upper()[-6:] in faults))
                for row in rows for c in row)
+
+
+def _rules_marked(chart: Layout) -> dict:
+    """The colours of the berthing rules a chart read back marks, by kind, from its cover's legend (mark_legend)."""
+    from cwn_compare.options import PRESET_COLOURS
+
+    from .rules import NOTE_KINDS, RULE_NAMES
+    presets = {n.lower(): v for n, v in PRESET_COLOURS.items()}
+    out: dict = {}
+    for text in (t for row in chart.cover for (t, *_x) in row.cells.values() if t.startswith(RULES_LEGEND)):
+        said = text[len(RULES_LEGEND):].strip().removesuffix(" fill.")
+        for k, name in RULE_NAMES.items():
+            got = re.search(rf"(?:^|, ){re.escape(name)} ([^,]+)(?:,|$)", said)
+            if got and k not in NOTE_KINDS:
+                colour = presets.get(got.group(1), got.group(1).lstrip("#")).upper()[-6:]
+                if re.fullmatch("[0-9A-F]{6}", colour):
+                    out[k] = colour
+    return out
+
+
+def _round_red(chart: Layout, after: Layout, flagged: Sequence[str]) -> List[str]:
+    """The red tabs of a chart after a round of changes (5.0.36): a tab with a next-day working that does not work at
+    the berth (`flagged`: found before the round's colours went over those cells), and one that was red and still
+    has a cell in a broken rule's colour. The rules themselves are checked only when a chart is made."""
+    rules = set(_rules_marked(chart).values())
+    was = {sh.name for sh in chart.sheets if sh.was_red}
+
+    def broken(sh) -> bool:
+        rows = [row for b in sh.blocks for row in (b.cells if isinstance(sh, DepotSheet) else b.units.values())]
+        return any(c is not None and c.text and c.fill.upper()[-6:] in rules for row in rows for c in row)
+    out = [sh for sh in after.sheets if sh.name in flagged or (rules and sh.name in was and broken(sh))]
+    for sh in out:
+        sh.tab = RED_TAB
+    return [sh.name for sh in out]
 
 
 def red_tabs(layout: Layout, rule_colours: Optional[dict] = None) -> List[str]:
@@ -1314,6 +1359,13 @@ def _layout_for(layout_path: str, operator: str, log: Log) -> Layout:
     return layout
 
 
+def _unread_set(operator: str, layout_path: str) -> List[str]:
+    """What a run says when it could not read the operator's saved locations (sets.unread), unless it took its layout
+    from a chart."""
+    from . import sets
+    return [] if layout_path else sets.unread(operator)
+
+
 def _date_parts(xmls, operator: str, layout: Layout, short_weeks: bool, part: str, split_names: Optional[dict],
                 split_dates: bool, split_colours: Optional[dict], activity_colours: Optional[dict],
                 rule_colours: Optional[dict]) -> _Parts:
@@ -1412,7 +1464,7 @@ def _split_parts(p: _Parts, f: _Filling, split_all: bool, filled: Layout, acts: 
                        f"{', '.join(suspect)}. Their trains, times and roads are the same as on the base tab; "
                        "only the order of the units or their next-day workings differ."]
     if left:
-        notes_only += ["Cells a unit has left, filled in their part's colour with a note:"] + left
+        notes_only += [PART_LEFT] + left
     info = split_details(seen, spans)
     in_order = [main_span] + [s for s in spans if s != main_span]          # (the base timetable first)
     informs.append("Date splits: " + ", ".join(f"{s.label()} ({info[s.dates()].text()})" for s in in_order)
@@ -1523,6 +1575,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     if layout_path and operator != "SNGX":
         raise BerthingError(f"A {operator} chart is laid out from the XML, so it cannot take the layout of a chart.")
     layout = _layout_for(layout_path, operator, log)
+    unread = _unread_set(operator, layout_path)
     _clear_units(layout)
     progress(0.1, "Reading the timetable...")
     xmls = []
@@ -1597,7 +1650,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     n = _count(filled)
     return Result(path, "", f"{plural(n, 'unit stay')} placed on {plural(len(filled.sheets), 'sheet')}." +
                   (" STP trains are in bold on lavender." if stp else ""), warnings, informs,
-                  ([] if n else [NO_UNITS]) + look)
+                  ([] if n else [NO_UNITS]) + unread + look)
 
 
 def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str] = (), out_dir: str = "",
@@ -1632,6 +1685,7 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
     else:
         from . import sets
         layout = sets.base_layout(operator)
+    unread = _unread_set(operator, layout_path)
     _clear_units(layout)
     progress(0.1, "Reading the locations...")
     if xml_paths:
@@ -1675,7 +1729,8 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
             + (" (locations from " + ", ".join(map(os.path.basename, xml_paths)) + ")" if xml_paths else "") + ".")
     _save(lambda: writer.write(layout, path, cover, _legend(False, operator), [said] + (warnings or []),
                                summary=_front(summary, when, xmls, operator, table)), path)
-    return Result(path, "", f"Blank chart with {plural(len(layout.sheets), 'location sheet')}.", warnings, look=look)
+    return Result(path, "", f"Blank chart with {plural(len(layout.sheets), 'location sheet')}.", warnings,
+                  look=unread + look)
 
 
 def _read_all(paths: Sequence[str], log: Log) -> list:
@@ -1747,10 +1802,13 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     operator = _operator_of(chart)
     progress(0.65, "Finding the changes...")
     changes, marked, words, went = diff_all(before, after)
+    flagged = [sh.name for sh in after.sheets if _faulty(sh, None)]
     left = highlight(after, marked, colour.upper(), words, went)
     from .chart import FLAG_FILL
     carry_colours(chart, after, skip=[STP_FILL, FLAG_FILL], over=[FLAG_FILL])
     left_before = carry_vacated(chart, after, [STP_FILL, FLAG_FILL], ROUND_FIRST)
+    red = _round_red(chart, after, flagged)
+    of_parts = {f"{sh.name}, {line}" for sh in chart.sheets if isinstance(sh, GridSheet) for line in sh.part_left}
     _location_notes(after, xmls, show_notes, log, operator)
     path = _out(out_dir, name, default_name("round", [chart_path], issue=issue), WITH_REPORT)
     report = os.path.splitext(path)[0] + " – Change Report.xlsx"
@@ -1764,9 +1822,12 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     from . import rounds
     progress(0.75, "Writing the chart...")
     stp = len(updated) > 1 if not chart.dates else any(d.plan.upper() == "S" for x in xmls for d in x.diagrams)
-    _save(lambda: writer.write(after, path, cover, _legend(stp, operator, bool(others)),
+    _save(lambda: writer.write(after, path, cover,
+                               _legend(stp, operator, bool(others)) + ([RED_LEGEND] if red else []),
                                _notes(list(updated), chart_path, warnings, others)
-                               + _vacated_notes(left, left_before), counts,
+                               + ([red_note(red)] if red else [])
+                               + _vacated_notes(left, [v for v in left_before if v not in of_parts],
+                                                [v for v in left_before if v in of_parts]), counts,
                                _front(summary, _timetable(xmls), xmls, operator, dates=chart.dates or None),
                                _marking(cell_notes, only_changed, xmls,
                                         _round_key(colour_key, operator, colour, issue)),
@@ -1774,8 +1835,9 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     about = [("Chart", os.path.basename(path)), ("Original XML", ", ".join(map(os.path.basename, original))),
              ("Updated XML", ", ".join(map(os.path.basename, updated))), ("Highlight colour", shade),
              ("Made", made.text())]
-    progress(0.92, "Writing the change report...")
-    _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
+    with cancel.finishing():                # (the chart is saved: a Stop now would leave it without its report)
+        progress(0.92, "Writing the change report...")
+        _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
     return Result(path, report, f"{plural(len(changes), 'change')} highlighted in {shade}." if changes
                   else "No changes found between the two timetables, so nothing is highlighted.", warnings)
 
@@ -1800,9 +1862,6 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     wrong = other_days(old, new)
     if wrong:
         raise BerthingError(wrong)
-    for sheet in new.sheets:                    # (a comparison's boxes are as built)
-        for blk in sheet.blocks if isinstance(sheet, GridSheet) else ():
-            blk.box, blk.tucked = 0, ()
     progress(0.65, "Finding the changes...")
     changes, marked, words, went = diff_all(old, new)
     highlight(new, marked, colour.upper(), words, went)    # (a comparison has no Notes sheet: its change report
@@ -1820,8 +1879,9 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
           path)
     about = [("Original chart", os.path.basename(old_path)), ("Updated chart", os.path.basename(new_path)),
              ("Highlight colour", shade), ("Made", made.text())]
-    progress(0.92, "Writing the change report...")
-    _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
+    with cancel.finishing():                # (as for a round: the chart is saved, so its report is written too)
+        progress(0.92, "Writing the change report...")
+        _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
     return Result(path, report, f"{plural(len(changes), 'difference')} between the charts, highlighted in {shade}."
                   if changes else "No differences between the charts, so nothing is highlighted.", [],
                   look=[] if {auto.norm(s.name) for s in old.sheets} & {auto.norm(s.name) for s in new.sheets} else
@@ -1895,10 +1955,12 @@ def _round_key(on: bool, operator: str, colour: str, issue: str) -> Optional[Lis
                                           "Changed in this round")])
 
 
-def _vacated_notes(lines: Sequence[str], earlier: Sequence[str] = ()) -> List[str]:
-    """The Notes lines for the cells a unit has left (4.37.26), under their heading, then those an earlier round's
-    units left, under theirs (5.0.32)."""
+def _vacated_notes(lines: Sequence[str], earlier: Sequence[str] = (), parts: Sequence[str] = ()) -> List[str]:
+    """The Notes lines for the cells a unit has left (4.37.26), under their heading, then those the parts of a date
+    split leave (`parts`, as the chart itself listed them: 5.0.36) and those an earlier round's units left (5.0.32),
+    each under theirs."""
     out = (["Cells a unit has left, filled in the round's colour with a note:"] + list(lines)) if lines else []
+    out += ([PART_LEFT] + list(parts)) if parts else []
     return out + ((["Cells a unit left in an earlier round, still filled in that round's colour with a note:"]
                    + list(earlier)) if earlier else [])
 
