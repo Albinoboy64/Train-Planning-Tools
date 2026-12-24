@@ -268,7 +268,7 @@ def test_damaged_comparison_data_and_odd_tabs_say_no_internal_names(monkeypatch)
     wb = openpyxl.Workbook()
     wb.active.title = "Odd"
 
-    def boom(_ws):
+    def boom(*_args):
         raise KeyError("secret_key")
     monkeypatch.setattr(model, "parse_sheet", boom)
     warning = model.parse_workbook(wb).warnings[0]
