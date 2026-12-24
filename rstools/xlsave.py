@@ -280,6 +280,7 @@ def _save_workbook(wb, path: str, progress, trim: str, fit: bool):
     import datetime
     from openpyxl.writer.excel import ExcelWriter
     from rstools.fsutil import plain_text
+    _by_the_app(wb)
     wb.template = False                  # a template read in (.xltx/.xltm) is saved as an ordinary .xlsx workbook
     own = wb.__dict__.get("tpt_formulas") or {}
     for ws in wb.worksheets:
@@ -311,11 +312,20 @@ def _save_workbook(wb, path: str, progress, trim: str, fit: bool):
         write_zip(path, _fixed_parts(zin, keep_calc=bool(own)))
 
 
+def _by_the_app(wb) -> None:
+    """The workbook's author: the app's name in place of openpyxl's own, which a new workbook starts with. A copy of a
+    planner's own file keeps its author (UXR-16)."""
+    if wb.properties.creator == "openpyxl":
+        from rstools.branding import APP_NAME
+        wb.properties.creator = APP_NAME
+
+
 def save_written(wb, path: str) -> None:
     """Save a workbook made a row at a time (openpyxl's write_only) in the same tidy form (audit 5: its texts were
     each written in full, not once in a shared table). `path` is a temporary file of the caller's."""
     from rstools import quietgc
     buf = io.BytesIO()
+    _by_the_app(wb)
     with quietgc.held(keep=False):
         wb.save(buf)
         with zipfile.ZipFile(buf) as zin:

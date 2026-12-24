@@ -612,7 +612,7 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
     ws.freeze_panes = f"C{hdr + 1}"
     ws.print_title_rows = f"{hdr}:{hdr}"
     ws.print_area = f"A1:{get_column_letter(_last())}{max(r, hdr)}"
-    _print(ws)
+    _print(ws, bool(sheet.heads))
     if rows.berths:
         rows.first, rows.last = rows.berths[0].first, rows.berths[-1].last
     return rows
@@ -813,14 +813,16 @@ def _depot(ws, sheet: DepotSheet, mark: Optional[Marking] = None):
     for c in range(1, width + 1):
         ws.column_dimensions[get_column_letter(c)].width = 11
     ws.freeze_panes = None
-    _print(ws)
+    _print(ws, bool(sheet.heads))
 
 
-def _print(ws):
+def _print(ws, dated: bool = False):
     """The shared page set-up (rstools.timetable.xlstyle.print_setup: A3 for a wide chart, page numbers), with the
-    chart's own gridlines and narrower margins."""
+    chart's own gridlines and narrower margins. `dated`: a dated chart's sheet, one page wide however many nights it
+    has (its weekly sheets are the ones to read on paper)."""
     from rstools.timetable.xlstyle import print_setup
-    print_setup(ws, 0, gridlines=ws.sheet_view.showGridLines is not False, key_cols=2)
+    print_setup(ws, 0, gridlines=ws.sheet_view.showGridLines is not False, key_cols=2,
+                one_wide=dated)
     ws.page_margins.left = ws.page_margins.right = 0.4
     ws.page_margins.top = ws.page_margins.bottom = 0.5
 

@@ -6,8 +6,9 @@
   the same way.
 
 Changed cells are highlighted amber, rows only in the new pack green, rows only in the old
-pack are added at the bottom of the tab in red (struck through).  A 'Differences' tab
-lists every change with the old value, new value and the change.
+pack are added at the bottom of the tab in red (struck through).  A 'Summary' tab has the
+headline figures and a 'Differences' tab lists every change with the old value, new value
+and the change.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from rstools.plainerror import because
 from rstools import safexml
 from .labels import DASH
 from .stats import Clock, Dur, Row, Table, TAB_ORDER, day_tab
-from .xlsxw import HIGHLIGHT, LAYOUT, Workbook, nowrap, font_size, fit_columns, fmt_dur
+from .xlsxw import HIGHLIGHT, LAYOUT, PLAIN, Workbook, nowrap, font_size, fit_columns, fmt_dur
 
 # columns identifying a row in each tab (0-based, before any Day column)
 KEYS = {
@@ -287,12 +288,14 @@ def summary_rows(old: Dict[str, Table], new: Dict[str, Table]) -> List[Tuple[str
 
 
 def write_differences(wb: Workbook, diffs: Sequence[Diff], title: str, summary=None,
-                      flag_miles: Optional[float] = None):
-    """The 'Differences' tab: headline figures (old / new / change), differences per tab, then
-    every difference with its old and new value."""
+                      flag_miles: Optional[float] = None, made: str = ""):
+    """The 'Summary' tab: headline figures (old / new / change), mileage increases and differences per tab, with
+    `made` (when and by which version) under its title; then the 'Differences' tab: every difference with its old and
+    new value, its heading row kept in view (UXT-17: under the figures it could not be) and filtered."""
     spec = LAYOUT["Service Miles"]
     st = wb.styles
     sw = wb.new_sheet()
+    sw.title = title
     head = st.xf(spec["header"][0][1][2])
     body = spec["body"]["2"]
     xb = st.xf(nowrap(body))
@@ -304,7 +307,13 @@ def write_differences(wb: Workbook, diffs: Sequence[Diff], title: str, summary=N
             n = len(str(v)) if v is not None else 0
             if n > widths[i]:
                 widths[i] = n
+
+    def finish(name):
+        wb.add(name, sw, fit_columns([(1, 1, 30.0), (2, 2, 30.0), (3, 3, 24.0), (4, 6, 14.0)], widths,
+                                     [font_size(body)] * 6), [])
     sw.row([(1, title, st.xf(spec["title"][0][2]))])
+    if made:
+        sw.row([(1, made, st.xf(PLAIN))])           # (not centred: it runs on over the empty cells beside it)
     if summary:
         put(["Summary", "Original", "Updated", "Change"], head)
         for row in summary:
@@ -320,22 +329,27 @@ def write_differences(wb: Workbook, diffs: Sequence[Diff], title: str, summary=N
         for d in flagged:
             put([d.tab, d.key, d.column, d.old, d.new, d.change], xf_flag)
         sw.row([])
-    if diffs:
-        counts: Dict[str, int] = defaultdict(int)
-        for d in diffs:
-            counts[d.tab] += 1
-        put(["Tab", "Differences"], head)
-        for tab_name, n in counts.items():
-            put([tab_name, n])
-        sw.row([])
+    counts: Dict[str, int] = defaultdict(int)
+    for d in diffs:
+        counts[d.tab] += 1
+    put(["Tab", "Differences"], head)
+    for tab_name, n in counts.items():
+        put([tab_name, n])
+    if not diffs:
+        put(["None identified"])
+    finish("Summary")
+    sw, widths = wb.new_sheet(), [0] * 6
+    sw.title = title
+    sw.row([(1, title, st.xf(spec["title"][0][2]))])
     put(["Tab", "Row", "Column", "Old", "New", "Change"], head)
-    sw.title_row = sw.r                 # (printed at the top of every page; Q-021)
+    sw.freeze_row = sw.r                # (kept in view, and printed at the top of every page; Q-021)
     if not diffs:
         put(["None identified"])
     for d in diffs:
         put([d.tab, d.key, d.column, d.old, d.new, d.change])
-    wb.add("Differences", sw, fit_columns([(1, 1, 30.0), (2, 2, 30.0), (3, 3, 24.0), (4, 6, 14.0)], widths,
-                                          [font_size(body)] * 6), [])
+    if diffs:
+        sw.filter_ref = f"A{sw.freeze_row}:F{sw.r}"
+    finish("Differences")
 
 
 def _only_changed(t: Table, marks, extra):
@@ -355,7 +369,7 @@ def _only_changed(t: Table, marks, extra):
 
 def write_comparison(sink, entries, title: str, opts: CompareOptions, summary=None,
                      extra_diffs: Sequence[Diff] = ()) -> int:
-    """entries: [(sheet name, title, new Table, old Table or None)]. Writes the Differences tab
+    """entries: [(sheet name, title, new Table, old Table or None)]. Writes the Summary and Differences tabs
     and each tab with its differences highlighted; returns the number of differences."""
     diffs: List[Diff] = []
     prepared: List[tuple] = []
@@ -374,7 +388,8 @@ def write_comparison(sink, entries, title: str, opts: CompareOptions, summary=No
         diffs += found
         prepared.append((sheet, title_text, t_new, marks, extra, bool(found)))
     diffs += list(extra_diffs)
-    sink.differences(diffs, title, summary if opts.summary else None, opts.flag_miles)
+    sink.differences(diffs, title, summary if opts.summary else None, opts.flag_miles,
+                     say_made=not any(t.name == "Glossary" for _s, _t, t, _o in entries))     # (it says so itself)
     for sheet, title_text, t, marks, extra, changed in prepared:
         if opts.changed_tabs_only and not changed:
             continue

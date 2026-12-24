@@ -150,6 +150,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and robustness checks, crew changes and crew cancellations. The CWN, train print and berthing '
              'comparisons, the Section 4 check and the capacity report keep their own summary, and the station '
              'working book has none.'),
+            ('• When it was made: every Excel report has a Made line with the date, the time and the version of '
+             'Train Planning Tools, on its Summary (or its Notes, or at the top of its first sheet). A stats pack has '
+             'it on its Glossary, as Created (version). CWNs, station working books and berthing charts have none.'),
             ('• Printing: a sheet wider than an A4 page prints landscape, one page wide, with its heading rows on '
              'every page; a narrower one repeats its heading rows. Where the pages break is left to Excel, and '
              "nothing changes on screen. A sheet with its own page set-up keeps it: a planner's CWN, and the "
@@ -1251,7 +1254,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Berthing locations (Settings > Berthing locations, or Berthing locations... in Stock Tools) are the '
              'sheets and berths each chart starts from, shown as rows of Sheet / Berth / Capacity / TIPLOC / Codes. '
              "SNGX starts from the app's built-in layout; change rows and Save to keep your own (Back to built-in "
-             'returns to the built-in one).'),
+             'returns to the built-in one). The charts show the berths in the order of the rows: Insert row adds one '
+             'above the row selected, and Move up and Move down move the rows selected.'),
             ('TLGN has no built-in set: press Make from XML..., choose a TLGN Attune XML, and every place TLGN '
              'units berth overnight (not depots) is listed with a berth for each platform or road used, the '
              "locations of one station or siding together on one sheet (a Location each, as on SNGX's charts); add "
@@ -1406,7 +1410,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "main part's. The run notes the diagrams this applies to; use a period to count each date as it runs. "
              'The station working book picks its diagrams the same way.'),
             ('The pack is written directly as a lightweight .xlsx (shared strings, a small set of styles, no '
-             'formulas), so even a whole week opens quickly in Excel.'),
+             'formulas), so even a whole week opens quickly in Excel. A Contents tab, after the first, lists the tabs '
+             'with a link to each.'),
         ]),
         ('Days, operators and fleets', [
             ('Days, operators and fleets – Tick the diagram days (MO, TO, WO, ThO, FO, SO, Su), the operators and '
@@ -1453,13 +1458,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Compare two stats pack files you already have reads two stats packs (made by this app or by '
              'TRACS-RS) and compares them in the same way.'),
             ('In both, changed cells are amber, rows only in the updated pack are green, and rows only in the '
-             'original pack are added at the bottom of each tab in red, struck through. A Differences tab at the '
+             'original pack are added at the bottom of each tab in red, struck through. A Summary tab at the '
              'front has:'),
             ('• a summary of key figures, original vs updated and the change: trains, train miles (loaded / empty / '
              'total), unit and vehicle miles, diagrammed and wheel-turning time, diagrams, and units and vehicles '
              'in use (the mileage impact of a plan at a glance);'),
-            '• the number of differences on each tab;',
-            '• every difference with the old value, the new value and the change (e.g. +12.40 miles or +0:35:00).',
+            '• the number of differences on each tab.',
+            ('The Differences tab then lists every difference with the old value, the new value and the change (e.g. '
+             '+12.40 miles or +0:35:00).'),
             ('Comparison options (in the Output card): Flag mileage increases over 10 miles (on by default; change '
              'the number as needed), Summary of key figures (on by default), Changed tabs only (leave out tabs with '
              'no differences) and Changed rows only (on each tab, only rows that changed, plus totals). The last '
@@ -2971,7 +2977,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Exporting, printing and more windows', [
             ('• Export and print: Export... saves the map as shown as a PNG picture or a PDF page in the folder set '
              'in Settings > General > Save outputs to (Downloads if blank), under a new name if one is there '
-             'already; Print... prints it.'),
+             'already; Print... prints it. Each has the location, day and time over the map and a key to its colours '
+             'and marks under it.'),
             ('• More maps: New window opens another map, as many as you like. Move to the main window shows that '
              'map in the main window at the same location, page, time and zoom, and closes its window.'),
         ]),
@@ -2994,6 +3001,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Other operators is ticked) with a short tail showing which way it is going (Show > Trains' tails "
              '(where each has just been)). An XML of the whole of GTR shows it all; where SNGX and TLGN are '
              'separate files, Plans > Add an Attune XML... shows the other one too (a train in both is shown once).'),
+            ("• The key, in the map's top left corner, says what the colours and marks drawn now mean: the layer "
+             'colouring the lines, the data shown, and closer in the platforms, bridges, tunnels, signals and level '
+             'crossings. Click its heading to close it to one line or open it again; untick Show > Key to the '
+             'colours and marks to take it away. It is not shown while there is nothing to explain.'),
+            ('• Where stations are close together, as round London, only those with room for their name have a ring; '
+             'the rest are small dots until you zoom in.'),
             ('• Play, the time bar, Previous and Next (a minute at a time) and Find work on it. Hover a train for '
              "where it runs, where it is and its next stop, and click it to pick it. To open a location's track "
              'diagram, right-click it; zoom well out of that page to come back to the network. Network again, or '
@@ -3038,7 +3051,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Line speeds and gradients: Show > Line speeds colours every running line by its line speed from '
              "Network Rail's Train Planning System (TPS, built in), for most trains (Line speeds for EMUs and Line "
              'speeds for tilting trains (EPS) for those); Show > Gradients colours them by gradient instead. One is '
-             'shown at a time and the status line gives the colours. Hover a line for its line speed, any '
+             'shown at a time. The key gives the colours, and the fastest or steepest lines are also drawn widest; '
+             'zoomed out, where tracks side by side differ, the widest is shown. Hover a line for its line speed, any '
              'differential speeds with the kinds of train they are for, and its gradient. Where TPS cannot be '
              'matched to a drawn track (a few short stretches at junctions), that piece is left plain.'),
             ('• Other overlays, one at a time like line speeds: Electrified lines (overhead line or third rail), '
@@ -3063,9 +3077,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "(seats from each train's units and Settings > Fleet data). Show > Colour the lines by > Seats through "
              'the day colours the network by them.'),
             ("• Crowding: Show > Colour the lines by > How full the plan's trains are colours each train by the "
-             'last Check crowding and performance (under Timing Tools): red 90% full or more, orange 75%, yellow '
-             "50%, green under that, grey where it was not counted. Only each train's share of its capacity is kept "
-             'on this PC for it, never the counts.'),
+             'last Check crowding and performance (under Timing Tools): red 90% full or more, orange 75%, blue '
+             "50%, pale blue under that, grey where it was not counted. Only each train's share of its capacity is "
+             'kept on this PC for it, never the counts.'),
             ('• Possessions: Show > Section 4 possessions draws the possessions of the rule set in use (Settings > '
              'Section 4 rules): amber while one is in force at the time shown, red while a train runs through it. '
              "With Live trains on, or no Attune XML chosen, it draws today's possessions, amber while in force now. "
@@ -3242,9 +3256,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ]),
     ('Settings', [
         ('How Settings saves', [
-            ('• Settings pages apply a change at once, apart from the Network Rail open data account and the keys '
-             'on Settings > Accounts and keys and the list pages (Fleet data, Depots and the like), which keep '
-             'their own Save. If you close Settings with typing not yet saved, it asks first.'),
+            ("• The line under each page's name says how it saves: at once, or when you press Save (the lists, the "
+             'berthing notes, and the account and keys on Accounts and keys). If you close Settings with typing not '
+             'yet saved, it asks first.'),
+            ('• Search Settings (above the list of pages) finds a page by its name or by the words of the settings on '
+             'it: dark finds General, and passphrase finds Accounts and keys. Enter opens the first page found, and '
+             'clearing the box shows every page again.'),
+            '• Settings opens at the size you left it, made smaller if the screen is smaller.',
             ('• Lists saved in Excel as well: A list saved in Excel while Settings is open is shown as it is now '
              'when you come back to Settings.'),
             "• A page's help: F1 in Settings opens this guide at the section for the page shown.",
@@ -3303,21 +3321,25 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('XML with a document type declaration (<!DOCTYPE / <!ENTITY, never in Attune or Office files), in an '
              'Attune XML or in any part of an Excel or Word file, is refused too, so it cannot expand or pull in '
              'other files. If a genuine file is ever refused, raise its limit in Settings > File limits (sizes in '
-             'MB; the usual ones first, then More limits): a new limit applies as soon as you leave its box, with '
-             'no Save. Back to built-in asks, then undoes it. The limits are kept in limits.json in the settings '
-             'folder.'),
+             'MB): a new limit applies as soon as you leave its box, with no Save. The common limits are always '
+             'shown. Show every limit, under More limits, shows the rest with a search box, and any you have changed '
+             'stay in view. A limit too small to be of use (under 1 MB for most files) is refused, and the box goes '
+             'back to the last good value. Back to built-in asks, then undoes every change. The limits are kept in '
+             'limits.json in the settings folder.'),
         ]),
         ('The lists you can edit', [
             ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map '
              'names): the search box above each table shows only the rows with that text in any column, with a '
              'count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears '
              'the search so the new row shows, and Remove rows removes only rows that are shown. Save names any row '
-             'that cannot be kept, such as one in the list twice or with a number that makes no sense.'),
+             'that cannot be kept, such as one in the list twice or with a number that makes no sense. Point to a '
+             'cell that is cut short to read all of it, or drag its column wider.'),
             '• Fleet data: seats, standing room, vehicles and lengths for each fleet (Stats Pack, Fleet data).',
             ('• Depots, Stabling locations and Corridors: which locations count as a depot, where units stable, and '
              'the corridors of the capacity report and the delay check (Stats Pack).'),
             ('• Berthing locations and Berthing notes: the sheets, berths, capacities and notes of the berthing '
-             'charts (Berthing charts).'),
+             'charts (Berthing charts). The charts keep the order of the Berthing locations rows: Insert row adds '
+             'one above the row selected, and Move up and Move down move the rows selected.'),
             "• Track map names: the names the maps use for the XML's locations (Track map).",
             '• Section 4 rules: the Section 4 rule sets, and which one the check uses (Timing Tools).',
             '• Crew rules: what was read from your crew compendiums and crew prints (Crew).',

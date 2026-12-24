@@ -213,7 +213,8 @@ def unique_path(folder: str, stem: str, ext: str = ".xlsx") -> str:
 
 def plan_info(plan: LoadedPlan, version: str) -> dict:
     return {"version": version, "created": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "inputs": f"Attune XML: {plan.attune.path}\nTRENT print: {plan.trent.path}"}
+            "inputs": f"Attune XML: {os.path.basename(plan.attune.path)}\n"
+                      f"TRENT print: {os.path.basename(plan.trent.path)}"}
 
 
 def build_pack(plan: LoadedPlan, opts: PackOptions, version: str,
@@ -535,9 +536,11 @@ def _body_rows(rep) -> int:
 
 def _save_reports(reports, opts: PackOptions, stem: str, about: Sequence[str] = ()) -> str:
     sink = sink_for(opts.fmt)
-    for rep in reports:
-        sink.report(rep)
-    if about:
+    if not about:
+        sink.reports(reports)
+    else:
+        for rep in reports:
+            sink.report(rep)
         sink.summary("What was read", list(about) + [
             "Reports: " + "; ".join(f"{r.name} ({plural(_body_rows(r), 'row')})" if _body_rows(r) else
                                     f"{r.name} (none)" for r in reports if r.name != "Notes") + "."])

@@ -135,7 +135,7 @@ def test_stats_pack_titles_use_an_en_dash_and_older_packs_still_compare(tmp_path
     assert [n for n, _t in read_pack(old)] == [n for n, _t in read_pack(new)]
     out = str(tmp_path / "compared.xlsx")
     assert compare_pack_files(old, new, out) == 0
-    diffs = openpyxl.load_workbook(out)["Differences"]
+    diffs = openpyxl.load_workbook(out)["Summary"]
     labels = [r[0] for r in diffs.iter_rows(values_only=True)]
     assert "Train miles – loaded" in labels and "Unit miles – total" in labels
 

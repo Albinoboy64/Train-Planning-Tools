@@ -6,11 +6,11 @@ split into parts, each repeating the identifying columns.
 """
 from __future__ import annotations
 
-import datetime as _dt
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 import re as _re
 
+from . import made
 from .branding import APP_NAME
 from .zipw import write_zip
 
@@ -162,7 +162,7 @@ def write_docx(path: str, title: str, sections: Sequence[Section], table_rows: i
     doc = Deflated()                    # compressed section by section: never the whole document in memory
     doc.write(f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="{W}" '
               f'xmlns:r="{R}"><w:body>')
-    doc.write(_para(title, "Title") + _para(f"Created {_dt.datetime.now():%d/%m/%Y %H:%M} by {APP_NAME}", "Note"))
+    doc.write(_para(title, "Title") + _para(f"Created {made.text()}", "Note"))
     seen_marks: List[str] = []
     for sec in sections:
         for n, part in enumerate(split_wide(sec)):
@@ -242,7 +242,7 @@ def write_pdf(path: str, title: str, sections: Sequence[Section]):
                            textColor=colors.HexColor("#1F3864"), spaceAfter=3)
     note = ParagraphStyle("n", fontName="Helvetica-Oblique", fontSize=8, leading=10,
                           textColor=colors.HexColor("#595959"), spaceAfter=4)
-    stamp = f"Created {_dt.datetime.now():%d/%m/%Y %H:%M} by {APP_NAME}"
+    stamp = f"Created {made.text()}"
 
     def footer(canvas, doc):
         canvas.saveState()

@@ -1,7 +1,7 @@
 """Small, fast .xlsx writer for the stats pack.
 
 The workbook is written directly as XML (no spreadsheet library) in the same plain style
-as the TRACS-RS stats pack: no formulas, no hyperlinks, a shared-string table and a
+as the TRACS-RS stats pack: no formulas, no links but the Contents tab's, a shared-string table and a
 handful of cell styles - so it is quick to write and quick for Excel to open.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ from functools import cache
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools import cancel
+from rstools.branding import APP_NAME
 from rstools.xlsave import ignore_text_numbers
 from rstools.zipw import write_zip
 
@@ -31,6 +32,14 @@ def escape(text: str, entities: Optional[Dict[str, str]] = None) -> str:
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+QUOTE = {chr(34): "&quot;"}
+
+
+def _quoted(tab: str) -> str:
+    """A tab's name as a reference has it: 'MO Fleet'."""
+    return "'" + tab.replace("'", "''") + "'"
 
 
 def _load_layout() -> Dict[str, dict]:
@@ -104,7 +113,7 @@ class Styles:
     """Deduplicated cell formats built from layout style descriptions."""
 
     def __init__(self):
-        self.fonts: List[tuple] = [(11.0, False, False, BLACK)]
+        self.fonts: List[tuple] = [(11.0, False, False, BLACK, False)]      # (size, bold, struck, colour, underlined)
         self.fills: List[Optional[str]] = [None, "gray125"]
         self.borders: List[tuple] = [()]
         self.xfs: List[tuple] = [(0, 0, 0, 0, None, None, False)]
@@ -143,7 +152,7 @@ class Styles:
 
     def _make_xf(self, st: dict, fill: Optional[str], strike: bool, ink: Optional[str] = None) -> int:
         font = self._idx(self.fonts, (float(st.get("sz", 11)), bool(st.get("b")) or bool(ink), strike,
-                                      ink or BLACK))
+                                      ink or st.get("ink") or BLACK, bool(st.get("u"))))
         fl = fill or st.get("fill")
         fill_i = self._idx(self.fills, fl) if fl else 0
         border = tuple(sorted((st.get("border") or {}).items()))
@@ -155,8 +164,8 @@ class Styles:
         return self._xf_index[key]
 
     def xml(self) -> str:
-        fonts = "".join(f'<font>{"<b/>" if b else ""}{"<strike/>" if s else ""}<sz val="{sz:g}"/>'
-                        f'<color rgb="{c}"/><name val="Calibri"/></font>' for sz, b, s, c in self.fonts)
+        fonts = "".join(f'<font>{"<b/>" if b else ""}{"<strike/>" if s else ""}{"<u/>" if u else ""}<sz val="{sz:g}"/>'
+                        f'<color rgb="{c}"/><name val="Calibri"/></font>' for sz, b, s, c, u in self.fonts)
         fills = []
         for f in self.fills:
             if f is None:
@@ -230,6 +239,8 @@ class SheetWriter:
         self.orientation = "landscape"        # printed across the page (the tabs are wide), fitted to its width
         self.key_cols = 1                     # columns printed again on each page of a tab too wide for one
         self.wide = False                     # (set by xml(): printed several pages across)
+        self.title = ""                       # the tab's title, for the Contents tab
+        self.links: List[Tuple[str, str]] = []           # (cell, the tab it opens)
         self.used = [0, 0]                    # the last column and row with a cell written
 
     def measure(self):
@@ -315,6 +326,9 @@ class SheetWriter:
         col_xml = "".join(f'<col min="{a}" max="{b}" width="{w}" customWidth="1"/>' for a, b, w in cols)
         merge_xml = (f'<mergeCells count="{len(merges)}">' + "".join(f'<mergeCell ref="{m}"/>' for m in merges)
                      + "</mergeCells>") if merges else ""
+        link_xml = ("<hyperlinks>" + "".join(
+            f'<hyperlink ref="{ref}" location="{escape(_quoted(tab) + "!A1", QUOTE)}" display="{escape(tab, QUOTE)}"/>'
+            for ref, tab in self.links) + "</hyperlinks>") if self.links else ""
         views = (f'<sheetViews><sheetView workbookViewId="0"><pane ySplit="{self.freeze_row}" '
                  f'topLeftCell="A{self.freeze_row + 1}" activePane="bottomLeft" state="frozen"/></sheetView>'
                  '</sheetViews>') if self.freeze_row else ""
@@ -330,7 +344,7 @@ class SheetWriter:
                 f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="{MAIN}">'
                 f'<sheetPr><pageSetUpPr fitToPage="{1 if fit else 0}"/></sheetPr>' + views
                 + (f"<cols>{col_xml}</cols>" if cols else "")
-                + f'<sheetData>{"".join(self.rows)}</sheetData>{auto}{merge_xml}'
+                + f'<sheetData>{"".join(self.rows)}</sheetData>{auto}{merge_xml}{link_xml}'
                 f'<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
                 + page + '<headerFooter><oddFooter>&amp;L&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>'
                 '</worksheet>', f"A1:{col_letter(self.used[0])}{self.used[1]}" if self.used[0] else "A1")
@@ -341,22 +355,23 @@ class Workbook:
         self.sst = SharedStrings()
         self.styles = Styles()
         self.sheets: List[Tuple[str, str]] = []
+        self.titles: Dict[str, str] = {}                   # tab -> its title
         self.print_rows: Dict[int, Tuple[int, int]] = {}   # sheet index -> (first, last) rows on every printed page
         self.print_cols: Dict[int, int] = {}      # sheet index -> key columns repeated on every page across
 
     def new_sheet(self) -> SheetWriter:
         return SheetWriter(self.sst, self.styles)
 
-    def add(self, name: str, writer: SheetWriter, cols, merges, first: bool = False):
-        """Add a tab, last (`first`: in front of the others)."""
+    def add(self, name: str, writer: SheetWriter, cols, merges, at: Optional[int] = None):
+        """Add a tab, last (`at`: at that place among the tabs, 0 the first)."""
         from rstools.fsutil import sheet_title
         name = sheet_title(name, [n for n, _x in self.sheets])
         body = writer.xml(cols, merges)
-        if first:
-            self.print_rows = {i + 1: v for i, v in self.print_rows.items()}
-            self.print_cols = {i + 1: v for i, v in self.print_cols.items()}
-            self.sheets.insert(0, ("", ""))
-            at = 0
+        self.titles[name] = writer.title
+        if at is not None:
+            self.print_rows = {i + (i >= at): v for i, v in self.print_rows.items()}
+            self.print_cols = {i + (i >= at): v for i, v in self.print_cols.items()}
+            self.sheets.insert(at, ("", ""))
         else:
             at = len(self.sheets)
             self.sheets.append(("", ""))
@@ -392,6 +407,8 @@ class Workbook:
         ct = (f'{XML_HEAD}<Types xmlns="{PKG}/content-types">'
               f'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
               '<Default Extension="xml" ContentType="application/xml"/>'
+              '<Override PartName="/docProps/core.xml" ContentType='
+              '"application/vnd.openxmlformats-package.core-properties+xml"/>'
               f'<Override PartName="/xl/workbook.xml" ContentType="{OOXML}.sheet.main+xml"/>'
               f'<Override PartName="/xl/styles.xml" ContentType="{OOXML}.styles+xml"/>'
               f'<Override PartName="/xl/sharedStrings.xml" ContentType="{OOXML}.sharedStrings+xml"/>'
@@ -405,7 +422,11 @@ class Workbook:
             ("[Content_Types].xml", ct),
             ("_rels/.rels", f'{XML_HEAD}<Relationships xmlns="{PKG}/relationships">'
                             f'<Relationship Id="rId1" Type="{REL}/officeDocument" Target="xl/workbook.xml"/>'
-                            "</Relationships>"),
+                            f'<Relationship Id="rId2" Type="{PKG}/relationships/metadata/core-properties" '
+                            'Target="docProps/core.xml"/></Relationships>'),
+            ("docProps/core.xml", f'{XML_HEAD}<cp:coreProperties xmlns:cp="{PKG}/metadata/core-properties" '
+                                  'xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                                  f'<dc:creator>{APP_NAME}</dc:creator></cp:coreProperties>'),
             ("xl/workbook.xml", f'{XML_HEAD}<workbook xmlns="{MAIN}" xmlns:r="{REL}">'
                                 f'<bookViews><workbookView activeTab="0"/></bookViews>'
                                 f'<sheets>{sheets}</sheets>{self._print_titles()}</workbook>'),
@@ -437,6 +458,7 @@ def render_table(wb: Workbook, sheet_name: str, title: str, table: Table,
     spec = LAYOUT[table.name]
     st = wb.styles
     sw = wb.new_sheet()
+    sw.title = title
     marks = marks or {}
     shift = 1 if table.has_day else 0
     cols = [(a + shift, b + shift, w) for a, b, w in spec["cols"]]
@@ -593,6 +615,8 @@ def _render_glossary(wb: Workbook, sw: SheetWriter, spec: dict, table: Table):
 
 WRAP_AT = 60            # a report column with a value longer than this is wrapped, not stretched
 WRAP_WIDTH = 70.0
+CONTENTS = "Contents"
+PLAIN = {"sz": 11}
 
 
 def render_summary(wb: Workbook, heading: str, lines: Sequence[str]) -> None:
@@ -601,25 +625,50 @@ def render_summary(wb: Workbook, heading: str, lines: Sequence[str]) -> None:
     spec = LAYOUT["Service Miles"]
     st = wb.styles
     sw = wb.new_sheet()
+    sw.title = heading
     body = st.xf(spec["body"]["2"])                    # (wraps)
     sw.row([(1, heading, st.xf(spec["title"][0][2]))])
     for line in lines:
         if line:
             sw.row([(1, line, body)])
-    wb.add("Summary", sw, [(1, 1, float(WRAP_WIDTH))], [], first=True)
+    wb.add("Summary", sw, [(1, 1, float(WRAP_WIDTH))], [], at=0)
+
+
+LINK = {"sz": 11, "u": True, "ink": "FF0563C1"}      # a link, in Excel's own blue
+
+
+def render_contents(wb: Workbook) -> None:
+    """The Contents tab of a workbook with many tabs, after its first (UXR-16): each tab, a link to it, and its title
+    (a tab's name is cut at 31 characters)."""
+    spec = LAYOUT["Service Miles"]
+    st = wb.styles
+    sw = wb.new_sheet()
+    head, link, plain = st.xf(spec["header"][0][1][2]), st.xf(LINK), st.xf(PLAIN)
+    names = [name for name, _x in wb.sheets]
+    sw.row([(1, CONTENTS, st.xf(spec["title"][0][2]))])
+    sw.row([(1, "Tab", head), (2, "Title", head)])
+    sw.freeze_row = sw.r
+    sw.measure()
+    for name in names:
+        sw.row([(1, name, link), (2, wb.titles.get(name) or name, plain)])
+        sw.links.append((f"A{sw.r}", name))
+    wb.add(CONTENTS, sw, fit_columns([(1, 2, 30.0)], [sw.widths.get(1, 0), sw.widths.get(2, 0)]), [], at=1)
 
 
 def render_report(wb: Workbook, name: str, title: str, headers: Sequence[str], rows: Sequence[Sequence],
-                  kinds: Sequence[str] = (), note: str = ""):
-    """A plain report tab in the stats pack's look: title, optional note, heading row, rows
+                  kinds: Sequence[str] = (), note: str = "", made: str = ""):
+    """A plain report tab in the stats pack's look: title, optional `made` line and note, heading row, rows
     (total rows in the stats pack's 'last row' style); columns sized to fit."""
     spec = LAYOUT["Service Miles"]
     st = wb.styles
     sw = wb.new_sheet()
+    sw.title = title
     head = st.xf(spec["header"][0][1][2])
     body = st.xf(nowrap(spec["body"]["2"]))
     last = st.xf(nowrap(spec["last"]["2"]))
     sw.row([(1, title, st.xf(spec["title"][0][2]))])
+    if made:
+        sw.row([(1, made, st.xf(PLAIN))])
     if note:
         sw.row([(1, note, st.xf(nowrap(spec["body"]["2"])))])
     sw.row([(i, h, head) for i, h in enumerate(headers, start=1)])

@@ -1226,7 +1226,7 @@ def not_checked_rows(result: CheckResult, statement: Statement) -> List[list]:
 
 def build_workbook(result: CheckResult, statement: Statement, xml: str):
     from .s4remarks import CHECK
-    from .xlstyle import add_sheet, new_workbook
+    from .xlstyle import add_sheet, new_workbook, print_setup
     wb = new_workbook()
     by_section: Dict[str, int] = {}
     for c in result.clashes:
@@ -1258,9 +1258,10 @@ def build_workbook(result: CheckResult, statement: Statement, xml: str):
         elif c.outcome == CHECK:
             fills[len(rows)] = "review"
         rows.append(clash_row(c))
-    add_sheet(wb, "Clashes", _CLASH_HEAD, rows, _CLASH_WIDTHS, fills=fills, center=[3, 10, 11, 13, 15, 16])
+    print_setup(add_sheet(wb, "Clashes", _CLASH_HEAD, rows, _CLASH_WIDTHS, fills=fills,
+                          center=[3, 10, 11, 13, 15, 16]), one_wide=True)
     ex = [clash_row(c) for c in sorted(result.exempt, key=_clash_order)]
-    add_sheet(wb, "Exempt", _CLASH_HEAD, ex, _CLASH_WIDTHS, center=[3, 10, 11, 13, 15, 16])
+    print_setup(add_sheet(wb, "Exempt", _CLASH_HEAD, ex, _CLASH_WIDTHS, center=[3, 10, 11, 13, 15, 16]), one_wide=True)
     add_sheet(wb, "Not Checked", ["What was not checked", "Why", "Where"], not_checked_rows(result, statement),
               [44, 80, 40])
     add_sheet(wb, "Trains Not Checked", ["Train", "Why it was not checked"], [list(x) for x in result.skipped],

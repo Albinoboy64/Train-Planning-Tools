@@ -704,6 +704,8 @@ def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0) -> str:
     for col, width in zip("ABCDEFGH", (30, 12, 16, 12, 34, 22, 14, 80)):
         ws.column_dimensions[col].width = width
     ws.freeze_panes = "A2"
+    from rstools import made
+    made.add(wb)
     save_output(lambda: save_workbook(wb, path), path, TrackMapError)
     return path
 

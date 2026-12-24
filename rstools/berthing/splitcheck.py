@@ -12,12 +12,11 @@ across the parts (their patterns) and every diagram that changes, with what it d
 from __future__ import annotations
 
 import dataclasses
-import datetime
 import os
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-from rstools import naming
+from rstools import made, naming
 from rstools.naming import plural
 
 from . import engine
@@ -173,7 +172,7 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
     progress(0.7, "Writing the report...")
     wb = new_workbook()
     about = [["Made from", ", ".join(os.path.basename(p) for p in xml_paths)],
-             ["Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}"]]
+             ["Made", made.text()]]
     if operators:
         about.append(["Operators", ", ".join(operators) + " only"])
     about.append(["Date splits", str(len(spans)) if len(spans) > 1 else "None: the diagrams are the same throughout"])

@@ -1,7 +1,6 @@
 """Excel change report summarising every change found."""
 from __future__ import annotations
 
-import datetime as _dt
 import os
 import re
 from collections import defaultdict, Counter
@@ -14,6 +13,7 @@ from openpyxl.utils import get_column_letter
 
 from .compare import Change, CATEGORIES, CATEGORY_LABELS, CATEGORY_ORDER, tab_order
 from .model import FIELD_LABELS
+from rstools import made
 from rstools.fsutil import clean_cell
 from rstools.timetable.xlstyle import HEAD_FILL as _HEAD, print_setup     # the shared report look
 
@@ -101,11 +101,11 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
     ws["A1"].font = Font(bold=True, size=16, color=_HEAD)
     r = 3
     meta = [
-        ("Created", _dt.datetime.now().strftime("%d/%m/%Y %H:%M")),
+        ("Made", made.text()),
         ("Comparison type", info.get("mode_label", "")),
-        ("Original CWN", info.get("original", "")),
-        ("Updated CWN", info.get("updated", "")),
-        ("Output CWN", info.get("output", "")),
+        ("Original CWN", os.path.basename(info.get("original", ""))),       # (never the folders: they can hold a name)
+        ("Updated CWN", os.path.basename(info.get("updated", ""))),
+        ("Output CWN", os.path.basename(info.get("output", ""))),
         ("Output format", info.get("output_type_label", "")),
         ("Days checked", info.get("days_label", "All days in the CWNs")),
         ("Total changes in this report", len(changes)),
@@ -155,7 +155,7 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
                                                sorted(cn.items(), key=lambda kv: CATEGORY_ORDER[kv[0]]))]
                 for t, cn in sorted(loc.items(), key=lambda kv: tab_order(kv[0]))]
     _table(ws, r, ["Tab", "Changes", "Breakdown"], loc_rows)
-    for col, w in zip("ABCD", (30, 16, 70, 22)):
+    for col, w in zip("ABCD", (30, 44, 70, 22)):
         ws.column_dimensions[col].width = w
 
     # all changes

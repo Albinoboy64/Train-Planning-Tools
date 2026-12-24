@@ -73,6 +73,7 @@ def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], 
             ws.merge_cells(f"A{top}:{last_col}{top}")
         across = sum(widths[:len(headers)]) or 60
         ws.row_dimensions[top].height = 15 * max(1, -(-len(note) // max(int(across), 20)))
+        ws.tpt_note_row = top                       # (rstools.made: where a report's Made line can go)
         top += 1
     if groups:
         for title, first, last in groups:
@@ -135,17 +136,18 @@ A3_WIDE = 350                       # ... and one A3 page wide (fitted, about 60
 #                                     prints at 60% over several pages across, never smaller
 
 
-def print_setup(ws, heading_rows: int = 1, gridlines: bool = False, key_cols: int = 1, footer: bool = True):
+def print_setup(ws, heading_rows: int = 1, gridlines: bool = False, key_cols: int = 1, footer: bool = True,
+                one_wide: bool = False):
     """The shared page set-up: landscape, the heading rows repeated on every page, the sheet's name and page
     numbers at the foot, and (on screen) no gridlines. A sheet up to A4_WIDE prints one A4 page wide, up to
     A3_WIDE one A3 page wide; a wider one prints on A3 at 60%, several pages across, its first `key_cols`
-    columns repeated on each, so it can still be read."""
+    columns repeated on each, so it can still be read. `one_wide`: one A3 page wide however wide it is."""
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.properties import PageSetupProperties
     ws.page_setup.orientation = "landscape"
     across = sheet_width(ws)
     ws.page_setup.paperSize = "9" if across <= A4_WIDE else "8"            # A4, A3 (openpyxl's PAPERSIZE_A4, A3)
-    if across <= A3_WIDE:
+    if one_wide or across <= A3_WIDE:
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
         ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     else:
@@ -168,9 +170,12 @@ def sheet_width(ws) -> float:
 
 def save(wb, path: str, title: str, sections=None):
     """Excel through the repaired writer (opens cleanly in Excel), or PDF / Word from the sheets
-    (or from `sections`, when the sheets need laying out differently on paper)."""
+    (or from `sections`, when the sheets need laying out differently on paper). A workbook says when it was made and
+    by which version (rstools.made); a PDF or Word copy says so under its title."""
     if path.lower().endswith(".xlsx"):
+        from rstools import made
         from rstools.xlsave import save_workbook
+        made.add(wb)
         save_workbook(wb, path)
     else:
         from rstools.docexport import sections_from_workbook, write_document

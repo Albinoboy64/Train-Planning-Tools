@@ -239,6 +239,7 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     where the TPRs give no re-occupation margin (blank: DEFAULT_MARGIN)."""
     from openpyxl.styles import PatternFill
 
+    from rstools import made
     from rstools.fsutil import save_output
     from rstools.statspack.fleet import FleetTable
     from rstools.timetable.xlstyle import add_sheet, hover_note
@@ -305,6 +306,7 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
               note="Clashes, trains leaving or arriving past another, trains too long for the platform and arrivals "
                    "inside the platform re-occupation margin. Each train is marked on its platform cell, with a "
                    "note saying why.")
+    made.to_note(wb.worksheets[-1])
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(path)))
     out = os.path.join(folder, stem + ".xlsx")

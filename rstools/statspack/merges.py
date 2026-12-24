@@ -31,6 +31,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, Hashable, Iterable, List, Optional, Sequence, Set, Tuple
 
+from rstools import made
 from rstools.days import DAY_NAMES, only_code
 from rstools.naming import nonzero, plural
 from rstools.clock import clock as _hhmm
@@ -577,7 +578,7 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
     n_diag = [m for m in got.diagrams if m.kind != "Next-day number only"]
     n_next = [m for m in got.diagrams if m.kind == "Next-day number only"]
     about = [["Made from", os.path.basename(xml) + (f" and {os.path.basename(vpt)}" if vpt else "")],
-             ["Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}"],
+             ["Made", made.text()],
              ["Day groups", dict(GROUPINGS)[how]],
              ["Operators", ", ".join(operators) + " only" if operators else "Every operator"],
              ["Diagram merges", str(len(n_diag))], ["Next-day merges", str(len(n_next))],

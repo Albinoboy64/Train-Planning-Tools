@@ -311,7 +311,7 @@ def test_comparison_options():
         old, new = setup_plan(d, "old"), setup_plan(d, "new", extra_miles=5.0)
         o = opts(d, [0], output_name="trim", compare=CompareOptions(changed_tabs_only=True, changed_rows_only=True))
         path = compare_plans(old, new, o, "test")[0][0]
-        rows = tab_rows(path, "Differences")
+        rows = tab_rows(path, "Summary")
         summary = {r[0]: r for r in rows if r[0] and r[0].startswith("Unit miles")}
         assert summary["Unit miles \u2013 total"][3] == "+5", summary              # (an en dash since 4.37)
         names = [n for n, _t in read_pack(path)]
@@ -348,7 +348,7 @@ def test_mileage_flags_and_names(monkeypatch):
         for extra, expect in ((5.0, False), (15.0, True)):
             new = setup_plan(d, f"new{int(extra)}", extra_miles=extra)
             path = compare_plans(old, new, opts(d, [0], compare=CompareOptions(flag_miles=10)), "test")[0][0]
-            rows = tab_rows(path, "Differences")
+            rows = tab_rows(path, "Summary")
             head = next(r for r in rows if r[0] and str(r[0]).startswith("Mileage increases over 10 miles"))
             flagged = int(str(head[0]).rsplit(":", 1)[1])
             assert (flagged > 0) == expect, (extra, flagged)

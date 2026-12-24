@@ -1,8 +1,9 @@
 """Save what Side by side lists (with its filter and search) to Excel, PDF or Word."""
 from __future__ import annotations
 
-import time
 from typing import Iterable
+
+from rstools import made
 
 from .model import ADDED, CHANGED, ISSUE, PAIRED, REMOVED, SAME
 
@@ -31,7 +32,7 @@ def export(path: str, result, items: Iterable, filt: str, find: str, confirmed: 
     items = list(items)
     done = set(confirmed)
     wb = new_workbook()
-    about = [["Comparison", result.title], ["Exported", time.strftime("%d/%m/%Y %H:%M")],
+    about = [["Comparison", result.title], ["Made", made.text()],
              ["Shown", filt + (f", containing '{find}'" if find else "")], ["Items", len(items)],
              ["Confirmed", sum(1 for it in items if it.key in done)]]
     about += [[STATE_TEXT.get(k, k), v] for k, v in sorted(result.counts.items())]

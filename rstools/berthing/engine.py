@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.run_texts import warned
-from rstools import naming
+from rstools import made, naming
 from rstools.fsutil import given_twice, no_file, output_folder, same_file, unique_stem
 
 from . import auto, writer
@@ -361,7 +361,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     progress(0.7, "Writing the list...")
     path = _out(out_dir, *_part_stem(name, default_name("next", xml_paths, timetable=_timetable(xmls)), only))
     about = [["Made from", ", ".join(os.path.basename(p) for p in xml_paths)],
-             ["Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}"],
+             ["Made", made.text()],
              ["Next-day workings", "Worked out from the berths" if next_day == "berths" else
               "Attune's notes, checked against the berths"]]
     if spans:
@@ -1670,10 +1670,10 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
     when = _timetable(xmls) or (timetable.strip() if timetable.strip() else "")
     path = _out(out_dir, name, default_name("blank", [], operator, issue, when))
     where = layout_path or (layout.path if operator == "SNGX" else f"the {operator} locations")
-    made = (f"Made {datetime.datetime.now():%d/%m/%Y %H:%M} as a blank chart, in the layout of "
+    said = (f"Made {datetime.datetime.now():%d/%m/%Y %H:%M} as a blank chart, in the layout of "
             + (where if where.startswith("the ") else os.path.basename(where))
             + (" (locations from " + ", ".join(map(os.path.basename, xml_paths)) + ")" if xml_paths else "") + ".")
-    _save(lambda: writer.write(layout, path, cover, _legend(False, operator), [made] + (warnings or []),
+    _save(lambda: writer.write(layout, path, cover, _legend(False, operator), [said] + (warnings or []),
                                summary=_front(summary, when, xmls, operator, table)), path)
     return Result(path, "", f"Blank chart with {plural(len(layout.sheets), 'location sheet')}.", warnings, look=look)
 
@@ -1773,7 +1773,7 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
                                rounds.calendar(chart)), path)
     about = [("Chart", os.path.basename(path)), ("Original XML", ", ".join(map(os.path.basename, original))),
              ("Updated XML", ", ".join(map(os.path.basename, updated))), ("Highlight colour", shade),
-             ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
+             ("Made", made.text())]
     progress(0.92, "Writing the change report...")
     _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
     return Result(path, report, f"{plural(len(changes), 'change')} highlighted in {shade}." if changes
@@ -1819,7 +1819,7 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
                                                                          "Changed from the older chart")]) or None)),
           path)
     about = [("Original chart", os.path.basename(old_path)), ("Updated chart", os.path.basename(new_path)),
-             ("Highlight colour", shade), ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
+             ("Highlight colour", shade), ("Made", made.text())]
     progress(0.92, "Writing the change report...")
     _save(lambda: write_report(report, changes, "Berthing chart changes", about), report)
     return Result(path, report, f"{plural(len(changes), 'difference')} between the charts, highlighted in {shade}."

@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
+from rstools import made
 from rstools.clock import clock
 from rstools.days import dmy
 from rstools.naming import plural
@@ -107,7 +108,7 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
                     " (in bold red).")
     about = [f"Base tracker: {os.path.basename(base)}.",
              f"Timetable: {os.path.basename(xml)} ({timetable}) and its VPT {os.path.basename(vpt)}.",
-             "Found: " + summary]
+             "Found: " + summary, made.line()]
     progress(0.85, "Saving the tracker...")
     save_output(lambda: tracker.write(base, rows, [(tracker.SUMMARY, [tracker.SUMMARY_HEAD], [[a] for a in about])]
                                       + tabs, out), out, AssociationsError)

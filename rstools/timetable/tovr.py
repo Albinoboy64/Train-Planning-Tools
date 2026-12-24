@@ -788,8 +788,9 @@ def write(rows: Sequence[Row], path: str, operator: bool = False, about: Sequenc
                 cell.alignment = wrap
                 cell.number_format = "@"
     if about:
-        from rstools import summarysheet
+        from rstools import made, summarysheet
         summarysheet.add(wb, "What was read", about)
+        made.add(wb)
     save_workbook(wb, path)
 
 

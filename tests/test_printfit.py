@@ -64,7 +64,7 @@ def test_the_stats_pack_differences_repeat_their_heading_row(tmp_path):
     wb.save(path)
     with zipfile.ZipFile(path) as z:
         book = z.read("xl/workbook.xml").decode()
-    assert "_xlnm.Print_Titles" in book and "!$5:$5" in book
+    assert "_xlnm.Print_Titles" in book and "!$1:$2" in book
 
 
 def test_a_summary_sheet_goes_first_and_is_the_one_open(tmp_path):
@@ -105,3 +105,85 @@ def test_the_platform_workings_print_as_they_did(tmp_path):
     import inspect
     from cwn_compare import workings_berthing
     assert "fit=False" in inspect.getsource(workings_berthing)
+
+
+def _page(ws):
+    return ws.page_setup.orientation, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight, \
+        bool(ws.sheet_properties.pageSetUpPr.fitToPage)
+
+
+def test_the_section_4_clashes_and_a_dated_chart_print_one_page_wide(tmp_path):
+    """UXR-16, UXS-24: sheets too wide for the usual fitting."""
+    from rstools.berthing.writer import _print
+    from rstools.timetable.section4 import CheckResult, Statement, build_workbook
+    wb = build_workbook(CheckResult([], {}, 0, 0, [], []), Statement([]), "plan.xml")
+    for tab in ("Clashes", "Exempt"):
+        assert _page(wb[tab]) == ("landscape", 1, 0, True), tab
+    book = openpyxl.Workbook()
+    dated, week = book.active, book.create_sheet()
+    for ws in (dated, week):
+        for c in range(1, 61):
+            ws.cell(1, c, "x")
+    _print(dated, True)
+    _print(week)
+    assert _page(dated) == ("landscape", 1, 0, True) and not _page(week)[3]
+
+
+def test_the_cwn_report_names_files_not_folders(tmp_path):
+    from cwn_compare.report import write_report
+    path = str(tmp_path / "r.xlsx")
+    info = {"original": r"C:\Users\someone\a CWN Proof 1.xlsx", "updated": r"C:\Users\someone\b.xlsx",
+            "output": r"C:\Users\someone\out.xlsx"}
+    write_report(path, [], [], info)
+    ws = openpyxl.load_workbook(path)["Summary"]
+    rows = {r[0]: r[1] for r in ws.iter_rows(max_col=2, values_only=True) if r[0]}
+    assert (rows["Original CWN"], rows["Updated CWN"], rows["Output CWN"]) == ("a CWN Proof 1.xlsx", "b.xlsx",
+                                                                               "out.xlsx")
+    assert ws.column_dimensions["B"].width >= 40
+
+
+def test_a_planners_own_file_keeps_its_author(tmp_path):
+    for author, want in (("A Planner", "A Planner"), ("openpyxl", "Train Planning Tools")):
+        wb = openpyxl.Workbook()
+        wb.properties.creator = author
+        path = str(tmp_path / f"{author}.xlsx")
+        save_workbook(wb, path)
+        assert openpyxl.load_workbook(path).properties.creator == want
+
+
+def test_a_stats_pack_has_a_contents_tab_and_reads_back(tmp_path):
+    from test_statspack import opts, setup_plan
+
+    from rstools.statspack.compare import compare_pack_files, read_pack
+    from rstools.statspack.engine import build_pack, write_pack
+    d = str(tmp_path)
+    plan = setup_plan(d)
+    o = opts(d, [0], output_name="pack")
+    path = write_pack(build_pack(plan, o, "t")[0], o, plan, "t")[0]
+    wb = openpyxl.load_workbook(path)
+    assert wb.sheetnames[:2] == ["Summary", "Contents"] and wb.properties.creator == "Train Planning Tools"
+    ws = wb["Contents"]
+    assert ws.freeze_panes == "A3"
+    links = [(c.value, c.hyperlink.location) for c in ws["A"][2:]]
+    assert links == [(n, f"'{n}'!A1") for n in wb.sheetnames if n != "Contents"]
+    assert dict(zip((c.value for c in ws["A"]), (c.value for c in ws["B"])))["Fleet"] == wb["Fleet"]["A1"].value
+    files = [c.value for c in wb["Glossary"]["B"] if c.value and c.value.startswith(("Attune XML", "TRENT print"))]
+    assert files and not any("\\" in f or "/" in f for f in files)               # (never the folders)
+    assert {n for n, _t in read_pack(path)}.isdisjoint({"Summary", "Contents", "Glossary"})
+    assert compare_pack_files(path, path, str(tmp_path / "same.xlsx")) == 0
+
+
+def test_the_differences_tab_keeps_its_heading_in_view(tmp_path):
+    from rstools.statspack.compare import Diff, write_differences
+    from rstools.statspack.xlsxw import Workbook
+    wb = Workbook()
+    write_differences(wb, [Diff("Fleet", "377/4", "Units", 1, 2, "+1")], "Differences between plans",
+                      [("Diagrams", 1, 2, "+1")], 10.0)
+    path = str(tmp_path / "d.xlsx")
+    wb.save(path)
+    back = openpyxl.load_workbook(path)
+    ws = back["Differences"]
+    assert back.sheetnames == ["Summary", "Differences"]
+    assert [c.value for c in ws[2]] == ["Tab", "Row", "Column", "Old", "New", "Change"]
+    assert ws.freeze_panes == "A3" and ws.print_title_rows == "$1:$2" and ws.auto_filter.ref == "A2:F3"
+    assert [c.value for c in back["Summary"][3]][:4] == ["Diagrams", 1, 2, "+1"]

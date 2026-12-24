@@ -56,6 +56,7 @@ def test_a_failed_check_is_noted_and_the_others_still_run(tmp_path, monkeypatch)
     rows = [r for r in wb["Checklist"].iter_rows(values_only=True) if r[0] in {o.check for o in got.outcomes}]
     assert rows[0][:4] == ("Date splits", "Done", "The XML has no date splits.", "Date splits – a.xlsx")
     summary = [r[0] for r in wb["Summary"].iter_rows(values_only=True)]
+    assert summary.pop().startswith("Made: ")                 # (when, and by which version)
     assert summary[1:] == ["Timetable set: May 27 Proof 1.", "Attune XML: a.xml.",
                            "Found: 1 check done, 2 failed, 1 not run for want of files."]
     again = C.run(tset, None, str(tmp_path), today=dt.date(2026, 12, 16))
