@@ -68,9 +68,16 @@ def main(job_path):
         for path in job.get("convert", []):     # (saved as .xls by LibreOffice's VBA: made .xlsx again)
             if os.path.isfile(path):
                 book = desktop.loadComponentFromURL(_url(path), "_blank", 0, (_pv("Hidden", True),))
-                os.remove(path)
-                book.storeToURL(_url(path), (_pv("FilterName", "Calc MS Excel 2007 XML"),))
+                book.storeToURL(_url(path + ".new"), (_pv("FilterName", "Calc MS Excel 2007 XML"),))
                 book.close(True)
+                for wait in range(40, -1, -1):  # (LibreOffice lets go of the file a moment after closing it)
+                    try:
+                        os.replace(path + ".new", path)
+                        break
+                    except PermissionError:
+                        if not wait:
+                            raise
+                        time.sleep(0.5)
         doc.close(True)
     except Exception as exc:                    # reported to the caller
         out["error"] = f"{type(exc).__name__}: {exc}"
