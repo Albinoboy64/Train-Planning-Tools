@@ -39,6 +39,7 @@ Private tabOrder() As Long, nTabs As Long
 ' the next in LibreOffice)
 Private logText As String, logCount As Long, madeText As String
 Private checksSheet As String          ' the sheet of the saved copy every CHECK, Note and DIFFERENT line is on
+Private xdAll() As Variant, xdN As Long  ' the XML's unit diagrams (ReadDiagram), while the roads are worked out
 Private roads As Long                  ' a map: road key -> road index (0: no XML)
 
 ' Maps (key -> value, in the order the keys were first added), for these functions only. Excel's
@@ -52,6 +53,7 @@ Private gHead() As Long, gTail() As Long, gCount() As Long, gMaps As Long
 Public Sub AddBerthingInfo()
     ' The front sheet's button: the platform workings (row 5) and, for the siding roads, the STP XML (row 9).
     Dim path As String, xmlPath As String, said As String
+    If Busy("Add berthing to platform workings") Then Exit Sub
     On Error GoTo Stopped
     path = ChosenFile(5, "your platform workings", "Add berthing to platform workings")
     If path = "" Then Exit Sub
@@ -60,7 +62,7 @@ Public Sub AddBerthingInfo()
         Tell NoFile(xmlPath), "Add berthing to platform workings"
         Exit Sub
     End If
-    Progress "adding berthing to " & FileNameOf(path)
+    Ready "Add berthing to platform workings"
     said = BerthingFor(path, xmlPath, "")
     RunDone "Add berthing to platform workings"
     If logCount > 0 Then said = said & vbLf & vbLf & Checks()
@@ -90,7 +92,7 @@ End Function
 Private Sub WriteChecks(wb As Workbook)
     ' Every CHECK, Note and DIFFERENT line on a sheet of its own at the end of the saved copy (checksSheet), as the
     ' app's log lists them. Left out where the book's structure is protected with a password.
-    Dim ws As Worksheet, lines As Variant, i As Long
+    Dim ws As Worksheet, lines As Variant, i As Long, vals As Variant
     checksSheet = ""
     If logCount = 0 Then Exit Sub
     If wb.ProtectStructure Then
@@ -104,9 +106,11 @@ Private Sub WriteChecks(wb As Workbook)
     ws.Name = FreeSheetName(wb, "Berthing checks")
     ws.Cells(1, 1).Value = "Lines to check"
     ws.Cells(1, 1).Font.Bold = True
+    ReDim vals(1 To logCount, 1 To 1)
     For i = 0 To logCount - 1
-        PutText ws.Cells(i + 2, 1), CStr(lines(i))
+        vals(i + 1, 1) = CStr(lines(i))
     Next i
+    PutBlock ws, 2, 1, vals, logCount, 1
     ws.Columns(1).ColumnWidth = 120
     checksSheet = ws.Name
 End Sub
@@ -351,9 +355,7 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     WriteChecks wb
     saved = outPath
     If saved = "" Then saved = NewPath(workingsPath, "berthing added")
-    Progress "saving the copy"
     SaveNew wb, saved                                ' (a new file: the planner's own is opened read-only)
-    wb.Close False
     Application.ScreenUpdating = True
     BerthingFor = "Berthing arrangements added to " & Plural(nTabs - nLocked, "day tab") & " of the " & stName & _
                   " workings"
@@ -461,26 +463,27 @@ Private Sub ReadTab(ws As Worksheet, lay As Layout, d As Long)
     ' One day tab's blocks and its berthing section (the 'Berthing Arrangements' lines below the trains).
     Dim r As Long, last As Long, blocks() As Variant, nb As Long, cur As Variant, inFooter As Boolean
     Dim outId As String, dest As String, isBerthRow As Boolean, foot() As Variant, nf As Long
-    Dim rowsOf() As Long, nr As Long
+    Dim rowsOf() As Long, nr As Long, grid As Variant
     ReDim blocks(0 To 0)
     ReDim foot(0 To 0)
     ReDim rowsOf(0 To 0)
-    last = LastRow(ws)
+    last = LastTextRow(ws)
+    ReadGrid ws, last, lay.lastCol, grid
     tabHead(d) = lay.headRow
     tabMaxCol(d) = lay.lastCol
     For r = lay.headRow + 1 To last
-        If Not inFooter Then inFooter = IsFooterStart(ws, r, lay)
+        If Not inFooter Then inFooter = IsFooterStart(grid, r, lay)
         If inFooter Then
-            AddFooter ws, r, lay.lastCol, foot, nf
-        ElseIf RowHasData(ws, r, lay) Then
-            outId = Cell(ws, r, lay.cId)
-            dest = Cell(ws, r, lay.cDest)
+            AddFooter grid, r, lay.lastCol, foot, nf
+        ElseIf RowHasData(grid, r, lay) Then
+            outId = GridText(grid, r, lay.cId)
+            dest = GridText(grid, r, lay.cDest)
             isBerthRow = (outId = "" And LCase$(Left$(dest, 5)) = "berth")
             If outId <> "" Or nr = 0 Then
-                If nr > 0 Then FinishBlock ws, lay, rowsOf, nr, blocks, nb
+                If nr > 0 Then FinishBlock grid, lay, rowsOf, nr, blocks, nb
                 nr = 0
-            ElseIf isBerthRow And (Cell(ws, r, lay.cInId) <> "" Or Not IsBerthBlock(ws, lay, rowsOf(1))) Then
-                FinishBlock ws, lay, rowsOf, nr, blocks, nb
+            ElseIf isBerthRow And (GridText(grid, r, lay.cInId) <> "" Or Not IsBerthBlock(grid, lay, rowsOf(1))) Then
+                FinishBlock grid, lay, rowsOf, nr, blocks, nb
                 nr = 0
             End If
             nr = nr + 1
@@ -488,7 +491,7 @@ Private Sub ReadTab(ws As Worksheet, lay As Layout, d As Long)
             rowsOf(nr) = r
         End If
     Next r
-    If nr > 0 Then FinishBlock ws, lay, rowsOf, nr, blocks, nb
+    If nr > 0 Then FinishBlock grid, lay, rowsOf, nr, blocks, nb
     tabBlocks(d) = Shrink(blocks, nb)
     tabFooter(d) = Shrink(foot, nf)
     If nb > 0 Then
@@ -514,15 +517,15 @@ Private Function Shrink(items() As Variant, n As Long) As Variant
     Shrink = out
 End Function
 
-Private Function IsBerthBlock(ws As Worksheet, lay As Layout, firstRow As Long) As Boolean
-    IsBerthBlock = (Cell(ws, firstRow, lay.cId) = "")
+Private Function IsBerthBlock(grid As Variant, lay As Layout, firstRow As Long) As Boolean
+    IsBerthBlock = (GridText(grid, firstRow, lay.cId) = "")
 End Function
 
-Private Sub AddFooter(ws As Worksheet, r As Long, maxCol As Long, foot() As Variant, nf As Long)
+Private Sub AddFooter(grid As Variant, r As Long, maxCol As Long, foot() As Variant, nf As Long)
     ' One line of the berthing section already there: its label and text, with their columns (model._footer_entry).
     Dim c As Long, t As String, labelText As String, lc As Long, tc As Long, rest As String
     For c = 1 To maxCol
-        t = CellText(ws.Cells(r, c).Value)
+        t = GridText(grid, r, c)
         If t <> "" Then
             If lc = 0 Then
                 lc = c
@@ -540,7 +543,7 @@ Private Sub AddFooter(ws As Worksheet, r As Long, maxCol As Long, foot() As Vari
     foot(nf) = Array(r, labelText, lc, tc, rest)
 End Sub
 
-Private Sub FinishBlock(ws As Worksheet, lay As Layout, rowsOf() As Long, nr As Long, blocks() As Variant, _
+Private Sub FinishBlock(grid As Variant, lay As Layout, rowsOf() As Long, nr As Long, blocks() As Variant, _
                         nb As Long)
     ' A block of rows as model._build_block makes it: its main row's details, its unit rows and its next-day
     ' working lines.
@@ -551,14 +554,14 @@ Private Sub FinishBlock(ws As Worksheet, lay As Layout, rowsOf() As Long, nr As 
     ReDim nws(0 To 0)
     b = Array(False, "", "", "", "", "", 0, 0, Empty, Empty)
     r = rowsOf(1)
-    outEcs = Ecs(Cell(ws, r, lay.cId))
-    b(B_BERTH) = (Cell(ws, r, lay.cId) = "")
-    b(B_PLAT) = Cell(ws, r, lay.cPlat)
-    If lay.cTime > 0 Then b(B_TIME) = TimeShown(ws.Cells(r, lay.cTime).Value, outEcs) Else b(B_TIME) = ""
-    b(B_DEST) = Cell(ws, r, lay.cDest)
-    b(B_ID) = Cell(ws, r, lay.cId)
-    If b(B_ID) = "" Then b(B_ID) = Cell(ws, r, lay.cInId)
-    b(B_OP) = Cell(ws, r, lay.cOp)
+    outEcs = Ecs(GridText(grid, r, lay.cId))
+    b(B_BERTH) = (GridText(grid, r, lay.cId) = "")
+    b(B_PLAT) = GridText(grid, r, lay.cPlat)
+    If lay.cTime > 0 Then b(B_TIME) = TimeShown(grid(r, lay.cTime), outEcs) Else b(B_TIME) = ""
+    b(B_DEST) = GridText(grid, r, lay.cDest)
+    b(B_ID) = GridText(grid, r, lay.cId)
+    If b(B_ID) = "" Then b(B_ID) = GridText(grid, r, lay.cInId)
+    b(B_OP) = GridText(grid, r, lay.cOp)
     b(B_START) = r
     b(B_END) = rowsOf(nr)
     If IsNextWorking(CStr(b(B_DEST))) Then
@@ -568,7 +571,7 @@ Private Sub FinishBlock(ws As Worksheet, lay As Layout, rowsOf() As Long, nr As 
     End If
     For i = 1 To nr
         r = rowsOf(i)
-        dest = Cell(ws, r, lay.cDest)
+        dest = GridText(grid, r, lay.cDest)
         destIsNw = False
         If i > 1 And IsNextWorking(dest) Then
             nn = nn + 1
@@ -576,13 +579,13 @@ Private Sub FinishBlock(ws As Worksheet, lay As Layout, rowsOf() As Long, nr As 
             nws(nn) = Array(r, dest)
             destIsNw = True
         End If
-        unitText = Cell(ws, r, lay.cUnit)
+        unitText = GridText(grid, r, lay.cUnit)
         If unitText <> "" Then
-            inId = Cell(ws, r, lay.cInId)
+            inId = GridText(grid, r, lay.cInId)
             If inId <> "" Then inEcs = Ecs(inId) Else inEcs = outEcs
-            u = Array(r, unitText, Cell(ws, r, lay.cCars), Cell(ws, r, lay.cOp), Cell(ws, r, lay.cFrom), "", _
+            u = Array(r, unitText, GridText(grid, r, lay.cCars), GridText(grid, r, lay.cOp), GridText(grid, r, lay.cFrom), "", _
                       (i > 1 And Not destIsNw And dest <> ""))   ' (a new array each time: LibreOffice shares one)
-            If lay.cDep > 0 Then u(U_DEP) = TimeShown(ws.Cells(r, lay.cDep).Value, inEcs)
+            If lay.cDep > 0 Then u(U_DEP) = TimeShown(grid(r, lay.cDep), inEcs)
             nu = nu + 1
             ReDim Preserve units(0 To nu)
             units(nu) = u
@@ -592,7 +595,7 @@ Private Sub FinishBlock(ws As Worksheet, lay As Layout, rowsOf() As Long, nr As 
                 For Each c In Array(lay.cId, lay.cTime, lay.cLine, lay.cPlat, lay.cDest, lay.cCars, lay.cUnit, _
                                     lay.cOp, lay.cDep, lay.cFrom, lay.cPos, lay.cInLine, lay.cDue, lay.cInId)
                     If c > 0 Then
-                        If Cell(ws, r, CLng(c)) <> "" Then note = note & IIf(note = "", "", " ") & Cell(ws, r, CLng(c))
+                        If GridText(grid, r, CLng(c)) <> "" Then note = note & IIf(note = "", "", " ") & GridText(grid, r, CLng(c))
                     End If
                 Next c
             End If
@@ -1552,7 +1555,7 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
     ' {night|next day|class|minutes of the departure: road index}: which siding road each unit stands on, from the
     ' XML's unit diagrams (rstools.berthing.stays.build): a diagram ending at a siding, followed
     ' through its next-day working note to the diagram that takes the unit out.
-    Dim doc As Object, el As Object, trains As Long, diagrams As Collection, best As Long, shown As String
+    Dim doc As Object, el As Object, trains As Long, wanted As Long, some As Boolean, best As Long, shown As String
     Dim d As Long, k As Variant, dg As Variant, keysSorted As Variant, i As Long, j As Long, si As Long
     Dim loc As String, arrPlat As String, at As Long, nights As Long, notes As Variant, nday As Long, nxt As Variant
     Dim depDay As Long, depSecs As Long, hasDepart As Boolean, claimed As Long, target As String
@@ -1569,53 +1572,62 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
         problem = NotAttune(xmlPath)
         Exit Function
     End If
+    xdN = 0
+    ReDim xdAll(0 To 63)
+    For Each el In ElementsNamed(doc.DocumentElement, "unitDiagram")
+        ReadDiagram el
+        Tick xdN, 0
+    Next el
+    wanted = MapNew()                                    ' the trains the diagrams end with: the only ones looked up
+    For i = 0 To xdN - 1
+        n = UBound(xdAll(i)(5))
+        If n >= 0 Then MapSet wanted, CStr(xdAll(i)(5)(n)(4)), True
+    Next i
     trains = MapNew()
     For Each el In ElementsNamed(doc.DocumentElement, "train")
-        ReadTrain el, trains
+        ReadTrain el, trains, wanted, some
+        j = j + 1
+        Tick xdN + j, 0
     Next el
-    Set diagrams = New Collection
-    For Each el In ElementsNamed(doc.DocumentElement, "unitDiagram")
-        ReadDiagram el, diagrams
-    Next el
-    If diagrams.Count = 0 Then
+    Set el = Nothing                                     ' (all that is needed is read: the XML's memory given back)
+    Set doc = Nothing
+    If xdN = 0 Then
         problem = NoDiagrams(xmlPath)
         Exit Function
     End If
-    If MapCount(trains) = 0 Then
+    If Not some Then
         problem = NoTrains(xmlPath)
         Exit Function
     End If
     best = MapNew()                                      ' day|diagram -> the version that runs (on_day)
     For d = 0 To 6
-        For Each dg In diagrams
-            If Mid$(dg(1), d + 1, 1) = "1" Then
-                k = d & SEP & dg(0)
+        For i = 0 To xdN - 1
+            If Mid$(xdAll(i)(1), d + 1, 1) = "1" Then
+                k = d & SEP & xdAll(i)(0)
                 If Not MapHas(best, CStr(k)) Then
-                    MapSet best, CStr(k), dg
-                ElseIf Stronger(dg, MapGet(best, CStr(k))) Then
-                    MapSet best, CStr(k), dg
+                    MapSet best, CStr(k), i
+                ElseIf Stronger(xdAll(i), xdAll(CLng(MapGet(best, CStr(k))))) Then
+                    MapSet best, CStr(k), i
                 End If
             End If
-        Next dg
+        Next i
     Next d
     spans = MapNew()                                     ' day|diagram -> every version's dates, start>end;...
     For d = 0 To 6
-        For Each dg In diagrams
-            If Mid$(dg(1), d + 1, 1) = "1" Then
-                k = d & SEP & dg(0)
-                If MapHas(spans, CStr(k)) Then
-                    MapSet spans, CStr(k), MapGet(spans, CStr(k)) & ";" & Left$(dg(7), 10) & ">" & Left$(dg(8), 10)
-                Else
-                    MapSet spans, CStr(k), Left$(dg(7), 10) & ">" & Left$(dg(8), 10)
-                End If
+        For i = 0 To xdN - 1
+            If Mid$(xdAll(i)(1), d + 1, 1) = "1" Then
+                k = d & SEP & xdAll(i)(0)
+                held = Left$(xdAll(i)(7), 10) & ">" & Left$(xdAll(i)(8), 10)
+                If MapHas(spans, CStr(k)) Then held = MapGet(spans, CStr(k)) & ";" & held
+                MapSet spans, CStr(k), held
             End If
-        Next dg
+        Next i
     Next d
     keysSorted = StayOrder(best)
     roads = MapNew()
     claimed = MapNew()
     For i = 0 To UBound(keysSorted)
-        dg = MapGet(best, CStr(keysSorted(i)))
+        dg = xdAll(CLng(MapGet(best, CStr(keysSorted(i)))))
         d = CLng(Split(CStr(keysSorted(i)), SEP)(0))
         If UBound(dg(5)) >= 0 Then
             lastMove = dg(5)(UBound(dg(5)))
@@ -1634,7 +1646,7 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
                     nxt = Empty
                     Exit For
                 End If
-                nxt = MapGet(best, nday & SEP & g1 & g2)
+                nxt = xdAll(CLng(MapGet(best, nday & SEP & g1 & g2)))
                 If UBound(nxt(5)) >= 0 Then
                     firstMove = nxt(5)(0)
                     depDay = nday
@@ -1683,6 +1695,8 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
             End If
         End If
     Next i
+    xdN = 0
+    ReDim xdAll(0 To 0)
     RoadsFromXml = True
 End Function
 
@@ -1721,42 +1735,26 @@ End Function
 
 Private Function StayOrder(best As Long) As Variant
     ' The chosen diagrams by day, the arrival of their last move, then name (as stays.build walks them).
-    Dim keys() As Variant, n As Long, k As Variant, i As Long, j As Long, t As Variant
+    Dim keys() As Variant, by() As String, idx() As Long, n As Long, k As Variant, i As Long, out() As Variant
     n = MapCount(best)
     If n = 0 Then
         StayOrder = Array()
         Exit Function
     End If
     ReDim keys(0 To n - 1)
+    ReDim out(0 To n - 1)
+    ReDim by(0 To n - 1)
+    ReDim idx(0 To n - 1)
     For Each k In MapKeys(best)
         keys(i) = k
+        by(i) = Part(CStr(k), SEP, 0) & NumKey(LastArrival(xdAll(CLng(MapGet(best, CStr(k)))))) & Part(CStr(k), SEP, 1)
         i = i + 1
     Next k
-    For i = 1 To n - 1
-        t = keys(i)
-        j = i - 1
-        Do While j >= 0
-            If StayBefore(best, CStr(t), CStr(keys(j))) Then
-                keys(j + 1) = keys(j)
-                j = j - 1
-            Else
-                Exit Do
-            End If
-        Loop
-        keys(j + 1) = t
+    SortKeys by, idx, n
+    For i = 0 To n - 1
+        out(i) = keys(idx(i))
     Next i
-    StayOrder = keys
-End Function
-
-Private Function StayBefore(best As Long, a As String, b As String) As Boolean
-    Dim pa As Variant, pb As Variant, xa As Long, xb As Long
-    pa = Split(a, SEP)
-    pb = Split(b, SEP)
-    If CLng(pa(0)) <> CLng(pb(0)) Then StayBefore = CLng(pa(0)) < CLng(pb(0)): Exit Function
-    xa = LastArrival(MapGet(best, a))
-    xb = LastArrival(MapGet(best, b))
-    If xa <> xb Then StayBefore = xa < xb: Exit Function
-    StayBefore = StrComp(CStr(pa(1)), CStr(pb(1)), vbBinaryCompare) < 0
+    StayOrder = out
 End Function
 
 Private Function LastArrival(dg As Variant) As Long
@@ -1771,7 +1769,7 @@ Private Function NoteMatch(notes As Variant, ByVal at As Long, g1 As String, g2 
     ' whose day code names it before one with none; and (18 Dec 2026) one whose diagram runs on its day (in best)
     ' before one whose does not.
     Dim i As Long, j As Long, parts As Variant, a As String, b As String, c As String, gap As Long, rank As Long
-    Dim least As Long, nk As String, nd As Variant
+    Dim least As Long, nk As String, nd As Long
     least = 9999
     For i = 0 To UBound(notes)
         parts = Split(Replace(CStr(notes(i)), vbCr, ""), vbLf)
@@ -1785,9 +1783,9 @@ Private Function NoteMatch(notes As Variant, ByVal at As Long, g1 As String, g2 
                 If Not MapHas(best, nk) Then
                     rank = rank + 100
                 ElseIf loc <> "" Then
-                    nd = MapGet(best, nk)
-                    If UBound(nd(5)) >= 0 Then
-                        If nd(5)(0)(5) <> loc Then rank = rank + 2
+                    nd = CLng(MapGet(best, nk))
+                    If UBound(xdAll(nd)(5)) >= 0 Then
+                        If xdAll(nd)(5)(0)(5) <> loc Then rank = rank + 2
                     End If
                 End If
                 If rank < least Then
@@ -1864,14 +1862,17 @@ Private Function NoteTime(s As String, p As Long, code As String) As Boolean
     NoteTime = True
 End Function
 
-Private Sub ReadTrain(el As Object, trains As Long)
+Private Sub ReadTrain(el As Object, trains As Long, wanted As Long, some As Boolean)
     ' A train's calls: (place, platform) for each leg's origin and the last leg's destination
-    ' (rstools.stationbook._calls). The later of two with one trainKey is kept.
+    ' (rstools.stationbook._calls). The later of two with one trainKey is kept. Only a train in `wanted` is kept;
+    ' `some` says there was a train at all.
     Dim legs As Collection, leg As Object, lastLeg As Object, prevArr As String, calls() As Variant, n As Long, key As String, p As String
     key = Attr(el, "trainKey")
     If key = "" Then Exit Sub
     Set legs = ElementsNamed(el, "leg")
     If legs.Count = 0 Then Exit Sub
+    some = True
+    If Not MapHas(wanted, key) Then Exit Sub
     ReDim calls(0 To legs.Count)
     prevArr = ""
     For Each leg In legs
@@ -1902,10 +1903,10 @@ Private Function PlatformAt(trains As Long, key As String, loc As String, arrivi
     End If
 End Function
 
-Private Sub ReadDiagram(el As Object, diagrams As Collection)
+Private Sub ReadDiagram(el As Object)
     ' A unit diagram as the app reads it (attune_xml.UnitDiagramParser): (key, days, fleet, plan, depot, its timed
     ' moves (train, destination, departure, arrival, trainKey, origin; times continued past midnight), the
-    ' notes of where it stands, start, end). Kept when it has a name and days.
+    ' notes of where it stands, start, end), into xdAll. Kept when it has a name and days.
     Dim depot As String, fleet As String, moves As Collection, notes As Collection, number As String
     Dim key As String, days As String, mv As Variant, out() As Variant, i As Long, lastT As Long, have As Boolean
     Dim offset As Long, o As Variant, nOut As Long, nt() As Variant
@@ -1934,8 +1935,12 @@ Private Sub ReadDiagram(el As Object, diagrams As Collection)
     Else
         nt = Array()
     End If
-    diagrams.Add Array(key, days, fleet, Attr(el, "type"), depot, Shrink(out, nOut), nt, _
+    If xdN > UBound(xdAll) Then
+        ReDim Preserve xdAll(0 To 2 * xdN)
+    End If
+    xdAll(xdN) = Array(key, days, fleet, Attr(el, "type"), depot, Shrink(out, nOut), nt, _
                        Trim$(Attr(el, "startdate")), Trim$(Attr(el, "enddate")))
+    xdN = xdN + 1
 End Sub
 
 Private Function Roll(v As Long, lastT As Long, offset As Long, have As Boolean) As Long
@@ -2033,7 +2038,7 @@ Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As L
     Dim foot As Variant, start As Long, finish As Long, wide As Long, need As Long, below As Long, r As Long
     Dim c As Long, more As Long, sz As Double, i As Long, labelText As String, txt As String, si As Long, ri As Long
     Dim isSiding As Boolean, seenSiding As Boolean, tc As Long, j As Long, was As String, hasOld As Boolean
-    Dim rowEnd As Long, fs As Variant
+    Dim rowEnd As Long, fs As Variant, grid As Variant
     foot = tabFooter(d)
     If UBound(foot) >= 0 Then
         start = foot(0)(0)
@@ -2049,11 +2054,12 @@ Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As L
         ws.Range(ws.Cells(start, 1), ws.Cells(finish, wide)).ClearContents
     End If
     need = SectionRows(lines)
-    rowEnd = LastRow(ws)
+    rowEnd = LastTextRow(ws)
+    ReadGrid ws, rowEnd, wide, grid
     below = 0
     For r = finish + 1 To rowEnd
         For c = 1 To wide
-            If CellText(ws.Cells(r, c).Value) <> "" Then below = r: Exit For
+            If GridText(grid, r, c) <> "" Then below = r: Exit For
         Next c
         If below > 0 Then Exit For
     Next r

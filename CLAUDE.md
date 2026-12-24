@@ -594,6 +594,15 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **cmd reads a batch file in the console's code page,** so `build_windows.bat` names no file with an en dash in it
   (it once matched them with `?` wildcards; since 4.37.24 the smoke list in `packaging/smoke.py` names them).
 
+- **The STP macro workbook is timed as its buttons run it** (`CompareWith(new, old, "")`): given an output path,
+  function 1 also lists every mark for `macro_check_fn1.py`, which took longer than the comparison itself on a big
+  CWN. Real Excel's speed and memory are not LibreOffice's: compare old with new there, never quote either as Excel's.
+- **One VBA module that does not compile makes every macro call in LibreOffice return nothing,** with no error (a
+  variable named `read` did it): when results come back empty, load the modules one at a time.
+- **VBA copies a whole array when a Variant holding one is assigned, returned or sorted by swapping:** sort places
+  with `SortKeys` (`NumKey` for numbers), read `list(i)(j)` in place, put results in with `PutBlock`, read a sheet
+  with `ReadGrid`, and take a tab's last row from `LastTextRow`, not `UsedRange` (Excel counts formatted cells).
+
 ## Audit follow-up checklist
 
 Before finishing a bugfix or audit pass:

@@ -64,12 +64,13 @@ Private ciNMaps As Long, ciNSlots As Long
 Public Sub CheckChart()
     ' The front sheet's button: the LTP berthing chart and the STP XML named on it, checked; a new copy saved.
     Dim chart As String, xmlPath As String, said As String
+    If Busy("Check the berthing chart") Then Exit Sub
     On Error GoTo Stopped
     chart = ChosenFile(10, "your LTP berthing chart and your STP XML", "Check the berthing chart")
     If chart = "" Then Exit Sub
     xmlPath = ChosenFile(9, "your LTP berthing chart and your STP XML", "Check the berthing chart")
     If xmlPath = "" Then Exit Sub
-    Progress "checking " & FileNameOf(chart)
+    Ready "Check the berthing chart"
     said = ChartIssuesFor(chart, xmlPath, "")
     RunDone "Check the berthing chart"
     Tell said, "Check the berthing chart"
@@ -96,13 +97,14 @@ Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath A
         XmlForget
         Exit Function
     End If
+    XmlForget                                        ' (all that is needed is read: the XML's memory given back)
     Progress "checking the next-day workings"
     CiBuildRanges
     CiChoose
     CiWorkOut
     CiFindings
-    XmlForget
     rows = CiRowList()                                ' (before the chart opens: see ciLines)
+    CiForget
     Application.ScreenUpdating = False
     Progress "marking the chart"
     Set wb = OpenInput(chartPath, True)              ' (its own macros off)
@@ -110,9 +112,7 @@ Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath A
     CiWriteList wb, rows
     saved = outPath
     If saved = "" Then saved = NewPath(chartPath, "chart checks")
-    Progress "saving the copy"
     SaveNew wb, saved                                ' (a new file, never over one: the planner's chart is read-only)
-    wb.Close False
     Application.ScreenUpdating = True
     ChartIssuesFor = ciSummary
     If ciLocked <> "" Then ChartIssuesFor = ChartIssuesFor & vbLf & _
@@ -124,8 +124,16 @@ Failed:
     Application.DisplayAlerts = True
     ChartIssuesFor = CouldNot("The berthing chart could not be checked", Err.Description)
     XmlForget
+    CiForget
     CloseQuietly wb
 End Function
+
+Public Sub CiForget()
+    ' The diagrams, trains and maps let go of, once a run has what it needs of them.
+    CiResetMaps
+    ciNDiags = 0
+    ReDim ciDiags(0 To 0)
+End Sub
 
 Public Function ChartIssuesLastFindings() As String
     ' The last check's summary line, then each finding as the app's Notes list it, a line each: for
@@ -233,6 +241,10 @@ Private Sub CiAppend(ByVal m As Long, ByVal k As String, ByVal item As Variant)
     CiPut m, k, a
 End Sub
 
+Private Function CiCount(ByVal m As Long) As Long
+    CiCount = ciCnt(m)
+End Function
+
 Private Function CiKeys(ByVal m As Long) As Variant
     ' The map's keys, in order (an empty array for none).
     Dim out() As String, sl As Long, i As Long
@@ -254,7 +266,7 @@ End Function
 Private Function CiReadXml(ByVal path As String) As Boolean
     ' The trains' platforms, the locations' names and every unit diagram (rstools/berthing/xmlread.py).
     ' Elements are found by their names without a namespace (local-name()), as the app and XmlRead find them.
-    Dim d As Object, n As Object
+    Dim d As Object, n As Object, ends As Long, i As Long, done As Long, some As Boolean
     ciError = ""
     ciNDiags = 0
     ReDim ciDiags(0 To 0)
@@ -277,17 +289,29 @@ Private Function CiReadXml(ByVal path As String) As Boolean
                                                                  Attr(n, "shortDesc"), Trim$(Attr(n, "tiploc"))))
         End If
     Next n
-    For Each n In d.selectNodes("//*[local-name()='trainList']/*[local-name()='train']")
-        CiReadTrain n
-    Next n
     For Each n In d.selectNodes("//*[local-name()='unitDiagram']")
+        done = done + 1
+        Tick done, 0
         CiReadDiagram n
+    Next n
+    ' the platforms of the trains the diagrams start and end with: no others are looked up (CiEvents)
+    ends = CiNewMap()
+    For i = 0 To ciNDiags - 1
+        If ciDiags(i)(DG_NMOVES) > 0 Then
+            CiPut ends, CStr(ciDiags(i)(DG_MOVES)(0)(MV_TKEY)), True
+            CiPut ends, CStr(ciDiags(i)(DG_MOVES)(ciDiags(i)(DG_NMOVES) - 1)(MV_TKEY)), True
+        End If
+    Next i
+    For Each n In d.selectNodes("//*[local-name()='trainList']/*[local-name()='train']")
+        done = done + 1
+        Tick done, 0
+        CiReadTrain n, ends, some
     Next n
     If ciNDiags = 0 Then
         ciError = NoDiagrams(path)
         Exit Function
     End If
-    If ciCnt(ciTrains) = 0 Then
+    If Not some Then
         ciError = NoTrains(path)
         Exit Function
     End If
@@ -304,13 +328,15 @@ Private Function CiFirstOf(ByVal a As String, ByVal b As String, ByVal c As Stri
     End If
 End Function
 
-Private Sub CiReadTrain(ByVal n As Object)
+Private Sub CiReadTrain(ByVal n As Object, ByVal ends As Long, some As Boolean)
     ' A train's calls, each its place and platform (stationbook._calls): the platform it leaves from, or arrives
-    ' at for the last call.
+    ' at for the last call. Kept only for a train in `ends`; `some` says there was a train at all.
     Dim legs As Object, i As Long, calls() As Variant, k As String, plat As String
     k = Attr(n, "trainKey")
     Set legs = n.selectNodes("*[local-name()='leg']")
     If k = "" Or legs.Length = 0 Then Exit Sub
+    some = True
+    If Not CiHas(ends, k) Then Exit Sub
     ReDim calls(0 To legs.Length)
     For i = 0 To legs.Length - 1
         plat = Attr(legs.Item(i), "depPlat")
@@ -426,7 +452,9 @@ Private Sub CiReadDiagram(ByVal n As Object)
         End If
     Next x
     valid = ValidDays(Attr(n, "startdate"), Attr(n, "enddate"))
-    ReDim Preserve ciDiags(0 To ciNDiags)
+    If ciNDiags > UBound(ciDiags) Then
+        ReDim Preserve ciDiags(0 To 2 * ciNDiags)
+    End If
     If nNotes = 0 Then
         ciDiags(ciNDiags) = Array(key, fleet, days, PlanRank(Attr(n, "type")), valid, Array(), moves, nm, _
                                   Left$(Trim$(Attr(n, "startdate")), 10), Left$(Trim$(Attr(n, "enddate")), 10))
@@ -633,7 +661,7 @@ Private Function CiFirstNote(ByVal notes As Variant, ByVal at As Long, ByRef dia
     ' starts at loc (where the unit berths) first, then one whose day code names it before one with none; and
     ' (18 Dec 2026) one whose diagram runs on its day before one whose does not.
     Dim i As Long, j As Long, parts As Variant, d As String, c As String, gap As Long, rank As Long, best As Long
-    Dim nk As String, nd As Variant
+    Dim nk As String, nd As Long
     best = 9999
     For i = 0 To UBound(notes)
         parts = Split(Replace(CStr(notes(i)), vbCr, ""), vbLf)
@@ -647,9 +675,9 @@ Private Function CiFirstNote(ByVal notes As Variant, ByVal at As Long, ByRef dia
                 If Not CiHas(ciBest, nk) Then
                     rank = rank + 100
                 ElseIf loc <> "" Then
-                    nd = ciDiags(CiGet(ciBest, nk))
-                    If nd(DG_NMOVES) > 0 Then
-                        If nd(DG_MOVES)(0)(MV_FROM) <> loc Then rank = rank + 2
+                    nd = CLng(CiGet(ciBest, nk))
+                    If ciDiags(nd)(DG_NMOVES) > 0 Then
+                        If ciDiags(nd)(DG_MOVES)(0)(MV_FROM) <> loc Then rank = rank + 2
                     End If
                 End If
                 If rank < best Then
@@ -684,9 +712,10 @@ End Function
 
 Private Function CiEndsAt(ByVal k As String) As String
     ' Where diagram "day|key" ends (its last move's place), "" with no moves: next_note's here.
-    Dim d As Variant
-    d = ciDiags(CiGet(ciBest, k))
-    If d(DG_NMOVES) > 0 Then CiEndsAt = d(DG_MOVES)(d(DG_NMOVES) - 1)(MV_TO)
+    Dim i As Long, n As Long
+    i = CLng(CiGet(ciBest, k))
+    n = ciDiags(i)(DG_NMOVES)
+    If n > 0 Then CiEndsAt = ciDiags(i)(DG_MOVES)(n - 1)(MV_TO)
 End Function
 
 Private Function CiAttuneMissing(ByVal k As String) As String
@@ -765,34 +794,34 @@ End Function
 
 Private Function CiEvents() As Variant
     ' nextday.events: every diagram's last arrival and first departure, as the trains that make them.
-    Dim groups As Long, info As Long, k As Variant, d As Variant, m As Variant, side As Long, g As String
+    Dim groups As Long, info As Long, k As Variant, di As Long, m As Variant, side As Long, g As String
     Dim p As Long, units As Variant, out() As Variant, n As Long, loc As String, it As Variant, i As Long
     Dim j As Long, tmp As Variant, day As Long, when As Long, tk As String
     groups = CiNewMap()
     info = CiNewMap()
     For side = 1 To 2                                 ' (arrivals first, then departures, as the app lists them)
         For Each k In CiKeys(ciBest)
-            d = ciDiags(CiGet(ciBest, CStr(k)))
-            If d(DG_NMOVES) > 0 And UCase$(d(DG_FLEET)) <> "MAINT" Then
+            di = CLng(CiGet(ciBest, CStr(k)))
+            If ciDiags(di)(DG_NMOVES) > 0 And UCase$(ciDiags(di)(DG_FLEET)) <> "MAINT" Then
                 day = CiDayOf(CStr(k))
                 If side = 1 Then
-                    m = d(DG_MOVES)(d(DG_NMOVES) - 1)
+                    m = ciDiags(di)(DG_MOVES)(ciDiags(di)(DG_NMOVES) - 1)
                     loc = m(MV_TO)
                 Else
-                    m = d(DG_MOVES)(0)
+                    m = ciDiags(di)(DG_MOVES)(0)
                     loc = m(MV_FROM)
                 End If
                 tk = m(MV_TKEY)
                 If tk = "" Then tk = m(MV_TRAIN)
                 g = side & "|" & day & "|" & tk & "|" & loc
-                p = CiPosIn(m(MV_COUPLED), CStr(d(DG_KEY)), day, CStr(m(MV_TRAIN)))
-                CiAppend groups, g, Array(p, d(DG_KEY), d(DG_FLEET))
+                p = CiPosIn(m(MV_COUPLED), CStr(ciDiags(di)(DG_KEY)), day, CStr(m(MV_TRAIN)))
+                CiAppend groups, g, Array(p, ciDiags(di)(DG_KEY), ciDiags(di)(DG_FLEET))
                 If side = 1 Then when = m(MV_ARR) Else when = m(MV_DEP)
-                CiPut info, g, Array(when, m, day, loc)
+                CiPut info, g, Array(when, Array(m(MV_TRAIN), m(MV_TKEY)), day, loc)
             End If
         Next k
     Next side
-    ReDim out(0 To 0)
+    ReDim out(0 To CiCount(groups))
     n = 0
     For Each k In CiKeys(groups)
         it = CiGet(info, CStr(k))
@@ -810,7 +839,6 @@ Private Function CiEvents() As Variant
         For i = 0 To UBound(units)
             units(i) = Array(units(i)(1), units(i)(2))
         Next i
-        ReDim Preserve out(0 To n)
         out(n) = Array(it(2) * CI_DAY + it(0), Left$(k, 1) = "1", it(3), _
                        CiRoadOf(CiPlatform(CStr(it(1)(MV_TKEY)), CStr(it(3)), Left$(k, 1) = "1")), _
                        it(1)(MV_TRAIN), units, it(2))
@@ -819,6 +847,7 @@ Private Function CiEvents() As Variant
     If n = 0 Then
         CiEvents = Array()
     Else
+        ReDim Preserve out(0 To n - 1)
         CiEvents = out
     End If
 End Function
@@ -837,19 +866,21 @@ End Function
 
 Private Sub CiBuildRanges()
     ' coupling.day_ranges: the dates each diagram works each train on each weekday, from every version.
-    Dim i As Long, day As Long, j As Long, d As Variant, r As String, k As String, seen As String, t As String
+    Dim i As Long, day As Long, j As Long, dk As String, days As String, r As String, k As String, seen As String, t As String
     ciRanges = CiNewMap()
     For i = 0 To ciNDiags - 1
-        d = ciDiags(i)
-        r = d(DG_START) & "|" & d(DG_END)
+        Tick i, ciNDiags
+        r = ciDiags(i)(DG_START) & "|" & ciDiags(i)(DG_END)
+        dk = ciDiags(i)(DG_KEY)
+        days = ciDiags(i)(DG_DAYS)
         For day = 0 To 6
-            If Mid$(d(DG_DAYS), day + 1, 1) = "1" Then
+            If Mid$(days, day + 1, 1) = "1" Then
                 seen = vbTab
-                For j = 0 To d(DG_NMOVES) - 1
-                    t = d(DG_MOVES)(j)(MV_TRAIN)
+                For j = 0 To ciDiags(i)(DG_NMOVES) - 1
+                    t = ciDiags(i)(DG_MOVES)(j)(MV_TRAIN)
                     If InStr(seen, vbTab & t & vbTab) = 0 Then
                         seen = seen & t & vbTab
-                        k = day & "|" & d(DG_KEY) & "|" & t
+                        k = day & "|" & dk & "|" & t
                         If Not CiHas(ciRanges, k) Then
                             CiPut ciRanges, k, r
                         ElseIf InStr(";" & CStr(CiGet(ciRanges, k)) & ";", ";" & r & ";") = 0 Then
@@ -1075,44 +1106,35 @@ Public Function NextDayLinks(xmlPath As String) As Variant
     ' leave), next day (-1: none), next diagram, train in, train out), in the app's order (place, day, road,
     ' arrival, diagram); Empty when the XML cannot be read (NextDayProblem says why). Shared by the missing
     ' activities (Missing.bas), which has read the XML already (XmlShared).
-    Dim k As Variant, lk As Variant, out() As Variant, n As Long, i As Long, j As Long, t As Variant
+    Dim k As Variant, lk As Variant, out() As Variant, n As Long, i As Long
+    Dim sorted() As Variant, places() As String, idx() As Long
     NextDayLinks = Empty
     If Not CiReadXml(xmlPath) Then Exit Function
     CiBuildRanges
     CiChoose
     CiWorkOut
-    ReDim out(0 To 0)
+    ReDim out(0 To CiCount(ciLinks))
+    ReDim sorted(0 To CiCount(ciLinks))
+    ReDim places(0 To CiCount(ciLinks))
+    ReDim idx(0 To CiCount(ciLinks))
     For Each k In CiKeys(ciLinks)
         lk = CiGet(ciLinks, CStr(k))
-        ReDim Preserve out(0 To n)
         out(n) = Array(lk(LK_DAY), lk(LK_KEY), lk(LK_LOC), lk(LK_ROAD), lk(LK_POS), lk(LK_NDAY), lk(LK_NKEY), _
                        lk(LK_TIN), lk(LK_TOUT), lk(LK_ARRIVED))
+        places(n) = lk(LK_LOC) & Chr$(1) & NumKey(CLng(lk(LK_DAY))) & lk(LK_ROAD) & Chr$(1) & _
+                    NumKey(CLng(lk(LK_ARRIVED))) & lk(LK_KEY)
         n = n + 1
     Next k
     If n = 0 Then
         NextDayLinks = Array()
         Exit Function
     End If
-    For i = 1 To n - 1
-        For j = i To 1 Step -1
-            If CiLinkLess(out(j), out(j - 1)) Then
-                t = out(j): out(j) = out(j - 1): out(j - 1) = t
-            Else
-                Exit For
-            End If
-        Next j
+    SortKeys places, idx, n
+    ReDim Preserve sorted(0 To n - 1)
+    For i = 0 To n - 1
+        sorted(i) = out(idx(i))
     Next i
-    NextDayLinks = out
-End Function
-
-Private Function CiLinkLess(ByVal a As Variant, ByVal b As Variant) As Boolean
-    Dim c As Long
-    c = StrComp(a(2), b(2), vbBinaryCompare)
-    If c = 0 Then c = Sgn(a(0) - b(0))
-    If c = 0 Then c = StrComp(a(3), b(3), vbBinaryCompare)
-    If c = 0 Then c = Sgn(a(9) - b(9))
-    If c = 0 Then c = StrComp(a(1), b(1), vbBinaryCompare)
-    CiLinkLess = (c < 0)
+    NextDayLinks = sorted
 End Function
 
 Public Function NextDayProblem() As String
@@ -1134,11 +1156,11 @@ Private Sub CiWorkOut()
     ' nextday.work_out in 'attune' mode: each location's week played three times over (the middle one kept),
     ' each departing unit looked for where Attune's notes say it berthed.
     Dim evs As Variant, attune As Long, wanted As Long, twice As Long, keys As Variant, k As Variant
-    Dim i As Long, j As Long, n As Long, locs As Long, loc As String, played() As Variant, np As Long
+    Dim i As Long, n As Long, locs As Long, loc As String, here() As Long, nextEv() As Long, lastEv() As Long, whens() As String, order() As Long, np As Long
     Dim w As Long, e As Variant, roads As Long, blanks() As Long, nb As Long, bi As Long, d As Long
     Dim when As Long, u As Variant, found() As Long, why() As String, nu As Long, src As String, r As Variant
     Dim idx As Variant, taken As String, lk As Variant, key As String, fleet As String, afterBlank As Boolean
-    Dim rd As String, s As String, tmp As Variant, a As Long, b As Long, pool() As Variant, npool As Long
+    Dim rd As String, s As String, a As Long, b As Long, pool() As Variant, npool As Long
     Dim nk As String, lst As Variant, x As Long, pos() As Long
     ciLinks = CiNewMap()
     ciTwice = CiNewMap()
@@ -1160,9 +1182,19 @@ Private Sub CiWorkOut()
         End If
     Next i
     ' the locations, in order
-    locs = CiNewMap()
+    ReDim nextEv(0 To UBound(evs))
+    ReDim lastEv(0 To UBound(evs))
+    locs = CiNewMap()                                 ' (each with its events, in their order)
     For i = 0 To UBound(evs)
-        CiPut locs, CStr(evs(i)(EV_LOC)), True
+        s = CStr(evs(i)(EV_LOC))
+        If CiHas(locs, s) Then
+            n = CLng(CiGet(locs, s))
+            nextEv(lastEv(n)) = i + 1
+            lastEv(n) = i
+        Else
+            CiPut locs, s, i
+            lastEv(i) = i
+        End If
     Next i
     keys = CiSorted(CiKeys(locs), False)
     ReDim pool(0 To 0)
@@ -1171,26 +1203,24 @@ Private Sub CiWorkOut()
         loc = keys(a)
         ' played: (time, departure?, week, event) for each week, stable-sorted by time then arrivals first
         np = 0
-        ReDim played(0 To 0)
+        ReDim here(0 To UBound(evs))
+        n = 0
+        i = CLng(CiGet(locs, loc))
+        Do While i >= 0
+            here(n) = i
+            n = n + 1
+            i = nextEv(i) - 1
+        Loop
+        ReDim Preserve here(0 To n - 1)
+        ReDim whens(0 To 3 * (UBound(here) + 1))
+        ReDim order(0 To 3 * (UBound(here) + 1))
         For w = 0 To 2
-            For i = 0 To UBound(evs)
-                If evs(i)(EV_LOC) = loc Then
-                    ReDim Preserve played(0 To np)
-                    played(np) = Array(evs(i)(EV_WHEN) + w * CI_WEEK, IIf(evs(i)(EV_ARR), 0, 1), w, i)
-                    np = np + 1
-                End If
+            For i = 0 To UBound(here)
+                whens(np) = NumKey(CLng(evs(here(i))(EV_WHEN)) + w * CI_WEEK) & IIf(evs(here(i))(EV_ARR), "0", "1")
+                np = np + 1
             Next i
         Next w
-        For i = 1 To np - 1
-            For j = i To 1 Step -1
-                If played(j)(0) < played(j - 1)(0) Or (played(j)(0) = played(j - 1)(0) And _
-                   played(j)(1) < played(j - 1)(1)) Then
-                    tmp = played(j): played(j) = played(j - 1): played(j - 1) = tmp
-                Else
-                    Exit For
-                End If
-            Next j
-        Next i
+        SortKeys whens, order, np
         roads = CiNewMap()
         nb = 0
         ReDim blanks(0 To 21)
@@ -1204,9 +1234,10 @@ Private Sub CiWorkOut()
         Next w
         bi = 0
         For b = 0 To np - 1
-            when = played(b)(0)
-            w = played(b)(2)
-            e = evs(played(b)(3))
+            Tick a, UBound(keys)
+            w = order(b) \ (UBound(here) + 1)
+            e = evs(here(order(b) Mod (UBound(here) + 1)))
+            when = e(EV_WHEN) + w * CI_WEEK
             Do While bi < nb
                 If blanks(bi) > when Then Exit Do
                 bi = bi + 1
@@ -1215,7 +1246,9 @@ Private Sub CiWorkOut()
             If e(EV_ARR) Then
                 rd = e(EV_ROAD)
                 For Each u In e(EV_UNITS)
-                    ReDim Preserve pool(0 To npool)
+                    If npool > UBound(pool) Then
+                        ReDim Preserve pool(0 To 2 * npool)
+                    End If
                     pool(npool) = Array(e(EV_DAY), u(0), u(1), rd, w)
                     ' (the newest in front)
                     CiPut roads, rd, CiInFront(CiGet(roads, rd, Array()), npool)
@@ -1329,8 +1362,8 @@ Private Function CiInFront(ByVal lst As Variant, ByVal item As Variant) As Varia
 End Function
 
 Private Function CiSorted(ByVal keys As Variant, ByVal byDay As Boolean) As Variant
-    ' The keys in order: (day, diagram) when `byDay`, else as text (a stable insertion sort).
-    Dim out() As String, i As Long, j As Long, t As String, n As Long, less As Boolean
+    ' The keys in order: (day, diagram) when `byDay`, else as text.
+    Dim out() As String, by() As String, idx() As Long, i As Long, n As Long
     n = UBound(keys) + 1
     If n = 0 Then
         out = Split("", "|")
@@ -1338,30 +1371,17 @@ Private Function CiSorted(ByVal keys As Variant, ByVal byDay As Boolean) As Vari
         Exit Function
     End If
     ReDim out(0 To n - 1)
+    ReDim by(0 To n - 1)
+    ReDim idx(0 To n - 1)
     For i = 0 To n - 1
-        out(i) = keys(i)
+        by(i) = keys(i)
+        If byDay Then by(i) = NumKey(CiDayOf(CStr(keys(i)))) & CiDiagOf(CStr(keys(i)))
     Next i
-    For i = 1 To n - 1
-        For j = i To 1 Step -1
-            If byDay Then
-                less = CiKeyLess(out(j), out(j - 1))
-            Else
-                less = StrComp(out(j), out(j - 1), vbBinaryCompare) < 0
-            End If
-            If Not less Then Exit For
-            t = out(j): out(j) = out(j - 1): out(j - 1) = t
-        Next j
+    SortKeys by, idx, n
+    For i = 0 To n - 1
+        out(i) = keys(idx(i))
     Next i
     CiSorted = out
-End Function
-
-Private Function CiKeyLess(ByVal a As String, ByVal b As String) As Boolean
-    ' (day, diagram) order.
-    If CiDayOf(a) <> CiDayOf(b) Then
-        CiKeyLess = CiDayOf(a) < CiDayOf(b)
-    Else
-        CiKeyLess = StrComp(CiDiagOf(a), CiDiagOf(b), vbBinaryCompare) < 0
-    End If
 End Function
 
 Private Sub CiTake(ByVal roads As Long, ByVal road As String, ByVal idx As Long)
@@ -1389,15 +1409,15 @@ End Function
 
 Private Function CiNotTaken(ByVal lk As Variant) As String
     ' nextday._not_taken.
-    Dim target As String, d As Variant, other As Variant, k As String
+    Dim target As String, i As Long, other As Variant, k As String
     k = lk(LK_ATTUNE)
     target = CiLabel(k)
     If CiHas(ciBest, k) Then
-        d = ciDiags(CiGet(ciBest, CStr(k)))
-        If d(DG_NMOVES) > 0 Then
-            If d(DG_MOVES)(0)(MV_FROM) <> lk(LK_LOC) Then
-                CiNotTaken = "Attune's notes send it to " & target & ", which starts at " & d(DG_MOVES)(0)(MV_FROM) & _
-                             ", not here."
+        i = CLng(CiGet(ciBest, CStr(k)))
+        If ciDiags(i)(DG_NMOVES) > 0 Then
+            If ciDiags(i)(DG_MOVES)(0)(MV_FROM) <> lk(LK_LOC) Then
+                CiNotTaken = "Attune's notes send it to " & target & ", which starts at " & _
+                             ciDiags(i)(DG_MOVES)(0)(MV_FROM) & ", not here."
                 Exit Function
             End If
         End If
@@ -1416,29 +1436,26 @@ End Function
 Private Sub CiFindings()
     ' engine._mark_next: a line for each stay (in day, arrival and diagram order) whose working does not work at
     ' the berth, then the workings nothing was found for, and the summary line.
-    Dim keys() As String, n As Long, k As Variant, i As Long, j As Long, s As String, lk As Variant
+    Dim keys() As String, by() As String, idx() As Long, n As Long, k As Variant, i As Long, j As Long
+    Dim di As Long, lk As Variant
     Dim faults As String, f As Variant, place As String, nf As Long
     n = 0
-    ReDim keys(0 To 0)
+    ReDim keys(0 To CiCount(ciBest))
+    ReDim by(0 To CiCount(ciBest))
+    ReDim idx(0 To CiCount(ciBest))
     For Each k In CiKeys(ciBest)
-        If ciDiags(CiGet(ciBest, CStr(k)))(DG_NMOVES) > 0 Then
-            ReDim Preserve keys(0 To n)
+        di = CLng(CiGet(ciBest, CStr(k)))
+        j = ciDiags(di)(DG_NMOVES)
+        If j > 0 Then                                 ' (stays.build's order: day, the last arrival, then diagram)
             keys(n) = CStr(k)
+            by(n) = NumKey(CiDayOf(CStr(k))) & NumKey(CLng(ciDiags(di)(DG_MOVES)(j - 1)(MV_ARR))) & CiDiagOf(CStr(k))
             n = n + 1
         End If
     Next k
-    For i = 1 To n - 1
-        For j = i To 1 Step -1
-            If CiStayLess(keys(j), keys(j - 1)) Then
-                s = keys(j): keys(j) = keys(j - 1): keys(j - 1) = s
-            Else
-                Exit For
-            End If
-        Next j
-    Next i
+    SortKeys by, idx, n
     For i = 0 To n - 1
-        If CiHas(ciLinks, keys(i)) Then
-            lk = CiGet(ciLinks, keys(i))
+        If CiHas(ciLinks, keys(idx(i))) Then
+            lk = CiGet(ciLinks, keys(idx(i)))
             faults = ""
             If lk(LK_FLAGS) <> "" Then
                 For Each f In Split(lk(LK_FLAGS), vbLf)
@@ -1473,24 +1490,6 @@ End Sub
 
 Private Function CiName(ByVal loc As String) As String
     CiName = CiGet(ciNames, loc, loc)
-End Function
-
-Private Function CiStayLess(ByVal a As String, ByVal b As String) As Boolean
-    ' stays.build's order: day, the last arrival, then diagram.
-    Dim ta As Long, tb As Long, da As Variant, db As Variant
-    If CiDayOf(a) <> CiDayOf(b) Then
-        CiStayLess = CiDayOf(a) < CiDayOf(b)
-        Exit Function
-    End If
-    da = ciDiags(CiGet(ciBest, a))
-    db = ciDiags(CiGet(ciBest, b))
-    ta = da(DG_MOVES)(da(DG_NMOVES) - 1)(MV_ARR)
-    tb = db(DG_MOVES)(db(DG_NMOVES) - 1)(MV_ARR)
-    If ta <> tb Then
-        CiStayLess = ta < tb
-    Else
-        CiStayLess = StrComp(CiDiagOf(a), CiDiagOf(b), vbBinaryCompare) < 0
-    End If
 End Function
 
 ' ------------------------------------------------------------------------------------------------ the copy
@@ -1549,6 +1548,7 @@ Private Sub CiMarkBerths(ByVal wb As Workbook, ByVal rows As Variant)
     ' lists, not the module's maps: the chart is open.)
     Dim r As Variant, ws As Worksheet, c As Range, rr As Long, k As String, i As Long, n As Long
     Dim keys() As String, texts() As String, found As Long, sh As Worksheet
+    Dim last As Long, grid As Variant, want As String
     ReDim keys(0 To 0)
     ReDim texts(0 To 0)
     For Each r In rows
@@ -1586,8 +1586,11 @@ Private Sub CiMarkBerths(ByVal wb As Workbook, ByVal rows As Variant)
             End If
         End If
         If Not ws Is Nothing Then
-            For rr = 1 To LastRow(ws)
-                If CiNorm(CellText(ws.Cells(rr, 1).Value)) = CiNorm(Mid$(k, InStr(k, "|") + 1)) Then
+            last = LastTextRow(ws)
+            ReadGrid ws, last, 2, grid
+            want = CiNorm(Mid$(k, InStr(k, "|") + 1))
+            For rr = 1 To last
+                If CiNorm(CellText(grid(rr, 1))) = want Then
                     Set c = ws.Cells(rr, 1)
                     c.Interior.Color = HexColour(CI_FLAG_FILL)
                     Note c, SafeText(texts(i))
@@ -1601,7 +1604,7 @@ End Sub
 
 Private Sub CiWriteList(ByVal wb As Workbook, ByVal rows As Variant)
     ' The Chart Checks sheet: a heading, the summary, then a row for each finding.
-    Dim ws As Worksheet, r As Variant, i As Long, heads As Variant, c As Long
+    Dim ws As Worksheet, r As Variant, i As Long, heads As Variant, c As Long, vals As Variant
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
     ws.Name = FreeSheetName(wb, "Chart Checks")      ' (a chart checked before keeps its first results)
     ws.Cells(1, 1).Value = "STP next-day workings " & ChrW(8211) & " checked against the berths"
@@ -1615,20 +1618,21 @@ Private Sub CiWriteList(ByVal wb As Workbook, ByVal rows As Variant)
         ws.Cells(3, c + 1).Font.Bold = True
     Next c
     If UBound(rows) < 0 Then ws.Cells(4, 1).Value = "None identified"
-    i = 4
+    ReDim vals(1 To UBound(rows) + 2, 1 To 7)
     For Each r In rows
-        If r(2) >= 0 Then
-            PutText ws.Cells(i, 1), CStr(r(7))         ' (the XML's words as text: never a formula or a number)
-            PutText ws.Cells(i, 2), CStr(r(1))
-            ws.Cells(i, 3).Value = DayName(CLng(r(2)))
-            PutText ws.Cells(i, 4), CStr(r(3))
-            PutText ws.Cells(i, 5), CStr(r(4))
-            PutText ws.Cells(i, 6), CStr(r(5))
-        End If
-        PutText ws.Cells(i, 7), CStr(r(6))
-        ws.Range(ws.Cells(i, 1), ws.Cells(i, 7)).Interior.Color = HexColour(CI_FLAG_FILL)
         i = i + 1
+        If r(2) >= 0 Then
+            vals(i, 1) = CStr(r(7))                    ' (the XML's words as text: never a formula or a number)
+            vals(i, 2) = CStr(r(1))
+            vals(i, 3) = DayName(CLng(r(2)))
+            vals(i, 4) = CStr(r(3))
+            vals(i, 5) = CStr(r(4))
+            vals(i, 6) = CStr(r(5))
+        End If
+        vals(i, 7) = CStr(r(6))
     Next r
+    PutBlock ws, 4, 1, vals, i, 7
+    If i > 0 Then ws.Range(ws.Cells(4, 1), ws.Cells(i + 3, 7)).Interior.Color = HexColour(CI_FLAG_FILL)
     ws.Columns(1).ColumnWidth = 24
     ws.Columns(7).ColumnWidth = 100
 End Sub

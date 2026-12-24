@@ -162,7 +162,8 @@ def test_phase7_the_macros_notes_go_beside_the_planners_own_column(tmp_path, mon
     assert said[4] == ("gone.xlsx could not be found. Check it has not been moved or renamed, then choose it again.\n"
                        + str(tmp_path / "gone.xlsx"))
     assert said[5].startswith("copy.xlsx is there already, so nothing was saved. Move or rename it, then press")
-    assert said[6] == ("The RSIDs could not be checked: Disk full.\nYour own files are as they were. Close any other "
+    assert said[6] == ("The RSIDs could not be checked: Disk full. It stopped while writing the change report.\n"
+                       "Your own files are as they were. Close any other "
                        "workbooks, then press the button again.")
     do = "Remove the password in Excel (Review > Unprotect Sheet), then press the button again."
     assert said[7:] == [f"The MO, TO tabs are protected with a password, so they were not marked. {do}",

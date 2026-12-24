@@ -6,15 +6,17 @@ Option Explicit
 ' build_sheet, _build_block), with the text and day code rules the comparison uses (cwn_compare/days.py,
 ' rstools/days.py, rstools/clock.py cwn_text). Keep the two the same: packaging/macro_check_fn1.py compares them.
 '
-' A model is a map (DfMap...) of tab key -> tab. A tab is a Variant array (DT_...), a block a Variant array (DB_...),
-' a unit row a Variant array (DU_...); a row's fields are a map of field -> text. Scripting.Dictionary is not used
-' and every name here starts with Df or D.._: LibreOffice, where the check runs these macros, cannot change a
-' Dictionary's value, and it shares one name space between modules.
+' A model is a map (DfMap...) of tab key -> the tab's place in dfTab. A tab is a Variant array (DT_...), a block a
+' Variant array (DB_...), a unit row a Variant array (DU_...). A row's fields are read with DfStr and DfHas as a map's
+' are, but its number is negative (RowHandle): the row's shown text is held once, in rwText, and its compared text is
+' worked out when asked for. (Three maps a row took 4 KB for each row of a CWN, more than 32-bit Excel has to give.)
+' Scripting.Dictionary is not used and every name here starts with Df or D.._: LibreOffice, where the check runs
+' these macros, cannot change a Dictionary's value, and it shares one name space between modules.
 
 Public Const DT_KEY As Long = 0, DT_TITLE As Long = 1, DT_HEAD As Long = 2, DT_COLS As Long = 3, DT_MAX As Long = 4
 Public Const DT_BLOCKS As Long = 5, DT_NB As Long = 6, DT_FOOTER As Long = 7, DT_NF As Long = 8
 ' a footer line: Array(row, label, label column, text column, text)
-Public Const DB_SHEET As Long = 0, DB_KEY As Long = 1, DB_BASE As Long = 2, DB_DAYS As Long = 3
+Public Const DB_KEY As Long = 1, DB_BASE As Long = 2, DB_DAYS As Long = 3
 Public Const DB_BERTH As Long = 4, DB_START As Long = 5, DB_END As Long = 6, DB_MAIN As Long = 7, DB_RAW As Long = 8
 Public Const DB_UNITS As Long = 9, DB_NU As Long = 10, DB_NOTES As Long = 11, DB_NN As Long = 12, DB_NW As Long = 13
 Public Const DB_NNW As Long = 14, DB_INIDS As Long = 15, DB_NIN As Long = 16, DB_ORDER As Long = 17
@@ -31,6 +33,10 @@ Private Const BUCKETS As Long = 8191          ' the table's first size: it grows
 
 Private mpBucket() As Long, mpChain() As Long, mpOf() As Long, mpKey() As String, mpVal() As Variant
 Private mpNext() As Long, mpGone() As Boolean, mpSlots As Long, mpNB As Long
+Public dfTab() As Variant, dfTabN As Long     ' every tab read, of both files (a model holds their places)
+Private Const RW_N As Long = 19                         ' the fields a row can have (RowField)
+Private rwText() As String, rwMask() As Long, rwN As Long   ' each row's shown text, and the fields its tab has
+Private rwKey As Variant, rwCol As Variant, rwPlace As Variant, rwTop As Long   ' the tab's fields, in its order
 Private dfGrid As Variant, dfGridRows As Long, dfGridCols As Long   ' the tab being read (DfLoadGrid)
 Private mpHead() As Long, mpTail() As Long, mpCnt() As Long, mpMaps As Long, mpReady As Boolean
 
@@ -50,6 +56,32 @@ Public Sub DfMapReset()
     mpSlots = 0
     mpMaps = 0
     mpReady = True
+    ReDim dfTab(0 To 15)
+    dfTabN = 0
+    ReDim rwText(0 To 255)
+    ReDim rwMask(0 To 15)
+    rwN = 0
+    dfGrid = Empty
+    dfGridRows = 0
+    dfGridCols = 0
+End Sub
+
+Public Sub DfMapMark(slots As Long, maps As Long)
+    ' Where the maps have got to, for DfMapRelease.
+    slots = mpSlots
+    maps = mpMaps
+End Sub
+
+Public Sub DfMapRelease(ByVal slots As Long, ByVal maps As Long)
+    ' Every map made since DfMapMark forgotten and its room used again. No map made before may have gained a key since.
+    Dim s As Long
+    For s = mpSlots To slots + 1 Step -1              ' (the newest is always first in its chain)
+        mpBucket(MpHash(mpOf(s), mpKey(s))) = mpChain(s)
+        mpKey(s) = ""
+        mpVal(s) = Empty
+    Next s
+    mpSlots = slots
+    mpMaps = maps
 End Sub
 
 Public Function DfMapNew() As Long
@@ -76,13 +108,17 @@ Private Function MpHash(ByVal m As Long, ByVal k As String) As Long
 End Function
 
 Private Function MpFind(ByVal m As Long, ByVal k As String) As Long
+    MpFind = MpFindIn(MpHash(m, k), m, k)
+End Function
+
+Private Function MpFindIn(ByVal b As Long, ByVal m As Long, ByVal k As String) As Long
     Dim s As Long
-    s = mpBucket(MpHash(m, k))
+    s = mpBucket(b)
     Do While s > 0
         If mpOf(s) = m Then
             If Not mpGone(s) Then
                 If StrComp(mpKey(s), k, vbBinaryCompare) = 0 Then
-                    MpFind = s
+                    MpFindIn = s
                     Exit Function
                 End If
             End If
@@ -92,7 +128,59 @@ Private Function MpFind(ByVal m As Long, ByVal k As String) As Long
 End Function
 
 Public Function DfHas(ByVal m As Long, ByVal k As String) As Boolean
-    DfHas = (MpFind(m, k) > 0)
+    If m < 0 Then
+        DfHas = ((rwMask(-m \ 4) And 2 ^ RowField(k)) <> 0)
+    Else
+        DfHas = (MpFind(m, k) > 0)
+    End If
+End Function
+
+Private Function RowField(ByVal k As String) As Long
+    ' A field's place in a row's text ('frm' and 'portion' as a unit row names them); the last place is always empty.
+    Select Case k
+        Case "id": RowField = 0
+        Case "days": RowField = 1
+        Case "time": RowField = 2
+        Case "plat": RowField = 3
+        Case "dest", "portion": RowField = 4
+        Case "unit": RowField = 5
+        Case "am": RowField = 6
+        Case "pm": RowField = 7
+        Case "diag": RowField = 8
+        Case "from", "frm": RowField = 9
+        Case "inwards": RowField = 10
+        Case "in_id": RowField = 11
+        Case "loc": RowField = 12
+        Case "dep": RowField = 13
+        Case "fp": RowField = 14
+        Case "line": RowField = 15
+        Case "in_line": RowField = 16
+        Case "op": RowField = 17
+        Case "cars": RowField = 18
+        Case Else: RowField = RW_N
+    End Select
+End Function
+
+Private Function RowHandle(ByVal r As Long, ByVal how As Long) As Long
+    ' Row r of rwText as DfStr reads it: 0 as shown (model._display_row), 1 as compared (model._normalise), 2 a unit
+    ' row on a portion of its own (model.UnitRow), 3 a unit row on none.
+    RowHandle = -(4 * r + how)
+End Function
+
+Private Function RowText(ByVal m As Long, ByVal k As String) As String
+    Dim how As Long, f As Long
+    f = RowField(k)
+    If f = RW_N Then Exit Function
+    m = -m
+    how = m And 3
+    If how = 3 And k = "portion" Then Exit Function
+    RowText = rwText((m \ 4) * RW_N + f)
+    If how = 0 Or RowText = "" Then Exit Function
+    Select Case k
+        Case "unit", "diag", "cars": RowText = DfBracket(RowText)
+        Case "days": RowText = LCase$(DfCanonDays(RowText))
+        Case Else: RowText = LCase$(RowText)
+    End Select
 End Function
 
 Public Function DfGet(ByVal m As Long, ByVal k As String) As Variant
@@ -104,6 +192,10 @@ End Function
 Public Function DfStr(ByVal m As Long, ByVal k As String) As String
     ' A field's text ('' when the map has no such field), as Python's dict.get(k, '').
     Dim s As Long
+    If m < 0 Then
+        DfStr = RowText(m, k)
+        Exit Function
+    End If
     s = MpFind(m, k)
     If s > 0 Then DfStr = CStr(mpVal(s))
 End Function
@@ -116,7 +208,8 @@ End Function
 
 Public Sub DfPut(ByVal m As Long, ByVal k As String, v As Variant)
     Dim s As Long, b As Long
-    s = MpFind(m, k)
+    b = MpHash(m, k)
+    s = MpFindIn(b, m, k)
     If s > 0 Then
         mpVal(s) = v
         Exit Sub
@@ -131,7 +224,6 @@ Public Sub DfPut(ByVal m As Long, ByVal k As String, v As Variant)
         ReDim Preserve mpNext(0 To 2 * s)
         ReDim Preserve mpGone(0 To 2 * s)
     End If
-    b = MpHash(m, k)
     mpChain(s) = mpBucket(b)
     mpBucket(b) = s
     mpOf(s) = m
@@ -451,17 +543,19 @@ End Function
 
 Public Sub DfSortStrings(a As Variant)
     ' Binary (Python) order, in place; stable.
-    Dim i As Long, j As Long, t As Variant
+    Dim i As Long, n As Long, lo As Long, keys() As String, idx() As Long
     If Not IsArray(a) Then Exit Sub
-    For i = LBound(a) + 1 To UBound(a)
-        t = a(i)
-        j = i - 1
-        Do While j >= LBound(a)
-            If StrComp(CStr(a(j)), CStr(t), vbBinaryCompare) <= 0 Then Exit Do
-            a(j + 1) = a(j)
-            j = j - 1
-        Loop
-        a(j + 1) = t
+    lo = LBound(a)
+    n = UBound(a) - lo + 1
+    If n < 2 Then Exit Sub
+    ReDim keys(0 To n - 1)
+    ReDim idx(0 To n - 1)
+    For i = 0 To n - 1
+        keys(i) = CStr(a(lo + i))
+    Next i
+    SortKeys keys, idx, n
+    For i = 0 To n - 1
+        a(lo + i) = keys(idx(i))
     Next i
 End Sub
 
@@ -678,28 +772,32 @@ End Function
 ' Reading a book
 ' ---------------------------------------------------------------------------------------------------------------
 
-Private Function DfLastCol(ws As Worksheet) As Long
-    DfLastCol = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+Private Function DfLastCol(ws As Worksheet, ByVal lastR As Long) As Long
+    ' The used range's last column. Where formatting runs far to the right, the last column with anything in it, and
+    ' the one after (a heading row's blank column can be a field).
+    Dim lo As Long, hi As Long, m As Long
+    hi = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+    DfLastCol = hi
+    If hi <= 100 Or lastR < 1 Then Exit Function
+    On Error GoTo Plain
+    lo = 1
+    Do While lo < hi
+        m = (lo + hi) \ 2
+        If Application.WorksheetFunction.CountA(ws.Range(ws.Cells(1, m + 1), ws.Cells(lastR, hi))) > 0 Then
+            lo = m + 1
+        Else
+            hi = m
+        End If
+    Loop
+    If lo < 100 Then DfLastCol = 100 Else If lo < DfLastCol Then DfLastCol = lo + 1
+Plain:
 End Function
 
 Private Sub DfLoadGrid(ws As Worksheet)
     ' The tab's values read in one go (a cell at a time took minutes on a whole CWN in LibreOffice); DfV reads them.
-    Dim rr As Long, cc As Long, v As Variant
-    dfGrid = Empty
-    dfGridRows = 0
-    dfGridCols = 0
-    rr = LastRow(ws)
-    cc = DfLastCol(ws)
-    If rr < 1 Or cc < 1 Then Exit Sub
-    v = ws.Range(ws.Cells(1, 1), ws.Cells(rr, cc)).Value
-    If IsArray(v) Then
-        dfGrid = v
-    Else                                             ' (one cell: a value, not an array)
-        ReDim dfGrid(1 To 1, 1 To 1)
-        dfGrid(1, 1) = v
-    End If
-    dfGridRows = rr
-    dfGridCols = cc
+    dfGridRows = LastTextRow(ws)
+    dfGridCols = DfLastCol(ws, dfGridRows)
+    ReadGrid ws, dfGridRows, dfGridCols, dfGrid
 End Sub
 
 Private Function DfV(ByVal r As Long, ByVal c As Long) As Variant
@@ -711,16 +809,15 @@ Private Function DfV(ByVal r As Long, ByVal c As Long) As Variant
     End If
 End Function
 
-Public Function DfReadModel(wb As Workbook, hint As String) As Long
-    ' Every location tab of a CWN or platform workings book (model.parse_workbook): a map of tab key -> tab;
-    ' `hint` is given the cover's wording and the tab names.
-    Dim m As Long, ws As Worksheet, sh As Variant, k As String, n As Long, i As Long, blocks As Variant, b As Variant
-    Dim head As Long
+Public Function DfReadModel(wb As Workbook, hint As String, ByVal what As String) As Long
+    ' Every location tab of a CWN or platform workings book (model.parse_workbook): a map of tab key -> its place in
+    ' dfTab; `hint` is given the cover's wording and the tab names. `what` names the file on the status bar.
+    Dim m As Long, ws As Worksheet, sh As Variant, k As String, n As Long, head As Long
     m = DfMapNew()
     hint = ""
     For Each ws In wb.Worksheets
         If Left$(ws.Name, 11) <> "_CWNCompare" Then
-            Progress "reading " & wb.Name & ": " & ws.Name
+            Progress "reading " & what & ": " & ws.Name
             sh = DfReadSheet(ws)
             hint = hint & " " & ws.Name
             If Not IsArray(sh) Then
@@ -735,15 +832,15 @@ Public Function DfReadModel(wb As Workbook, hint As String) As Long
                     n = n + 1
                 Loop
                 sh(DT_KEY) = k
-                blocks = sh(DT_BLOCKS)
-                For i = 1 To sh(DT_NB)
-                    b = blocks(i)
-                    b(DB_SHEET) = k
-                    blocks(i) = b
-                Next i
-                sh(DT_BLOCKS) = blocks
-                DfPut m, k, sh
+                dfTabN = dfTabN + 1
+                If dfTabN > UBound(dfTab) Then
+                    ReDim Preserve dfTab(0 To 2 * dfTabN)
+                End If
+                dfTab(dfTabN) = sh
+                DfPut m, k, dfTabN
             End If
+            sh = Empty
+            dfGrid = Empty                           ' (each tab's values let go of before the next is read)
         End If
     Next ws
     hint = Left$(Trim$(hint), 4000)
@@ -897,18 +994,35 @@ Private Function DfCwnHeader(caps() As String, ByVal nc As Long) As Long
     DfCwnHeader = cols
 End Function
 
+Private Sub DfRowFields(ByVal cols As Long, keys As Variant)
+    ' The tab's fields, their columns and their places in a row's text, for DfDisplayRow.
+    Dim i As Long
+    rwTop = UBound(keys)
+    rwKey = Empty
+    rwCol = Empty
+    rwPlace = Empty
+    ReDim rwKey(0 To rwTop)
+    ReDim rwCol(0 To rwTop)
+    ReDim rwPlace(0 To rwTop)
+    For i = 0 To rwTop
+        rwKey(i) = CStr(keys(i))
+        rwCol(i) = DfNum(cols, CStr(keys(i)))
+        rwPlace(i) = RowField(CStr(keys(i)))
+    Next i
+End Sub
+
 Public Function DfReadSheet(ws As Worksheet) As Variant
     ' One tab's train blocks and berthing arrangements (model.parse_sheet); not an array when it is no location tab.
     Dim nc As Long, lastR As Long, r As Long, c As Long, caps() As String, cols As Long, headRow As Long
     Dim mc As Long, sh As Variant, first As String, t As String, inFooter As Boolean, footer As Variant
-    Dim nf As Long, k As Variant, has As Boolean, rows() As Long, nr As Long, lc As Long, label As String
+    Dim nf As Long, has As Boolean, rows() As Long, nr As Long, lc As Long, label As String
     Dim restCol As Long, restText As String, dayWords As Variant, i As Long, keys As Variant, top As Long
     DfReadSheet = Empty                  ' (LibreOffice may otherwise hand back an object when there is no table)
     DfLoadGrid ws
     sh = Empty
     ReDim sh(0 To 8)
-    nc = DfLastCol(ws)
-    lastR = LastRow(ws)
+    nc = dfGridCols
+    lastR = dfGridRows
     If nc < 1 Then Exit Function
     ReDim caps(1 To nc)
     top = lastR
@@ -927,11 +1041,13 @@ Public Function DfReadSheet(ws As Worksheet) As Variant
     If headRow = 0 Then Exit Function
     mc = DfMaxCol(cols)
     keys = DfKeys(cols)
+    DfRowFields cols, keys
     footer = Empty
     ReDim footer(0 To 0)
-    ReDim rows(0 To 0)
+    ReDim rows(0 To lastR)
     dayWords = Array("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     For r = headRow + 1 To lastR
+        Tick r, lastR
         first = ""
         For c = 1 To mc
             t = DfText(DfV(r, c))
@@ -971,17 +1087,16 @@ Public Function DfReadSheet(ws As Worksheet) As Variant
             End If
         Else
             has = False
-            For Each k In keys
-                If k <> "loc" Then
-                    If DfText(DfV(r, DfNum(cols, CStr(k)))) <> "" Then
+            For i = 0 To rwTop
+                If rwKey(i) <> "loc" Then
+                    If DfText(DfV(r, CLng(rwCol(i)))) <> "" Then
                         has = True
                         Exit For
                     End If
                 End If
-            Next k
+            Next i
             If has Then
                 nr = nr + 1
-                ReDim Preserve rows(0 To nr)
                 rows(nr) = r
             End If
         End If
@@ -993,11 +1108,11 @@ Public Function DfReadSheet(ws As Worksheet) As Variant
     sh(DT_MAX) = mc
     sh(DT_FOOTER) = footer
     sh(DT_NF) = nf
-    DfBuildBlocks ws, sh, rows, nr
+    DfBuildBlocks sh, rows, nr
     DfReadSheet = sh
 End Function
 
-Private Sub DfBuildBlocks(ws As Worksheet, sh As Variant, rows() As Long, ByVal nr As Long)
+Private Sub DfBuildBlocks(sh As Variant, rows() As Long, ByVal nr As Long)
     ' The tab's rows grouped into train blocks with unique keys (model.build_sheet).
     Dim cols As Long, i As Long, r As Long, outId As String, dest As String, inId As String, berthRow As Boolean
     Dim starts() As Long, ends() As Long, berth() As Boolean, ng As Long, curBerth As Boolean, blocks As Variant
@@ -1031,7 +1146,7 @@ Private Sub DfBuildBlocks(ws As Worksheet, sh As Variant, rows() As Long, ByVal 
         For j = starts(i) To ends(i)
             grp(j - starts(i) + 1) = rows(j)
         Next j
-        blocks(i) = DfMakeBlock(ws, CStr(sh(DT_KEY)), cols, berth(i), grp, ends(i) - starts(i) + 1)
+        blocks(i) = DfMakeBlock(cols, berth(i), grp, ends(i) - starts(i) + 1)
     Next i
     counts = DfMapNew()
     seen = DfMapNew()
@@ -1057,64 +1172,59 @@ Private Sub DfBuildBlocks(ws As Worksheet, sh As Variant, rows() As Long, ByVal 
     sh(DT_NB) = ng
 End Sub
 
-Private Function DfDisplayRow(ws As Worksheet, ByVal cols As Long, ByVal r As Long, ByVal outEcs As Boolean) As Long
-    ' A row's display text, times as HH.MM / HH+MM (model._display_row): a map of field -> text.
-    Dim d As Long, k As Variant, inEcs As Boolean, sep As String
-    d = DfMapNew()
-    For Each k In DfKeys(cols)
-        DfPut d, CStr(k), DfText(DfV(r, DfNum(cols, CStr(k))))
-    Next k
-    If DfHas(d, "time") Then
-        If outEcs Then sep = "+" Else sep = "."
-        DfPut d, "time", DfTimeText(DfV(r, DfNum(cols, "time")), sep)
+Private Function DfDisplayRow(ByVal cols As Long, ByVal r As Long, ByVal outEcs As Boolean) As Long
+    ' A row's display text, times as HH.MM / HH+MM (model._display_row), kept in rwText: its number for DfStr.
+    Dim i As Long, at As Long, mask As Long, t As String, k As String, inEcs As Boolean, inId As String
+    rwN = rwN + 1
+    at = rwN * RW_N
+    If at + RW_N > UBound(rwText) Then
+        ReDim Preserve rwText(0 To 2 * at + RW_N)
     End If
-    If DfStr(d, "in_id") <> "" Then inEcs = Ecs(DfStr(d, "in_id")) Else inEcs = outEcs
-    If inEcs Then sep = "+" Else sep = "."
-    If DfHas(d, "dep") Then DfPut d, "dep", DfTimeText(DfV(r, DfNum(cols, "dep")), sep)
-    If DfHas(d, "inwards") Then DfPut d, "inwards", DfTimeText(DfV(r, DfNum(cols, "inwards")), sep)
-    DfDisplayRow = d
+    If rwN > UBound(rwMask) Then
+        ReDim Preserve rwMask(0 To 2 * rwN)
+    End If
+    inEcs = outEcs
+    If DfHas(cols, "in_id") Then
+        inId = DfText(DfV(r, DfNum(cols, "in_id")))
+        If inId <> "" Then inEcs = Ecs(inId)
+    End If
+    For i = 0 To rwTop
+        k = rwKey(i)
+        Select Case k
+            Case "time": t = DfTimeText(DfV(r, CLng(rwCol(i))), IIf(outEcs, "+", "."))
+            Case "dep", "inwards": t = DfTimeText(DfV(r, CLng(rwCol(i))), IIf(inEcs, "+", "."))
+            Case Else: t = DfText(DfV(r, CLng(rwCol(i))))
+        End Select
+        If t <> "" Then rwText(at + rwPlace(i)) = t
+        mask = mask Or 2 ^ rwPlace(i)
+    Next i
+    rwMask(rwN) = mask
+    DfDisplayRow = RowHandle(rwN, 0)
 End Function
 
 Private Function DfNormalise(ByVal d As Long) As Long
-    ' The row's text as compared (model._normalise): lower case, brackets off units, day codes in order.
-    Dim n As Long, k As Variant
-    n = DfMapNew()
-    For Each k In DfKeys(d)
-        DfPut n, CStr(k), LCase$(DfStr(d, CStr(k)))
-    Next k
-    For Each k In Array("unit", "diag", "cars")
-        If DfHas(n, CStr(k)) Then DfPut n, CStr(k), DfBracket(DfStr(n, CStr(k)))
-    Next k
-    If DfHas(n, "days") Then DfPut n, "days", LCase$(DfCanonDays(DfStr(d, "days")))
-    DfNormalise = n
+    ' The row's text as compared (model._normalise): lower case, brackets off units, day codes in order (RowText).
+    DfNormalise = d - 1
 End Function
 
-Private Function DfUnitOf(ByVal r As Long, ByVal n As Long, ByVal raw As Long, ByVal portion As String) As Variant
+Private Function DfUnitOf(ByVal r As Long, ByVal raw As Long, ByVal portion As Boolean) As Variant
     ' A unit row (model.UnitRow): its row, its compared fields and its shown text.
-    Dim un As Long, pairs As Variant, i As Long
-    un = DfMapNew()
-    pairs = Array("unit", "unit", "am", "am", "pm", "pm", "diag", "diag", "in_id", "in_id", "dep", "dep", _
-                  "frm", "from", "fp", "fp", "inwards", "inwards", "cars", "cars", "op", "op", "in_line", "in_line")
-    For i = 0 To UBound(pairs) Step 2
-        DfPut un, CStr(pairs(i)), DfStr(n, CStr(pairs(i + 1)))
-    Next i
-    DfPut un, "portion", portion
-    DfUnitOf = Array(r, un, raw)
+    DfUnitOf = Array(r, raw - IIf(portion, 2, 3), raw)
 End Function
 
-Private Function DfMakeBlock(ws As Worksheet, ByVal sheetKey As String, ByVal cols As Long, _
-                             ByVal isBerth As Boolean, rows As Variant, ByVal nr As Long) As Variant
+Private Function DfMakeBlock(ByVal cols As Long, ByVal isBerth As Boolean, rows As Variant, _
+                             ByVal nr As Long) As Variant
     ' One train's block (model._build_block).
     Dim b As Variant, r0 As Long, outEcs As Boolean, raw As Long, main As Long, i As Long, r As Long
     Dim d As Long, n As Long, units As Variant, nu As Long, notes As Variant, nn As Long, nw As Variant
     Dim nnw As Long, inIds As Variant, nin As Long, dest As String, destIsNw As Boolean, noteText As String
-    Dim k As Variant, key As String, baseId As String, vnt As String, idText As String
+    Dim j As Long, key As String, baseId As String, vnt As String, idText As String
     b = Empty
     ReDim b(0 To 21)
     r0 = rows(1)
     If DfHas(cols, "id") Then idText = DfText(DfV(r0, DfNum(cols, "id")))
     outEcs = Ecs(idText)
-    raw = DfDisplayRow(ws, cols, r0, outEcs)
+    raw = DfDisplayRow(cols, r0, outEcs)
     main = DfNormalise(raw)
     units = Empty
     ReDim units(0 To 0)
@@ -1133,7 +1243,7 @@ Private Function DfMakeBlock(ws As Worksheet, ByVal sheetKey As String, ByVal co
             d = raw
             n = main
         Else
-            d = DfDisplayRow(ws, cols, r, outEcs)
+            d = DfDisplayRow(cols, r, outEcs)
             n = DfNormalise(d)
         End If
         If DfStr(n, "in_id") <> "" Then DfPush inIds, nin, DfStr(n, "in_id")
@@ -1147,21 +1257,21 @@ Private Function DfMakeBlock(ws As Worksheet, ByVal sheetKey As String, ByVal co
         End If
         If DfStr(d, "unit") <> "" Or (i = 1 And (DfStr(d, "diag") <> "" Or DfStr(d, "pm") <> "")) Then
             If i = 1 Or destIsNw Then
-                DfPush units, nu, DfUnitOf(r, n, d, "")
+                DfPush units, nu, DfUnitOf(r, d, False)
             Else
-                DfPush units, nu, DfUnitOf(r, n, d, DfStr(n, "dest"))
+                DfPush units, nu, DfUnitOf(r, d, True)
             End If
         ElseIf i > 1 And Not destIsNw Then
             noteText = dest
             If noteText = "" Then
-                For Each k In DfKeys(d)
-                    If k <> "loc" Then
-                        If DfStr(d, CStr(k)) <> "" Then
+                For j = 0 To rwTop
+                    If rwKey(j) <> "loc" Then
+                        If DfStr(d, CStr(rwKey(j))) <> "" Then
                             If noteText <> "" Then noteText = noteText & " "
-                            noteText = noteText & DfStr(d, CStr(k))
+                            noteText = noteText & DfStr(d, CStr(rwKey(j)))
                         End If
                     End If
-                Next k
+                Next j
             End If
             If IsNextWorking(noteText) Then
                 DfPush nw, nnw, Array(r, DfCanonNextWorking(noteText), noteText)
@@ -1179,7 +1289,6 @@ Private Function DfMakeBlock(ws As Worksheet, ByVal sheetKey As String, ByVal co
     End If
     If DfStr(raw, "days") <> "" Then vnt = DfCanonDays(DfStr(raw, "days")) Else vnt = DfNextWorkingDays(nw, nnw)
     If vnt <> "" Then key = key & "|" & LCase$(vnt)
-    b(DB_SHEET) = sheetKey
     b(DB_KEY) = key
     b(DB_BASE) = baseId
     b(DB_DAYS) = DfStr(main, "days")
@@ -1273,12 +1382,12 @@ End Function
 
 Public Function DfCoverage(ByVal m As Long, ByVal hint As String, ByVal path As String) As Long
     ' The days a CWN covers: a workings book's day tabs, else its wording and DAYS codes (days.coverage).
-    Dim k As Variant, sh As Variant, d As Long, tabDays As Long, text As String, nameStem As String
+    Dim k As Variant, at As Long, d As Long, tabDays As Long, text As String, nameStem As String
     Dim found As Long, hinted As Boolean, mons As Variant, i As Long, j As Long, hasBlank As Boolean
     Dim parts As Variant, tokens As Variant, suffix As String, listed As Long, toks As Variant, t As String
-    Dim blocks As Variant
+    Dim code As String
     For Each k In DfKeys(m)
-        d = DfSheetDay(DfGet(m, CStr(k)))
+        d = DfSheetDay(dfTab(DfNum(m, CStr(k))))
         If d >= 0 Then tabDays = tabDays Or (2 ^ d)
     Next k
     If tabDays <> 0 Then
@@ -1334,13 +1443,13 @@ Public Function DfCoverage(ByVal m As Long, ByVal hint As String, ByVal path As 
         Next i
     End If
     For Each k In DfKeys(m)
-        sh = DfGet(m, CStr(k))
-        blocks = sh(DT_BLOCKS)
-        For i = 1 To sh(DT_NB)
-            If blocks(i)(DB_DAYS) = "" Then
+        at = DfNum(m, CStr(k))
+        For i = 1 To dfTab(at)(DT_NB)
+            code = CStr(dfTab(at)(DT_BLOCKS)(i)(DB_DAYS))
+            If code = "" Then
                 hasBlank = True
             Else
-                parts = DfDayParts(CStr(blocks(i)(DB_DAYS)))
+                parts = DfDayParts(code)
                 For j = 0 To UBound(parts)
                     If DfSplitCode(CStr(parts(j)), tokens, suffix) Then
                         listed = DfTokensMask(tokens)

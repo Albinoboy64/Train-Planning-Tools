@@ -15,6 +15,9 @@ Private dataGrid As Variant, dataN As Long, dataCols As Long, dataHeld As Boolea
 Private dataIdx As Collection                   ' 'kind|key|key2' and 'kind|key|*' -> the first row (DataRead)
 Private pgOn As Boolean, pgHeld As Boolean, pgCalc As Long, pgStart As Double, pgAt As Double   ' a run (Progress)
 Private pgStep As String, pgN As Long, pgName() As String, pgSecs() As Double
+Private pgWhat As String, pgShown As Double, pgEvents As Boolean   ' the step's own words, when a count was last shown
+Private pgWhy As String, pgLast As String       ' why the run stopped (CouldNot), and its times for the message (RunDone)
+Private pgUnfinished As String                  ' the step a run before this one was on when Excel closed (TraceRead)
 
 ' A tab's heading row and columns, as model.find_header finds them for platform workings.
 Public Type Layout
@@ -125,6 +128,13 @@ Public Function DayName(d As Long) As String
 End Function
 
 Public Function FindLayout(ws As Worksheet, lay As Layout) As Boolean
+    ' FindLayoutIn, for a tab not read yet.
+    Dim top As Variant
+    ReadGrid ws, 15, 30, top
+    FindLayout = FindLayoutIn(top, lay)
+End Function
+
+Public Function FindLayoutIn(grid As Variant, lay As Layout) As Boolean
     ' The heading row of a platform workings tab (Train, Time, Ln, Plat, Destination, cars, Stock, Op, Time, From,
     ' Pos, Ln, Due, Train) in its first 15 rows, as model._workings_header reads it.
     Dim r As Long, c As Long, cap As String, n As Long, times As Long, lines As Long, trains As Long
@@ -133,7 +143,7 @@ Public Function FindLayout(ws As Worksheet, lay As Layout) As Boolean
         lay = blank
         n = 0: times = 0: lines = 0: trains = 0
         For c = 1 To 30
-            cap = UCase$(CellText(ws.Cells(r, c).Value))
+            cap = UCase$(CellText(grid(r, c)))
             Select Case cap
                 Case "TRAIN"
                     trains = trains + 1
@@ -174,9 +184,9 @@ Public Function FindLayout(ws As Worksheet, lay As Layout) As Boolean
         If n = 15 Then
             lay.headRow = r
             If lay.cUnit > 1 Then
-                If CellText(ws.Cells(r, lay.cUnit - 1).Value) = "" Then lay.cCars = lay.cUnit - 1
+                If CellText(grid(r, lay.cUnit - 1)) = "" Then lay.cCars = lay.cUnit - 1
             End If
-            FindLayout = True
+            FindLayoutIn = True
             Exit Function
         End If
     Next r
@@ -190,11 +200,132 @@ Public Function LastRow(ws As Worksheet) As Long
     LastRow = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
 End Function
 
-Public Function IsFooterStart(ws As Worksheet, r As Long, lay As Layout) As Boolean
+Public Function LastTextRow(ws As Worksheet) As Long
+    ' The last row with anything in it (0: none). Excel's used range runs on to the last row ever formatted, which
+    ' on some tabs is the sheet's last: reading that far takes minutes and most of 32-bit Excel's memory.
+    Dim lo As Long, hi As Long, m As Long, n As Double, c As Long
+    hi = LastRow(ws)
+    c = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+    LastTextRow = hi
+    On Error GoTo Plain                              ' (the used range's last row, should the count not work)
+    If Application.WorksheetFunction.CountA(ws.Range(ws.Cells(1, 1), ws.Cells(hi, c))) = 0 Then
+        LastTextRow = 0
+        Exit Function
+    End If
+    lo = 1
+    Do While lo < hi                                 ' (the last row with nothing below it)
+        m = (lo + hi) \ 2
+        n = Application.WorksheetFunction.CountA(ws.Range(ws.Cells(m + 1, 1), ws.Cells(hi, c)))
+        If n > 0 Then lo = m + 1 Else hi = m
+    Loop
+    LastTextRow = lo
+Plain:
+End Function
+
+Public Sub ReadGrid(ws As Worksheet, ByVal rows As Long, ByVal cols As Long, grid As Variant)
+    ' The sheet's values from A1, `rows` by `cols`, into `grid` in one go (a cell at a time takes minutes). Always an
+    ' array from (1, 1), and never less than 2 by 2, which Excel would hand back as a single value.
+    grid = Empty
+    If rows < 2 Then rows = 2
+    If cols < 2 Then cols = 2
+    grid = ws.Range(ws.Cells(1, 1), ws.Cells(rows, cols)).Value
+End Sub
+
+Public Function GridText(grid As Variant, ByVal r As Long, ByVal c As Long) As String
+    ' Cell, from a sheet read by ReadGrid: '' outside it.
+    If c < 1 Or r < 1 Then Exit Function
+    If r > UBound(grid, 1) Or c > UBound(grid, 2) Then Exit Function
+    GridText = CellText(grid(r, c))
+End Function
+
+Public Sub PutBlock(ws As Worksheet, ByVal r As Long, ByVal c As Long, vals As Variant, ByVal n As Long, _
+                    ByVal cols As Long, Optional ByVal asText As Boolean = True)
+    ' The first `n` rows of vals(1.., 1..cols) into the sheet from (r, c) in one go, as text (fsutil.plain_text and
+    ' clean_cell, as PutText) unless `asText` is False. Text that starts as a formula does, or is longer than 255
+    ' characters, is put in on its own, where Excel is known to keep it as text whole.
+    Dim i As Long, j As Long, s As String, lone() As Long, nLone As Long, part As Variant, k As Long
+    If n < 1 Then Exit Sub
+    ReDim lone(0 To 15)
+    ReDim part(1 To n, 1 To cols)
+    For i = 1 To n
+        For j = 1 To cols
+            If VarType(vals(i, j)) = vbString Then
+                s = SafeText(CStr(vals(i, j)))
+                If s <> "" Then
+                    If Len(s) > 255 Or InStr("=+-@", Left$(s, 1)) > 0 Then
+                        nLone = nLone + 1
+                        If 2 * nLone > UBound(lone) Then
+                            ReDim Preserve lone(0 To 4 * nLone)
+                        End If
+                        lone(2 * nLone - 1) = i
+                        lone(2 * nLone) = j
+                    Else
+                        part(i, j) = s
+                    End If
+                End If
+            Else
+                part(i, j) = vals(i, j)
+            End If
+        Next j
+    Next i
+    With ws.Range(ws.Cells(r, c), ws.Cells(r + n - 1, c + cols - 1))
+        If asText Then .NumberFormat = "@"
+        .Value = part
+    End With
+    For k = 1 To nLone
+        PutText ws.Cells(r + lone(2 * k - 1) - 1, c + lone(2 * k) - 1), CStr(vals(lone(2 * k - 1), lone(2 * k)))
+    Next k
+End Sub
+
+Public Function NumKey(ByVal n As Long) As String
+    ' A whole number as ten digits, so that text order is number order (for SortKeys).
+    NumKey = CStr(n + 2147483648#)
+End Function
+
+Public Sub SortKeys(keys() As String, idx() As Long, ByVal n As Long)
+    ' idx(0 To n - 1): the places of keys(0 To n - 1) in order, by character code, equal keys kept as they came (a
+    ' merge sort). Only the places move: sorting the records themselves copied every one each time it moved.
+    Dim tmp() As Long, width As Long, lo As Long, mid_ As Long, hi As Long, i As Long, j As Long, k As Long
+    For i = 0 To n - 1
+        idx(i) = i
+    Next i
+    If n < 2 Then Exit Sub
+    ReDim tmp(0 To n)
+    width = 1
+    Do While width < n
+        For lo = 0 To n - 1 Step 2 * width
+            mid_ = lo + width - 1
+            hi = lo + 2 * width - 1
+            If hi > n - 1 Then hi = n - 1
+            If mid_ < hi Then
+                If StrComp(keys(idx(mid_)), keys(idx(mid_ + 1)), vbBinaryCompare) > 0 Then
+                    i = lo: j = mid_ + 1
+                    For k = lo To hi
+                        If i > mid_ Then
+                            tmp(k) = idx(j): j = j + 1
+                        ElseIf j > hi Then
+                            tmp(k) = idx(i): i = i + 1
+                        ElseIf StrComp(keys(idx(j)), keys(idx(i)), vbBinaryCompare) < 0 Then
+                            tmp(k) = idx(j): j = j + 1
+                        Else
+                            tmp(k) = idx(i): i = i + 1
+                        End If
+                    Next k
+                    For k = lo To hi
+                        idx(k) = tmp(k)
+                    Next k
+                End If
+            End If
+        Next lo
+        width = width * 2
+    Loop
+End Sub
+
+Public Function IsFooterStart(grid As Variant, r As Long, lay As Layout) As Boolean
     ' The day's 'Berthing Arrangements' section begins (model.parse_sheet): the row's first text names a day.
     Dim c As Long, t As String, days As Variant, i As Long
     For c = 1 To lay.lastCol
-        t = LCase$(CellText(ws.Cells(r, c).Value))
+        t = LCase$(GridText(grid, r, c))
         If t <> "" Then Exit For
     Next c
     If InStr(t, "berthing arrangements") = 0 Then Exit Function
@@ -204,15 +335,23 @@ Public Function IsFooterStart(ws As Worksheet, r As Long, lay As Layout) As Bool
     Next i
 End Function
 
-Public Function RowHasData(ws As Worksheet, r As Long, lay As Layout) As Boolean
-    Dim cols As Variant, i As Long
-    cols = Array(lay.cId, lay.cTime, lay.cLine, lay.cPlat, lay.cDest, lay.cCars, lay.cUnit, lay.cOp, lay.cDep, _
-                 lay.cFrom, lay.cPos, lay.cInLine, lay.cDue, lay.cInId)
-    For i = LBound(cols) To UBound(cols)
-        If cols(i) > 0 Then
-            If CellText(ws.Cells(r, cols(i)).Value) <> "" Then RowHasData = True: Exit Function
-        End If
-    Next i
+Public Function RowHasData(grid As Variant, r As Long, lay As Layout) As Boolean
+    RowHasData = True
+    If GridText(grid, r, lay.cId) <> "" Then Exit Function
+    If GridText(grid, r, lay.cTime) <> "" Then Exit Function
+    If GridText(grid, r, lay.cUnit) <> "" Then Exit Function
+    If GridText(grid, r, lay.cLine) <> "" Then Exit Function
+    If GridText(grid, r, lay.cPlat) <> "" Then Exit Function
+    If GridText(grid, r, lay.cDest) <> "" Then Exit Function
+    If GridText(grid, r, lay.cCars) <> "" Then Exit Function
+    If GridText(grid, r, lay.cOp) <> "" Then Exit Function
+    If GridText(grid, r, lay.cDep) <> "" Then Exit Function
+    If GridText(grid, r, lay.cFrom) <> "" Then Exit Function
+    If GridText(grid, r, lay.cPos) <> "" Then Exit Function
+    If GridText(grid, r, lay.cInLine) <> "" Then Exit Function
+    If GridText(grid, r, lay.cDue) <> "" Then Exit Function
+    If GridText(grid, r, lay.cInId) <> "" Then Exit Function
+    RowHasData = False
 End Function
 
 Private Sub DataRead()
@@ -342,25 +481,116 @@ Public Function Exists(ByVal p As String) As Boolean
 End Function
 
 Public Sub SaveNew(ByVal wb As Workbook, ByVal p As String)
-    ' Save `wb` as a new .xlsx at `p`, never over a file: one that took the name since NewPath chose it stops the
-    ' run (fsutil.move_new's rule). Excel's own replace question is kept quiet only once the name is known free.
-    If Exists(p) Then Err.Raise vbObjectError + 513, "SaveNew", "another file took the name " & FileNameOf(p) & _
-        " while the copy was being made, so it was not saved."
+    ' Save `wb` as a new .xlsx at `p`, never over a file, and close it: a file that took the name since NewPath chose
+    ' it stops the run (fsutil.move_new's rule). Excel's own replace question is kept quiet only once the name is
+    ' known free. On a shared drive the copy is saved on this PC first, then copied there whole.
+    Dim was As String, at As String
+    was = pgWhat
+    If pgOn Then Progress "saving: " & FileNameOf(p)
+    NameFree p
     On Error Resume Next
     If pgHeld Then Application.Calculation = pgCalc  ' (Excel keeps the setting in the file: the copy is saved with
     On Error GoTo 0                                  '  the planner's own, its formulas worked out)
+    at = p
+    If OnShare(p) Then at = LocalPlace(p)
     Application.DisplayAlerts = False
-    wb.SaveAs p, 51
+    wb.SaveAs at, 51
     Application.DisplayAlerts = True
+    wb.Close False
     On Error Resume Next
     If pgHeld Then Application.Calculation = -4135   ' xlCalculationManual, for the rest of the run
     On Error GoTo 0
+    If at <> p Then
+        NameFree p
+        FileCopy at, p
+        DropLocal at
+    End If
+    If pgOn Then Progress was
 End Sub
+
+Private Sub NameFree(ByVal p As String)
+    If Exists(p) Then Err.Raise vbObjectError + 513, "SaveNew", "another file took the name " & FileNameOf(p) & _
+        " while the copy was being made, so it was not saved."
+End Sub
+
+Public Function OnShare(ByVal p As String) As Boolean
+    ' Whether a file is on a shared drive ('\\server\share' or a mapped letter), where each read and write is slow.
+    On Error Resume Next
+    If Left$(p, 2) = "\\" Then
+        OnShare = True
+    ElseIf Mid$(p, 2, 1) = ":" Then
+        OnShare = (CreateObject("Scripting.FileSystemObject").GetDrive(Left$(p, 2)).DriveType = 3)
+        If Err.Number <> 0 Then OnShare = False
+    End If
+    On Error GoTo 0
+End Function
+
+Public Function IsWeb(ByVal p As String) As Boolean
+    ' A web address: what Excel's file picker gives for a file on SharePoint or OneDrive.
+    IsWeb = (LCase$(Left$(p, 7)) = "http://" Or LCase$(Left$(p, 8)) = "https://")
+End Function
+
+Public Function LocalPlace(ByVal p As String) As String
+    ' A place for a file of `p`'s name in a new folder of the macro's own on this PC; `p` itself where there is none.
+    ' Making a folder fails when its name is taken, so nothing can be there before.
+    Dim folder As String, f As String, sep As String, i As Long
+    LocalPlace = p
+    sep = Application.PathSeparator
+    folder = Environ$("TEMP")
+    If folder = "" Then folder = Environ$("TMP")
+    If folder = "" Then Exit Function
+    If Right$(folder, 1) <> sep Then folder = folder & sep
+    Randomize
+    For i = 1 To 20
+        f = folder & "~tpt-macro-" & Format$(Int(Rnd * 1000000000#), "000000000")
+        If MadeFolder(f) Then LocalPlace = f & sep & FileNameOf(p): Exit Function
+    Next i
+End Function
+
+Public Function MadeFolder(ByVal p As String) As Boolean
+    ' Whether the folder was made now (not when it was there already).
+    On Error Resume Next
+    Err.Clear
+    MkDir p
+    MadeFolder = (Err.Number = 0)
+    Err.Clear
+    On Error GoTo 0
+End Function
+
+Public Sub DropLocal(ByVal p As String)
+    ' A file LocalPlace gave, and its folder, taken away (nothing else is ever deleted).
+    Dim folder As String
+    If InStr(p, "~tpt-macro-") = 0 Then Exit Sub
+    folder = Left$(p, InStrRev(p, Application.PathSeparator) - 1)
+    If InStr(FileNameOf(folder), "~tpt-macro-") <> 1 Then Exit Sub
+    On Error Resume Next
+    Kill p
+    RmDir folder
+    On Error GoTo 0
+End Sub
+
+Public Function NearCopy(ByVal p As String) As String
+    ' Where to read a text or XML file: a copy on this PC when it is on a shared drive (DropLocal when read), else
+    ' the file itself. Workbooks are opened where they are: Excel makes its own copy, and their links stay right.
+    Dim near As String
+    NearCopy = p
+    If Not OnShare(p) Then Exit Function
+    near = LocalPlace(p)
+    If near = p Then Exit Function
+    On Error Resume Next
+    Err.Clear
+    FileCopy p, near
+    If Err.Number = 0 Then NearCopy = near Else DropLocal near
+    Err.Clear
+    On Error GoTo 0
+End Function
 
 Public Function OpenInput(ByVal path As String, ByVal readOnly As Boolean) As Workbook
     ' Open a planner's file with its own macros switched off and its links left alone. A book opened by a macro
     ' otherwise runs its Workbook_Open and event code, whatever Excel's Trust Center says.
-    Dim was As Long, known As Boolean, n As Long, d As String, src As String
+    Dim was As Long, known As Boolean, n As Long, d As String, src As String, stepWas As String
+    stepWas = pgWhat
+    If pgOn Then Progress "opening the file: " & FileNameOf(path)   ' (a step of its own: slow on a shared drive)
     On Error Resume Next
     was = Application.AutomationSecurity
     known = (Err.Number = 0)
@@ -369,6 +599,7 @@ Public Function OpenInput(ByVal path As String, ByVal readOnly As Boolean) As Wo
     On Error GoTo Failed
     Set OpenInput = Workbooks.Open(path, 0, readOnly)
     If known Then Application.AutomationSecurity = was
+    If pgOn Then Progress stepWas
     Exit Function
 Failed:
     n = Err.Number: d = Err.Description: src = Err.Source
@@ -455,7 +686,8 @@ Public Sub Progress(ByVal what As String)
     ' What the macro is doing, on Excel's status bar (the screen is not redrawn while it works, so without this a
     ' long run looks as if Excel has stopped), and the time each step takes (RunDone writes them on the Trial
     ' sheet). The first step of a run also stops Excel recalculating every open workbook after each cell the
-    ' macro writes; RunDone puts the planner's own setting back.
+    ' macro writes, and other workbooks' and add-ins' event code running at each; RunDone puts the planner's own
+    ' settings back.
     On Error Resume Next
     If Not pgOn Then
         pgOn = True
@@ -463,6 +695,12 @@ Public Sub Progress(ByVal what As String)
         ReDim pgName(0 To 15)
         ReDim pgSecs(0 To 15)
         pgStart = Timer
+        pgWhy = ""
+        pgLast = ""
+        TraceRead
+        pgEvents = Application.EnableEvents
+        Application.EnableEvents = False
+        Err.Clear
         pgCalc = Application.Calculation
         pgHeld = (Err.Number = 0)
         Err.Clear
@@ -470,10 +708,75 @@ Public Sub Progress(ByVal what As String)
     Else
         StepEnds
     End If
+    pgWhat = what
     pgStep = what
     If InStr(pgStep, ": ") > 0 Then pgStep = Left$(pgStep, InStr(pgStep, ": ") - 1)   ' (a tab's step counts
     pgAt = Timer                                                                        '  towards its whole step)
+    pgShown = pgAt
     Application.StatusBar = "STP macros: " & what & "..."
+    TraceWrite what
+    DoEvents                                         ' (the screen kept alive: Excel otherwise says Not responding)
+    On Error GoTo 0
+End Sub
+
+Public Sub Ready(ByVal title As String)
+    ' A button's run begins: its own step, so that the time before the first file opens is seen too.
+    Progress "getting ready"
+End Sub
+
+Public Function Busy(ByVal title As String) As Boolean
+    ' Whether a run is still going: Excel answers the mouse while the macros work, so a button can be pressed twice.
+    Busy = pgOn
+    If pgOn Then Application.StatusBar = "STP macros: still " & pgWhat & "... Wait for this run to end first."
+End Function
+
+Public Sub Tick(ByVal done As Long, ByVal total As Long)
+    ' In a long loop: about once a second, how far it has got, and the screen kept alive.
+    Dim t As Double
+    t = Timer
+    If t >= pgShown And t < pgShown + 1 Then Exit Sub
+    pgShown = t
+    If Not pgOn Then Exit Sub
+    On Error Resume Next
+    Application.StatusBar = "STP macros: " & pgWhat & "... " & Format$(done, "#,##0") & _
+                            IIf(total > 0, " of " & Format$(total, "#,##0"), "")
+    DoEvents
+    On Error GoTo 0
+End Sub
+
+Private Function TracePath() As String
+    TracePath = Environ$("TEMP")
+    If TracePath <> "" Then TracePath = TracePath & Application.PathSeparator & "tpt-macro-step.txt"
+End Function
+
+Private Sub TraceWrite(ByVal what As String)
+    ' The step a run is on, in a small file on this PC (no file names): should Excel close or be ended, the next run
+    ' can still say where this one stopped (TraceRead). RunDone takes it away.
+    Dim f As Integer, p As String
+    On Error Resume Next
+    p = TracePath()
+    If p = "" Then Exit Sub
+    If InStr(what, ": ") > 0 Then what = Left$(what, InStr(what, ": ") - 1)
+    f = FreeFile
+    Open p For Output As #f
+    Print #f, DateText(Date) & " at " & Clock(Hour(Now) * 60 + Minute(Now)) & ", while " & what
+    Close #f
+    On Error GoTo 0
+End Sub
+
+Private Sub TraceRead()
+    ' What a run that never ended left (TraceWrite).
+    Dim f As Integer, p As String, line As String
+    On Error Resume Next
+    pgUnfinished = ""
+    p = TracePath()
+    If p = "" Then Exit Sub
+    If Len(Dir$(p)) = 0 Then Exit Sub
+    f = FreeFile
+    Open p For Input As #f
+    Line Input #f, line
+    Close #f
+    pgUnfinished = Left$(line, 200)
     On Error GoTo 0
 End Sub
 
@@ -501,24 +804,34 @@ Private Sub StepEnds()
 End Sub
 
 Public Sub RunDone(ByVal title As String)
-    ' The run is over: Excel's own status bar and calculation setting back, and how long each step took written
-    ' on the Trial sheet ('Last run'), for finding what is slow on a planner's PC.
-    Dim i As Long, t As String, ws As Worksheet
+    ' The run is over, finished or not: Excel's own status bar, calculation and events back, and how long each step
+    ' took written on the Trial sheet ('Last run'), for finding what is slow, or where it stops, on a planner's PC.
+    Dim i As Long, t As String, ws As Worksheet, p As String
     On Error Resume Next
     If pgOn Then
         StepEnds
         If pgHeld Then Application.Calculation = pgCalc
+        Application.EnableEvents = pgEvents
         For i = 1 To pgN
             If t <> "" Then t = t & "; "
             t = t & pgName(i) & " " & Format$(pgSecs(i), "0.0") & " s"
         Next i
+        pgLast = Format$(SecsSince(pgStart), "0.0") & " s in all (" & t & ")"
+        If pgWhy <> "" Then pgLast = "stopped while " & pgWhy & " after " & pgLast
+        If pgUnfinished <> "" Then pgLast = pgLast & ". A run before it never ended: " & pgUnfinished
         Set ws = ThisWorkbook.Worksheets("Trial")
         ws.Range("B16").Value = title & " on " & DateText(Date) & " at " & Clock(Hour(Now) * 60 + Minute(Now)) & _
-                                ": " & Format$(SecsSince(pgStart), "0.0") & " s in all (" & t & ")"
+                                ": " & pgLast
         ThisWorkbook.Saved = True                    ' (the shared copy is not offered for saving with these times)
+        p = TracePath()
+        If p <> "" Then Kill p
     End If
     pgOn = False
     pgHeld = False
+    pgWhy = ""
+    pgUnfinished = ""
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
     Application.StatusBar = False
     On Error GoTo 0
 End Sub
@@ -533,7 +846,9 @@ Public Function ChosenFile(row As Long, what As String, title As String) As Stri
     p = FrontPath(row)
     If p = "" Then
         Tell "Choose " & what & " on the " & FRONT_SHEET & " sheet, then press the button again.", title
-    ElseIf Len(Dir$(p)) = 0 Then
+    ElseIf IsWeb(p) Then
+        Tell WebFile(p), title
+    ElseIf Not Exists(p) Then
         Tell NoFile(p), title
     Else
         ChosenFile = p
@@ -545,23 +860,55 @@ Public Sub Tell(ByVal said As String, ByVal title As String)
     ' something needs looking at.
     Dim look As Boolean
     look = (InStr(said, "Saved") = 0 Or InStr(said, "could not ") > 0 Or InStr(said, "with a password") > 0)
+    If pgLast <> "" Then                             ' (the run's times, cut short to fit: a message box holds 1,024)
+        said = said & vbLf & vbLf & "Last run: "
+        If Len(said) + Len(pgLast) > 1000 And Len(said) < 900 Then
+            said = said & Left$(pgLast, 960 - Len(said)) & "... (all on the Trial sheet)"
+        Else
+            said = said & pgLast
+        End If
+        pgLast = ""
+    End If
     MsgBox said, IIf(look, vbExclamation, vbInformation), title
 End Sub
 
 Public Sub Halted(ByVal title As String, ByVal why As String)
     ' A button's run stopped by an error nothing else caught. (`why` is handed over as the error is caught: RunDone's
     ' own On Error lines empty Err.)
+    Dim said As String
+    said = CouldNot("", why)
     RunDone title
-    Tell title & " stopped before it finished: " & CouldNot("", why), title
+    Tell title & " stopped before it finished: " & said, title
 End Sub
 
 Public Function CouldNot(ByVal what As String, ByVal why As String) As String
-    ' What could not be done, why, and what to do: 'The RSIDs could not be checked: disk full. Your own files...'
+    ' What could not be done, why, the step it was on, and what to do: 'The RSIDs could not be checked: Disk full. It
+    ' stopped while reading the trains. Your own files...' (Last run keeps the step too: RunDone.)
+    Dim todo As String, low As String
     why = Trim$(why)
     If why = "" Then why = "Excel gave no reason"
+    low = LCase$(why)
+    todo = "Close any other workbooks, then press the button again."
+    If InStr(low, "memory") > 0 Or InStr(low, "resources") > 0 Or InStr(low, "bad_alloc") > 0 Then
+        why = "Excel ran out of memory (" & why & ")"
+        todo = "Close Excel, open only this workbook and press the button again. If it stops again, use smaller " & _
+               "files: an XML of fewer days or a smaller area, or a CWN with fewer tabs."
+    ElseIf InStr(low, "activex") > 0 Then
+        why = "a part of Windows the macros use is missing or blocked on this PC (" & why & ")"
+        todo = "Press Run the trial on the Trial sheet and send its results on: they say which part."
+    End If
     If Right$(why, 1) <> "." Then why = why & "."
-    CouldNot = IIf(what = "", "", what & ": ") & why & vbLf & _
-               "Your own files are as they were. Close any other workbooks, then press the button again."
+    If pgOn And pgStep <> "" Then
+        pgWhy = pgStep
+        why = why & " It stopped while " & pgWhat & "."
+    End If
+    CouldNot = IIf(what = "", "", what & ": ") & why & vbLf & "Your own files are as they were. " & todo
+End Function
+
+Public Function WebFile(ByVal p As String) As String
+    ' A file chosen from SharePoint or OneDrive's web address, which VBA's file commands cannot read.
+    WebFile = Mid$(p, InStrRev(p, "/") + 1) & " is on SharePoint or OneDrive under a web address, which the macros " & _
+              "cannot open. Save a copy in a folder on this PC or a shared drive, then choose the copy."
 End Function
 
 Public Function NoFile(ByVal p As String) As String

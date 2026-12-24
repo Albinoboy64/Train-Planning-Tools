@@ -29,7 +29,7 @@ End Sub
 
 Public Function XmlLoad(path As String, problem As String) As Object
     ' The XML read into a document, or Nothing with `problem` saying why in the app's words.
-    Dim d As Object, size As Double, shown As String
+    Dim d As Object, size As Double, shown As String, near As String, loaded As Boolean
     shown = Mid$(path, InStrRev(path, Application.PathSeparator) + 1)
     problem = ""
     On Error Resume Next
@@ -46,8 +46,9 @@ Public Function XmlLoad(path As String, problem As String) As Object
         Exit Function
     End If
     If size > XML_MAX_BYTES_32 And Not Excel64() Then
-        problem = "'" & shown & "' is larger than 200 MB, the most this PC's 32-bit Excel can read, so it was " & _
-                  "not read. Use a PC with 64-bit Excel, or export a smaller XML (fewer days or a smaller area)."
+        problem = "'" & shown & "' is " & Format$(size / 1000000, "#,##0") & " MB, and this PC's 32-bit Excel " & _
+                  "can read one of up to " & Format$(XML_MAX_BYTES_32 / 1000000, "0") & " MB, so it was not read. " & _
+                  "Use a PC with 64-bit Excel, or export a smaller XML (fewer days or a smaller area)."
         Exit Function
     End If
     Set d = CreateObject("MSXML2.DOMDocument.6.0")
@@ -55,7 +56,10 @@ Public Function XmlLoad(path As String, problem As String) As Object
     d.validateOnParse = False
     d.resolveExternals = False
     d.setProperty "ProhibitDTD", True
-    If Not d.Load(path) Then
+    near = NearCopy(path)
+    loaded = d.Load(near)
+    DropLocal near
+    If Not loaded Then
         If d.parseError.errorCode = &H8007000E Or InStr(LCase$(d.parseError.reason), "memory") > 0 Or _
            InStr(LCase$(d.parseError.reason), "storage") > 0 Then
             problem = "Excel ran out of memory reading '" & shown & "', so it was not read. Close other " & _

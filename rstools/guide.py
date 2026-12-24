@@ -801,6 +801,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'who use it do not need that. Make it again after an update to get the latest macros.'),
             ('• The Check RSIDs button, on the same sheet, checks a VPT or an RSID list as Check every passenger '
              "train's RSID does (Timing Tools)."),
+            ("• On a slower laptop, or with 32-bit Excel: close other workbooks first. Excel's status bar shows the "
+             "step a run is on and how far it has got. A run that stops says which step it was on and what to do, "
+             "and the Trial sheet's Last run keeps the time each step took."),
         ]),
         ('Station working book', [
             ('Choose Create a station working book from an Attune XML (TRACS-RS layout) then the Attune XML (in the '

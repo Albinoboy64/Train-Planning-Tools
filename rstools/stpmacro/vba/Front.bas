@@ -98,7 +98,10 @@ End Sub
 
 Private Sub LoadData(dataPath As String)
     ' The app's lists, one tab-separated line each (kind, key, key, value...), into the hidden Data sheet.
+    ' Rows of one length go in together: a cell at a time took most of the time the workbook takes to make.
     Dim ws As Worksheet, f As Integer, line As String, parts As Variant, r As Long, c As Long
+    Dim held() As Variant, n As Long, i As Long, wide As Long, vals As Variant
+    ReDim held(0 To 1023)
     Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     ws.Name = DATA_SHEET
     If dataPath <> "" Then
@@ -108,15 +111,32 @@ Private Sub LoadData(dataPath As String)
             Do While Not EOF(f)
                 Line Input #f, line
                 If line <> "" Then
-                    r = r + 1
-                    parts = Split(line, vbTab)
-                    For c = 0 To UBound(parts)
-                        ws.Cells(r, c + 1).NumberFormat = "@"
-                        ws.Cells(r, c + 1).Value = parts(c)
-                    Next c
+                    If n > UBound(held) Then
+                        ReDim Preserve held(0 To 2 * n)
+                    End If
+                    held(n) = Split(line, vbTab)
+                    n = n + 1
                 End If
             Loop
             Close #f
+            Do While r < n
+                wide = UBound(held(r)) + 1
+                i = r
+                Do While i < n
+                    If UBound(held(i)) + 1 <> wide Then Exit Do
+                    i = i + 1
+                Loop
+                vals = Empty
+                ReDim vals(1 To i - r, 1 To wide)
+                For i = 1 To UBound(vals, 1)
+                    parts = held(r + i - 1)
+                    For c = 1 To wide
+                        vals(i, c) = parts(c - 1)
+                    Next c
+                Next i
+                PutBlock ws, r + 1, 1, vals, UBound(vals, 1), wide
+                r = r + UBound(vals, 1)
+            Loop
         End If
     End If
     ws.Visible = xlSheetHidden

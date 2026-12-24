@@ -25,7 +25,8 @@ Private dfCx As Variant                ' the changes of the tab being compared
 Private dfNCx As Long
 Private dfSheet As String, dfTitle As String, dfOldTitle As String
 Private dfLooseOn As Boolean, dfSingleOld As Boolean, dfSingleNew As Boolean
-Private dfMarks As String                ' what was marked, for DifferencesLastMarks
+Private dfMarks As Variant               ' what was marked, for DifferencesLastMarks (a line each, from 1)
+Private dfNMarks As Long
 Private dfChanges As String              ' what was found, for DifferencesLastChanges
 Private dfShowOldOn As Boolean, dfTabsOn As Boolean   ' the choices, read once a comparison
 Private dfReport As Workbook                            ' the change report while it is written
@@ -41,7 +42,9 @@ Public Sub CompareFiles()
     ' The front sheet's button: the CWN (row 7) against the CWN to compare with (row 8), and the platform workings
     ' (row 5) against theirs (row 6), each pair that has both files.
     Dim said As String, pairs As Variant, i As Long, newer As String, older As String
+    If Busy("Compare two CWNs or platform workings") Then Exit Sub
     On Error GoTo Stopped
+    Ready "Compare two CWNs or platform workings"
     pairs = Array(Array(7, 8), Array(5, 6))
     For i = 0 To 1
         newer = FrontPath(CLng(pairs(i)(0)))
@@ -70,15 +73,17 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     ' newer file, never over a file) with its change report. Returns what was done, or what went wrong.
     Dim wbOld As Workbook, wbNew As Workbook, mOld As Long, mNew As Long, saved As String, report As String
     Dim coverO As Long, coverN As Long, tabs As Long, colour As String, hintO As String, hintN As String
-    Dim stepAt As String, work As String, problem As String, isSaved As Boolean
+    Dim work As String, problem As String, isSaved As Boolean
     On Error GoTo Failed
-    stepAt = "checking the files"
+    DfSweep
     Set dfReport = Nothing
     DfMapReset
     dfNChg = 0
     dfChg = Empty
     ReDim dfChg(0 To 0)
-    dfMarks = ""
+    dfNMarks = 0
+    dfMarks = Empty
+    ReDim dfMarks(0 To 0)
     dfChanges = ""
     dfLocked = ""
     dfRecord = (outPath <> "")                       ' (the marks are listed only for packaging/macro_check_fn1.py)
@@ -111,8 +116,6 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     If CompareWith = "" Then CompareWith = OpenAlready(newPath)
     If CompareWith <> "" Then Exit Function
     Application.ScreenUpdating = False
-    stepAt = "reading the original file"
-    Progress "reading the original file"
     Set wbOld = OpenInput(oldPath, True)
     If DfIsComparison(wbOld) Then
         CloseQuietly wbOld
@@ -121,16 +124,16 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
                       "platform workings. Choose the file it was made from as the file to compare with."
         Exit Function
     End If
-    mOld = DfReadModel(wbOld, hintO)
-    stepAt = "reading the updated file"
-    Progress "reading the updated file"
+    mOld = DfReadModel(wbOld, hintO, "the original file")
+    Progress "copying the updated file"
     ' The copy is marked, never the planner's file: the updated file is copied to a working file of its own and the
     ' copy opened (LibreOffice does not change a file opened read-only).
     work = DfWorkPath(newPath, saved)
     DfCopyTo newPath, work
     Set wbNew = OpenInput(work, False)
+    Progress "reading the updated file"
     DfFormulasToValues wbNew
-    mNew = DfReadModel(wbNew, hintN)
+    mNew = DfReadModel(wbNew, hintN, "the updated file")
     If DfCount(mOld) = 0 Or DfCount(mNew) = 0 Then
         If DfCount(mOld) = 0 Then problem = FileNameOf(oldPath) Else problem = FileNameOf(newPath)
         CompareWith = "No CWN or platform workings location tabs (with an ID / TIME heading row) were found in " & _
@@ -141,7 +144,6 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
         Application.ScreenUpdating = True
         Exit Function
     End If
-    stepAt = "comparing"
     Progress "comparing"
     coverO = DfCoverage(mOld, hintO, oldPath)
     coverN = DfCoverage(mNew, hintN, newPath)
@@ -150,21 +152,17 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     DfCompareModels mOld, mNew, True, coverO, coverN
     If dfRecord Then DfListChanges                 ' (the list is only for packaging/macro_check_fn1.py)
     colour = "FFFF00"
-    stepAt = "marking the copy"
     Progress "marking the copy"
     tabs = DfMarkChanges(wbNew, wbOld, mNew, mOld, colour)
-    stepAt = "saving the copy"
-    Progress "saving the copy"
-    SaveNew wbNew, saved
-    isSaved = True
-    wbNew.Close False
+    SaveNew wbNew, saved                             ' (saved and closed)
     Set wbNew = Nothing
+    isSaved = True
     DfDropWork work
     wbOld.Close False
     Set wbOld = Nothing
-    stepAt = "writing the change report"
     Progress "writing the change report"
     DfWriteReport report, newPath, oldPath, saved, colour
+    DfForget
     Application.ScreenUpdating = True
     CompareWith = Plural(dfNChg, "change") & " found on " & Plural(tabs, "tab") & "." & vbLf & "Saved: " & saved
     If report <> "" Then CompareWith = CompareWith & vbLf & "Report: " & report
@@ -181,17 +179,54 @@ Tidy:
     Application.DisplayAlerts = True
     CloseQuietly dfReport
     Set dfReport = Nothing
-    If Not wbNew Is Nothing Then wbNew.Close False
-    If Not wbOld Is Nothing Then wbOld.Close False
+    CloseQuietly wbNew                               ' (either may be closed already)
+    CloseQuietly wbOld
     DfDropWork work                                  ' (no half-marked copy left behind; never the planner's file)
     Err.Clear
     On Error GoTo 0
     If isSaved Then
         CompareWith = "Saved: " & saved & vbLf & CouldNot("The change report could not be written", problem)
     Else
-        CompareWith = CouldNot("The files could not be compared (stopped while " & stepAt & ")", problem)
+        CompareWith = CouldNot("The files could not be compared", problem)
     End If
+    DfForget
 End Function
+
+Private Sub DfForget()
+    ' What was read and found let go of: 32-bit Excel has 2 GB for everything, the next pair of files included.
+    DfMapReset
+    dfChg = Empty
+    dfCx = Empty
+    ReDim dfChg(0 To 0)
+    ReDim dfCx(0 To 0)
+End Sub
+
+Private Sub DfSweep()
+    ' Working folders a run left behind when Excel was closed or ended in the middle of it: the macro's own copy in
+    ' each is deleted, then the folder. One another Excel is using stays: Windows refuses to delete an open file.
+    Dim root As String, sep As String, nm As String, found() As String, n As Long, i As Long
+    On Error Resume Next
+    sep = Application.PathSeparator
+    root = Environ$("TEMP")
+    If root = "" Then Exit Sub
+    If Right$(root, 1) <> sep Then root = root & sep
+    ReDim found(0 To 99)
+    nm = Dir(root & DF_WORK & "*", vbDirectory)
+    Do While nm <> "" And n < 100
+        If Left$(nm, Len(DF_WORK)) = DF_WORK Then
+            found(n) = nm
+            n = n + 1
+        End If
+        nm = Dir
+    Loop
+    For i = 0 To n - 1
+        nm = Dir(root & found(i) & sep & "copy.*")
+        If nm <> "" Then Kill root & found(i) & sep & nm
+        RmDir root & found(i)                        ' (only when empty)
+    Next i
+    Err.Clear
+    On Error GoTo 0
+End Sub
 
 Private Function DfIsComparison(wb As Workbook) As Boolean
     ' A book the app's comparison wrote: it keeps its clean copy on a '_CWNCompare...' sheet (cwn_compare/meta.py),
@@ -268,7 +303,7 @@ Private Sub DfFormulasToValues(wb As Workbook)
     ' Formulas in the copy replaced by what they show, as the app writes values only (openpyxl data_only): a
     ' marked time cell would otherwise break a formula that reads it. Cell by cell, so text that looks like a
     ' formula or a number stays text.
-    Dim ws As Worksheet, found As Range, cl As Range, v As Variant
+    Dim ws As Worksheet, found As Range, cl As Range, v As Variant, n As Long
     For Each ws In wb.Worksheets
         Set found = Nothing
         On Error Resume Next
@@ -276,6 +311,8 @@ Private Sub DfFormulasToValues(wb As Workbook)
         Err.Clear
         If Not found Is Nothing Then
             For Each cl In found.Cells
+                n = n + 1
+                Tick n, 0
                 v = cl.Value
                 If VarType(v) = vbString Then cl.NumberFormat = "@"
                 cl.Value = v
@@ -294,20 +331,33 @@ End Function
 
 Public Function DifferencesLastMarks() As String
     ' What the last comparison marked on its copy, a line each: kind, tab, row, column, text.
-    DifferencesLastMarks = dfMarks
+    DifferencesLastMarks = DfLines(dfMarks, dfNMarks)
+End Function
+
+Private Function DfLines(list As Variant, ByVal n As Long) As String
+    ' list(1 To n), a line each. (Adding each to one long text instead copies the whole text every time.)
+    Dim out() As String, i As Long
+    If n = 0 Then Exit Function
+    ReDim out(0 To n)
+    For i = 1 To n
+        out(i - 1) = list(i)
+    Next i
+    DfLines = Join(out, vbLf)                           ' (the empty last one ends the last line)
 End Function
 
 Private Sub DfListChanges()
-    Dim i As Long, c As Variant, out As String, t As String
+    Dim i As Long, c As Variant, out As Variant, n As Long, t As String
+    out = Empty
+    ReDim out(0 To 0)
     For i = 1 To dfNChg
         c = dfChg(i)
         If c(DC_SORT) < 0 Then t = "" Else t = CStr(c(DC_SORT))
-        out = out & c(DC_CAT) & vbTab & c(DC_TITLE) & vbTab & c(DC_BKEY) & vbTab & c(DC_TRAIN) & vbTab & _
+        DfPush out, n, c(DC_CAT) & vbTab & c(DC_TITLE) & vbTab & c(DC_BKEY) & vbTab & c(DC_TRAIN) & vbTab & _
               c(DC_FIELD) & vbTab & c(DC_TARGET) & vbTab & c(DC_TKEY) & vbTab & c(DC_OLD) & vbTab & c(DC_NEW) & _
               vbTab & c(DC_DESC) & vbTab & c(DC_NOTE) & vbTab & c(DC_KIND) & vbTab & t & vbTab & _
-              IIf(c(DC_HIDE), "1", "0") & vbLf
+              IIf(c(DC_HIDE), "1", "0")
     Next i
-    dfChanges = out
+    dfChanges = DfLines(out, n)
 End Sub
 
 Private Function DfShowOld(ByVal cat As String) As Boolean
@@ -1197,12 +1247,12 @@ End Sub
 
 Private Function DfAllIds(ByVal m As Long) As Long
     ' Every headcode in a model, outbound and inbound (CWNModel.all_train_ids).
-    Dim d As Long, k As Variant, sh As Variant, i As Long, j As Long, blocks As Variant, ids As Variant
+    Dim d As Long, k As Variant, at As Long, i As Long, j As Long, blocks As Variant, ids As Variant
     d = DfMapNew()
     For Each k In DfKeys(m)
-        sh = DfGet(m, CStr(k))
-        blocks = sh(DT_BLOCKS)
-        For i = 1 To sh(DT_NB)
+        at = DfNum(m, CStr(k))
+        blocks = dfTab(at)(DT_BLOCKS)
+        For i = 1 To dfTab(at)(DT_NB)
             If blocks(i)(DB_BASE) <> "" Then DfPut d, CStr(blocks(i)(DB_BASE)), True
             ids = blocks(i)(DB_INIDS)
             For j = 1 To blocks(i)(DB_NIN)
@@ -1214,12 +1264,13 @@ Private Function DfAllIds(ByVal m As Long) As Long
 End Function
 
 Private Function DfIdsAt(ByVal m As Long, ByVal sk As String) As Long
-    Dim d As Long, sh As Variant, i As Long, blocks As Variant
+    ' The headcodes of a model's tab (none when it has no such tab).
+    Dim d As Long, at As Long, i As Long, blocks As Variant
     d = DfMapNew()
     If DfHas(m, sk) Then
-        sh = DfGet(m, sk)
-        blocks = sh(DT_BLOCKS)
-        For i = 1 To sh(DT_NB)
+        at = DfNum(m, sk)
+        blocks = dfTab(at)(DT_BLOCKS)
+        For i = 1 To dfTab(at)(DT_NB)
             If blocks(i)(DB_BASE) <> "" Then DfPut d, CStr(blocks(i)(DB_BASE)), True
         Next i
     End If
@@ -1227,12 +1278,11 @@ Private Function DfIdsAt(ByVal m As Long, ByVal sk As String) As Long
 End Function
 
 Private Function DfNoDayCodes(ByVal m As Long) As Boolean
-    Dim k As Variant, sh As Variant, i As Long, blocks As Variant
+    Dim k As Variant, at As Long, i As Long
     For Each k In DfKeys(m)
-        sh = DfGet(m, CStr(k))
-        blocks = sh(DT_BLOCKS)
-        For i = 1 To sh(DT_NB)
-            If DfStr(CLng(blocks(i)(DB_MAIN)), "days") <> "" Then Exit Function
+        at = DfNum(m, CStr(k))
+        For i = 1 To dfTab(at)(DT_NB)
+            If DfStr(CLng(dfTab(at)(DT_BLOCKS)(i)(DB_MAIN)), "days") <> "" Then Exit Function
         Next i
     Next k
     DfNoDayCodes = True
@@ -1253,13 +1303,13 @@ Private Function DfTabPairs(ByVal mOld As Long, ByVal mNew As Long) As Long
     spare = DfMapNew()
     out = DfMapNew()
     For Each k In DfKeys(mOld)
-        d = DfSheetDay(DfGet(mOld, CStr(k)))
+        d = DfSheetDay(dfTab(DfNum(mOld, CStr(k))))
         If Not DfHas(mNew, CStr(k)) And d >= 0 Then
             If Not DfHas(spare, CStr(d)) Then DfPut spare, CStr(d), CStr(k)
         End If
     Next k
     For Each k In DfKeys(mNew)
-        d = DfSheetDay(DfGet(mNew, CStr(k)))
+        d = DfSheetDay(dfTab(DfNum(mNew, CStr(k))))
         If Not DfHas(mOld, CStr(k)) And d >= 0 Then
             If DfHas(spare, CStr(d)) Then
                 DfPut out, CStr(k), DfStr(spare, CStr(d))
@@ -1293,11 +1343,11 @@ End Function
 Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose As Boolean, ByVal coverO As Long, _
                             ByVal coverN As Long)
     Dim oldIds As Long, newIds As Long, tabAlias As Long, inAlias As Long, keys() As String, nk As Long, k As Variant
-    Dim i As Long, sk As String, ok As String, so As Variant, sn As Variant, hasO As Boolean, hasN As Boolean
+    Dim i As Long, sk As String, ok As String, so As Long, sn As Long, hasO As Boolean, hasN As Boolean
     Dim ob As Variant, nb As Variant, no As Long, nn As Long, pairs As Variant, np As Long, removed As Variant
     Dim nr As Long, added As Variant, na As Long, pairMap As Long, p As Long, start As Long, allDays As Boolean
     Dim j As Long, o As Variant, n As Variant, anchor As String, cat As String, desc As String, c As Variant
-    Dim seen As Long, dk As String, lst As Variant
+    Dim seen As Long, dk As String, lst As Variant, idsNew As Long, idsOld As Long, slots As Long, maps As Long, there() As Long
     oldIds = DfAllIds(mOld)
     newIds = DfAllIds(mNew)
     dfSingleOld = DfNoDayCodes(mOld)
@@ -1321,6 +1371,8 @@ Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose 
     Next k
     For i = 0 To nk - 1
         sk = keys(i)
+        Tick i + 1, nk
+        DfMapMark slots, maps                            ' (this tab's own maps let go of at its end)
         If DfHas(tabAlias, sk) Then ok = DfStr(tabAlias, sk) Else ok = sk
         hasO = DfHas(mOld, ok)
         hasN = DfHas(mNew, sk)
@@ -1330,17 +1382,17 @@ Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose 
         nb = Array(0)
         dfOldTitle = ""
         If hasO Then
-            so = DfGet(mOld, ok)
-            ob = so(DT_BLOCKS)
-            no = so(DT_NB)
-            dfOldTitle = so(DT_TITLE)
-            dfTitle = so(DT_TITLE)
+            so = DfNum(mOld, ok)
+            ob = dfTab(so)(DT_BLOCKS)
+            no = dfTab(so)(DT_NB)
+            dfOldTitle = dfTab(so)(DT_TITLE)
+            dfTitle = dfOldTitle
         End If
         If hasN Then
-            sn = DfGet(mNew, sk)
-            nb = sn(DT_BLOCKS)
-            nn = sn(DT_NB)
-            dfTitle = sn(DT_TITLE)
+            sn = DfNum(mNew, sk)
+            nb = dfTab(sn)(DT_BLOCKS)
+            nn = dfTab(sn)(DT_NB)
+            dfTitle = dfTab(sn)(DT_TITLE)
         End If
         dfSheet = sk
         dfNCx = 0
@@ -1353,6 +1405,7 @@ Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose 
         Next p
         For p = 1 To np
             start = dfNCx
+            Tick i + 1, nk
             DfComparePair ob(pairs(p)(0)), nb(pairs(p)(1)), CStr(pairs(p)(2))
             If dfNCx > start Then
                 allDays = True
@@ -1368,19 +1421,27 @@ Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose 
                 End If
             End If
         Next p
-        For p = 1 To nr
-            o = ob(removed(p))
-            anchor = "__TOP__"
-            For j = o(DB_ORDER) To 1 Step -1             ' the train before it that is still there
-                If DfHas(pairMap, CStr(ob(j)(DB_KEY))) Then
-                    lst = DfGet(pairMap, CStr(ob(j)(DB_KEY)))
-                    anchor = lst(1)
-                    Exit For
-                End If
+        idsNew = 0
+        idsOld = 0
+        If nr > 0 Then                                   ' each train's nearest one up to it that is still there
+            ReDim there(0 To no)
+            there(0) = 0
+            For j = 1 To no
+                there(j) = there(j - 1)
+                If DfHas(pairMap, CStr(ob(j)(DB_KEY))) Then there(j) = j
             Next j
+        End If
+        For p = 1 To nr
+            If idsNew = 0 Then idsNew = DfIdsAt(mNew, sk)
+            o = ob(removed(p))
+            anchor = "__TOP__"                           ' or the train before it that is still there
+            If there(o(DB_ORDER)) > 0 Then
+                lst = DfGet(pairMap, CStr(ob(there(o(DB_ORDER)))(DB_KEY)))
+                anchor = lst(1)
+            End If
             cat = ""
             If o(DB_BASE) <> "" Then
-                If DfHas(DfIdsAt(mNew, sk), CStr(o(DB_BASE))) And DfVariantDays(o) <> 0 Then
+                If DfHas(idsNew, CStr(o(DB_BASE))) And DfVariantDays(o) <> 0 Then
                     cat = "DAYS"
                     desc = "No longer runs on " & DfDayNames(DfDaysWithin(o, coverO)) & " (" & DfInfo(o) & ")"
                 ElseIf Not DfHas(newIds, CStr(o(DB_BASE))) Then
@@ -1397,9 +1458,10 @@ Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose 
         Next p
         For p = 1 To na
             n = nb(added(p))
+            If idsOld = 0 Then idsOld = DfIdsAt(mOld, ok)
             cat = ""
             If n(DB_BASE) <> "" Then
-                If DfHas(DfIdsAt(mOld, ok), CStr(n(DB_BASE))) And DfVariantDays(n) <> 0 Then
+                If DfHas(idsOld, CStr(n(DB_BASE))) And DfVariantDays(n) <> 0 Then
                     cat = "DAYS"
                     desc = "Now also runs on " & DfDayNames(DfDaysWithin(n, coverN)) & " (" & DfInfo(n) & ")"
                 ElseIf Not DfHas(oldIds, CStr(n(DB_BASE))) Then
@@ -1414,8 +1476,8 @@ Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose 
             DfAdd cat, n, "", "block", "", "added", desc, "", "", "add_block"
         Next p
         If hasO And hasN Then
-            DfCompareForms so, sn, pairMap
-            DfCompareFooter so, sn
+            DfCompareForms dfTab(so), dfTab(sn), pairMap
+            DfCompareFooter dfTab(so), dfTab(sn)
         End If
         seen = DfMapNew()                                ' the same difference reported once (compare._dedupe)
         For j = 1 To dfNCx
@@ -1427,7 +1489,10 @@ Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose 
                 DfPush dfChg, dfNChg, c
             End If
         Next j
+        DfMapRelease slots, maps
     Next i
+    dfCx = Empty
+    ReDim dfCx(0 To 0)
     DfSortChanges
 End Sub
 
@@ -1440,17 +1505,23 @@ End Function
 
 Private Sub DfSortChanges()
     ' By tab, then time (a stable sort), as the app lists them.
-    Dim i As Long, j As Long, t As Variant, kt As String
-    For i = 2 To dfNChg
-        t = dfChg(i)
-        kt = DfSortKey(t)
-        j = i - 1
-        Do While j >= 1
-            If StrComp(DfSortKey(dfChg(j)), kt, vbBinaryCompare) <= 0 Then Exit Do
-            dfChg(j + 1) = dfChg(j)
-            j = j - 1
-        Loop
-        dfChg(j + 1) = t
+    Dim i As Long, keys() As String, idx() As Long, sorted As Variant
+    If dfNChg < 2 Then Exit Sub
+    ReDim keys(0 To dfNChg - 1)
+    ReDim idx(0 To dfNChg - 1)
+    For i = 1 To dfNChg
+        keys(i - 1) = DfSortKey(dfChg(i))
+    Next i
+    SortKeys keys, idx, dfNChg
+    sorted = Empty
+    ReDim sorted(0 To dfNChg)
+    For i = 1 To dfNChg
+        sorted(i) = dfChg(idx(i - 1) + 1)
+        dfChg(idx(i - 1) + 1) = Empty                ' (never two of the whole list)
+    Next i
+    For i = 1 To dfNChg
+        dfChg(i) = sorted(i)
+        sorted(i) = Empty
     Next i
 End Sub
 
@@ -1461,7 +1532,7 @@ End Sub
 Private Sub DfMark(ByVal kind As String, ByVal tabName As String, ByVal r As Long, ByVal c As Long, _
                    ByVal text As String)
     If Not dfRecord Then Exit Sub
-    dfMarks = dfMarks & kind & vbTab & tabName & vbTab & r & vbTab & c & vbTab & Replace(text, vbLf, "\n") & vbLf
+    DfPush dfMarks, dfNMarks, kind & vbTab & tabName & vbTab & r & vbTab & c & vbTab & Replace(text, vbLf, "\n")
 End Sub
 
 Private Function DfResolveRow(c As Variant, blk As Variant) As Long
@@ -1517,25 +1588,28 @@ Private Function DfMarkChanges(wbNew As Workbook, wbOld As Workbook, ByVal mNew 
                                ByVal colour As String) As Long
     ' Every change marked on the copy; returns how many tabs have changes. A tab protected with a password is left
     ' as it is and named in dfLocked.
-    Dim k As Variant, sh As Variant, isWorkings As Boolean, ws As Worksheet, oldMax As Long
+    Dim k As Variant, at As Long, isWorkings As Boolean, ws As Worksheet, oldMax As Long
+    Dim slots As Long, maps As Long
     oldMax = DfMapNew()                                 ' each earlier tab's last column, by its title (DfPutBack)
     For Each k In DfKeys(mOld)
-        sh = DfGet(mOld, CStr(k))
-        DfPut oldMax, CStr(sh(DT_TITLE)), CLng(sh(DT_MAX))
+        at = DfNum(mOld, CStr(k))
+        DfPut oldMax, CStr(dfTab(at)(DT_TITLE)), CLng(dfTab(at)(DT_MAX))
     Next k
     For Each k In DfKeys(mNew)
-        sh = DfGet(mNew, CStr(k))
-        Set ws = wbNew.Worksheets(CStr(sh(DT_TITLE)))
+        at = DfNum(mNew, CStr(k))
+        DfMapMark slots, maps
+        Set ws = wbNew.Worksheets(CStr(dfTab(at)(DT_TITLE)))
         Progress "marking the copy: " & ws.Name
         If Not Writable(ws) Then
             If DfTabChanged(CStr(k)) Then
                 If dfLocked <> "" Then dfLocked = dfLocked & ", "
                 dfLocked = dfLocked & ws.Name
             End If
-        ElseIf DfMarkTab(ws, wbOld, sh, CStr(k), colour, oldMax) Then
+        ElseIf DfMarkTab(ws, wbOld, dfTab(at), CStr(k), colour, oldMax) Then
             DfMarkChanges = DfMarkChanges + 1
         End If
-        If DfSheetDay(sh) >= 0 Then isWorkings = True
+        If DfSheetDay(dfTab(at)) >= 0 Then isWorkings = True
+        DfMapRelease slots, maps
     Next k
     If isWorkings Then DfCoverColour wbNew, mNew, colour
 End Function
@@ -1570,16 +1644,20 @@ End Function
 Private Sub DfCoverColour(wb As Workbook, ByVal m As Long, ByVal colour As String)
     ' Platform workings: the cover's 'UPDATES HIGHLIGHTED IN <colour>' line names this round's colour.
     Dim ws As Worksheet, r As Long, c As Long, v As Variant, t As String, isTab As Boolean, k As Variant
+    Dim titles As Long, grid As Variant, last As Long
+    titles = DfMapNew()
+    For Each k In DfKeys(m)
+        DfPut titles, CStr(dfTab(DfNum(m, CStr(k)))(DT_TITLE)), True
+    Next k
     For Each ws In wb.Worksheets
-        isTab = False
-        For Each k In DfKeys(m)
-            If DfGet(m, CStr(k))(DT_TITLE) = ws.Name Then isTab = True
-        Next k
+        isTab = DfHas(titles, ws.Name)
         If Not isTab Then isTab = Not Writable(ws)          ' (a cover protected with a password: left as it is)
         If Not isTab Then
+            last = DfLastColOf(ws)
+            ReadGrid ws, 40, last, grid
             For r = 1 To 40
-                For c = 1 To DfLastColOf(ws)
-                    v = ws.Cells(r, c).Value
+                For c = 1 To last
+                    v = grid(r, c)
                     If VarType(v) = vbString Then
                         t = LCase$(LTrim$(v))
                         If Left$(t, 22) = "updates highlighted in" Then
@@ -1609,20 +1687,19 @@ End Sub
 
 Private Function DfAnchorRow(c As Variant, sh As Variant, ByVal blocks As Long) As Long
     ' Where a taken-out train is put back: after the train before it that is still there (writer._anchor_row).
-    Dim i As Long, st As Long, all As Variant
+    Dim i As Long, st As Long
     If c(DC_ANCHOR) = "__TOP__" Then
         DfAnchorRow = sh(DT_HEAD)
         Exit Function
     End If
-    all = sh(DT_BLOCKS)
     If DfHas(blocks, CStr(c(DC_ANCHOR))) Then
-        DfAnchorRow = all(DfNum(blocks, CStr(c(DC_ANCHOR))))(DB_END)
+        DfAnchorRow = sh(DT_BLOCKS)(DfNum(blocks, CStr(c(DC_ANCHOR))))(DB_END)
         Exit Function
     End If
     DfAnchorRow = sh(DT_HEAD)
     For i = 1 To sh(DT_NB)
-        st = all(i)(DB_SORT)
-        If c(DC_SORT) < 0 Or (st >= 0 And st <= c(DC_SORT)) Then DfAnchorRow = all(i)(DB_END)
+        st = sh(DT_BLOCKS)(i)(DB_SORT)
+        If c(DC_SORT) < 0 Or (st >= 0 And st <= c(DC_SORT)) Then DfAnchorRow = sh(DT_BLOCKS)(i)(DB_END)
     Next i
 End Function
 
@@ -1632,7 +1709,7 @@ Private Function DfMarkTab(ws As Worksheet, wbOld As Workbook, sh As Variant, By
     Dim cells As Long, olds As Long, curs As Long, seen As Long, rowFill As Long, notes As Long, inserts As Long
     Dim blocks As Long, i As Long, c As Variant, blk As Variant, r As Long, col As Long, key As String
     Dim showIt As Boolean, any1 As Boolean, cols As Long, f As Variant, after As Long, tmpl As Long, all As Variant
-    Dim oldText As String, k As Variant, mc As Long, n As String
+    Dim oldText As String, k As Variant, mc As Long, n As String, vals As Variant
     cols = sh(DT_COLS)
     mc = sh(DT_MAX)
     all = sh(DT_BLOCKS)
@@ -1648,8 +1725,9 @@ Private Function DfMarkTab(ws As Worksheet, wbOld As Workbook, sh As Variant, By
     inserts = DfMapNew()                                ' after row -> Array(old title, rows, template row)...
     notes = DfMapNew()                                  ' row -> notes joined by '; '
     For i = 1 To dfNChg
-        c = dfChg(i)
-        If c(DC_SHEET) = sk Then
+        If dfChg(i)(DC_SHEET) = sk Then
+            c = dfChg(i)
+            Tick i, dfNChg
             showIt = DfShowOld(CStr(c(DC_CAT))) And Not c(DC_HIDE)
             If c(DC_KIND) = "remove_block" Then
                 If (c(DC_CAT) = "CANCELLED" Or showIt) And Not IsEmpty(c(DC_ROWS)) Then
@@ -1729,11 +1807,22 @@ Private Function DfMarkTab(ws As Worksheet, wbOld As Workbook, sh As Variant, By
     DfMarkTab = True
     DfWriteCells ws, cells, olds, curs
     For Each k In DfKeys(rowFill)                       ' new trains and rows: their text filled
-        For col = 1 To mc
-            If DfText(ws.Cells(CLng(k), col).Value) <> "" Then
-                ws.Cells(CLng(k), col).Interior.Color = HexColour(DfStr(rowFill, CStr(k)))
+        r = CLng(k)
+        Tick r, 0
+        vals = ws.Range(ws.Cells(r, 1), ws.Cells(r, mc + 1)).Value
+        col = 1
+        Do While col <= mc
+            If DfText(vals(1, col)) <> "" Then
+                after = col                              ' (cells side by side filled together)
+                Do While after < mc
+                    If DfText(vals(1, after + 1)) = "" Then Exit Do
+                    after = after + 1
+                Loop
+                ws.Range(ws.Cells(r, col), ws.Cells(r, after)).Interior.Color = HexColour(DfStr(rowFill, CStr(k)))
+                col = after
             End If
-        Next col
+            col = col + 1
+        Loop
     Next k
     If DfCount(notes) > 0 Then DfWriteNotes ws, sh, notes, colour
     DfPutBack ws, wbOld, sh, inserts, colour, oldMax
@@ -1755,6 +1844,7 @@ Private Sub DfWriteCells(ws As Worksheet, ByVal cells As Long, ByVal olds As Lon
         r = CLng(Left$(k, p - 1))
         c = CLng(Mid$(k, p + 1))
         Set rng = ws.Cells(r, c)
+        Tick r, 0
         rng.Interior.Color = HexColour(DfStr(cells, CStr(k)))
         If DfHas(olds, CStr(k)) Then
             list = DfGet(olds, CStr(k))
@@ -1787,7 +1877,7 @@ Private Function DfNotesCol(ws As Worksheet, sh As Variant) As Long
     ' is stepped over), or the one an earlier comparison's change notes are in.
     Dim v As Variant, i As Long, head As Long, last As Long, most As Long, taken As Boolean
     head = sh(DT_HEAD)
-    last = LastRow(ws)
+    last = LastTextRow(ws)
     If last <= head Then last = head + 1                 ' (two cells at least, so the values come as a list)
     most = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
     DfNotesCol = sh(DT_MAX) + 1
@@ -1844,48 +1934,50 @@ End Function
 Private Sub DfPutBack(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal inserts As Long, _
                       ByVal colour As String, ByVal oldMaxes As Long)
     ' Cancelled trains and taken-out rows put back struck through, after the row each follows (writer._rebuild).
-    Dim afters() As Long, n As Long, k As Variant, i As Long, j As Long, t As Long, list As Variant, total As Long
-    Dim src As Worksheet, rows As Variant, q As Long, at As Long, c As Long, mc As Long, v As Variant, tmpl As Long
-    Dim oldMax As Long, finalAt As Long, lines As Variant, parts As Variant, tabMarks As String
-    If DfCount(inserts) = 0 Then Exit Sub
-    ReDim afters(0 To DfCount(inserts) - 1)
+    Dim keys() As String, idx() As Long, afters() As Long, n As Long, k As Variant, i As Long, j As Long
+    Dim totals() As Long, below As Long, list As Variant, total As Long, src As Worksheet, rows As Variant
+    Dim q As Long, at As Long, mc As Long, tmpl As Long, oldMax As Long, finalAt As Long
+    Dim parts As Variant, done As Long
+    n = DfCount(inserts)
+    If n = 0 Then Exit Sub
+    ReDim keys(0 To n - 1)
+    ReDim idx(0 To n - 1)
+    ReDim afters(0 To n - 1)
+    ReDim totals(0 To n - 1)
+    i = 0
     For Each k In DfKeys(inserts)
-        afters(n) = CLng(k)
-        n = n + 1
+        keys(i) = NumKey(CLng(k))
+        i = i + 1
     Next k
-    For i = 1 To n - 1                                   ' bottom first, so the rows above keep their numbers
-        t = afters(i)
-        j = i - 1
-        Do While j >= 0
-            If afters(j) >= t Then Exit Do
-            afters(j + 1) = afters(j)
-            j = j - 1
-        Loop
-        afters(j + 1) = t
+    SortKeys keys, idx, n
+    For i = 0 To n - 1                                   ' bottom first, so the rows above keep their numbers
+        afters(i) = CLng(CDbl(keys(idx(n - 1 - i))) - 2147483648#)
+        list = DfGet(inserts, CStr(afters(i)))
+        For j = 1 To UBound(list)
+            totals(i) = totals(i) + UBound(list(j)(1)) + 1
+        Next j
+        below = below + totals(i)
     Next i
-    ' the marks already made on this tab move down with their rows
-    lines = Split(dfMarks, vbLf)
-    dfMarks = ""
-    For i = 0 To UBound(lines)
-        If lines(i) <> "" Then
-            parts = Split(lines(i), vbTab)
-            If parts(1) = ws.Name And (parts(0) = "struck" Or parts(0) = "note") Then
+    If dfRecord Then
+        ' the marks already made on this tab move down with their rows
+        For i = dfNMarks To 1 Step -1                    ' (the newest are this tab's)
+            parts = Split(dfMarks(i), vbTab)
+            If parts(1) <> ws.Name Then Exit For
+            If parts(0) = "struck" Or parts(0) = "note" Then
                 parts(2) = CStr(DfShifted(inserts, CLng(parts(2))))
+                dfMarks(i) = Join(parts, vbTab)
             End If
-            dfMarks = dfMarks & Join(parts, vbTab) & vbLf
-        End If
-    Next i
+        Next i
+    End If
     mc = DfLastColOf(ws)
     If mc < sh(DT_MAX) + 1 Then mc = sh(DT_MAX) + 1
     For i = 0 To n - 1
         list = DfGet(inserts, CStr(afters(i)))
-        total = 0
-        For j = 1 To UBound(list)
-            total = total + UBound(list(j)(1)) + 1
-        Next j
+        total = totals(i)
+        below = below - total                            ' (the rows still to be put back above this place)
         ws.Rows((afters(i) + 1) & ":" & (afters(i) + total)).Insert
         at = afters(i) + 1
-        finalAt = DfShifted(inserts, afters(i)) + 1
+        finalAt = at + below
         For j = 1 To UBound(list)
             Set src = wbOld.Worksheets(CStr(list(j)(0)))
             oldMax = mc                                  ' (the earlier tab's last column, as read already)
@@ -1893,53 +1985,100 @@ Private Sub DfPutBack(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal i
             tmpl = list(j)(2)
             If tmpl > afters(i) Then tmpl = tmpl + total
             rows = list(j)(1)
+            On Error Resume Next                         ' the look of the row they sit among, for all of them at once
+            ws.Rows(tmpl).Copy
+            ws.Rows(at & ":" & (at + UBound(rows))).PasteSpecial -4122     ' xlPasteFormats
+            Application.CutCopyMode = False
+            On Error GoTo 0
             For q = 0 To UBound(rows)
-                On Error Resume Next
-                ws.Rows(tmpl).Copy
-                ws.Rows(at).PasteSpecial -4122               ' xlPasteFormats: the look of the row it sits among
-                Application.CutCopyMode = False
-                On Error GoTo 0
-                For c = 1 To mc
-                    v = Empty
-                    If c <= oldMax Then v = src.Cells(rows(q), c).Value
-                    If DfText(v) = "" Then
-                        ws.Cells(at, c).Value = Empty
-                        On Error Resume Next                 ' no fill on an empty cell
-                        ws.Cells(at, c).Interior.ColorIndex = -4142  ' (xlNone)
-                        If ws.Cells(at, c).Interior.Color = HexColour(colour) Then
-                            ws.Cells(at, c).ClearFormats     ' (LibreOffice ignores xlNone)
-                        End If
-                        On Error GoTo 0
-                    Else
-                        If VarType(v) = vbString Then
-                            ws.Cells(at, c).NumberFormat = "@"
-                            v = SafeText(CStr(v))
-                        Else
-                            ws.Cells(at, c).NumberFormat = src.Cells(rows(q), c).NumberFormat
-                        End If
-                        ws.Cells(at, c).Value = v
-                        On Error Resume Next
-                        ws.Cells(at, c).Font.Strikethrough = True
-                        On Error GoTo 0
-                        ws.Cells(at, c).Interior.Color = HexColour(colour)
-                        If dfRecord Then tabMarks = tabMarks & "strike" & vbTab & ws.Name & vbTab & finalAt & vbTab & c & vbTab & _
-                                   Replace(DfMarkText(src.Cells(rows(q), c)), vbLf, "\n") & vbLf
-                    End If
-                Next c
-                ws.Rows(at).Hidden = False
+                done = done + 1
+                Tick done, 0
+                DfPutRow ws, at, src, CLng(rows(q)), mc, oldMax, colour, finalAt
                 at = at + 1
                 finalAt = finalAt + 1
             Next q
         Next j
     Next i
-    dfMarks = dfMarks & tabMarks
+End Sub
+
+Private Sub DfPutRow(ws As Worksheet, ByVal at As Long, src As Worksheet, ByVal r As Long, ByVal mc As Long, _
+                     ByVal oldMax As Long, ByVal colour As String, ByVal finalAt As Long)
+    ' One of the earlier file's rows written at row `at`, struck through and filled; cells side by side of the same
+    ' kind (empty, text, or a number with its own format) together.
+    Dim vals As Variant, kind() As String, c As Long, z As Long, x As Long, rng As Range, part As Variant
+    Dim s As String, was As Variant
+    vals = src.Range(src.Cells(r, 1), src.Cells(r, mc + 1)).Value
+    ReDim kind(1 To mc + 1)
+    For c = 1 To mc
+        If c > oldMax Then
+            kind(c) = "empty"
+        ElseIf DfText(vals(1, c)) = "" Then
+            kind(c) = "empty"
+        ElseIf VarType(vals(1, c)) = vbString Then
+            s = SafeText(CStr(vals(1, c)))
+            vals(1, c) = s
+            kind(c) = "text"
+            If Len(s) > 255 Or InStr("=+-@", Left$(s, 1)) > 0 Then kind(c) = "text " & c   ' (on its own)
+        Else
+            kind(c) = "value " & c
+        End If
+    Next c
+    c = 1
+    Do While c <= mc
+        z = c
+        Do While kind(z + 1) = kind(c)
+            z = z + 1
+        Loop
+        Set rng = ws.Range(ws.Cells(at, c), ws.Cells(at, z))
+        If kind(c) = "empty" Then
+            rng.ClearContents
+            On Error Resume Next                         ' no fill on an empty cell
+            rng.Interior.ColorIndex = -4142              ' (xlNone)
+            was = Null
+            was = rng.Interior.Color
+            If IsNull(was) Then was = HexColour(colour)
+            If was = HexColour(colour) Then              ' (LibreOffice ignores xlNone)
+                For x = c To z
+                    If ws.Cells(at, x).Interior.Color = HexColour(colour) Then ws.Cells(at, x).ClearFormats
+                Next x
+            End If
+            On Error GoTo 0
+        Else
+            If Left$(kind(c), 4) = "text" Then
+                rng.NumberFormat = "@"
+            Else
+                rng.NumberFormat = src.Cells(r, c).NumberFormat
+            End If
+            If z = c Then
+                rng.Value = vals(1, c)
+            Else
+                part = Empty
+                ReDim part(1 To 1, 1 To z - c + 1)
+                For x = c To z
+                    part(1, x - c + 1) = vals(1, x)
+                Next x
+                rng.Value = part
+            End If
+            On Error Resume Next
+            rng.Font.Strikethrough = True
+            On Error GoTo 0
+            rng.Interior.Color = HexColour(colour)
+            If dfRecord Then
+                For x = c To z
+                    DfMark "strike", ws.Name, finalAt, x, DfMarkText(src.Cells(r, x))
+                Next x
+            End If
+        End If
+        c = z + 1
+    Loop
+    ws.Rows(at).Hidden = False
 End Sub
 
 Private Sub DfScanFills(ws As Worksheet, sh As Variant, ByVal inserts As Long, ByVal colour As String)
     ' The cells filled in the highlight colour, for DifferencesLastMarks (as the check reads the app's copy).
     Dim r As Long, c As Long, last As Long, want As Long, most As Long
     want = HexColour(colour)
-    last = LastRow(ws)
+    last = LastTextRow(ws)                              ' (only cells with text are filled)
     most = DfNotesCol(ws, sh)
     For r = sh(DT_HEAD) + 1 To last
         For c = 1 To most
@@ -1990,44 +2129,59 @@ Private Function DfDetails(c As Variant) As String
 End Function
 
 Private Sub DfTable(ws As Worksheet, r As Long, heads As Variant, rows As Variant, ByVal n As Long)
-    ' A table with its heading row at row r; r is moved to the row after it.
-    Dim c As Long, i As Long, v As Variant
-    For c = 0 To UBound(heads)
-        ws.Cells(r, c + 1).Value = heads(c)
-        ws.Cells(r, c + 1).Font.Bold = True
-        ws.Cells(r, c + 1).Font.Color = RGB(255, 255, 255)
-        ws.Cells(r, c + 1).Interior.Color = HexColour("1F4E78")
+    ' A table with its heading row at row r; r is moved to the row after it. Written 500 rows at a time.
+    Dim c As Long, i As Long, at As Long, part As Long, wide As Long, vals As Variant, asText As Boolean
+    wide = UBound(heads) + 1
+    For c = 1 To wide
+        ws.Cells(r, c).Value = heads(c - 1)
+        ws.Cells(r, c).Font.Bold = True
+        ws.Cells(r, c).Font.Color = RGB(255, 255, 255)
+        ws.Cells(r, c).Interior.Color = HexColour("1F4E78")
     Next c
-    For i = 1 To n
-        For c = 0 To UBound(rows(i))
-            v = rows(i)(c)
-            If VarType(v) = vbString Then
-                If v <> "" Then
-                    ws.Cells(r + i, c + 1).NumberFormat = "@"
-                    ws.Cells(r + i, c + 1).Value = SafeText(CStr(v))
-                End If
-            Else
-                ws.Cells(r + i, c + 1).Value = v
-            End If
-            ws.Cells(r + i, c + 1).WrapText = True
-            ws.Cells(r + i, c + 1).VerticalAlignment = -4160      ' xlTop
+    at = 1
+    Do While at <= n
+        Tick at, n
+        part = n - at + 1
+        If part > 500 Then part = 500
+        For c = 1 To wide
+            vals = Empty
+            ReDim vals(1 To part, 1 To 1)
+            asText = False
+            For i = 1 To part
+                vals(i, 1) = rows(at + i - 1)(c - 1)
+                If VarType(vals(i, 1)) = vbString Then asText = True
+            Next i
+            PutBlock ws, r + at, c, vals, part, 1, asText
         Next c
-    Next i
+        at = at + part
+    Loop
+    If n > 0 Then
+        With ws.Range(ws.Cells(r + 1, 1), ws.Cells(r + n, wide))
+            .WrapText = True
+            .VerticalAlignment = -4160                   ' xlTop
+        End With
+    End If
     r = r + n + 1
 End Sub
 
-Private Sub DfSortByTab(keys As Variant)
-    Dim i As Long, j As Long, t As Variant
-    If Not IsArray(keys) Then Exit Sub
-    For i = LBound(keys) + 1 To UBound(keys)
-        t = keys(i)
-        j = i - 1
-        Do While j >= LBound(keys)
-            If StrComp(DfTabOrder(CStr(keys(j))), DfTabOrder(CStr(t)), vbBinaryCompare) <= 0 Then Exit Do
-            keys(j + 1) = keys(j)
-            j = j - 1
-        Loop
-        keys(j + 1) = t
+Private Sub DfSortByTab(a As Variant)
+    ' Tab titles in the order the app lists them (compare.tab_order).
+    Dim i As Long, n As Long, keys() As String, idx() As Long, sorted() As String
+    If Not IsArray(a) Then Exit Sub
+    n = UBound(a) + 1
+    If n < 2 Then Exit Sub
+    ReDim keys(0 To n - 1)
+    ReDim idx(0 To n - 1)
+    ReDim sorted(0 To n - 1)
+    For i = 0 To n - 1
+        keys(i) = DfTabOrder(CStr(a(i)))
+    Next i
+    SortKeys keys, idx, n
+    For i = 0 To n - 1
+        sorted(i) = CStr(a(idx(i)))
+    Next i
+    For i = 0 To n - 1
+        a(i) = sorted(i)
     Next i
 End Sub
 
@@ -2046,12 +2200,16 @@ Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal o
     Dim k As Variant, cnt As Long, byTab As Long, byTrain As Long, t As Variant, list As Variant, trains As Long
     Dim parts As String, keys As Variant, j As Long, q As Variant, made As String, tabSeen As Long
     Dim detailSeen As Long, det As String, cl As String, catSeen As String, tk As Variant, nc As Long
+    Dim counts As Long
     made = DateText(Now) & " " & Clock(Hour(Now) * 60 + Minute(Now))
     trains = DfMapNew()
     byTab = DfMapNew()
+    counts = DfMapNew()
     For i = 1 To dfNChg
         DfPut trains, CStr(dfChg(i)(DC_TRAIN)), True
         DfAddTo byTab, Trim$(CStr(dfChg(i)(DC_TITLE))), 1
+        DfAddTo counts, CStr(dfChg(i)(DC_CAT)), 1
+        DfAddTo counts, Trim$(CStr(dfChg(i)(DC_TITLE))) & vbTab & dfChg(i)(DC_CAT), 1
     Next i
     Set wb = Workbooks.Add
     Set dfReport = wb                                ' (closed by CompareWith if writing it fails)
@@ -2095,10 +2253,7 @@ Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal o
     rows = Empty
     ReDim rows(0 To 10)
     For Each k In DfCats()
-        cnt = 0
-        For i = 1 To dfNChg
-            If dfChg(i)(DC_CAT) = k Then cnt = cnt + 1
-        Next i
+        cnt = DfNum(counts, CStr(k))
         If cnt > 0 Then
             n = n + 1
             rows(n) = Array(DfCategoryLabel(CStr(k)), cnt)
@@ -2121,10 +2276,7 @@ Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal o
     For Each t In keys
         parts = ""
         For Each k In DfCats()
-            j = 0
-            For i = 1 To dfNChg
-                If Trim$(dfChg(i)(DC_TITLE)) = t And dfChg(i)(DC_CAT) = k Then j = j + 1
-            Next i
+            j = DfNum(counts, t & vbTab & k)
             If j > 0 Then
                 If parts <> "" Then parts = parts & ", "
                 parts = parts & DfCategoryLabel(CStr(k)) & " (" & j & ")"
@@ -2224,8 +2376,7 @@ Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal o
     r = 1
     DfTable ws, r, Array("Status", "Train", "Tabs", "Time and destination"), rows, n
     wb.Worksheets(1).Activate
-    SaveNew wb, path
-    wb.Close False
+    SaveNew wb, path                                 ' (saved and closed)
     Set dfReport = Nothing
 End Sub
 

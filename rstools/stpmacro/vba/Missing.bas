@@ -68,6 +68,7 @@ Private gRows() As Variant, gDays() As String, nG As Long, mem() As String, nMem
 Private cwnMarks As String, chartMarks As String, chartLines As String
 Private msBook As Workbook                       ' the workbook being written, while it is open
 Private msLocked As String                      ' tabs protected with a password, so not marked ('MO (CWN)', ', ' between)
+Private msLinks As Variant                      ' each unit's next-day working (ChartIssues.NextDayLinks)
 Private msNightsProblem As String                ' why the overnight checks could not be made ('' when they were)
 ' the chart's berths being marked: sheet and label, the first kind there and its lines
 Private bKey() As String, bKind() As Long, bLines() As String, nB As Long
@@ -75,6 +76,7 @@ Private bKey() As String, bKind() As Long, bLines() As String, nB As Long
 Public Sub FindMissing()
     ' The front sheet's button: the STP XML named on it, its missing activities listed and marked on the CWN.
     Dim xmlPath As String, i As Long, p As String, said As String
+    If Busy("Find missing activities") Then Exit Sub
     On Error GoTo Stopped
     xmlPath = ChosenFile(9, "your STP XML", "Find missing activities")
     If xmlPath = "" Then Exit Sub
@@ -85,7 +87,7 @@ Public Sub FindMissing()
             Exit Sub
         End If
     Next i
-    Progress "finding missing activities in " & FileNameOf(xmlPath)
+    Ready "Find missing activities"
     said = MissingFor(xmlPath, FrontPath(10), FrontPath(7), "")
     RunDone "Find missing activities"
     Tell said, "Find missing activities"
@@ -117,15 +119,19 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
         XmlForget
         Exit Function
     End If
+    msLinks = NextDayLinks(xmlPath)                    ' (from the same reading of the XML)
+    If IsEmpty(msLinks) Then msNightsProblem = NextDayProblem()
+    XmlForget                                          ' (all that is needed is read: its memory given back)
+    CiForget
     Progress "finding the missing activities"
     msBuildRanges
     msLoadFacilities
     msChoose
-    msCheck xmlPath
+    msCheck
     msAcrossVersions
-    XmlForget
+    msLinks = Empty
     Application.ScreenUpdating = False
-    Progress "saving the list"
+    Progress "writing the list"
     listed = msWriteList(xmlPath, outFolder)
     If cwnPath <> "" Then
         Progress "marking the CWN"
@@ -288,8 +294,12 @@ Private Sub msCollect(n As Object)
     For Each c In n.childNodes
         If c.nodeType = 1 Then
             Select Case c.baseName
-                Case "unitDiagram": msReadDiagram c
-                Case "train": msReadTrain c
+                Case "unitDiagram"
+                    msReadDiagram c
+                    Tick nDg + nTrains, 0
+                Case "train"
+                    msReadTrain c
+                    Tick nDg + nTrains, 0
                 Case "location": msReadLocation c
                 Case "diagramExchange"
                     haveMeta = True
@@ -630,8 +640,8 @@ End Sub
 Private Sub msChoose()
     ' Each (weekday, diagram)'s version (statspack.model.on_day: STP over draft over LTP, then the one valid
     ' longest, then the first), in order of day and diagram.
-    Dim day As Long, d As Long, pick As Object, old As Long, i As Long, j As Long, slot As Long, nPick As Long
-    Dim sortKey() As String, t As String, td As Long, picked() As Long
+    Dim day As Long, d As Long, pick As Object, old As Long, i As Long, slot As Long, nPick As Long
+    Dim sortKey() As String, picked() As Long, idx() As Long, wasDay() As Long, wasDg() As Long
     nBest = 0
     ReDim bestDay(0 To nDg * 7 + 1): ReDim bestDg(0 To nDg * 7 + 1): ReDim sortKey(0 To nDg * 7 + 1)
     For day = 0 To 6
@@ -659,21 +669,20 @@ Private Sub msChoose()
             nBest = nBest + 1
             bestDay(nBest) = day
             bestDg(nBest) = picked(slot)
-            sortKey(nBest) = CStr(day) & vbTab & dgKey(picked(slot))
+            sortKey(nBest - 1) = CStr(day) & vbTab & dgKey(picked(slot))
         Next slot
     Next day
-    For i = 2 To nBest                                  ' (by day, then diagram, as check() goes through them)
-        t = sortKey(i): td = bestDg(i): d = bestDay(i)
-        j = i - 1
-        Do While j >= 1
-            If StrComp(sortKey(j), t, vbBinaryCompare) > 0 Then
-                sortKey(j + 1) = sortKey(j): bestDg(j + 1) = bestDg(j): bestDay(j + 1) = bestDay(j)
-                j = j - 1
-            Else
-                Exit Do
-            End If
-        Loop
-        sortKey(j + 1) = t: bestDg(j + 1) = td: bestDay(j + 1) = d
+    ReDim idx(0 To nBest)
+    ReDim wasDay(0 To nBest)
+    ReDim wasDg(0 To nBest)
+    SortKeys sortKey, idx, nBest                        ' (by day, then diagram, as check() goes through them)
+    For i = 1 To nBest
+        wasDay(i) = bestDay(i)
+        wasDg(i) = bestDg(i)
+    Next i
+    For i = 1 To nBest
+        bestDay(i) = wasDay(idx(i - 1) + 1)
+        bestDg(i) = wasDg(idx(i - 1) + 1)
     Next i
     Set bestAt = CreateObject("Scripting.Dictionary")
     For i = 1 To nBest
@@ -762,7 +771,7 @@ Private Function msRoad(m As Long, loc As String, arriving As Boolean) As String
     msRoad = got
 End Function
 
-Private Sub msCheck(xmlPath As String)
+Private Sub msCheck()
     ' activities.check(): STABLD where a diagram ends, ATTACH or DETACH where its formation changes within the day,
     ' then the nights at the berth (msNights), one line for the days that share a problem; then tidied.
     Dim groups As Object, i As Long, n As Long, ua As Long, ub As Long
@@ -771,6 +780,7 @@ Private Sub msCheck(xmlPath As String)
     ReDim gRows(0 To 15): ReDim gDays(0 To 15)
     nG = 0
     For n = 1 To nBest
+        Tick n, nBest
         d = bestDg(n): day = bestDay(n)
         If dgMoveN(d) > 0 And Not msMaint(d) Then
             first = dgMove0(d)
@@ -798,7 +808,7 @@ Private Sub msCheck(xmlPath As String)
             Next i
         End If
     Next n
-    msNights xmlPath, groups
+    msNights groups
     Dim t As Variant
     For i = 1 To nG
         t = gRows(i)
@@ -809,29 +819,25 @@ Private Sub msCheck(xmlPath As String)
     msTidy gRows, nG
 End Sub
 
-Private Sub msNights(xmlPath As String, groups As Object)
+Private Sub msNights(groups As Object)
     ' activities.check at the berth overnight, by each unit's next-day working in Attune's notes as the chart check
     ' finds them (ChartIssues.NextDayLinks): ATTACH or DETACH where it berths as more or fewer units than it leaves
     ' as (with none in any diagram of either formation there), and CET where CET is done on its road and it stands
     ' within the reach the plan's own CET has there (or, where the chart gives it, 'Max 12 CET', the cars it
     ' reaches), with none.
-    Dim links As Variant, lk As Variant, goesOn As Object, cameOn As Object, i As Long, j As Long, da As Long, dn As Long, o As Long
+    Dim lk As Variant, goesOn As Object, cameOn As Object, i As Long, j As Long, da As Long, dn As Long, o As Long
     Dim acts() As String, together() As String, usable() As Boolean, nL As Long, k As Variant, rk As String
     Dim rKey() As String, rMost() As Long, nR As Long, most As Long, stated As Long, cars As Long
     Dim came As Long, goes As Long, loc As String, road As String, pos As Long, hit As Boolean
-    links = NextDayLinks(xmlPath)
-    If IsEmpty(links) Then
-        msNightsProblem = NextDayProblem()
-        Exit Sub
-    End If
-    nL = UBound(links) + 1
+    If IsEmpty(msLinks) Then Exit Sub                  ' (msNightsProblem says why)
+    nL = UBound(msLinks) + 1
     If nL = 0 Then Exit Sub
     ' where each unit goes next and came from, for an attach or detach in the diagrams of the units that join or
     ' leave ("day|diagram" -> the diagram that runs then, 0 for none; the last link counts, as in the app)
     Set goesOn = CreateObject("Scripting.Dictionary")
     Set cameOn = CreateObject("Scripting.Dictionary")
     For i = nL - 1 To 0 Step -1
-        lk = links(i)
+        lk = msLinks(i)
         If lk(6) <> "" Then
             If Not goesOn.Exists(lk(0) & "|" & lk(1)) Then _
                     goesOn.Add lk(0) & "|" & lk(1), msAt(CLng(lk(5)), CStr(lk(6)))
@@ -841,7 +847,7 @@ Private Sub msNights(xmlPath As String, groups As Object)
     Next i
     ReDim acts(0 To nL): ReDim together(0 To nL): ReDim usable(0 To nL): ReDim rKey(0 To nL): ReDim rMost(0 To nL)
     For i = 0 To nL - 1
-        lk = links(i)
+        lk = msLinks(i)
         da = msAt(CLng(lk(0)), CStr(lk(1)))
         dn = 0
         If lk(6) <> "" Then dn = msAt(CLng(lk(5)), CStr(lk(6)))
@@ -886,7 +892,7 @@ Private Sub msNights(xmlPath As String, groups As Object)
     Next i
     For i = 0 To nL - 1
         If usable(i) Then
-            lk = links(i)
+            lk = msLinks(i)
             da = msAt(CLng(lk(0)), CStr(lk(1)))
             dn = msAt(CLng(lk(5)), CStr(lk(6)))
             loc = CStr(lk(2))
@@ -1006,6 +1012,7 @@ Private Sub msAcrossVersions()
         Next i
     Next d
     For i = 1 To nMem
+        Tick i, nMem
         ids = Split(Mid$(mem(i), 2), ",")
         For kind = K_CET To K_WASH
             For Each x In ids
@@ -1053,44 +1060,30 @@ Private Sub msMember(groups As Object, gk As String, n As Long)
     mem(i) = mem(i) & "," & n
 End Sub
 
-Private Function msLater(x As Variant, y As Variant) As Boolean
-    ' activities.tidy's order: location, kind, diagram, days, train in.
-    Dim c As Long
-    c = StrComp(x(F_LOC), y(F_LOC), vbBinaryCompare)
-    If c = 0 Then c = Sgn(x(F_KIND) - y(F_KIND))
-    If c = 0 Then c = StrComp(x(F_KEY), y(F_KEY), vbBinaryCompare)
-    If c = 0 Then c = StrComp(x(F_DAYS), y(F_DAYS), vbBinaryCompare)
-    If c = 0 Then c = StrComp(x(F_IN), y(F_IN), vbBinaryCompare)
-    msLater = (c > 0)
-End Function
-
 Private Sub msTidy(rows() As Variant, n As Long)
     ' Each problem once (activities.tidy), added to the findings in order.
-    Dim i As Long, j As Long, t As Variant, seen As Object, sig As String
-    For i = 2 To n
-        t = rows(i)
-        j = i - 1
-        Do While j >= 1
-            If msLater(rows(j), t) Then
-                rows(j + 1) = rows(j)
-                j = j - 1
-            Else
-                Exit Do
-            End If
-        Loop
-        rows(j + 1) = t
+    Dim i As Long, k As Long, keys() As String, idx() As Long, seen As Object, sig As String
+    ReDim keys(0 To n)
+    ReDim idx(0 To n)
+    For i = 1 To n                                     ' (activities.tidy's order: location, kind, diagram, days, train in)
+        keys(i - 1) = rows(i)(F_LOC) & Chr$(1) & rows(i)(F_KIND) & Chr$(1) & rows(i)(F_KEY) & Chr$(1) & _
+                      rows(i)(F_DAYS) & Chr$(1) & rows(i)(F_IN)
     Next i
+    SortKeys keys, idx, n
     Set seen = CreateObject("Scripting.Dictionary")
-    For i = 1 To n
+    For k = 0 To n - 1
+        i = idx(k) + 1
         sig = rows(i)(F_KIND) & vbTab & rows(i)(F_KEY) & vbTab & rows(i)(F_DAYS) & vbTab & rows(i)(F_LOC) & vbTab & _
               rows(i)(F_IN) & vbTab & rows(i)(F_OUT)
         If Not seen.Exists(sig) Then
             seen.Add sig, 1
             nFound = nFound + 1
-            ReDim Preserve found(0 To nFound)
+            If nFound > UBound(found) Then
+                ReDim Preserve found(0 To 2 * nFound)
+            End If
             found(nFound) = rows(i)
         End If
-    Next i
+    Next k
 End Sub
 
 Private Function msSummary() As String
@@ -1503,7 +1496,7 @@ End Function
 
 Private Function msWriteList(xmlPath As String, outFolder As String) As String
     ' The Activities sheet (the app's heading, columns and colours) in a new workbook; its path.
-    Dim wb As Workbook, ws As Worksheet, i As Long, c As Long, heads As Variant, path As String
+    Dim wb As Workbook, ws As Worksheet, i As Long, c As Long, heads As Variant, path As String, vals As Variant
     Set wb = Workbooks.Add
     Set msBook = wb                                    ' (closed by MissingFor if a step fails)
     Set ws = wb.Worksheets(1)
@@ -1522,27 +1515,36 @@ Private Function msWriteList(xmlPath As String, outFolder As String) As String
         ws.Cells(3, c + 1).Font.Bold = True
     Next c
     If nFound = 0 Then ws.Cells(4, 1).Value = "None identified"
+    ReDim vals(1 To nFound + 1, 1 To 10)
     For i = 1 To nFound
-        ws.Range(ws.Cells(i + 3, 1), ws.Cells(i + 3, 10)).NumberFormat = "@"
-        ws.Cells(i + 3, 1).Value = SafeText(CStr(found(i)(F_PART)))
-        ws.Cells(i + 3, 2).Value = msKindName(found(i)(F_KIND))
-        ws.Cells(i + 3, 3).Value = SafeText(CStr(msPlace(found(i)(F_LOC))))
-        ws.Cells(i + 3, 4).Value = SafeText(CStr(found(i)(F_LOC)))
-        ws.Cells(i + 3, 5).Value = SafeText(CStr(found(i)(F_ROAD)))
-        ws.Cells(i + 3, 6).Value = SafeText(CStr(found(i)(F_KEY)))
-        ws.Cells(i + 3, 7).Value = SafeText(CStr(found(i)(F_DAYS)))
-        ws.Cells(i + 3, 8).Value = SafeText(CStr(found(i)(F_IN)))
-        ws.Cells(i + 3, 9).Value = SafeText(CStr(found(i)(F_OUT)))
-        ws.Cells(i + 3, 10).Value = SafeText(CStr(found(i)(F_WHY)))
-        ws.Range(ws.Cells(i + 3, 1), ws.Cells(i + 3, 10)).Interior.Color = HexColour(msColour(found(i)(F_KIND)))
+        vals(i, 1) = CStr(found(i)(F_PART))
+        vals(i, 2) = msKindName(CLng(found(i)(F_KIND)))
+        vals(i, 3) = CStr(msPlace(found(i)(F_LOC)))
+        vals(i, 4) = CStr(found(i)(F_LOC))
+        vals(i, 5) = CStr(found(i)(F_ROAD))
+        vals(i, 6) = CStr(found(i)(F_KEY))
+        vals(i, 7) = CStr(found(i)(F_DAYS))
+        vals(i, 8) = CStr(found(i)(F_IN))
+        vals(i, 9) = CStr(found(i)(F_OUT))
+        vals(i, 10) = CStr(found(i)(F_WHY))
     Next i
+    PutBlock ws, 4, 1, vals, nFound, 10
+    i = 1
+    Do While i <= nFound                               ' (rows of one colour filled together)
+        c = i
+        Do While c < nFound
+            If found(c + 1)(F_KIND) <> found(i)(F_KIND) Then Exit Do
+            c = c + 1
+        Loop
+        ws.Range(ws.Cells(i + 3, 1), ws.Cells(c + 3, 10)).Interior.Color = HexColour(msColour(CLng(found(i)(F_KIND))))
+        i = c + 1
+    Loop
     ws.Columns(1).ColumnWidth = 18
     ws.Columns(3).ColumnWidth = 26
     ws.Columns(5).ColumnWidth = 14
     ws.Columns(10).ColumnWidth = 90
     path = msOutPath(xmlPath, outFolder, "missing activities")
     SaveNew wb, path                                   ' (never over a file)
-    wb.Close False
     Set msBook = Nothing
     msWriteList = path
 End Function
@@ -1557,6 +1559,7 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
     Dim shown() As Boolean, j As Long
     Dim lines() As String, nLines As Long, wb As Workbook, ws As Worksheet, sh As Worksheet, rr As Long
     Dim sheetName As String, lbl As String, c As Range, saved As String
+    Dim onSheet As String, last As Long, grid As Variant
     Set firstOf = CreateObject("Scripting.Dictionary")
     For k = K_STABLED To K_DETACH
         For i = 1 To nFound
@@ -1624,8 +1627,14 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
             End If
         End If
         If Not ws Is Nothing Then
-            For rr = 1 To LastRow(ws)
-                If ChartNorm(CellText(ws.Cells(rr, 1).Value)) = ChartNorm(lbl) Then
+            If ws.Name <> onSheet Then                 ' (column A read once while a sheet's berths follow on)
+                last = LastTextRow(ws)
+                ReadGrid ws, last, 2, grid
+                onSheet = ws.Name
+            End If
+            lbl = ChartNorm(lbl)
+            For rr = 1 To last
+                If ChartNorm(CellText(grid(rr, 1))) = lbl Then
                     Set c = ws.Cells(rr, 1)
                     c.Interior.Color = HexColour(msColour(bKind(j)))
                     Note c, SafeText(bLines(j))
@@ -1638,7 +1647,6 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
     Next j
     saved = msOutPath(chartPath, outFolder, "missing activities")
     SaveNew wb, saved                                  ' (a new file, never over one: the planner's chart is read-only)
-    wb.Close False
     Set msBook = Nothing
     msMarkChart = saved
 End Function
@@ -1741,15 +1749,17 @@ Private Function msMarkCwn(cwnPath As String, outFolder As String) As String
     Dim rowsOf As Object, marks As Object, k As Long, x As Variant, parts As Variant, slot As Long
     Dim rowsText() As String, nRows As Long, noteText() As String, fillOf() As String, cellOf() As String, nMarks As Long
     Dim train As String, hits As String, here As String, addr As String, place As String, saved As String
+    Dim grid As Variant, last As Long
     Set wb = OpenInput(cwnPath, True)                  ' (its own macros off)
     Set msBook = wb                                    ' (closed by MissingFor if a step fails)
     Set rowsOf = CreateObject("Scripting.Dictionary")     ' headcode -> "tab<TAB>row<TAB>col<TAB>TIPLOC" lines
     ReDim rowsText(0 To 63)
     For Each ws In wb.Worksheets
         head = 0: idCol = 0
+        ReadGrid ws, 15, 30, grid
         For r = 1 To 15
             For c = 1 To 30
-                If UCase$(CellText(ws.Cells(r, c).Value)) = "ID" Then
+                If UCase$(CellText(grid(r, c))) = "ID" Then
                     head = r: idCol = c
                     Exit For
                 End If
@@ -1758,8 +1768,10 @@ Private Function msMarkCwn(cwnPath As String, outFolder As String) As String
         Next r
         If idCol > 0 Then
             place = msSheetPlace(ws)
-            For r = head + 1 To LastRow(ws)
-                train = UCase$(Left$(CellText(ws.Cells(r, idCol).Value), 4))
+            last = LastTextRow(ws)
+            ReadGrid ws, last, idCol, grid             ' (a cell at a time takes minutes on a whole CWN)
+            For r = head + 1 To last
+                train = UCase$(Left$(CellText(grid(r, idCol)), 4))
                 If train <> "" Then
                     addr = ws.Name & vbTab & r & vbTab & idCol & vbTab & place & vbLf
                     slot = msFound(rowsOf, train)
@@ -1817,6 +1829,7 @@ Private Function msMarkCwn(cwnPath As String, outFolder As String) As String
         Next x
     Next i
     For k = 1 To nMarks
+        Tick k, nMarks
         parts = Split(cellOf(k), vbTab)
         Set ws = wb.Worksheets(CStr(parts(0)))
         If Writable(ws) Then
@@ -1830,7 +1843,6 @@ Private Function msMarkCwn(cwnPath As String, outFolder As String) As String
     Next k
     saved = msOutPath(cwnPath, outFolder, "missing activities")
     SaveNew wb, saved                                  ' (a new file, never over one: the planner's own is read-only)
-    wb.Close False
     Set msBook = Nothing
     msMarkCwn = saved
 End Function

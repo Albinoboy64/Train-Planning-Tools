@@ -31,6 +31,8 @@ Private tOC() As String, tDC() As String           ' its origin and destination 
 Private mWas() As Long, mHow() As String           ' its match in the earlier timetable (rsid.match_earlier)
 Private order() As Long, nOrder As Long            ' the file's trains, in order
 Private cC() As Long, cO() As Long, nC As Long     ' each cancellation and the LTP train it cancels
+Private cdAll() As Date, cdAt() As Long            ' and the dates it does: cdAll(cdAt(j) To cdAt(j + 1) - 1)
+Private plText(255) As String, plCode(255) As String   ' places looked up already (PlaceHeld)
 Private plc As Collection                          ' the places on the Data sheet (rsid_place)
 Private gLo() As Long, gHi() As Long, gName() As String, gSt() As String, nG As Long   ' the service groups
 Private uidOrder() As Long, uidAt() As Long        ' the trains by UID, and each train's place there
@@ -40,16 +42,17 @@ Private iLevel() As String, iKind() As String, iTrain() As Long, iText() As Stri
 Private rLo() As Long, rHi() As Long, rBrands() As String, rDays() As String, rKind() As String, rName() As String
 Private rFreq() As Long
 Private nR As Long
-Private lastFound As String                        ' the last check's issues, a line each (RsidsLastFindings)
+Private rdFile As Integer, rdNear As String        ' the text file being read, and the copy of it on this PC (OpenText)
 Private unknownBrands As Long
 
 Public Sub CheckRsids()
     ' The front sheet's button: the VPT or RSID list named on it (row 11), checked and saved as a new workbook.
     Dim path As String, made As String
+    If Busy("Check RSIDs") Then Exit Sub
     On Error GoTo Stopped
     path = ChosenFile(11, "your VPT or RSID list", "Check RSIDs")
     If path = "" Then Exit Sub
-    Progress "checking " & FileNameOf(path)
+    Ready "Check RSIDs"
     made = RsidCheck(path, "", "")
     RunDone "Check RSIDs"
     Tell made, "Check RSIDs"
@@ -62,9 +65,10 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     ' Check the RSIDs of one VPT or RSID list (with an earlier timetable's, if named) and save the workbook as
     ' `outPath` (blank: beside it, '... (RSID check).xlsx'). Returns the summary and where it was saved, or what
     ' went wrong.
-    Dim said As String, summary As String, saved As String
+    Dim said As String, summary As String, saved As String, why As String
     On Error GoTo Failed
-    lastFound = ""
+    rdFile = 0
+    rdNear = ""
     nT = 0
     nI = 0
     ReDim tSet(0 To 0)
@@ -98,16 +102,43 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     RsidCheck = summary & vbLf & "Saved: " & saved
     Exit Function
 Failed:
+    why = Err.Description
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    RsidCheck = CouldNot("The RSIDs could not be checked", Err.Description)
+    CloseText
+    RsidCheck = CouldNot("The RSIDs could not be checked", why)
 End Function
 
 Public Function RsidsLastFindings() As String
     ' The last check's issues, a line each (level, issue, train, days, RSID, what, tab-separated): for
     ' packaging/macro_check_fn6.py, which compares them with the app's.
-    RsidsLastFindings = lastFound
+    Dim i As Long, t As Long, lines() As String
+    If nI = 0 Then Exit Function
+    ReDim lines(0 To nI)
+    For i = 1 To nI
+        t = iTrain(i)
+        lines(i - 1) = iLevel(i) & vbTab & iKind(i) & vbTab & tTrain(t) & vbTab & DaysWords(tDays(t)) & vbTab & _
+                       Code(t) & vbTab & iText(i)
+    Next i
+    RsidsLastFindings = Join(lines, vbLf)
 End Function
+
+Private Sub OpenText(ByVal path As String)
+    ' A text file opened to be read (from a copy on this PC when it is on a shared drive): rdFile.
+    rdNear = NearCopy(path)
+    rdFile = FreeFile
+    Open rdNear For Input As #rdFile
+End Sub
+
+Private Sub CloseText()
+    ' The text file closed, however the reading ended.
+    On Error Resume Next
+    If rdFile > 0 Then Close #rdFile
+    rdFile = 0
+    If rdNear <> "" Then DropLocal rdNear
+    rdNear = ""
+    On Error GoTo 0
+End Sub
 
 ' ------------------------------------------------------------------------------------------------ reading the files
 Private Function ReadTrains(path As String, setNo As Long) As String
@@ -134,14 +165,14 @@ Private Function ReadVpt(path As String, setNo As Long) As String
     Dim days As Long, dep As Long, arr As Long, started As Boolean, joined As New Collection, t As Long, x As String
     Dim firstNew As Long
     firstNew = nT + 1
-    f = FreeFile
-    Open path For Input As #f
+    OpenText path
+    f = rdFile
     Do While Not EOF(f)
         Line Input #f, line
         If Not started Then
             started = True
             If Left$(line, 25) <> "00,VoyagerPlanTrainExport" Then
-                Close #f
+                CloseText
                 ReadVpt = "'" & FileNameOf(path) & "' is not an Attune Voyager plan train export (.vpt)."
                 Exit Function
             End If
@@ -149,6 +180,7 @@ Private Function ReadVpt(path As String, setNo As Long) As String
             h = Split(line, ",")
             If UBound(h) > 46 Then
                 n = n + 1
+                Tick n, 0
                 If ParseDate(Field(h, 2), first) And ParseDate(Field(h, 12), last) Then
                     bits = CLng(Val(Field(h, 13)))
                     days = 0
@@ -168,7 +200,8 @@ Private Function ReadVpt(path As String, setNo As Long) As String
                 End If
             End If
         ElseIf Left$(line, 3) = "04," Then
-            h = Split(line, ",")
+            h = Array()                              ' (most of the file: split only where it can say -U or -D)
+            If InStr(line, "-U") > 0 Or InStr(line, "-D") > 0 Then h = Split(line, ",")
             If UBound(h) > 25 Then
                 If JoinsAt(CStr(h(20))) Then
                     On Error Resume Next             ' (a path twice: kept once)
@@ -178,7 +211,7 @@ Private Function ReadVpt(path As String, setNo As Long) As String
             End If
         End If
     Loop
-    Close #f
+    CloseText
     For t = firstNew To nT                               ' (a train attaches or detaches where its path has -U or -D)
         x = ""
         On Error Resume Next
@@ -206,6 +239,10 @@ End Function
 Private Function CsvCells(line As String) As Variant
     ' One CSV line's cells, with quoted cells (commas and doubled quotes inside) as Python's csv module reads them.
     Dim out() As String, n As Long, i As Long, ch As String, cur As String, inQ As Boolean
+    If InStr(line, """") = 0 Then
+        CsvCells = Split(line, ",")
+        Exit Function
+    End If
     ReDim out(0 To 0)
     For i = 1 To Len(line)
         ch = Mid$(line, i, 1)
@@ -223,7 +260,9 @@ Private Function CsvCells(line As String) As Variant
         ElseIf ch = """" Then
             inQ = True
         ElseIf ch = "," Then
-            ReDim Preserve out(0 To n + 1)
+            If n + 1 > UBound(out) Then
+                ReDim Preserve out(0 To 2 * n + 16)
+            End If
             out(n) = cur
             n = n + 1
             cur = ""
@@ -232,6 +271,7 @@ Private Function CsvCells(line As String) As Variant
         End If
     Next i
     out(n) = cur
+    ReDim Preserve out(0 To n)
     CsvCells = out
 End Function
 
@@ -264,10 +304,11 @@ Private Function ReadList(path As String, setNo As Long) As String
     ' as rstools.rsid.read_list reads them.
     Dim rows() As Variant, nRows As Long, f As Integer, line As String, more As String, wb As Workbook
     Dim ws As Worksheet, v As Variant, r As Long, c As Long, found As Boolean, x As String
+    Dim top As Long, last As Long
     ReDim rows(0 To 0)
     If LCase$(Right$(path, 4)) = ".csv" Then
-        f = FreeFile
-        Open path For Input As #f
+        OpenText path
+        f = rdFile
         Do While Not EOF(f)
             Line Input #f, line
             If nRows = 0 And Left$(line, 3) = Chr$(239) & Chr$(187) & Chr$(191) Then line = Mid$(line, 4)
@@ -276,20 +317,26 @@ Private Function ReadList(path As String, setNo As Long) As String
                 line = line & vbLf & more
             Loop
             If Len(line) > 0 Then                    ' (blank lines are left out, as Python's csv module does)
-                ReDim Preserve rows(0 To nRows)
+                If nRows > UBound(rows) Then
+                    ReDim Preserve rows(0 To 2 * nRows)
+                End If
                 rows(nRows) = CsvCells(line)
+                Tick nRows, 0
                 nRows = nRows + 1
             End If
         Loop
-        Close #f
+        CloseText
     Else
         Application.ScreenUpdating = False
         Set wb = OpenInput(path, True)            ' (its own macros off)
         For Each ws In wb.Worksheets
-            v = ws.UsedRange.Value
-            If IsArray(v) Then
-                For r = 1 To UBound(v, 1)
-                    If Not found And r > 20 Then Exit For
+            top = ws.UsedRange.Row
+            last = LastTextRow(ws)
+            c = ws.UsedRange.Columns.Count
+            If last > 0 And (c > 1 Or ws.UsedRange.Rows.Count > 1) Then
+                ReadGrid ws, last, ws.UsedRange.Column + c - 1, v
+                For r = top To last
+                    If Not found And r - top >= 20 Then Exit For
                     If Not found Then
                         For c = 1 To UBound(v, 2)
                             x = LCase$(Trim$(ListCell(v(r, c))))
@@ -297,7 +344,9 @@ Private Function ReadList(path As String, setNo As Long) As String
                         Next c
                     End If
                     If found Then
-                        ReDim Preserve rows(0 To nRows)
+                        If nRows > UBound(rows) Then
+                            ReDim Preserve rows(0 To 2 * nRows)
+                        End If
                         rows(nRows) = SheetRow(v, r)     ' (a new array each row: LibreOffice keeps a reference)
                         nRows = nRows + 1
                     End If
@@ -936,7 +985,7 @@ End Function
 Private Sub CheckAll()
     Dim n As Long, i As Long, t As Long, valid() As Long, nV As Long, was As Long, text As String, before As Boolean
     Dim issues() As Long, sortedLevel() As String, sortedKind() As String, sortedTrain() As Long
-    Dim sortedText() As String, line As String
+    Dim sortedText() As String
     ' each train's place in the file's trains put in order, and the UIDs
     ReDim order(1 To nT)
     For t = 1 To nT
@@ -949,8 +998,8 @@ Private Sub CheckAll()
     nOrder = n
     ReDim tOC(0 To nT), tDC(0 To nT)
     For t = 1 To nT
-        tOC(t) = PlaceCode(tOrigin(t))
-        tDC(t) = PlaceCode(tDest(t))
+        tOC(t) = PlaceHeld(tOrigin(t))
+        tDC(t) = PlaceHeld(tDest(t))
     Next t
     ReDim tPos(0 To nT)
     For i = 1 To n
@@ -1004,6 +1053,7 @@ Private Sub CheckAll()
     Next i
     CheckNumbers valid, nV
     For i = 1 To nV
+        Tick i, nV
         CheckShape valid(i)
         CheckGroup valid(i)
     Next i
@@ -1044,10 +1094,6 @@ Private Sub CheckAll()
         iKind(i) = sortedKind(i)
         iTrain(i) = sortedTrain(i)
         iText(i) = sortedText(i)
-        t = iTrain(i)
-        line = iLevel(i) & vbTab & iKind(i) & vbTab & tTrain(t) & vbTab & DaysWords(tDays(t)) & vbTab & Code(t) & _
-               vbTab & iText(i)
-        lastFound = lastFound & line & vbLf
     Next i
 End Sub
 
@@ -1339,6 +1385,20 @@ Private Function PlaceCode(place As String) As String
     If PlaceCode = "" Then PlaceCode = UCase$(Trim$(place))
 End Function
 
+Private Function PlaceHeld(place As String) As String
+    ' PlaceCode, with the last places asked for kept: a timetable names a few hundred places thousands of times.
+    Dim i As Long, h As Long
+    If place = "" Then Exit Function
+    For i = 1 To Len(place)
+        h = (h * 31 + (AscW(Mid$(place, i, 1)) And 65535)) Mod 256
+    Next i
+    If StrComp(plText(h), place, vbBinaryCompare) <> 0 Then
+        plCode(h) = PlaceCode(place)
+        plText(h) = place
+    End If
+    PlaceHeld = plCode(h)
+End Function
+
 ' ------------------------------------------------------------------------------------------------ the new rules
 Private Function Overlap(a As Long, b As Long) As Boolean
     ' Some of the same days, in date ranges that overlap.
@@ -1376,19 +1436,6 @@ Private Function InPlaceOf(o As Long, t As Long) As Boolean
     InPlaceOf = (tOC(o) = tOC(t) Or tDC(o) = tDC(t))
 End Function
 
-Private Function DatesOf(t As Long, dates() As Date) As Long
-    ' The dates t runs on (OnDay), in dates(1 To the count returned).
-    Dim k As Long, n As Long
-    ReDim dates(1 To CLng(tLast(t) - tFirst(t)) + 1)
-    For k = CLng(tFirst(t)) To CLng(tLast(t))
-        If OnDay(t, CDate(k)) Then
-            n = n + 1
-            dates(n) = CDate(k)
-        End If
-    Next k
-    DatesOf = n
-End Function
-
 Private Function CancelledDates(c As Long, o As Long, dates() As Date) As Long
     ' The dates the cancellation c and its LTP train o both run on (RunsOn).
     Dim k As Long, n As Long, lo As Date, hi As Date
@@ -1409,15 +1456,16 @@ End Function
 
 Private Sub FindCancelled()
     ' Each cancellation with the LTP train of its UID it cancels (rsid._cancelled).
-    Dim i As Long, j As Long, c As Long, o As Long
+    Dim i As Long, j As Long, c As Long, o As Long, n As Long, m As Long, cd() As Date
     nC = 0
     ReDim cC(0 To nOrder), cO(0 To nOrder)
     For i = 1 To nOrder
         c = order(i)
-        If tPlan(c) = "C" Then
-            For j = 1 To nOrder
-                o = order(j)
-                If Ltp(o) And tUid(o) <> "" And tUid(o) = tUid(c) Then
+        If tPlan(c) = "C" And tUid(c) <> "" Then
+            For j = UidStart(c) To nOrder                ' (its UID's trains, in order)
+                o = uidOrder(j)
+                If tUid(o) <> tUid(c) Then Exit For
+                If Ltp(o) Then
                     If Overlap(o, c) Then
                         nC = nC + 1
                         cC(nC) = c
@@ -1428,7 +1476,34 @@ Private Sub FindCancelled()
             Next j
         End If
     Next i
+    ' the dates each one runs on, worked out once: CheckStp and CheckReused ask for them for train after train
+    ReDim cdAt(0 To nC + 1)
+    ReDim cdAll(0 To 255)
+    n = 0
+    For i = 1 To nC
+        cdAt(i) = n
+        m = CancelledDates(cC(i), cO(i), cd)
+        If n + m > UBound(cdAll) Then
+            ReDim Preserve cdAll(0 To 2 * (n + m))
+        End If
+        For j = 1 To m
+            cdAll(n + j - 1) = cd(j)
+        Next j
+        n = n + m
+    Next i
+    cdAt(nC + 1) = n
 End Sub
+
+Private Function UidStart(t As Long) As Long
+    ' The place in uidOrder of the first train with t's UID.
+    Dim i As Long
+    i = uidAt(t)
+    Do While i > 1
+        If tUid(uidOrder(i - 1)) <> tUid(t) Then Exit Do
+        i = i - 1
+    Loop
+    UidStart = i
+End Function
 
 Private Sub CheckGroup(t As Long)
     ' The train starts and ends at stations of its range's service group (rsid._group).
@@ -1533,17 +1608,18 @@ End Sub
 Private Sub CheckStp(valid() As Long, nV As Long)
     ' An STP change keeps its LTP train's RSID; a train in place of a cancelled one takes its RSID; another new one
     ' its LTP twin's, or an STP or spare number when it is genuinely new (rsid._stp).
-    Dim i As Long, j As Long, t As Long, o As Long, own As Long, dates() As Date, n As Long, k As Long
-    Dim cd() As Date, m As Long, both() As Date, ns As Long, firstO As Long, firstShared() As Date
+    Dim i As Long, j As Long, t As Long, o As Long, own As Long, k As Long
+    Dim both() As Date, ns As Long, firstO As Long, firstShared() As Date
     Dim firstN As Long, anySame As Boolean, r As Long, s As Long, where As String, likeO As Long
     For i = 1 To nV
         t = valid(i)
         If Not Ltp(t) Then
             own = 0
             If tUid(t) <> "" Then
-                For j = 1 To nOrder
-                    o = order(j)
-                    If Ltp(o) And tUid(o) = tUid(t) And Passenger(o) Then
+                For j = UidStart(t) To nOrder
+                    o = uidOrder(j)
+                    If tUid(o) <> tUid(t) Then Exit For
+                    If Ltp(o) And Passenger(o) Then
                         If Overlap(o, t) Then
                             own = o
                             Exit For
@@ -1558,28 +1634,27 @@ Private Sub CheckStp(valid() As Long, nV As Long)
                              "keeps the LTP train's RSID."
                 End If
             Else
-                n = DatesOf(t, dates)
                 firstO = 0
                 anySame = False
                 For j = 1 To nC
                     o = cO(j)
-                    If tNumber(o) <> "" Then
-                        m = CancelledDates(cC(j), o, cd)
+                    If tNumber(o) <> "" And InPlaceOf(o, t) Then
                         ns = 0
-                        If m > 0 And n > 0 Then
-                            ReDim both(1 To m)
-                            For k = 1 To m
-                                If InDates(cd(k), dates, n) Then
-                                    ns = ns + 1
-                                    both(ns) = cd(k)
-                                End If
-                            Next k
-                        End If
-                        If ns > 0 And InPlaceOf(o, t) Then
+                        ReDim both(0 To cdAt(j + 1) - cdAt(j))
+                        For k = cdAt(j) To cdAt(j + 1) - 1
+                            If OnDay(t, cdAll(k)) Then
+                                ns = ns + 1
+                                both(ns) = cdAll(k)
+                            End If
+                        Next k
+                        If ns > 0 Then
                             If tNumber(o) = tNumber(t) Then anySame = True
                             If firstO = 0 Then
                                 firstO = o
-                                firstShared = both
+                                ReDim firstShared(0 To ns)
+                                For k = 1 To ns
+                                    firstShared(k) = both(k)
+                                Next k
                                 firstN = ns
                             End If
                         End If
@@ -1633,37 +1708,40 @@ Private Sub CheckStp(valid() As Long, nV As Long)
     Next i
 End Sub
 
-Private Function InDates(d As Date, dates() As Date, n As Long) As Boolean
-    Dim k As Long
-    For k = 1 To n
-        If dates(k) = d Then
-            InDates = True
-            Exit Function
-        End If
-    Next k
-End Function
-
 Private Sub CheckReused(valid() As Long, nV As Long)
     ' A cancelled train's RSID is not used by another train on its cancelled dates, other than by one running in
     ' its place (rsid._reused).
-    Dim j As Long, i As Long, c As Long, o As Long, t As Long, number As String, cd() As Date, m As Long
-    Dim onD() As Date, n As Long, k As Long
+    Dim j As Long, i As Long, c As Long, o As Long, t As Long, number As String
+    Dim onD() As Date, n As Long, k As Long, keys() As String, idx() As Long, want As String, lo As Long, hi As Long
+    If nC = 0 Or nV = 0 Then Exit Sub
+    ReDim keys(0 To nV)
+    ReDim idx(0 To nV)
+    For i = 1 To nV
+        keys(i - 1) = tBrand(valid(i)) & Chr$(1) & tNumber(valid(i))
+    Next i
+    SortKeys keys, idx, nV
     For j = 1 To nC
         c = cC(j)
         o = cO(j)
         number = tNumber(c)
         If number = "" Then number = tNumber(o)
-        m = CancelledDates(c, o, cd)
-        For i = 1 To nV
-            t = valid(i)
-            If tBrand(t) = tBrand(o) And tNumber(t) = number And t <> o And Not (tUid(t) <> "" And tUid(t) = tUid(o)) Then
+        want = tBrand(o) & Chr$(1) & number
+        lo = 0: hi = nV                              ' (the first train of this brand and number, if any)
+        Do While lo < hi
+            i = (lo + hi) \ 2
+            If Cmp(keys(idx(i)), want) < 0 Then lo = i + 1 Else hi = i
+        Loop
+        For i = lo To nV - 1
+            If keys(idx(i)) <> want Then Exit For
+            t = valid(idx(i) + 1)
+            If t <> o And Not (tUid(t) <> "" And tUid(t) = tUid(o)) Then
                 If Not InPlaceOf(o, t) Then
                     n = 0
-                    If m > 0 Then ReDim onD(1 To m)
-                    For k = 1 To m
-                        If OnDay(t, cd(k)) Then
+                    ReDim onD(0 To cdAt(j + 1) - cdAt(j))
+                    For k = cdAt(j) To cdAt(j + 1) - 1
+                        If OnDay(t, cdAll(k)) Then
                             n = n + 1
-                            onD(n) = cd(k)
+                            onD(n) = cdAll(k)
                         End If
                     Next k
                     If n > 0 Then
@@ -1824,7 +1902,7 @@ End Function
 Private Sub WriteBook(saved As String, path As String, earlier As String, summary As String)
     ' A new workbook: Summary (what was checked) and RSID Issues, the app's layout.
     Dim wb As Workbook, ws As Worksheet, sm As Worksheet, heads As Variant, c As Long, i As Long, t As Long, r As Long
-    Dim n As Long, d As String, src As String
+    Dim n As Long, d As String, src As String, vals As Variant, trains As Variant, dates As Variant, more As Variant
     Application.ScreenUpdating = False
     On Error GoTo Tidy
     Set wb = Workbooks.Add
@@ -1843,27 +1921,41 @@ Private Sub WriteBook(saved As String, path As String, earlier As String, summar
         ws.Cells(3, c + 1).Font.Bold = True
     Next c
     If nI = 0 Then ws.Cells(4, 1).Value = "None identified"
+    ReDim vals(1 To nI + 1, 1 To 2)                  ' (the level and issue, the train and days, the dates, the rest)
+    ReDim trains(1 To nI + 1, 1 To 2)
+    ReDim dates(1 To nI + 1, 1 To 2)
+    ReDim more(1 To nI + 1, 1 To 5)
     For i = 1 To nI
         t = iTrain(i)
-        r = i + 3
-        ws.Cells(r, 1).Value = iLevel(i)
-        ws.Cells(r, 2).Value = iKind(i)
-        ws.Range(ws.Cells(r, 3), ws.Cells(r, 11)).NumberFormat = "@"
-        PutText ws.Cells(r, 3), tTrain(t)
-        ws.Cells(r, 4).Value = DaysWords(tDays(t))
-        ws.Cells(r, 5).NumberFormat = "dd/mm/yyyy"
-        ws.Cells(r, 5).Value = tFirst(t)
-        ws.Cells(r, 6).NumberFormat = "dd/mm/yyyy"
-        ws.Cells(r, 6).Value = tLast(t)
-        PutText ws.Cells(r, 7), tOrigin(t)
-        If tDep(t) >= 0 Then ws.Cells(r, 8).Value = Right$("0" & (tDep(t) \ 3600), 2) & ":" & _
-                                                    Right$("0" & ((tDep(t) Mod 3600) \ 60), 2)
-        PutText ws.Cells(r, 9), tDest(t)
-        PutText ws.Cells(r, 10), Code(t)
-        PutText ws.Cells(r, 11), iText(i)
-        ws.Range(ws.Cells(r, 1), ws.Cells(r, 11)).Interior.Color = _
-            HexColour(IIf(iLevel(i) = R_ERROR, "FFC7CE", "FFEB9C"))
+        vals(i, 1) = iLevel(i)
+        vals(i, 2) = iKind(i)
+        trains(i, 1) = tTrain(t)
+        trains(i, 2) = DaysWords(tDays(t))
+        dates(i, 1) = tFirst(t)
+        dates(i, 2) = tLast(t)
+        more(i, 1) = tOrigin(t)
+        If tDep(t) >= 0 Then more(i, 2) = Right$("0" & (tDep(t) \ 3600), 2) & ":" & _
+                                          Right$("0" & ((tDep(t) Mod 3600) \ 60), 2)
+        more(i, 3) = tDest(t)
+        more(i, 4) = Code(t)
+        more(i, 5) = iText(i)
     Next i
+    PutBlock ws, 4, 1, vals, nI, 2, False
+    PutBlock ws, 4, 3, trains, nI, 2
+    If nI > 0 Then ws.Range(ws.Cells(4, 5), ws.Cells(nI + 3, 6)).NumberFormat = "dd/mm/yyyy"
+    PutBlock ws, 4, 5, dates, nI, 2, False
+    PutBlock ws, 4, 7, more, nI, 5
+    i = 1
+    Do While i <= nI                                 ' (rows of one colour filled together)
+        r = i
+        Do While r < nI
+            If iLevel(r + 1) <> iLevel(i) Then Exit Do
+            r = r + 1
+        Loop
+        ws.Range(ws.Cells(i + 3, 1), ws.Cells(r + 3, 11)).Interior.Color = _
+            HexColour(IIf(iLevel(i) = R_ERROR, "FFC7CE", "FFEB9C"))
+        i = r + 1
+    Loop
     ws.Columns(1).ColumnWidth = 8
     ws.Columns(2).ColumnWidth = 12
     ws.Columns(5).ColumnWidth = 11
@@ -1893,7 +1985,7 @@ Private Sub WriteBook(saved As String, path As String, earlier As String, summar
     End If
     ws.Activate
     SaveNew wb, saved                                ' (never over a file)
-    wb.Close False
+    Set wb = Nothing
     Application.ScreenUpdating = True
     Exit Sub
 Tidy:                                                ' (the half-made workbook closed, the error passed on)

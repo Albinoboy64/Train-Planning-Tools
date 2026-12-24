@@ -24,15 +24,17 @@ Private Const F_TRAIN As Long = 5, F_OTHER As Long = 6, F_DETAIL As Long = 7, F_
 
 Private found() As Variant
 Private nFound As Long
+Private lengthKey(1 To 200) As String, lengthM(1 To 200) As Double, nLengths As Long   ' (UnitMetres)
 Private locked As String, nLocked As Long        ' day tabs protected with a password: listed, not marked
 
 Public Sub CheckPlatformWorkings()
     ' The front sheet's button: the platform workings named on it, checked and saved as a new marked copy.
     Dim path As String, made As String
+    If Busy("Check platform workings") Then Exit Sub
     On Error GoTo Stopped
     path = ChosenFile(5, "your platform workings", "Check platform workings")
     If path = "" Then Exit Sub
-    Progress "checking " & FileNameOf(path)
+    Ready "Check platform workings"
     made = CheckWorkings(path, "")
     RunDone "Check platform workings"
     Tell made, "Check platform workings"
@@ -55,6 +57,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     Set wb = OpenInput(path, True)
     station = StationOf(wb)
     nFound = 0
+    nLengths = 0
     locked = ""
     nLocked = 0
     ReDim found(0 To 0)
@@ -67,6 +70,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
                         haveTab(d) = True
                         tabs = tabs + 1
                         n = ReadStays(ws, lay, stays)
+                        Progress "checking the trains: " & ws.Name
                         CheckTab d, ws.Name, lay.cPlat, stays, n, station
                     End If
                 End If
@@ -86,9 +90,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     WriteList wb, station
     saved = outPath
     If saved = "" Then saved = NewPath(path, "platform checks")
-    Progress "saving the copy"
     SaveNew wb, saved                                ' (a new file: the planner's own is opened read-only)
-    wb.Close False
     Application.ScreenUpdating = True
     For i = 1 To nFound
         Select Case found(i)(F_KIND)
@@ -146,7 +148,24 @@ Private Function Roll(t As Long) As Long
     If t >= 0 And t < DAY_FROM Then Roll = t + 1440 Else Roll = t
 End Function
 
-Private Function UnitMetres(cls As String, cars As Long) As Double
+Private Function UnitMetres(ByVal cls As String, ByVal cars As Long) As Double
+    ' LengthOf, each class and number of cars worked out once a run (the Data sheet is searched for each).
+    Dim i As Long, key As String
+    key = cls & "|" & cars
+    For i = 1 To nLengths
+        If lengthKey(i) = key Then
+            UnitMetres = lengthM(i)
+            Exit Function
+        End If
+    Next i
+    UnitMetres = LengthOf(cls, cars)
+    If nLengths = UBound(lengthKey) Then Exit Function
+    nLengths = nLengths + 1
+    lengthKey(nLengths) = key
+    lengthM(nLengths) = UnitMetres
+End Function
+
+Private Function LengthOf(cls As String, cars As Long) As Double
     ' A unit's length: the fleet data's for its class (per car where the fleet's car count differs), else its
     ' cars at 20.4 m (workings_check._unit_metres).
     Dim key As Variant, m As Variant, fc As Variant
@@ -157,14 +176,14 @@ Private Function UnitMetres(cls As String, cars As Long) As Double
             If Val(CStr(fc)) <= 0 Then fc = cars
             If Val(CStr(fc)) <= 0 Then fc = 1
             If cars > 0 Then
-                UnitMetres = Val(CStr(m)) / Val(CStr(fc)) * cars
+                LengthOf = Val(CStr(m)) / Val(CStr(fc)) * cars
             Else
-                UnitMetres = Val(CStr(m))
+                LengthOf = Val(CStr(m))
             End If
             Exit Function
         End If
     Next key
-    If cars > 0 Then UnitMetres = cars * CAR_M Else UnitMetres = 4 * CAR_M
+    If cars > 0 Then LengthOf = cars * CAR_M Else LengthOf = 4 * CAR_M
 End Function
 
 Private Function ReadStays(ws As Worksheet, lay As Layout, stays() As Variant) As Long
@@ -172,34 +191,36 @@ Private Function ReadStays(ws As Worksheet, lay As Layout, stays() As Variant) A
     ' a tab's rows (model.build_sheet).
     Dim r As Long, last As Long, n As Long, outId As String, dest As String, berthRow As Boolean
     Dim mainRow As Long, isBerth As Boolean, fromBerth As Boolean, metres As Double
+    Dim grid As Variant
     ReDim stays(0 To 0)
-    last = LastRow(ws)
+    last = LastTextRow(ws)
+    ReadGrid ws, last, lay.lastCol, grid
     mainRow = 0
     For r = lay.headRow + 1 To last + 1
         If r > last Then
-            If mainRow > 0 Then AddStay ws, lay, stays, n, mainRow, isBerth, fromBerth, metres
+            If mainRow > 0 Then AddStay grid, lay, stays, n, mainRow, isBerth, fromBerth, metres
             Exit For
         End If
-        If IsFooterStart(ws, r, lay) Then
-            If mainRow > 0 Then AddStay ws, lay, stays, n, mainRow, isBerth, fromBerth, metres
+        If IsFooterStart(grid, r, lay) Then
+            If mainRow > 0 Then AddStay grid, lay, stays, n, mainRow, isBerth, fromBerth, metres
             mainRow = 0
             Exit For
         End If
-        If RowHasData(ws, r, lay) Then
-            outId = Cell(ws, r, lay.cId)
-            dest = LCase$(Cell(ws, r, lay.cDest))
+        If RowHasData(grid, r, lay) Then
+            outId = GridText(grid, r, lay.cId)
+            dest = LCase$(GridText(grid, r, lay.cDest))
             berthRow = (outId = "" And Left$(dest, 5) = "berth")
-            If outId <> "" Or mainRow = 0 Or (berthRow And (Cell(ws, r, lay.cInId) <> "" Or Not isBerth)) Then
-                If mainRow > 0 Then AddStay ws, lay, stays, n, mainRow, isBerth, fromBerth, metres
+            If outId <> "" Or mainRow = 0 Or (berthRow And (GridText(grid, r, lay.cInId) <> "" Or Not isBerth)) Then
+                If mainRow > 0 Then AddStay grid, lay, stays, n, mainRow, isBerth, fromBerth, metres
                 mainRow = r
                 isBerth = (outId = "")
                 fromBerth = False
                 metres = 0
             End If
-            If Cell(ws, r, lay.cUnit) <> "" Then
-                metres = metres + UnitMetres(UnitClass(Cell(ws, r, lay.cUnit)), FirstNumber(Cell(ws, r, lay.cCars)))
-                If LCase$(Cell(ws, r, lay.cFrom)) = "berth" Then fromBerth = True
-            ElseIf r = mainRow And LCase$(Cell(ws, r, lay.cFrom)) = "berth" Then
+            If GridText(grid, r, lay.cUnit) <> "" Then
+                metres = metres + UnitMetres(UnitClass(GridText(grid, r, lay.cUnit)), FirstNumber(GridText(grid, r, lay.cCars)))
+                If LCase$(GridText(grid, r, lay.cFrom)) = "berth" Then fromBerth = True
+            ElseIf r = mainRow And LCase$(GridText(grid, r, lay.cFrom)) = "berth" Then
                 fromBerth = True
             End If
         End If
@@ -207,21 +228,21 @@ Private Function ReadStays(ws As Worksheet, lay As Layout, stays() As Variant) A
     ReadStays = n
 End Function
 
-Private Function TimeAt(ws As Worksheet, r As Long, c As Long) As Long
+Private Function TimeAt(grid As Variant, r As Long, c As Long) As Long
     ' A time cell as minutes after midnight, read as the app reads it (rstools.clock.cwn_text, then cwn_minutes:
     ' '0550' and '2359' typed as text, and midnight kept as the number 0, are times); -1 when there is none.
     TimeAt = -1
-    If c > 0 Then TimeAt = TimeMinutes(DfTimeText(ws.Cells(r, c).Value, "."))
+    If c > 0 Then TimeAt = TimeMinutes(DfTimeText(grid(r, c), "."))
 End Function
 
-Private Sub AddStay(ws As Worksheet, lay As Layout, stays() As Variant, n As Long, mainRow As Long, _
+Private Sub AddStay(grid As Variant, lay As Layout, stays() As Variant, n As Long, mainRow As Long, _
                     isBerth As Boolean, fromBerth As Boolean, metres As Double)
     Dim plat As String, num As String, due As Long, leaves As Long, s(0 To 10) As Variant
-    plat = UCase$(Cell(ws, mainRow, lay.cPlat))
+    plat = UCase$(GridText(grid, mainRow, lay.cPlat))
     num = LeadingNumber(plat)
     If num = "" Or Len(num) > 2 Then Exit Sub
-    due = Roll(TimeAt(ws, mainRow, lay.cDue))
-    leaves = Roll(TimeAt(ws, mainRow, lay.cTime))
+    due = Roll(TimeAt(grid, mainRow, lay.cDue))
+    leaves = Roll(TimeAt(grid, mainRow, lay.cTime))
     If isBerth Then
         If due < 0 Then Exit Sub
         s(S_ARR) = due
@@ -238,14 +259,14 @@ Private Sub AddStay(ws As Worksheet, lay As Layout, stays() As Variant, n As Lon
         s(S_LEAVE) = leaves
         If s(S_LEAVE) < s(S_ARR) Then s(S_LEAVE) = s(S_ARR)
     End If
-    s(S_TRAIN) = UCase$(Cell(ws, mainRow, lay.cId))
-    If s(S_TRAIN) = "" Then s(S_TRAIN) = UCase$(Cell(ws, mainRow, lay.cInId))
+    s(S_TRAIN) = UCase$(GridText(grid, mainRow, lay.cId))
+    If s(S_TRAIN) = "" Then s(S_TRAIN) = UCase$(GridText(grid, mainRow, lay.cInId))
     s(S_PLAT) = plat
     s(S_NO) = num
     s(S_FRONT) = (Mid$(plat, Len(num) + 1, 1) = "F")
     s(S_START) = fromBerth And Not isBerth
     s(S_END) = isBerth
-    s(S_IN) = LCase$(Cell(ws, mainRow, lay.cInId))
+    s(S_IN) = LCase$(GridText(grid, mainRow, lay.cInId))
     s(S_M) = Round(metres, 1)
     s(S_ROW) = mainRow
     n = n + 1
@@ -261,7 +282,9 @@ Private Sub AddFinding(ByVal day As Long, ByVal tabName As String, ByVal platCol
                        s As Variant, ByVal other As String, ByVal atTime As Long, ByVal detail As String)
     ' (ByVal: the callers pass a stay's Variant items, which a typed ByRef argument refuses)
     nFound = nFound + 1
-    ReDim Preserve found(0 To nFound)
+    If nFound > UBound(found) Then
+        ReDim Preserve found(0 To 2 * nFound)
+    End If
     found(nFound) = Array(day, tabName, s(S_PLAT), atTime, kind, s(S_TRAIN), other, detail, s(S_ROW), platCol)
 End Sub
 
@@ -305,6 +328,7 @@ Private Sub CheckTab(day As Long, tabName As String, platCol As Long, stays() As
             g1 = g1 + 1
         Loop
         For i = g0 To g1
+            Tick i, n
             a = stays(order(i))
             For j = i + 1 To g1
                 b = stays(order(j))
@@ -402,33 +426,23 @@ End Function
 
 Private Sub SortFindings()
     ' In order of day, then time, platform and check (as the app lists them); a stable sort.
-    Dim i As Long, j As Long, t As Variant
-    For i = 2 To nFound
-        t = found(i)
-        j = i - 1
-        Do While j >= 1
-            If Later(found(j), t) Then
-                found(j + 1) = found(j)
-                j = j - 1
-            Else
-                Exit Do
-            End If
-        Loop
-        found(j + 1) = t
+    Dim i As Long, keys() As String, idx() As Long, sorted() As Variant
+    If nFound < 2 Then Exit Sub
+    ReDim keys(0 To nFound - 1)
+    ReDim idx(0 To nFound - 1)
+    ReDim sorted(0 To nFound)
+    For i = 1 To nFound
+        keys(i - 1) = NumKey(CLng(found(i)(F_DAY))) & NumKey(CLng(found(i)(F_TIME))) & found(i)(F_PLAT) & Chr$(1) & _
+                      found(i)(F_KIND)
+    Next i
+    SortKeys keys, idx, nFound
+    For i = 1 To nFound
+        sorted(i) = found(idx(i - 1) + 1)
+    Next i
+    For i = 1 To nFound
+        found(i) = sorted(i)
     Next i
 End Sub
-
-Private Function Later(x As Variant, y As Variant) As Boolean
-    If x(F_DAY) <> y(F_DAY) Then
-        Later = x(F_DAY) > y(F_DAY)
-    ElseIf x(F_TIME) <> y(F_TIME) Then
-        Later = x(F_TIME) > y(F_TIME)
-    ElseIf x(F_PLAT) <> y(F_PLAT) Then
-        Later = StrComp(x(F_PLAT), y(F_PLAT), vbBinaryCompare) > 0
-    Else
-        Later = StrComp(x(F_KIND), y(F_KIND), vbBinaryCompare) > 0
-    End If
-End Function
 
 Private Function FillOf(kind As String) As Long
     If kind = MARGIN Then FillOf = HexColour("FFEB9C") Else FillOf = HexColour("FFC7CE")
@@ -436,34 +450,44 @@ End Function
 
 Private Sub MarkCells(wb As Workbook)
     ' Each train found: its platform cell filled (the first check's colour) with a note of every check on it.
-    Dim i As Long, j As Long, text As String, done As String, key As String, c As Range, tabKey As String
+    Dim i As Long, j As Long, text As String, key As String, c As Range, tabKey As String, nextOf() As Long
+    Dim firstAt As Long, lastAt As Long, first() As Boolean
+    ReDim nextOf(0 To nFound)                        ' the next finding on the same train's cell
+    ReDim first(0 To nFound)
+    DfMapReset
+    firstAt = DfMapNew()
     For i = 1 To nFound
-        key = "|" & found(i)(F_TAB) & "!" & found(i)(F_ROW) & "|"
+        key = found(i)(F_TAB) & "!" & found(i)(F_ROW)
+        lastAt = DfNum(firstAt, key)
+        If lastAt = 0 Then first(i) = True Else nextOf(lastAt) = i
+        DfPut firstAt, key, i
+    Next i
+    For i = 1 To nFound
         tabKey = "|" & found(i)(F_TAB) & "|"
-        If InStr(done, key) = 0 And InStr("|" & Replace(locked, ", ", "|") & "|", tabKey) = 0 Then
+        If first(i) And InStr("|" & Replace(locked, ", ", "|") & "|", tabKey) = 0 Then
+            Tick i, nFound
             If Not Writable(wb.Worksheets(found(i)(F_TAB))) Then   ' (protected with a password: listed only)
                 locked = locked & IIf(locked = "", "", ", ") & found(i)(F_TAB)
                 nLocked = nLocked + 1
-                GoTo NextFinding
-            End If
-            done = done & key
-            text = ""
-            For j = i To nFound
-                If found(j)(F_TAB) = found(i)(F_TAB) And found(j)(F_ROW) = found(i)(F_ROW) Then
+            Else
+                text = ""
+                j = i
+                Do While j > 0
                     text = text & IIf(text = "", "", vbLf) & found(j)(F_KIND) & ": " & found(j)(F_DETAIL)
-                End If
-            Next j
-            Set c = wb.Worksheets(found(i)(F_TAB)).Cells(found(i)(F_ROW), found(i)(F_COL))
-            c.Interior.Color = FillOf(found(i)(F_KIND))
-            Note c, text
+                    j = nextOf(j)
+                Loop
+                Set c = wb.Worksheets(found(i)(F_TAB)).Cells(found(i)(F_ROW), found(i)(F_COL))
+                c.Interior.Color = FillOf(CStr(found(i)(F_KIND)))
+                Note c, text
+            End If
         End If
-NextFinding:
     Next i
 End Sub
 
 Private Sub WriteList(wb As Workbook, station As String)
     ' The Platform Checks sheet: a heading, a note, then a row for each finding (the app's layout).
-    Dim ws As Worksheet, i As Long, heads As Variant, c As Long
+    Dim ws As Worksheet, i As Long, heads As Variant, c As Long, vals As Variant
+    ReDim vals(1 To nFound + 1, 1 To 7)
     If wb.ProtectStructure Then                      ' (a book whose sheets are locked without a password)
         On Error Resume Next
         wb.Unprotect ""
@@ -485,16 +509,25 @@ Private Sub WriteList(wb As Workbook, station As String)
     Next c
     If nFound = 0 Then ws.Cells(4, 1).Value = "None identified"
     For i = 1 To nFound
-        ws.Cells(i + 3, 1).Value = DayName(found(i)(F_DAY))
-        PutText ws.Cells(i + 3, 2), CStr(found(i)(F_PLAT))
-        ws.Cells(i + 3, 3).NumberFormat = "@"
-        ws.Cells(i + 3, 3).Value = Clock(found(i)(F_TIME))
-        ws.Cells(i + 3, 4).Value = found(i)(F_KIND)
-        PutText ws.Cells(i + 3, 5), CStr(found(i)(F_TRAIN))   ' (text from the workings: never a formula or number)
-        PutText ws.Cells(i + 3, 6), CStr(found(i)(F_OTHER))
-        PutText ws.Cells(i + 3, 7), CStr(found(i)(F_DETAIL))
-        ws.Range(ws.Cells(i + 3, 1), ws.Cells(i + 3, 7)).Interior.Color = FillOf(found(i)(F_KIND))
+        vals(i, 1) = DayName(CLng(found(i)(F_DAY)))
+        vals(i, 2) = CStr(found(i)(F_PLAT))
+        vals(i, 3) = Clock(CLng(found(i)(F_TIME)))
+        vals(i, 4) = CStr(found(i)(F_KIND))
+        vals(i, 5) = CStr(found(i)(F_TRAIN))         ' (text from the workings: never a formula or number)
+        vals(i, 6) = CStr(found(i)(F_OTHER))
+        vals(i, 7) = CStr(found(i)(F_DETAIL))
     Next i
+    PutBlock ws, 4, 1, vals, nFound, 7
+    i = 1
+    Do While i <= nFound                             ' (rows of one colour filled together)
+        c = i
+        Do While c < nFound
+            If FillOf(CStr(found(c + 1)(F_KIND))) <> FillOf(CStr(found(i)(F_KIND))) Then Exit Do
+            c = c + 1
+        Loop
+        ws.Range(ws.Cells(i + 3, 1), ws.Cells(c + 3, 7)).Interior.Color = FillOf(CStr(found(i)(F_KIND)))
+        i = c + 1
+    Loop
     ws.Columns(1).ColumnWidth = 12
     ws.Columns(4).ColumnWidth = 20
     ws.Columns(7).ColumnWidth = 90
