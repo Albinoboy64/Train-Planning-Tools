@@ -3001,12 +3001,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Other operators is ticked) with a short tail showing which way it is going (Show > Trains' tails "
              '(where each has just been)). An XML of the whole of GTR shows it all; where SNGX and TLGN are '
              'separate files, Plans > Add an Attune XML... shows the other one too (a train in both is shown once).'),
-            ("• The key, in the map's top left corner, says what the colours and marks drawn now mean: the layer "
-             'colouring the lines, the data shown, and closer in the platforms, bridges, tunnels, signals and level '
-             'crossings. Click its heading to close it to one line or open it again; untick Show > Key to the '
-             'colours and marks to take it away. It is not shown while there is nothing to explain.'),
-            ('• Where stations are close together, as round London, only those with room for their name have a ring; '
-             'the rest are small dots until you zoom in.'),
             ('• Play, the time bar, Previous and Next (a minute at a time) and Find work on it. Hover a train for '
              "where it runs, where it is and its next stop, and click it to pick it. To open a location's track "
              'diagram, right-click it; zoom well out of that page to come back to the network. Network again, or '
@@ -3018,6 +3012,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'here to..., Live trains here, Copy its name or Copy its TIPLOC; anywhere for Show the whole network, '
              'Export... or Back to the track diagram (and Take off the Side by side marks while locations from Side '
              'by side are marked; the status line then counts them, Side by side: ...).'),
+        ]),
+        ('The key and the railway close in', [
+            ("• The key, in the map's top left corner, says what the colours and marks drawn now mean: the layer "
+             'colouring the lines, the data shown, and closer in the platforms, bridges, tunnels, signals and level '
+             'crossings. Click its heading to close it to one line or open it again; untick Show > Key to the '
+             'colours and marks to take it away. It is not shown while there is nothing to explain.'),
+            ('• Where stations are close together, as round London, only those with room for their name have a ring; '
+             'the rest are small dots until you zoom in.'),
             ('• Show > Railway details when zoomed in draws every track faint under the lines the trains use, and '
              'closer in the points, buffer stops, quarter-mile posts (each mileage written once well zoomed in, '
              'whole miles before), signals, level crossings, platforms, tunnels and bridges. Each signal is one '
