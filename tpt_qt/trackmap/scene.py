@@ -1046,6 +1046,8 @@ class OverlayLayer(QQuickItem):
         self._parts: Dict[int, list] = {}
         self._shown: List[List[QSGNode]] = [[] for _ in range(GROUPS)]
         self.family = ""
+        self.outline_words = False                               # words edged in outline_colour (the network's)
+        self.outline_colour = QColor("#FFFFFF")
         self.nodes_made = 0                                      # (for the tests: nodes made since the start)
         self.drawn_at: Optional[Tuple[float, float, float]] = None   # the view (scale, dx, dy) the items were made for
         self.matrix = QMatrix4x4()                               # from that view to the view now (follow())
@@ -1072,6 +1074,21 @@ class OverlayLayer(QQuickItem):
 
     def releaseResources(self) -> None:
         self._release()
+
+    def set_outline(self, colour: QColor) -> None:
+        """The words' edge colour (outline_words): the map's background, so a name reads where a line crosses it."""
+        if colour != self.outline_colour:
+            self.outline_colour = QColor(colour)
+            for node in list(self._texts.values()) + [t for _h, t in self._tags.values()]:
+                self._outline(node, node.color())
+            self._changed = True
+            self._dirty |= {3, 5}
+            self.update()
+
+    def _outline(self, node: Any, colour: QColor) -> None:
+        if self.outline_words and colour.rgb() != 0xFFFFFFFF:    # (white words are written on a disc or a box)
+            node.setStyleColor(self.outline_colour)
+            node.setTextStyle(QSGTextNode.TextStyle.Outline)
 
     def _ended(self) -> None:
         """As _release, and nothing kept of the nodes Qt has deleted (as TextLayer._ended)."""
@@ -1319,6 +1336,7 @@ class OverlayLayer(QQuickItem):
                 if node is None:
                     node = self._texts[key] = window.createTextNode()
                     node.setColor(QColor(*colour))
+                    self._outline(node, QColor(*colour))
                     self.nodes_made += 1
                 else:
                     node.clear()
@@ -1353,6 +1371,7 @@ class OverlayLayer(QQuickItem):
                 holder = QSGTransformNode()
                 node = window.createTextNode()
                 node.setColor(QColor(*colour))
+                self._outline(node, QColor(*colour))
                 font = QFont(self.family) if self.family else QFont()
                 font.setPixelSize(max(px, 1))
                 font.setBold(bold)

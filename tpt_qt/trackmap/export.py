@@ -8,7 +8,6 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Optional
 
-from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QFileDialog
 
@@ -21,9 +20,10 @@ if TYPE_CHECKING:
 
 def picture(self: MapPage) -> QImage:
     """The map as shown: the network when it is shown, else the track diagram page, without what sits over it
-    (the overview corner and zoom buttons, the hover card)."""
+    (the overview corner and zoom buttons, the key, the hover card)."""
     if self.network_shown():
-        quick, over = self.network.quick, (self.network.corner, self.network.card)
+        quick = self.network.quick
+        over: tuple = (self.network.corner, self.network.card, self.network.key)
     else:
         quick, over = self.quick, (self.minimap, self.card)
     shown = [item for item in over if item.isVisible()]
@@ -37,21 +37,50 @@ def picture(self: MapPage) -> QImage:
             item.setVisible(True)
 
 
+def key_sections(self: MapPage) -> list:
+    """The key under an exported or printed map: the network's colours and marks now, then the trains' colours (the
+    operators shown, or lateness in Live)."""
+    from rstools.trackmap.mapkey import page_sections, train_section
+    self._legend()                                       # (the operators shown now: train_key)
+    if self.network_shown():
+        out = self.network.key_sections()
+        crowding = self.network.crowding and not self.network.live
+    else:
+        out, crowding = page_sections(self.colours()), False
+    trains = train_section(self.train_key) if not crowding else None
+    return out + ([trains] if trains is not None else [])
+
+
+def sheet_colours(self: MapPage) -> dict:
+    return self.network.colours if self.network_shown() else self.colours()
+
+
+def heading(self: MapPage) -> str:
+    return self.title_text().replace(" – ", ", ")
+
+
+SHEET_WIDE = 1100.0                  # a PDF or printed map this many pixels wide or less has its title and key at
+#                                      their size on the screen; a wider one has them larger, to read once it is fitted
+
+
 def _paint_page(self: MapPage, painter: QPainter, image: QImage) -> None:
-    """A PDF or printed page: the map's title (place, day and time) at the top, the map under it, centred."""
-    target = painter.viewport()
-    font = painter.font()
-    font.setPointSizeF(12)
-    painter.setFont(font)
-    line = painter.fontMetrics().height()
-    title = QRectF(0, 0, target.width(), line * 1.5)
-    painter.drawText(title, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                     self.title_text().replace(" – ", ", "))
-    room = target.size()
-    room.setHeight(max(1, int(target.height() - title.height())))
-    size = image.size().scaled(room, Qt.AspectRatioMode.KeepAspectRatio)
-    painter.drawImage(QRectF((target.width() - size.width()) / 2, title.height(), size.width(), size.height()),
-                      image)
+    """A PDF or printed page: the map's title (place, day and time), the map and its key, fitted to the page."""
+    from tpt_qt.trackmap import mapkey
+    sections, target = self.key_sections(), painter.viewport()
+    px = mapkey.PX * max(1.0, image.width() / (image.devicePixelRatio() or 1.0) / SHEET_WIDE)
+    w, h, _title, _key = mapkey.sheet_size(image, sections, px)
+    k = min(target.width() / w, target.height() / h)
+    painter.save()
+    painter.translate((target.width() - w * k) / 2, 0)
+    painter.scale(k, k)
+    mapkey.paint_sheet(painter, image, self.heading(), sections, self.sheet_colours(), px)
+    painter.restore()
+
+
+def sheet(self: MapPage, image: QImage) -> QImage:
+    """An exported picture: the map under its title, over its key."""
+    from tpt_qt.trackmap import mapkey
+    return mapkey.sheet(image, self.heading(), self.key_sections(), self.sheet_colours())
 
 
 def default_stem(self: MapPage) -> str:
@@ -117,7 +146,7 @@ def save_picture(self: MapPage, path: str) -> Optional[str]:
                 raise OSError(f"The PDF could not be saved: {final}")
             self._paint_page(painter, image)
             painter.end()
-        elif not image.save(str(tmp), "PNG"):  # type: ignore[call-overload]  # (its stub says bytes)
+        elif not self.sheet(image).save(str(tmp), "PNG"):  # type: ignore[call-overload]  # (its stub says bytes)
             raise OSError(f"The picture could not be saved: {final}")
     self.window_.open_outputs([final])
     other = f"Saved as a PNG picture, not {asked}: " if asked and asked.lower() != ext else "Saved: "

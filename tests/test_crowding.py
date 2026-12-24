@@ -213,8 +213,8 @@ def test_the_network_view_colours_trains_by_the_last_check(data):
     CR.run_check(_query(data), where=where)
     table = CR.expected_loads(where)
     assert table == {"1A01|420": 97.9, "1A03|450": 33.5}
-    assert CR.load_colour("1A01BS", 420 * 60, table) == "#D83A3A"
-    assert CR.load_colour("1A03", 451 * 60, table) == "#5DAA45"          # a minute off: the same train
+    assert CR.load_colour("1A01BS", 420 * 60, table) == CR.LOAD_BANDS[0][1]
+    assert CR.load_colour("1A03", 451 * 60, table) == CR.LOAD_BANDS[-1][1]          # a minute off: the same train
     assert CR.load_colour("1B01", 540 * 60, table) is None
 
 
@@ -333,7 +333,7 @@ def test_audit5_fuzz_a_share_below_nought_or_not_a_number_has_no_colour():
     """Audit 5 fuzz, crowding: load_colour gives no colour (not StopIteration) for a share used below 0 or NaN."""
     assert CR.load_colour("1A01", 360 * 60, {"1A01|360": -1.0}) is None
     assert CR.load_colour("1A01", 360 * 60, {"1A01|360": float("nan")}) is None
-    assert CR.load_colour("1A01", 360 * 60, {"1A01|360": 0.0}) == "#5DAA45"
+    assert CR.load_colour("1A01", 360 * 60, {"1A01|360": 0.0}) == CR.LOAD_BANDS[-1][1]
 
 
 def test_audit5_a_count_timed_at_the_arrival_of_a_long_dwell_is_the_trains():

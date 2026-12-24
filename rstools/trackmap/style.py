@@ -31,7 +31,7 @@ SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
-        ("bigtrains", "Larger trains", False),
+        ("bigtrains", "Larger trains", False), ("mapkey", "Network: key to the colours and marks", True),
         ("otherops", "Other operators", True), ("overview", "Overview and zoom buttons", True),
         ("signs", "Signals, points and crossings", True), ("original", "The page as drawn, under the map", False),
         ("netdetail", "Network: railway details when zoomed in (every track, platforms and mileposts)", True),
@@ -62,7 +62,7 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
 SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "length", "operators", "moving", "otherops",
                                 "bigtrains", "overview")),
                  ("Track diagram pages", ("alltext", "original")),
-                 ("Network", ("netdetail", ">signs", "planlines", "background", "tails",
+                 ("Network", ("mapkey", "netdetail", ">signs", "planlines", "background", "tails",
                               "~Colour the lines by", ">tph", ">nationallines", ">seats", ">crowding",
                               "~Line details, one at a time", ">speedps", ">speedmu", ">speedeps", ">gradients",
                               ">electric", ">signalling", ">spacing", ">curves",
@@ -95,6 +95,12 @@ def show_label(label: str) -> str:
             rest = label[len(start):]
             return rest[:1].upper() + rest[1:]
     return label
+
+
+def mixed(a: str, b: str, f: float) -> str:
+    """The colour a moved a fraction f of the way to b ('#RRGGBB')."""
+    pairs = ((int(a[i:i + 2], 16), int(b[i:i + 2], 16)) for i in (1, 3, 5))
+    return "#" + "".join(f"{round(x + (y - x) * f):02X}" for x, y in pairs)
 
 
 TPH_COLOURS = ("#8FB3D9", "#3F7CB8", "#E0902F", "#C0392B")    # up to 2, 3-4, 5-8, more than 8 trains an hour

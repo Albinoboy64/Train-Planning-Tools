@@ -21,9 +21,13 @@ CHOICES: Dict[str, Tuple[str, str]] = {          # Show tick -> (TPS profile, ''
     "speedeps": ("20", "tilting trains (EPS)"),
 }
 SPEED_STEPS = (30, 50, 70, 90, 100, 110)          # mph: a band is up to its step (the last band beyond)
-SPEED_COLOURS = ("#B03A2E", "#E07B39", "#E6B33C", "#8DBF4A", "#3FA27A", "#2F7FC1", "#6A4BB5")
+# The colours run from red to blue through grey, with no green: neighbours stay apart for someone who confuses red
+# with green (5.0.35), and a line is wider the faster it is (the second cue). On the dark map, lighter ones.
+SPEED_COLOURS = ("#8E1B1B", "#D95F2B", "#F0B24A", "#8C96A8", "#66B2E8", "#2E6FC4", "#23307F")
+SPEED_DARK = ("#BF3A3A", "#EC7F45", "#F7CB6B", "#929CAE", "#86CDF7", "#4B90EA", "#7A5FD6")
 GRADE_STEPS = (25, 50, 100, 143)                 # tenths of a per mille: 1 in 400, 1 in 200, 1 in 100, 1 in 70
-GRADE_COLOURS = ("#B9C4CF", "#8DBF4A", "#E6B33C", "#E07B39", "#B03A2E")
+GRADE_COLOURS = ("#A9B8C6", "#5C9BD5", "#E8A33A", "#C44A2B", "#5E1224")
+GRADE_DARK = ("#77838F", "#6FB0E8", "#F7CB6B", "#EC7F45", "#C23B3B")
 TRACK_GAP = 0.045                                # network units (4.5 m) between tracks across a railway
 UNIT = 100.0                                     # metres in a network unit (rstools.network.model.UNIT)
 CELL = 10.0                                      # network units (1 km) a square of the lookup grid
@@ -121,17 +125,19 @@ def _kinds(ids: List[str]) -> str:
     return ", ".join(PROFILES[p] for p in sorted(got, key=int))
 
 
-def legend(choice: str) -> str:
-    """The status line's words for an overlay (a CHOICES key, or 'gradients')."""
+def key(choice: str) -> List[str]:
+    """What each of an overlay's colours means, in their order (a CHOICES key, or 'gradients')."""
     if choice == "gradients":
-        return ("Lines coloured by gradient: grey up to 1 in 400, green to 1 in 200, yellow to 1 in 100, "
-                "orange to 1 in 70, red steeper (Network Rail's TPS model).")
+        return ["Level, to 1 in 400", "To 1 in 200", "To 1 in 100", "To 1 in 70", "Steeper"]
+    return [f"Up to {SPEED_STEPS[0]} mph"] + [f"To {s} mph" for s in SPEED_STEPS[1:]] + ["Faster"]
+
+
+def legend(choice: str) -> str:
+    """The status line's words for an overlay (a CHOICES key, or 'gradients'); its colours are in the map's key."""
+    if choice == "gradients":
+        return "Lines coloured by gradient, wider where steeper (Network Rail's TPS model)."
     words = CHOICES.get(choice, ("", "most trains"))[1]
-    steps = list(SPEED_STEPS)
-    names = ("red", "orange", "yellow", "green", "teal", "blue", "purple")
-    parts = [f"{names[0]} up to {steps[0]}"] + [f"{names[i]} to {steps[i]}" for i in range(1, len(steps))]
-    return (f"Lines coloured by line speed for {words} (mph): " + ", ".join(parts)
-            + f", {names[-1]} faster (Network Rail's TPS model).")
+    return f"Lines coloured by line speed for {words}, wider where faster (Network Rail's TPS model)."
 
 
 def pieces(model, north: float) -> List[Piece]:

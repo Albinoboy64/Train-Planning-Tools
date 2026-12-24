@@ -27,6 +27,7 @@ TRAIN_PX = 2 * (7.0 + 3)             # the size the pointer finds a train within
 NAMES_ALWAYS = 24                    # the busiest places drawn as rings at any zoom (named with the rest) ...
 NAMES_FROM = 1.2                     # ... every station from this zoom (pixels per 100 m) ...
 ALL_FROM = 4.0                       # ... and every other point (junctions, sidings) from this one
+RING_ROOM = 4.0                      # pixels round a named station kept clear of other names, for its ring
 
 RGB = Tuple[int, int, int]
 
@@ -48,6 +49,10 @@ def _seen_on(colour: str, dark: bool) -> str:
 def _rgb(colour: str) -> RGB:
     c = QColor(colour)
     return c.red(), c.green(), c.blue()
+
+
+BRIDGE_QUIET = 0.65                 # how far a bridge's orange is taken toward the lines' own colour, and a platform's
+PLATFORM_QUIET = 0.25               # purple toward the background: seen when looked for, never before the lines
 
 
 def _mix(a: RGB, b: RGB, f: float) -> RGB:
@@ -131,6 +136,7 @@ class NetworkView(QWidget):
         self._words: list = []                           # the places' names for the view now (screen pixels)
         self._tagged: Tuple[Any, set] = (None, set())    # the live trains labelled, and for which placing and view
         self._name_boxes: Tuple[Any, list] = (None, [])  # the stations' names' boxes, and for which view
+        self._named: set = set()                         # ... and the places named (_draw_places: a ring for those)
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
         self._name_order: Tuple[Any, List[str]] = (None, [])   # the places, the busiest first (see _names)
         self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
@@ -271,6 +277,10 @@ class NetworkView(QWidget):
         self.corner.zoomOut.connect(lambda: self.zoom(1 / 1.25))
         self.corner.fitAll.connect(self.fit)
         self.corner.centreOn.connect(self._centre_on)
+        from tpt_qt.trackmap.mapkey import MapKey
+        self.key = MapKey(self.quick.contentItem())      # (what the colours and marks drawn now mean)
+        self._key_for: Any = None                        # ... and what it was made for (_key_now)
+        self.map.overlay.outline_words = True            # (names read over the lines they cross)
         self.card = HoverCard(self.quick.contentItem())
         self.map.left.connect(self._left)
         self.container = QWidget.createWindowContainer(self.quick, self)
@@ -465,6 +475,7 @@ class NetworkView(QWidget):
             bg = colours_for(colours["background"])
             self.colours["background"], sea = bg["land"], bg["sea"]
         self.quick.setColor(QColor(sea))
+        self.map.overlay.set_outline(QColor(self.colours["background"]))
 
     # ------------------------------------------------------------------------------------------- background map
     def set_background(self, on: bool) -> None:
@@ -665,7 +676,8 @@ class NetworkView(QWidget):
         if look is None:
             return []
         unknown = _rgb(self.colours.get("running", "#6E6E80"))
-        pick = overlays.colour_of(kind)
+        pick, widths = overlays.colour_of(kind, self._dark()), overlays.widths(kind)
+        wide = {_rgb(c): w for c, w in widths.items()}   # (the second cue beside the colour: see overlays.widths)
         made: Dict[str, RGB] = {}
 
         def colour_of(p) -> RGB:
@@ -680,17 +692,61 @@ class NetworkView(QWidget):
         zoomed = self._speeds_zoomed = self.map.scale_ >= model.TRACKS_FROM
         if zoomed:                                       # (round the view: each piece as it is)
             self._built_box = self._built_box or self._around_view()
-            width = overlays.SIGNAL_DOT if dots else 2.2
-            return [(p.x0, p.y0, p.x1, p.y1, width, colour_of(p)) for p in look.in_box(self._built_box)]
-        key = (kind, unknown)
+            found = [(p, colour_of(p)) for p in look.in_box(self._built_box)]
+            return [(p.x0, p.y0, p.x1, p.y1, overlays.SIGNAL_DOT if dots else 2.2 * wide.get(c, 1.0), c)
+                    for p, c in found]
+        key = (kind, unknown, self._dark())
         if self._speeds_coarse[0] != key:                # (zoomed out: every piece, joined up, made once a choice)
             if dots:
                 strokes = [(p.x0, p.y0, p.x1, p.y1, 3.0, colour_of(p)) for p in look.pieces if p.value]
             else:
-                strokes = [(x0, y0, x1, y1, 1.6, cast(RGB, c))
+                strokes = [(x0, y0, x1, y1, 1.6 * wide.get(cast(RGB, c), 1.0), cast(RGB, c))
                            for x0, y0, x1, y1, c in linespeed.coarse(look.pieces, colour_of)]
+                strokes.sort(key=lambda s: s[4])         # (tracks side by side are one line here: the widest band
+                #                                          over the rest, never a wide one edging a narrow one)
             self._speeds_coarse = (key, strokes)
         return self._speeds_coarse[1]
+
+    def _dark(self) -> bool:
+        return QColor(self.colours.get("background", "#FFFFFF")).lightnessF() < 0.5
+
+    def _detail_colours(self) -> Dict[str, str]:
+        """The railway's own details' colours, toned down so the lines and trains stand before them (the key's
+        too)."""
+        c = self.colours
+        back, ink = c.get("background", "#FFFFFF"), c.get("map_text", "#404040")
+        return {"tunnels": style.mixed(ink, back, 0.2),
+                "bridges": style.mixed(style.CROSSING_MARK, c.get("running", "#6E6E80"), BRIDGE_QUIET),
+                "platforms": style.mixed(style.PLATFORM_NET, back, PLATFORM_QUIET)}
+
+    def key_shown(self) -> Any:
+        """What the map draws now, for its key (rstools.trackmap.mapkey.Shown)."""
+        from rstools.trackmap.mapkey import Shown
+        k, c = self.map.scale_, self.colours
+        live = bool(self.live) and not self.live_show_plan
+        return Shown(dark=self._dark(), overlay=self.speed_overlay, tph=self.tph and self.plan_lines,
+                     national=self.national is not None and self.national_on, seats=self.seats and self.plan_lines,
+                     crowding=self.crowding and not live, possessions=bool(self.bands),
+                     restrictions=bool(self.restrictions), breaches=bool(self.breaches),
+                     layers=tuple(name for name, items in self.extra.items() if items),
+                     states=tuple(sorted({m.state for m in self.stabled + self.marks})),
+                     heard=tuple(sorted({"track" if m.kind == "track" else "signal" for m in self.signalling}))
+                     if k >= model.POINTS_FROM else (),
+                     details=self.detail and k >= model.POINTS_FROM, signs=self.signs,
+                     ink=c.get("map_text", "#404040"), line=c.get("running", "#6E6E80"),
+                     back=c.get("background", "#FFFFFF"), detail_colours=self._detail_colours())
+
+    def key_sections(self) -> list:
+        from rstools.trackmap.mapkey import sections
+        return sections(self.key_shown())
+
+    def _key_now(self) -> None:
+        """The key made again when what it explains has changed (asked each time the map is drawn)."""
+        shown = self.key_shown()
+        if shown != self._key_for:
+            from rstools.trackmap.mapkey import sections
+            self._key_for = shown
+            self.key.set_sections(sections(shown), self.colours)
 
     def _read_speeds(self) -> None:
         """TPS's pieces of track read in a helper thread (for line speeds and gradients, and Live's cards)."""
@@ -826,6 +882,19 @@ class NetworkView(QWidget):
         spots = set()
         words: list = []
         boxes: list = []                                 # (the stations' names written: Live's headcodes clear them)
+        named: set = set()
+
+        def cells_of(box) -> list:
+            return [(i, j) for i in range(int(box[0] // cell), int(box[2] // cell) + 1)
+                    for j in range(int(box[1] // cell), int(box[3] // cell) + 1)]
+
+        def clear(box) -> bool:
+            return not any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
+                           for c in cells_of(box) for b in grid.get(c, ()))
+
+        def take(box) -> None:
+            for c in cells_of(box):
+                grid.setdefault(c, []).append(box)
         for tip in order:
             station = net.stations.get(tip, False)
             if not ((station and k >= NAMES_FROM) or k >= ALL_FROM):    # (the plan's stations as the rest)
@@ -840,23 +909,31 @@ class NetworkView(QWidget):
             wide = self._wide.get(tip)
             if wide is None:
                 wide = self._wide[tip] = metrics.horizontalAdvance(text)
-            box = (sx + 7, sy - metrics.height() / 2, sx + 9 + wide, sy + metrics.height() / 2)
-            cells = [(i, j) for i in range(int(box[0] // cell), int(box[2] // cell) + 1)
-                     for j in range(int(box[1] // cell), int(box[3] // cell) + 1)]
-            if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
-                   for c in cells for b in grid.get(c, ())):
+            half = metrics.height() / 2
+            ring = (sx - RING_ROOM, sy - RING_ROOM, sx + RING_ROOM, sy + RING_ROOM)
+            if station and not clear(ring):              # (its ring would sit on a name already written)
                 continue
-            for c in cells:
-                grid.setdefault(c, []).append(box)
+            right = (sx + 7, sy - half, sx + 9 + wide, sy + half)
+            left = (sx - 9 - wide, sy - half, sx - 7, sy + half)
+            box = next((b for b in (right, left) if clear(b)), None)      # (right of its place, else left of it)
+            if box is None:
+                continue
+            take(box)
+            if station:
+                take(ring)
+                named.add(tip)
             spots.add(place)
             boxes.append(box)
             calls = station and net.stops[tip] > 0
-            words.append((sx + 9 + wide / 2, sy, text, px, ink if station else quiet, calls, sx, sy))
+            words.append(((box[0] + box[2]) / 2 + (1 if box is right else -1), sy, text, px,
+                          ink if station else quiet, calls, sx, sy))
+        self._named = named
         bg = self._background if self.background_on else None
         if bg is not None:                               # the background's place names, under the stations', quiet
             x0, y0 = self.map.to_page(-NAMES_MARGIN, -NAMES_MARGIN)
             x1, y1 = self.map.to_page(w + NAMES_MARGIN, h + NAMES_MARGIN)
-            soft = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.45)
+            strong = _rgb(self.colours.get("label_text", "#202020"))      # (cities and towns: read across the lines)
+            soft = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.2)
             for px_, py_, kind, text in self._bg_names(bg, (x0, y0, x1, y1), k):
                 size = (14, 13, 11, 10, 10)[kind]
                 sx, sy = self.map.to_screen((px_, py_))
@@ -868,14 +945,10 @@ class NetworkView(QWidget):
                     wide = self._bg_wide[(text, size)] = metrics_.horizontalAdvance(text)
                 half = wide / 2
                 box = (sx - half, sy - size / 2, sx + half, sy + size / 2)
-                cells = [(i, j) for i in range(int(box[0] // cell), int(box[2] // cell) + 1)
-                         for j in range(int(box[1] // cell), int(box[3] // cell) + 1)]
-                if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
-                       for c in cells for b in grid.get(c, ())):
+                if not clear(box):
                     continue
-                for c in cells:
-                    grid.setdefault(c, []).append(box)
-                words.append((sx, sy, text, size, soft, kind <= 1))
+                take(box)
+                words.append((sx, sy, text, size, _mix(strong, soft, 0.35) if kind <= 1 else soft, kind <= 1))
         self._words = words
         self._name_boxes = (self._view_now(), boxes)
         self._draw()
@@ -962,6 +1035,7 @@ class NetworkView(QWidget):
         self._base = (polys, dots, words + self._names_now())   # (all but the real trains: kept for their glide's
         self._base_view = self._view_now()               # frames, with the view they were placed for)
         self._draw_live()
+        self._key_now()
 
     def _draw_data_lines(self, f: _Frame, polys: list) -> Tuple[list, list]:
         """The lines under the places and trains: possessions, other data's layers, temporary speed
@@ -1033,10 +1107,10 @@ class NetworkView(QWidget):
         for p in got.ends:
             x, y = to(p)
             dots.append((x, y, 1.6, back, pts_ink))
-        for kind, width, colour in (("tunnels", 2.0, _mix(ink, back, 0.2)),     # (thin, over the line:
-                                    ("bridges", 2.0, _rgb(style.CROSSING_MARK)),   # a wide one hides it)
-                                    ("platforms", min(3.0, max(1.0, k / 30.0)),   # (thin while
-                                     _rgb(style.PLATFORM_NET))):                    # they crowd)
+        shades = self._detail_colours()
+        for kind, width in (("tunnels", 2.0), ("bridges", 2.0),     # (thin, over the line: a wide one hides it)
+                            ("platforms", min(3.0, max(1.0, k / 30.0)))):      # (thin while they crowd)
+            colour = _rgb(shades[kind])
             for pts, _name in getattr(got, kind):
                 polys.append(([to(p) for p in pts], width, colour))
         signal = ink                                 # (a signal Live does not know: the map's ink, not red)
@@ -1104,11 +1178,13 @@ class NetworkView(QWidget):
                 continue
             if not station:
                 dots.append((x, y, 1.6, line, None))
-            elif close or busy:
-                size = (4.0 if busy else 3.0) if close else 2.5
+            elif busy or (close and (k >= ALL_FROM or tip in self._named)):    # (round London, a ring for every
+                size = (4.0 if busy else 3.0) if close else 2.5                    # station hid the lines: named ones)
                 if close and tip in usage:               # (busier stations, larger rings: the year's footfall)
                     from rstools.mapdata.usage import ring as ring_size
                     size = ring_size(usage[tip])
+                    if k < ALL_FROM:                 # (smaller than the trains while the stations are close)
+                        size = min(size, style.train_radius(k, self.big_trains) - 1.5)
                 dots.append((x, y, size, back, ink))
             else:
                 dots.append((x, y, 1.8, ink, None))
@@ -1555,6 +1631,7 @@ class NetworkView(QWidget):
     def _resized(self) -> None:
         self.map.setSize(self.quick.contentItem().size())
         self.corner.place()
+        self.key.place()
         self.credit.place()
         if self.net.places and (self.map.scale_ == 1.0 or self.map.at_fit()):    # (still as fitted: fitted again)
             self.fit()

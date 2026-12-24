@@ -160,7 +160,9 @@ def draft_rules(formations: Iterable[Sequence[str]], platforms: Dict[Tuple[str, 
 
 # ------------------------------------------------------------------------------------------------------ on the map
 EXPECTED_FILE = "expected_loads.json.gz"
-LOAD_BANDS = ((CROWDED, "#D83A3A"), (75.0, "#E0902F"), (50.0, "#D9B526"), (0.0, "#5DAA45"))
+LOAD_BANDS = ((CROWDED, "#C0392B"), (75.0, "#E0902F"), (50.0, "#3F7CB8"), (0.0, "#8FB3D9"))   # (as the lines by
+#                                             trains an hour, style.TPH_COLOURS: no red beside green)
+NOT_COUNTED = "#9AA5B8"
 
 
 def save_expected(found: Sequence["Checked"], where: Optional[str] = None) -> int:

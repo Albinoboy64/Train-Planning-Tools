@@ -29,7 +29,7 @@ def test_electrified_lines_from_openstreetmap_with_their_system_and_voltage():
     assert colour(pieces[0]) == overlays.ELECTRIC_COLOURS[0] and colour(pieces[2]) == overlays.ELECTRIC_COLOURS[1]
     assert overlays.card("electric", pieces[0])[0] == ("Overhead line, 25 kV AC", "title")
     assert overlays.card("electric", pieces[2])[0] == ("Third rail, 750 V DC", "title")
-    assert "third rail" in overlays.legend("electric")
+    assert "Third rail" in [words for _colour, words in overlays.key("electric")]
 
 
 def test_a_curves_radius_is_worked_out_from_the_tracks_shape():

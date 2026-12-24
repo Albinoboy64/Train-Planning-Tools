@@ -99,7 +99,8 @@ def test_the_show_menu_network_section_is_grouped_as_drawn(window):
     page = window.page("trackmap")
     texts = [a.text() for a in page.show_menu.actions() if not a.isSeparator()]
     net = texts[texts.index("Network"):texts.index("Live trains")]
-    assert net[:6] == ["Network", "Railway details when zoomed in (every track, platforms and mileposts)",
+    assert net[:7] == ["Network", "Key to the colours and marks",
+                       "Railway details when zoomed in (every track, platforms and mileposts)",
                        style.INDENT + "Signals, points and crossings", "The plan's lines (wide where busy)",
                        "Background map (coast, towns, rivers, roads, place names)",
                        "Trains' tails (where each has just been)"]

@@ -20,12 +20,15 @@ SOURCE = {**{k: "tps" for k in SPEEDS}, "gradients": "tps", "signalling": "tps",
 
 SYSTEMS = ("o", "r", "4", "?")                   # OpenStreetMap's ways of electrifying (osm.ELECTRIC), by index
 SYSTEM_WORDS = {"o": "overhead line", "r": "third rail", "4": "fourth rail", "?": "electrified (how not given)"}
-ELECTRIC_COLOURS = ("#2F7FC1", "#E07B39", "#8E5BC0", "#9AA5B8")
+ELECTRIC_COLOURS = ("#2F7FC1", "#E07B39", "#7A1F4B", "#9AA5B8")
+ELECTRIC_DARK = ("#4C9BE0", "#EE8045", "#C24B86", "#929CAE")
 SIGNALLED_COLOURS = ("#9AA5B8", "#3F7CB8", "#3F7CB8", "#E0902F")   # none, one way (either), both ways
 SPACING_STEPS = (600, 1000, 1600, 2500)          # metres to the next signal: a band is up to its step
-SPACING_COLOURS = ("#B03A2E", "#E6B33C", "#8DBF4A", "#3FA27A", "#2F7FC1")
+SPACING_COLOURS = ("#8E1B1B", "#D95F2B", "#F0B24A", "#66B2E8", "#2E6FC4")
+SPACING_DARK = ("#C23B34", "#EE8045", "#F7CB6B", "#7CC7F5", "#4C8DE6")
 CURVE_STEPS = (300, 600, 1000, 1600)             # metres of radius: a band is up to its step (the last: gentler)
-CURVE_COLOURS = ("#B03A2E", "#E07B39", "#E6B33C", "#8DBF4A", "#B9C4CF")
+CURVE_COLOURS = linespeed.GRADE_COLOURS[::-1]    # (as the gradients': the tightest as the steepest)
+CURVE_DARK = linespeed.GRADE_DARK[::-1]
 CURVE_REACH = 150.0                              # metres back and ahead a bend is measured over
 CURVE_LEAST = 100.0                              # metres: nearer a track's end than this a bend is not measured
 CURVE_GENTLEST = 5000.0                          # metres: a gentler curve counts as straight
@@ -228,8 +231,50 @@ def _band(value: float, steps: Sequence[float]) -> int:
     return sum(1 for s in steps if value > s)
 
 
-def colour_of(kind: str) -> Callable[[Piece], Optional[str]]:
+def colours(kind: str, dark: bool = False) -> Tuple[str, ...]:
+    """An overlay's colours, in the order of its bands: on the dark map, lighter ones."""
+    if kind in SPEEDS:
+        return linespeed.SPEED_DARK if dark else linespeed.SPEED_COLOURS
+    return {"gradients": (linespeed.GRADE_COLOURS, linespeed.GRADE_DARK), "electric": (ELECTRIC_COLOURS, ELECTRIC_DARK),
+            "signalling": (SIGNALLED_COLOURS,) * 2, "spacing": (SPACING_COLOURS, SPACING_DARK),
+            "curves": (CURVE_COLOURS, CURVE_DARK)}.get(kind, ((), ()))[dark]
+
+
+def widths(kind: str) -> Dict[str, float]:
+    """Each of an overlay's colours -> how much wider than the narrowest its lines are drawn: the second cue beside
+    the colour, widest where the figure matters most (fast, steep, tight). {}: all the same."""
+    more = (tuple(i / (len(linespeed.SPEED_COLOURS) - 1) for i in range(len(linespeed.SPEED_COLOURS)))
+            if kind in SPEEDS else {"gradients": (0.0, 0.25, 0.5, 0.75, 1.0), "curves": (1.0, 0.75, 0.5, 0.25, 0.0)
+                                    }.get(kind, ()))
+    return {c: 1.0 + m for dark in (False, True) for c, m in zip(colours(kind, dark), more)}
+
+
+def key(kind: str, dark: bool = False) -> List[Tuple[str, str]]:
+    """The map's key for an overlay: (colour, what it means) for each of its colours."""
+    if kind == "electric":
+        names = [SYSTEM_WORDS[s][:1].upper() + SYSTEM_WORDS[s][1:] for s in SYSTEMS]
+    elif kind == "signalling":
+        grey, one, _other, both = colours(kind, dark)
+        return [(both, "Both ways"), (one, "One way"), (grey, "No numbered signals")]
+    elif kind == "spacing":
+        names = [f"Up to {SPACING_STEPS[0]:,} m"] + [f"To {s:,} m" for s in SPACING_STEPS[1:]] + ["Further"]
+    elif kind == "curves":
+        names = [f"Up to {CURVE_STEPS[0]:,} m"] + [f"To {s:,} m" for s in CURVE_STEPS[1:]] + ["Gentler or straight"]
+    elif kind in SPEEDS or kind == "gradients":
+        names = linespeed.key(kind)
+    else:
+        return []
+    return list(zip(colours(kind, dark), names))
+
+
+TITLES = {"speedps": "Line speed", "speedmu": "Line speed, EMUs", "speedeps": "Line speed, tilting trains (EPS)",
+          "gradients": "Gradient", "electric": "Electrified lines", "signalling": "Signalled", "spacing":
+          "Distance to the next signal", "curves": "Curve radius"}      # an overlay's heading in the map's key
+
+
+def colour_of(kind: str, dark: bool = False) -> Callable[[Piece], Optional[str]]:
     """How an overlay colours a piece (a '#RRGGBB'; None: drawn in the map's own line colour)."""
+    shades = colours(kind, dark)
     if kind in SPEEDS:
         profile = linespeed.CHOICES[kind][0]
         sets = linespeed.speed_sets()
@@ -237,18 +282,18 @@ def colour_of(kind: str) -> Callable[[Piece], Optional[str]]:
 
         def speed(p: Piece) -> Optional[str]:
             band = bands[p.speeds] if 0 <= p.speeds < len(bands) else -1
-            return linespeed.SPEED_COLOURS[band] if band >= 0 else None
+            return shades[band] if band >= 0 else None
         return speed
     if kind == "gradients":
-        return lambda p: linespeed.GRADE_COLOURS[linespeed.grade_band(p.grade)]
+        return lambda p: shades[linespeed.grade_band(p.grade)]
     if kind == "electric":
-        return lambda p: ELECTRIC_COLOURS[min(p.value, len(ELECTRIC_COLOURS) - 1)]
+        return lambda p: shades[min(p.value, len(shades) - 1)]
     if kind == "signalling":
-        return lambda p: SIGNALLED_COLOURS[p.value if 0 <= p.value < 4 else 0]
+        return lambda p: shades[p.value if 0 <= p.value < 4 else 0]
     if kind == "spacing":
-        return lambda p: SPACING_COLOURS[_band(p.value, SPACING_STEPS)] if p.value else None
+        return lambda p: shades[_band(p.value, SPACING_STEPS)] if p.value else None
     if kind == "curves":
-        return lambda p: CURVE_COLOURS[_band(p.value, CURVE_STEPS)] if p.value else CURVE_COLOURS[-1]
+        return lambda p: shades[_band(p.value, CURVE_STEPS)] if p.value else shades[-1]
     return lambda p: None
 
 
@@ -286,16 +331,10 @@ def legend(kind: str) -> str:
     """The status line's words for an overlay."""
     if kind in SPEEDS or kind == "gradients":
         return linespeed.legend(kind)
-    if kind == "electric":
-        return ("Electrified lines: blue overhead line, orange third rail, purple fourth rail, grey not said "
-                "(OpenStreetMap). Lines not drawn are not electrified, or OpenStreetMap does not say.")
-    if kind == "signalling":
-        return ("Lines by their signals: orange signalled both ways, blue one way, grey no numbered signals "
-                "(Network Rail's TPS model).")
-    if kind == "spacing":
-        return ("Signals by the distance to the next one ahead: red up to 600 m, yellow to 1,000 m, green to "
-                "1,600 m, teal to 2,500 m, blue further (Network Rail's TPS model). Zoom in to see each signal.")
-    if kind == "curves":
-        return ("Curves by radius: red up to 300 m, orange to 600 m, yellow to 1,000 m, green to 1,600 m, grey "
-                "gentler or straight (worked out from the track's shape: a guide, not a survey).")
-    return ""
+    return {"electric": "Electrified lines (OpenStreetMap). Lines not drawn are not electrified, or OpenStreetMap does "
+                        "not say.",
+            "signalling": "Lines by the way they are signalled (Network Rail's TPS model).",
+            "spacing": "Signals by the distance to the next one ahead (Network Rail's TPS model). Zoom in to see each "
+                       "signal.",
+            "curves": "Curves by radius, wider where tighter (worked out from the track's shape: a guide, not a "
+                      "survey)."}.get(kind, "")

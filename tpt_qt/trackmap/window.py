@@ -668,6 +668,7 @@ class MapPage(QWidget):
         self.key = OperatorKey()
         self.legend = self.key.lead                      # (the colours' words: lateness in Live)
         self._hidden_ops = frozenset(self.window_.opts.trackmap_hidden_operators)
+        self.train_key: List[Tuple[str, str]] = []       # the trains' colours and what each means (_legend)
         self._key_keys: Tuple[frozenset, list] = (frozenset(), [])   # (the operators in the key, in its order)
         self.key.changed.connect(self._ops_hidden)
 
@@ -2350,7 +2351,7 @@ class MapPage(QWidget):
                     self.show_ticks[other].setChecked(False)
         if key in style.OVERLAYS + ("netdetail", "signs", "tph", "seats", "planlines", "liveoperators", "background",
                                     "liveplan", "tails", "headcodes", "operators", "moving", "overview", "bigtrains",
-                                    "crowding"):
+                                    "crowding", "mapkey"):
             self._network_flags()
         if key in ("livesignals", "livetrack"):
             self._network_signalling()
@@ -2549,6 +2550,7 @@ class MapPage(QWidget):
             net.signs = not net.signs
             net._draw()
         net.corner.setVisible(self.show_ticks["overview"].isChecked())   # (the overview and zoom buttons)
+        net.key.set_wanted(self.show_ticks["mapkey"].isChecked())
         net.set_background(self.show_ticks["background"].isChecked() and self._contrast is None)
         if net.live_by_operator != self.show_ticks["liveoperators"].isChecked():
             net.live_by_operator = not net.live_by_operator
@@ -2563,11 +2565,9 @@ class MapPage(QWidget):
             self.status.setText(legend(overlay))
             return
         if seats and not tph:
-            self.status.setText("Lines coloured by seats through the day: pale blue up to 5,000, blue to 15,000, "
-                                "orange to 30,000, red more than 30,000.")
+            self.status.setText("Lines coloured by seats through the day.")
         if tph:
-            self.status.setText("Lines coloured by trains in their busiest hour: pale blue up to 2, blue 3 to 4, "
-                                "orange 5 to 8, red more than 8.")
+            self.status.setText("Lines coloured by trains in their busiest hour.")
 
     def _backdrop(self) -> None:
         """The page as drawn under the map when Show asks for it (its PDF page rendered once by a helper process,
@@ -2639,13 +2639,18 @@ class MapPage(QWidget):
         if live and not by_operator:
             from rstools.livefeed.onmap import LATE_COLOURS, LATE_NAMES
             self.key.set_lead("&nbsp;&nbsp; ".join(item(c, n) for c, n in zip(LATE_COLOURS, LATE_NAMES)))
+            self.train_key = list(zip(LATE_COLOURS, LATE_NAMES))
         else:
             self.key.set_lead("")
+            self.train_key = []
         counts = self._operator_counts()
         if frozenset(counts) != self._key_keys[0]:       # (the order is kept while the same operators are there)
             self._key_keys = (frozenset(counts), ops.key_order(counts, counts))
         self.key.set_items([(k, ops.key_name(k), ops.key_colour(k, self._other_colours) if by_operator else None)
                             for k in self._key_keys[1]], self._hidden_ops)
+        if by_operator:                                  # (what an exported map's key says of its trains)
+            self.train_key = [(ops.key_colour(k, self._other_colours), ops.key_name(k)) for k in self._key_keys[1]
+                              if k not in self._hidden_ops]
 
     def _operator_counts(self) -> Dict[str, int]:
         """The operators with trains on the map, and how many each: the plan's (GTR's brands and the other
@@ -3152,6 +3157,10 @@ class MapPage(QWidget):
     # (in export.py)
     picture = _export.picture
     _paint_page = _export._paint_page
+    key_sections = _export.key_sections
+    sheet = _export.sheet
+    sheet_colours = _export.sheet_colours
+    heading = _export.heading
     default_stem = _export.default_stem
     title_text = _export.title_text
     export = _export.export

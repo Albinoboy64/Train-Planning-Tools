@@ -978,7 +978,7 @@ def test_the_other_overlays_over_the_network(page, qtbot, world):
     _shown(page, qtbot, world)
     page.network_button.setChecked(True)
     net = page.network
-    words = {"electric": "Electrified", "signalling": "signals", "spacing": "Signals", "curves": "Curves"}
+    words = {"electric": "Electrified", "signalling": "signalled", "spacing": "Signals", "curves": "Curves"}
     for kind, said in words.items():
         page.show_ticks[kind].setChecked(True)
         assert net.speed_overlay == kind and said in page.status.text(), kind
@@ -998,6 +998,38 @@ def test_the_other_overlays_over_the_network(page, qtbot, world):
     page.show_ticks["curves"].setChecked(False)
     assert net.speed_overlay == ""
     page.network_button.setChecked(False)
+
+
+def test_the_networks_key_stays_and_goes_into_an_export(page, qtbot, world, monkeypatch):
+    """The key says what a layer's colours mean for as long as it is shown (UXM-9), Show takes it away, and an
+    exported map has the title over it and the key under it, not on it."""
+    from PySide6.QtGui import QImage
+
+    from tpt_qt.trackmap import scene
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    key = page.network.key
+    page.show_ticks["netdetail"].setChecked(False)                # (the layer alone, at any zoom)
+    page.show_ticks["speedps"].setChecked(True)
+    qtbot.waitUntil(key.isVisible, timeout=10000)
+    assert [s.title for s in key.sections] == ["Line speed"]
+    page.set_time(9 * 3600)
+    assert key.isVisible()                                         # (a step through the day once took the words away)
+    seen, real = [], scene.grab_scene
+    monkeypatch.setattr(scene, "grab_scene", lambda quick: (seen.append(key.isVisible()), real(quick))[1])
+    image = page.picture()
+    assert seen == [False] and key.isVisible()
+    saved = page.save_picture(str(world / "network with key.png"))
+    assert QImage(saved).height() > image.height() + 100
+    titles = [s.title for s in page.key_sections()]
+    assert titles[0] == "Line speed" and titles[-1] == "Trains"
+    page.show_ticks["mapkey"].setChecked(False)
+    assert not key.isVisible()
+    page.show_ticks["mapkey"].setChecked(True)
+    page.show_ticks["speedps"].setChecked(False)
+    assert not key.sections and not key.isVisible()                # (nothing to explain)
+    page.network_button.setChecked(False)
+    assert [s.title for s in page.key_sections()][0] == "Track"
 
 
 def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
@@ -2420,6 +2452,9 @@ def test_audit4_a_printed_map_is_headed_with_the_time_as_a_clock_shows_it(page, 
 
         def setFont(self, font):
             self._font = font
+
+        def __getattr__(self, _name):                    # (whatever else is drawn: not looked at here)
+            return lambda *a, **k: None
 
         def fontMetrics(self):
             from PySide6.QtGui import QFontMetrics

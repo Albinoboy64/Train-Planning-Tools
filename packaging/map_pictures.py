@@ -52,6 +52,8 @@ VIEWS = (
     View("victoria", "London Victoria and its approach from Clapham Junction", 5281.0, 7905.0, 22.0),
     View("three-bridges", "Three Bridges and Gatwick Airport", 5288.0, 8288.0, 14.0),
     View("blackfriars", "the Thameslink core round Blackfriars", 5317.0, 7870.0, 30.0),
+    View("london", "London at the zoom where every station is named", 5310.0, 7880.0, 2.0),
+    View("moorgate", "Moorgate, platforms 9 and 10", 5327.8, 7861.6, 200.0),
 )
 VIEW = {v.name: v for v in VIEWS}
 
@@ -61,27 +63,34 @@ class Picture(NamedTuple):
     theme: str
     details: bool                          # the railway's details: every track, points, signals, the background map
     timetable: bool                        # the XML's trains drawn
+    layer: str = ""                        # a Show tick that colours the lines (style.OVERLAYS, 'tph' or 'seats')
 
     @property
     def name(self) -> str:
         return f"{self.view}-{self.theme}-{'details' if self.details else 'plain'}" + ("-gtr" if self.timetable
-                                                                                         else "")
+                                                                                         else "") + (
+            f"-{self.layer}" if self.layer else "")
 
 
 BOTH_WAYS = ("gb", "brighton-line", "victoria", "blackfriars")   # details on and off; the rest details on only
-WITH_TRAINS = ("brighton-line", "victoria")                       # also with the timetable (details on)
+WITH_TRAINS = ("brighton-line", "victoria", "london")             # also with the timetable (details on)
+LAYERS = ("speedps", "gradients", "electric", "signalling", "spacing", "curves")    # the lines coloured, each once
+PLAN_LAYERS = ("tph", "seats")                                    # ... and from the timetable
+LAYER_VIEW = "south-east"
 
 
 def pictures(timetable: bool = True) -> List[Picture]:
-    """Every picture, in the order taken (fixed: a baseline compares by name): 20 of the railway alone, and 4 more
-    with the timetable's trains when there is one."""
+    """Every picture, in the order taken (fixed: a baseline compares by name): the railway alone, then each way of
+    colouring its lines, and more with the timetable's trains when there is one."""
     out = []
     for view in VIEWS:
         for theme_name in THEMES:
             for details in ((True, False) if view.name in BOTH_WAYS else (True,)):
                 out.append(Picture(view.name, theme_name, details, False))
+    out += [Picture(LAYER_VIEW, t, True, False, layer) for t in THEMES for layer in LAYERS]
     if timetable:
         out += [Picture(v, t, True, True) for v in WITH_TRAINS for t in THEMES]
+        out += [Picture(LAYER_VIEW, t, True, True, layer) for t in THEMES for layer in PLAN_LAYERS]
     return out
 
 
@@ -164,8 +173,11 @@ def shoot(out: str, label: str, theme_name: str, xml: str) -> int:
             view.set_routes(routes, colours, {})
             run_until(lambda: not view._making())
             view.set_time(AT)
-        if (view.detail, view.signs, view.background_on) != (pic.details,) * 3:
+        layers = (pic.layer if pic.layer in LAYERS else "", pic.layer == "tph", pic.layer == "seats")
+        if (view.detail, view.signs, view.background_on) != (pic.details,) * 3 or layers != (
+                view.speed_overlay, view.tph, view.seats):
             view.detail = view.signs = pic.details
+            view.speed_overlay, view.tph, view.seats = layers
             view.set_background(pic.details)
             view._static()
             view._draw()

@@ -21,12 +21,12 @@ def _picture(path, size=(40, 30), dots=()):
 
 def test_the_pictures_are_a_fixed_list_in_a_fixed_order():
     names = [p.name for p in mp.pictures()]
-    assert len(names) == len(set(names)) == 24
+    assert len(names) == len(set(names)) == 46
     assert names[:3] == ["gb-light-details", "gb-light-plain", "gb-dark-details"]
-    assert names[-4:] == ["brighton-line-light-details-gtr", "brighton-line-dark-details-gtr",
-                          "victoria-light-details-gtr", "victoria-dark-details-gtr"]
+    assert names[36:40] == ["brighton-line-light-details-gtr", "brighton-line-dark-details-gtr",
+                            "victoria-light-details-gtr", "victoria-dark-details-gtr"]
     alone = [p.name for p in mp.pictures(timetable=False)]
-    assert alone == names[:20] and not any(n.endswith("-gtr") for n in alone)
+    assert alone == names[:36] and not any("-gtr" in n for n in alone)
     assert {p.theme for p in mp.pictures()} == {"light", "dark"}
     assert {p.view for p in mp.pictures()} == {v.name for v in mp.VIEWS}
     assert [p.name for p in mp.pictures()] == names                        # (the same every time)
