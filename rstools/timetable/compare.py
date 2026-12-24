@@ -2,7 +2,8 @@
 
 Rules (from the agreed comparison method):
 * Sections are compared like-for-like (OUT SX with OUT SX ...). Trains are matched only when
-  their days overlap (e.g. GTR 'MSX' with NR 'SX', not GTR 'SX' with NR 'FO').
+  they share a day (GTR 'SX' with NR 'FO', not GTR 'MO' with NR 'FO'); a matched pair whose days
+  differ is said in the warnings, with the days of each.
 * Operators in scope are the GTR operators in the GTR timetable (normally SN / TL / GX); other
   operators in the NR table (e.g. London Overground) are not assessed.
 * Only locations shown in the GTR table are compared; passing / pathing rows, blank layout
@@ -23,6 +24,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 from rstools.clock import hhmm_minutes
 from rstools.days import timetable_days
+from rstools.naming import agree, plural
 
 from .parse import SECTIONS, Event, Timetable, TTrain
 
@@ -150,12 +152,44 @@ def compare_timetables(gtr: Timetable, nr: Timetable, operators: Optional[Set[st
             warnings.append(f"{sec}: not in the {other_name} – every {base_label} train in it is reported missing.")
         results.append(_compare_section(sec, g_trains, n_trains, ops, gtr.locations.get(sec, []),
                                         gtr.calls.get(sec, {})))
+        warnings += _days_apart(results[-1], base_label, other_label)
     if neither:
         warnings.append(f"Not in either file, so not assessed: {', '.join(neither)}.")
     if any(r.out_of_scope for r in results) and not any(r.nr_trains for r in results):
         warnings.append(f"Every {base_label} train is run by an operator outside {', '.join(sorted(ops))}, so none "
                         "was compared. Check that the two files are for the same operator.")
     return Comparison(nr, gtr, ops, results, warnings, base_label, other_label)
+
+
+DAY_EXAMPLES = 5                                  # trains named in a section's warning of days that differ
+_SIDE = {"NR": "Network Rail", "Print": "print"}  # a side's label as a sentence says it (else the label)
+
+
+def _days_apart(res: SectionResult, base_label: str, other_label: str) -> List[str]:
+    """A line for the matched trains whose other-side train (GTR) runs on days the reference's does not, and one for
+    those where only the reference's runs on more, with the days of each. Days outside the section do not count."""
+    base, other = _SIDE.get(base_label, base_label), _SIDE.get(other_label, other_label)
+    within = day_set("", res.section)
+    more: List[str] = []
+    fewer: List[str] = []
+    for m in res.matches:
+        if m.gtr is None:
+            continue
+        ours, theirs = day_set(m.gtr.days, res.section) & within, day_set(m.nr.days, res.section) & within
+        if ours == theirs or not ours or not theirs:
+            continue
+        own = res.section.split()[1]
+        (more if ours - theirs else fewer).append(
+            f"{m.gtr.headcode or m.nr.headcode or m.gtr.label()}: {other} {m.gtr.days or own}, "
+            f"{base} {m.nr.days or own}")
+    out = []
+    for found, one, two in ((more, other, base), (fewer, base, other)):
+        if found:
+            n, rest = len(found), len(found) - DAY_EXAMPLES
+            out.append(f"{res.section}: {plural(n, f'{one} train')} {agree(n, 'runs', 'run')} on days "
+                       f"{agree(n, 'its', 'their')} {two} train does not ({'; '.join(found[:DAY_EXAMPLES])}"
+                       f"{f'; and {rest} more' if rest > 0 else ''}).")
+    return out
 
 
 def _compare_section(sec: str, g_trains: List[TTrain], n_trains: List[TTrain], ops: Set[str],

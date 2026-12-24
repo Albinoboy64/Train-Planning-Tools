@@ -634,7 +634,8 @@ class StatsTab(RunPage, QWidget):
             seats = st["seats"]
             self.seat_kinds[seats["kind"]].setChecked(True)
             for k, combo in self.seat_groups.items():
-                combo.setEditText(seats["groups"].get(k, ""))
+                name = seats["groups"].get(k, "")
+                combo.setEditText(choices.corridor_name(self._groups, name) if k == "Corridor" else name)
             self.corridor_dir_buttons.get(seats["corridor_dir"], self.corridor_dir_buttons["both"]).setChecked(True)
             for combo, text in zip(self.journey, seats["journey"]):
                 combo.setEditText(text)
@@ -1075,8 +1076,8 @@ class StatsTab(RunPage, QWidget):
         """The lists: headcode groups and stations from the XML, corridors from Settings > Corridors."""
         self._groups = choices.corridor_list()
         corridor = self.seat_groups["Corridor"]
-        current = corridor.currentText()
         names = [g.name for g in self._groups]
+        current = choices.corridor_name(self._groups, corridor.currentText())
         self._refill(corridor, names, current if current in names else (names[0] if names else ""))
         heads, built_in = choices.headcode_list(self._headcode_groups)
         group = self.seat_groups["Service group"]

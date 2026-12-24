@@ -74,15 +74,18 @@ class Pick:
 
 def parse_picks(text: str, corridors: Sequence[str] = ()) -> List[Pick]:
     """The picks typed, separated by commas or semicolons (DelayError in plain words for one not understood)."""
+    from rstools.statspack.seats import name_key
     out: List[Pick] = []
-    names = {c.casefold(): c for c in corridors}
+    names: Dict[str, str] = {}
+    for c in corridors:                         # (a list holding both forms of a name: the first, as `named` does)
+        names.setdefault(name_key(c), c)
     for raw in re.split(r"[,;]", text or ""):
         t = raw.strip()
         if not t:
             continue
         up = t.upper()
-        if t.casefold() in names:
-            out.append(Pick(names[t.casefold()], "corridor"))
+        if t in corridors or name_key(t) in names:
+            out.append(Pick(t if t in corridors else names[name_key(t)], "corridor"))
         elif re.fullmatch(r"\d[A-Z]\d\d", up):
             out.append(Pick(up, "headcode"))
         elif re.fullmatch(r"\d[A-Z]?\d?", up):

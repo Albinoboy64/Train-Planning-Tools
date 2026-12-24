@@ -542,9 +542,18 @@ def station_list(from_xml: Sequence[str], corridors: Sequence[Any]) -> List[str]
     return list(from_xml) or sorted({shown(s) for g in corridors for s in g.route}, key=str.casefold)
 
 
+def corridor_name(corridors: Sequence[Any], name: str) -> str:
+    """The name as the list has it now, for one saved or typed with the hyphens of earlier versions; `name` itself
+    when no corridor has it."""
+    from .seats import named
+    g = named(corridors, name)
+    return g.name if g is not None else name
+
+
 def corridor_directions(corridors: Sequence[Any], name: str) -> Optional[Dict[str, str]]:
     """{'forward' / 'reverse' / 'both': its words} for the corridor named, or None (unknown, or one station)."""
-    g = next((g for g in corridors if g.name == name), None)
+    from .seats import named
+    g = named(corridors, name)
     if g is None or len(g.route) < 2:
         return None
     out = {}

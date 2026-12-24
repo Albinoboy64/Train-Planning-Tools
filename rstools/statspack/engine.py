@@ -616,17 +616,17 @@ def _stem_name(group) -> str:
 def seats_group(kind: str, name: str, corridor_dir: str = "both", journey: Tuple[str, str] = ("", "")):
     """The trains to count: a headcode group ('1F'), a corridor in one direction or both, or station to
     station."""
-    from .seats import JOURNEY, headcode_group, journey_group, load_groups
+    from .seats import JOURNEY, headcode_group, journey_group, load_groups, name_key, named
     if kind == JOURNEY:
         if not journey[0].strip() or not journey[1].strip():
             raise StatsPackError("Choose both stations.")
         return journey_group(*journey)
     code = name.strip().split(" ")[0] if name.strip() else ""
     groups = [g for g in load_groups() if g.kind == kind]
-    typed = " ".join(name.split()).casefold()
-    custom = next((g for g in groups if g.name in (name, code) or g.name.casefold() == typed), None)
+    typed = name_key(name)
+    custom = named(groups, name) or next((g for g in groups if g.name == code), None)
     if custom is None and typed and kind == "Corridor":         # part of a name typed in: the one it matches
-        found = [g for g in groups if typed in g.name.casefold()]
+        found = [g for g in groups if typed in name_key(g.name)]
         custom = found[0] if len(found) == 1 else None
     if custom is not None:
         return custom.with_direction(corridor_dir) if kind == "Corridor" else custom

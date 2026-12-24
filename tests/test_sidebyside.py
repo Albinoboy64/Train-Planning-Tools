@@ -552,6 +552,10 @@ def test_live_berthing_round_and_capacity(tmp_path, monkeypatch):
                   seats=seats)
     assert any(i.state == "added" and "1A02BI" in i.label for i in cap.items), [(i.group, i.label, i.state)
                                                                                 for i in cap.items]
+    seats["groups"] = {"Corridor": "Brighton Main Line (East Croydon \u2013 Brighton)"}      # (its name since 5.0.36)
+    now = compute("capacity", {"xa": ["old.xml"], "ta": ["old.docx"], "xb": ["new.xml"], "tb": ["new.docx"]},
+                  seats=seats)
+    assert now.title == cap.title and [i.key for i in now.items] == [i.key for i in cap.items]
 
 
 def _show(tab, files, keys=("k1", "k2")):

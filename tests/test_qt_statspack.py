@@ -358,6 +358,18 @@ def test_back_from_settings_the_corridors_are_listed_again(tab, monkeypatch):
     assert box.findText("My own corridor") >= 0
 
 
+def test_a_corridor_saved_with_a_hyphen_is_shown_as_the_list_names_it(tab):
+    """Up to 5.0.35 the built-in names had hyphens: saved settings and the last choices still hold them."""
+    old, new = "Redhill - Tonbridge", "Redhill \u2013 Tonbridge"
+    tab.set_mode("seats")
+    state = {"mode": "seats", "seats": {"kind": "Corridor", "corridor_dir": "reverse", "groups": {"Corridor": old}}}
+    tab.set_state(choices.normalise(state, tab._state()))
+    tab.refresh_lists()
+    assert tab.seat_groups["Corridor"].currentText() == new
+    assert tab._state()["seats"]["groups"]["Corridor"] == new
+    assert tab.corridor_dir_buttons["reverse"].text() == "Tonbridge to Redhill"
+
+
 def test_diagrams_run_tick_and_its_archive_box(tab):
     """One PTAC archive box, in the Input card: the capacity report's (optional) and the unit reports' Diagrams run
     (usable while it is ticked, greyed saying why)."""

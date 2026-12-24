@@ -77,7 +77,56 @@ def ensure_user_groups() -> str:
         from rstools.fsutil import copy_default
         if not copy_default(DEFAULT_GROUPS, path):
             return DEFAULT_GROUPS
+    _new_names(path)
     return path
+
+
+def name_key(name: str) -> str:
+    """A corridor's name as compared: spaces and letter case aside, and the hyphens the built-in names had up to
+    5.0.35 ('Redhill - Tonbridge') the same as the en dashes they have now."""
+    from rstools.naming import same_dash
+    return same_dash(" ".join(name.split())).casefold()
+
+
+def named(groups: Sequence["Group"], name: str) -> Optional["Group"]:
+    """The group of this name: the one named exactly so, else the first the same but for name_key."""
+    exact = next((g for g in groups if g.name == name), None)
+    if exact is not None or not name.strip():
+        return exact
+    key = name_key(name)
+    return next((g for g in groups if name_key(g.name) == key), None)
+
+
+def _new_names(path: str) -> None:
+    """The user's list with the built-in corridors' names as they are now: a row still as the built-in list had it
+    but for the hyphen takes the en dash. A row the user changed keeps its name (found by either: `named`), none is
+    added, and one is left alone where the list has a row of the new name. Done once for a list (groups_seen.json,
+    rstools.seenrows), so a name the user puts back stays."""
+    from rstools import csvfile, seenrows
+    try:
+        columns, rows = csvfile.read(DEFAULT_GROUPS)
+        built_in = {name_key(r["Name"]): r for r in rows}
+        if seenrows.read(path) >= {r["Name"] for r in rows}:
+            return
+        headings, mine = csvfile.read(path)
+    except (OSError, KeyError):                 # a list that cannot be read is left as it is
+        return
+    if "Name" not in headings:
+        return
+    have = {r.get("Name", "") for r in mine}
+    changed = False
+    for r in mine:
+        d = built_in.get(name_key(r.get("Name", "")))
+        if d is not None and d["Name"] not in have and all(r.get(c, "") == d[c] for c in columns if c != "Name"):
+            r["Name"] = d["Name"]
+            have.add(d["Name"])
+            changed = True
+    if changed and not csvfile.write(path, headings, mine):
+        return                                  # (tried again next time; the old names are still found)
+    try:
+        seenrows.note(path, [r["Name"] for r in rows])
+    except OSError:
+        pass
 
 
 def _split(text: str) -> List[str]:

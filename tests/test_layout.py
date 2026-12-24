@@ -31,6 +31,29 @@ def test_stats_pack_tabs(tmp_path):
     assert isinstance(read.rows[0].cells[2], xlsxw.Dur)
 
 
+def test_a_report_tabs_note_starts_at_the_left_and_wraps_across_the_table(tmp_path):
+    """The note was centred on the first, narrow column with no wrap, so its start was lost."""
+    from rstools.statspack import xlsxw
+    note = ("Passenger trains of Monday by headcode group. Standard hour: the average hour from 10:00 to 16:00; peak "
+            "extra: trains in the peak beyond that rate, each train counted when half way through its journey.")
+    wb = xlsxw.Workbook()
+    xlsxw.render_report(wb, "Monday", "Monday", ["Group", "Trains", "Miles"], [["1A", 2, 30], ["1B", 2, 31]],
+                        note=note, made="Made today")
+    xlsxw.render_report(wb, "One", "One", ["Words"], [["1A"]], note="Short.")
+    path = str(tmp_path / "report.xlsx")
+    wb.save(path)
+    book = openpyxl.load_workbook(path)
+    ws = book["Monday"]
+    cell = ws["A3"]
+    assert cell.value == note and cell.alignment.horizontal == "left" and cell.alignment.wrap_text
+    assert [str(r) for r in ws.merged_cells.ranges] == ["A3:C3"]
+    across = sum(ws.column_dimensions[c].width for c in "ABC" if c in ws.column_dimensions) or 30
+    assert ws.row_dimensions[3].height >= 17 * len(note) / max(across, 30)          # tall enough to show it all
+    assert ws.freeze_panes == "A5" and ws.auto_filter.ref == "A4:C6" and ws.print_title_rows == "$1:$4"
+    one = book["One"]
+    assert not one.merged_cells.ranges and one["A2"].value == "Short." and one["A2"].alignment.horizontal == "left"
+
+
 def test_cwn_change_report(tmp_path):
     from cwn_compare.compare import Change
     from cwn_compare.report import write_report

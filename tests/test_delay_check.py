@@ -60,6 +60,11 @@ def test_picks_are_headcodes_groups_or_corridors():
     got = D.parse_picks("1f23; 2H, Brighton Main Line ,1", ["Brighton Main Line"])
     assert [(p.text, p.kind) for p in got] == [("1F23", "headcode"), ("2H", "group"),
                                                ("Brighton Main Line", "corridor"), ("1", "group")]
+    # a corridor saved or typed with the hyphen its name had up to 5.0.35, and one the list still has with it
+    names = ["Redhill \u2013 Tonbridge", "Arun Valley Line (Three Bridges - Ford)"]
+    for typed in ("Redhill - Tonbridge", "redhill \u2013 tonbridge", "Arun Valley Line (Three Bridges \u2013 Ford)"):
+        (p,) = D.parse_picks(typed, names)
+        assert p.kind == "corridor" and p.text in names, typed
     with pytest.raises(D.DelayError, match="'1F234' is not a headcode"):
         D.parse_picks("1F234")
     with pytest.raises(D.DelayError, match="Type one or more"):

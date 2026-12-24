@@ -30,8 +30,6 @@ ALLOWED = {
         "label - (a hyphen)",                                            # the hyphen itself
         "+ and - zoom",                                                  # the minus key
         "LONDON - BRIGHTON", "TUNSTEAD - WASHWOOD",                      # Network Rail's service code names
-        "Redhill - Tonbridge", "Kings Cross - Finsbury Park", "London Bridge - Rainham",  # corridors, as the built-in
-                                                                         # list (Settings > Corridors) names them
     ),
 }
 EXACT = {"rstools/trackmap/lengths.py": {" - "}}                       # a route code's dashes read as one

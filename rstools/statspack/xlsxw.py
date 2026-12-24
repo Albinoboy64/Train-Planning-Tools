@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import textwrap
 from functools import cache
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -321,6 +322,10 @@ class SheetWriter:
         last = max(cells[-1][0], first) if cells else 1
         ht = f' ht="{height}" customHeight="1"' if height else ""
         self.rows.append(f'<row r="{r}" spans="{first}:{last}"{ht}>{"".join(parts)}</row>')
+
+    def set_height(self, r: int, height: float):
+        """The height of a row written with one, once the columns' widths are known."""
+        self.rows[r - 1] = re.sub(r' ht="[^"]*"', f' ht="{height:g}"', self.rows[r - 1], count=1)
 
     def xml(self, cols: List[Tuple[int, int, float]], merges: List[str]) -> str:
         col_xml = "".join(f'<col min="{a}" max="{b}" width="{w}" customWidth="1"/>' for a, b, w in cols)
@@ -669,8 +674,9 @@ def render_report(wb: Workbook, name: str, title: str, headers: Sequence[str], r
     sw.row([(1, title, st.xf(spec["title"][0][2]))])
     if made:
         sw.row([(1, made, st.xf(PLAIN))])
-    if note:
-        sw.row([(1, note, st.xf(nowrap(spec["body"]["2"])))])
+    if note:                                           # from the left, wrapped across the table (merged below)
+        sw.row([(1, note, st.xf(NOTE))], height=NOTE_LINE)
+    noted = sw.r if note else 0
     sw.row([(i, h, head) for i, h in enumerate(headers, start=1)])
     sw.freeze_row = sw.r                               # the headings stay in view
     sw.measure()
@@ -689,5 +695,25 @@ def render_report(wb: Workbook, name: str, title: str, headers: Sequence[str], r
         sw.filter_ref = f"A{sw.freeze_row}:{col_letter(len(headers))}{sw.freeze_row + max(body, 1)}"
     widths = [max(sw.widths.get(i + 1, 0), max((len(w) for w in str(h).split()), default=0))
               for i, h in enumerate(headers)]
-    wb.add(name[:31], sw, fit_columns([(1, len(headers), 10.0)], widths, [font_size(spec["body"]["2"])] * len(headers),
-                                      cap=WRAP_WIDTH), [])
+    cols = fit_columns([(1, len(headers), 10.0)], widths, [font_size(spec["body"]["2"])] * len(headers),
+                       cap=WRAP_WIDTH)
+    merges = []
+    if noted:
+        sw.set_height(noted, NOTE_LINE * note_lines(note, sum((b - a + 1) * w for a, b, w in cols)))
+        if len(headers) > 1:
+            merges.append(f"A{noted}:{col_letter(len(headers))}{noted}")
+    wb.add(name[:31], sw, cols, merges)
+
+
+NOTE_SIZE = 13.0
+NOTE = {"sz": NOTE_SIZE, "h": "left", "v": "top", "wrap": True}         # a report tab's note
+NOTE_LINE = 17.5                                                   # the height of a line of it (points)
+MOST_HIGH = 409.0                                                  # Excel's tallest row
+
+
+def note_lines(note: str, across: float) -> int:
+    """How many lines a NOTE takes wrapped at word breaks over columns `across` wide (Excel's characters of 11
+    point)."""
+    room = max(int(across * 11 / NOTE_SIZE), 8)
+    lines = sum(len(textwrap.wrap(line, room)) or 1 for line in note.split("\n"))
+    return min(lines, int(MOST_HIGH / NOTE_LINE))

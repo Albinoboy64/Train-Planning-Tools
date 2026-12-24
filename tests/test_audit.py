@@ -177,6 +177,17 @@ def test_cli_unknown_corridor_refused_before_the_plan_is_read(capsys):
     assert exc.value.code == 2 and "is not known" in err and "could not be found" not in err
 
 
+def test_cli_a_corridor_typed_with_a_hyphen_is_known(capsys):
+    """The built-in names have en dashes; a command saved or typed with the hyphens they had is still taken."""
+    import TrainPlanningTools as cli
+    for name in ("Redhill - Tonbridge", "Redhill \u2013 Tonbridge"):
+        with pytest.raises(SystemExit) as exc:
+            cli.main(["statspack", "--xml", "missing.xml", "--trent", "missing.docx", "--capacity-corridor", name])
+        out, err = capsys.readouterr()
+        said = f"{exc.value.code} {out} {err}"
+        assert "is not known" not in said and "could not be found" in said, said
+
+
 def test_every_command_line_flag_is_in_the_readme():
     """COMMANDS.md names every option of every command (hidden ones aside), and the README's list and COMMANDS.md
     have every command."""

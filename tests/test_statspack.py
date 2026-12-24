@@ -718,7 +718,7 @@ def test_corridor_station_spellings():
     assert st.find("Nowhere|Elsewhere") == set() and st.missing == {"Nowhere|Elsewhere"}
     names = [g.name for g in load_groups(os.path.join(os.path.dirname(__import__("rstools.statspack.seats",
                                          fromlist=["x"]).__file__), "groups_default.csv"))]
-    assert "Thameslink Core (St Pancras - Blackfriars)" in names and "Fen Line (Cambridge - Kings Lynn)" in names
+    assert "Thameslink Core (St Pancras – Blackfriars)" in names and "Fen Line (Cambridge – Kings Lynn)" in names
     assert shown("London Blackfriars|Blackfriars") == "London Blackfriars"
 
 
@@ -1914,6 +1914,125 @@ def _without(path, column, value):
 def _has(path, column, value):
     from rstools import csvfile
     return value in [r[column] for r in csvfile.read(path)[1]]
+
+
+def _corridors_of_5_0_35(folder, monkeypatch, change=lambda rows: rows):
+    """The corridor list as 5.0.35 made it (hyphens in the built-in names), after `change`; the path of the list."""
+    from rstools import csvfile
+    from rstools.statspack import seats as S
+    monkeypatch.setattr(S, "user_fleet_path", lambda: str(folder / "fleet.csv"))
+    columns, rows = csvfile.read(S.DEFAULT_GROUPS)
+    for r in rows:
+        r["Name"] = r["Name"].replace(" \u2013 ", " - ")
+    path = S.user_groups_path()
+    assert csvfile.write(path, columns + ["Mine"], change([{**r, "Mine": "x"} for r in rows]))
+    return path
+
+
+def test_the_built_in_corridors_take_their_new_names_in_the_users_list(tmp_path, monkeypatch):
+    """The 28 names with a hyphen are written with an en dash, as routes are. A row still as the built-in list had it
+    takes the new name; one the user changed keeps its name and values; one they removed stays removed; none is
+    there twice; their own rows and columns stay."""
+    from rstools import csvfile
+    from rstools.statspack import seats as S
+    built_in = [g.name for g in S.load_groups(S.DEFAULT_GROUPS)]
+    assert len(built_in) == 35 and sum(" \u2013 " in n for n in built_in) == 28
+    assert not any(" - " in n for n in built_in)
+
+    def change(rows):
+        kept = [r for r in rows if r["Name"] != "Redhill - Tonbridge"]                      # removed
+        next(r for r in kept if r["Name"].startswith("Arun Valley"))["Not via"] = "Hove"        # changed
+        return kept + [{**rows[0], "Name": "Mine - and yours", "Mine": "own"},               # their own
+                       {**rows[0], "Name": "London Victoria \u2013 Crystal Palace"}]          # already the new name
+    path = _corridors_of_5_0_35(tmp_path, monkeypatch, change)
+    assert S.ensure_user_groups() == path and not (tmp_path / "groups.csv.old").exists()
+    headings, rows = csvfile.read(path)
+    names = [r["Name"] for r in rows]
+    assert "Brighton Main Line (East Croydon \u2013 Brighton)" in names
+    assert "Brighton Main Line (East Croydon - Brighton)" not in names
+    assert not any(n.startswith("Redhill") for n in names)
+    arun = [r for r in rows if r["Name"].startswith("Arun Valley")]
+    assert [(r["Name"], r["Not via"]) for r in arun] == [("Arun Valley Line (Three Bridges - Ford)", "Hove")]
+    assert names.count("London Victoria \u2013 Crystal Palace") == 1 and "London Victoria - Crystal Palace" in names
+    assert rows[names.index("Mine - and yours")]["Mine"] == "own" and headings[-1] == "Mine"
+    assert len(rows) == 36 and len({S.name_key(n) for n in names}) == 35      # (the user's own pair the only one alike)
+    before = Path(path).read_bytes()
+    S.ensure_user_groups()
+    assert Path(path).read_bytes() == before                                    # once: nothing written again
+    # a name the user puts back in Settings stays as they wrote it
+    for r in rows:
+        r["Name"] = r["Name"].replace("Hertford Loop (Alexandra Palace \u2013 Stevenage)", "Hertford Loop (Alexandra "
+                                                                                       "Palace - Stevenage)")
+    csvfile.write(path, headings, rows)
+    S.ensure_user_groups()
+    assert _has(path, "Name", "Hertford Loop (Alexandra Palace - Stevenage)")
+
+
+def test_an_untouched_corridor_list_becomes_the_new_built_in_one(tmp_path, monkeypatch):
+    from rstools import csvfile
+    from rstools.statspack import seats as S
+    path = _corridors_of_5_0_35(tmp_path, monkeypatch)
+    S.ensure_user_groups()
+    assert [{k: v for k, v in r.items() if k != "Mine"} for r in csvfile.read(path)[1]] == \
+        csvfile.read(S.DEFAULT_GROUPS)[1]
+    os.unlink(path)                                                             # a new list, made afterwards
+    S.ensure_user_groups()
+    assert csvfile.read(path)[1] == csvfile.read(S.DEFAULT_GROUPS)[1]
+
+
+def test_a_corridor_is_found_by_its_old_name_or_its_new_one(tmp_path, monkeypatch):
+    """A saved choice, a saved setting or a command holds the name with a hyphen; a row the user changed keeps the
+    hyphen while a new choice may be written with the en dash."""
+    from rstools.statspack import choices, engine, seats as S
+    monkeypatch.setattr(S, "user_fleet_path", lambda: str(tmp_path / "fleet.csv"))
+    old, new = "Redhill - Tonbridge", "Redhill \u2013 Tonbridge"
+    assert engine.seats_group("Corridor", old).name == engine.seats_group("Corridor", new).name == new
+    assert engine.seats_group("Corridor", "  redhill -  tonbridge ").name == new
+    assert engine.seats_group("Corridor", "East Croydon - Bri", "reverse").name == \
+        "Brighton Main Line (East Croydon \u2013 Brighton)"                        # part of a name
+    for g in S.load_groups(S.DEFAULT_GROUPS):                                    # every name, as 5.0.35 had it
+        assert engine.seats_group("Corridor", g.name.replace("\u2013", "-")).name == g.name
+    listed = choices.corridor_list()
+    assert choices.corridor_directions(listed, old) == choices.corridor_directions(listed, new) is not None
+    assert choices.corridor_name(listed, old) == new and choices.corridor_name(listed, "Nowhere") == "Nowhere"
+    # a list holding both: each is found by its own name exactly
+    both = [S.Group("Corridor", old, ["A", "B"]), S.Group("Corridor", new, ["C", "D"])]
+    assert [S.named(both, n).route[0] for n in (old, new)] == ["A", "C"]
+    assert S.named(both, "") is None
+    state = choices.normalise({"mode": "seats", "seats": {"kind": "Corridor", "groups": {"Corridor": old}}},
+                              choices.defaults())
+    assert choices._check_names(state, []) == ("", "")
+
+
+def test_a_capacity_report_by_the_old_name_and_the_new_compare_as_the_same(tmp_path, monkeypatch):
+    """Two reports of one corridor, one made under its old name, hold the same rows under the same keys."""
+    import openpyxl
+    from rstools.statspack import seats as S
+    from rstools.statspack.engine import seats_report
+    from rstools.statspack.report_compare import compare_report
+    from rstools.statspack.units import Report
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    plan = setup_plan(str(tmp_path))
+    hyphen = "Brighton Main Line (East Croydon - Brighton)"
+    old = S.Group(**{**S.named(S.load_groups(S.DEFAULT_GROUPS), hyphen).__dict__, "name": hyphen})
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    new_paths, _w, _s = seats_report(plan, opts(str(tmp_path / "b"), [0]), "Corridor", hyphen, True)
+    monkeypatch.setattr(S, "load_groups", lambda path=None: [old])
+    old_paths, _w, _s = seats_report(plan, opts(str(tmp_path / "a"), [0]), "Corridor", hyphen, True)
+    a, b = openpyxl.load_workbook(old_paths[0]), openpyxl.load_workbook(new_paths[0])
+    assert a.sheetnames == b.sheetnames
+    assert hyphen in a["Capacity Summary"]["A1"].value and "Croydon \u2013 B" in b["Capacity Summary"]["A1"].value
+    for tab in a.sheetnames[:-1]:
+        reps = []
+        for wb in (a, b):
+            rows = list(wb[tab].iter_rows(values_only=True))
+            at = next(i for i, r in enumerate(rows) if r[0] in ("Day", "Hour", "Time", "Hour from")
+                      or (len(r) > 1 and r[1] is not None))
+            reps.append(Report(tab, tab, list(rows[at]), [list(r) for r in rows[at + 1:]]))
+        got, counts = compare_report(*reps)
+        assert not counts["only_old"] and not counts["only_new"], tab
+        assert reps[0].rows == reps[1].rows, tab
 
 
 def test_a_built_in_row_the_user_removes_stays_removed(tmp_path, monkeypatch):

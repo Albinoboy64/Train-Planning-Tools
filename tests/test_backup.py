@@ -304,6 +304,29 @@ def test_the_last_backup_is_said_with_a_uk_date(tmp_path):
     assert backup.last_text(str(out)) == "Last backup: 03/02/2020."
 
 
+def test_a_corridor_list_from_an_older_versions_backup_takes_the_new_names(tmp_path, monkeypatch):
+    """Restored over a list that has the new names already: the note that they were given goes with it, so the old
+    names in the backup's list are brought up to date again, and a row removed there stays removed."""
+    from rstools.statspack import seats as S
+    old = tmp_path / "old"
+    old.mkdir()
+    with open(S.DEFAULT_GROUPS, encoding="utf-8") as fh:
+        text = fh.read().replace("\u2013", "-")
+    lines = [x for x in text.splitlines() if not x.startswith("Corridor,Redhill - Tonbridge,")]
+    (old / "groups.csv").write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
+    out = tmp_path / "b"
+    out.mkdir()
+    got = backup.read(backup.make(str(out), str(old), today="2026-12-16"))
+    here = tmp_path / "here"
+    here.mkdir()
+    monkeypatch.setattr(S, "user_fleet_path", lambda: str(here / "fleet.csv"))
+    S.ensure_user_groups()
+    backup.restore(got, ["Settings and lists"], str(here))
+    assert "Balham" in (here / "groups.csv").read_text(encoding="utf-8-sig")
+    names = [g.name for g in S.load_groups()]
+    assert len(names) == 34 and not any(" - " in n for n in names) and "Redhill \u2013 Tonbridge" not in names
+
+
 def test_an_older_list_restored_is_given_the_rows_added_since(tmp_path):
     """fleet_seen.json says which built-in classes this PC's fleet list has been given. A backup carries it beside its
     list; one an earlier version made has none, and this PC's own would keep out the classes added since."""

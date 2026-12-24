@@ -482,6 +482,31 @@ def test_role_rule_and_days():
     assert timetable_days("MSX") == {1, 2, 3, 4} and timetable_days("TThO") == {1, 3} and timetable_days("XYZ") is None
 
 
+def test_matched_trains_whose_days_differ_are_said_with_the_days_of_each():
+    """TT-9: a GTR SX train still pairs with a Network Rail FO train, and the warnings (and so the report) say so;
+    a day outside the section, and a train with no days of its own, are no difference."""
+    from rstools.timetable.compare import compare_timetables
+    from rstools.timetable.parse import Event, Timetable, TTrain
+
+    def table(path, trains):
+        return Timetable(path, "", {"OUT SX": [
+            TTrain("OUT SX", hc, "", "SN", days, "", i, [Event("a", "Alpha", "dep", f"{6 + i:02d}00", ""),
+                                                         Event("b", "Beta", "arr", f"{6 + i:02d}30", "")])
+            for i, (hc, days) in enumerate(trains)]}, {"OUT SX": [("a", "dep"), ("b", "arr")]}, [])
+    gtr = table("g", [("1A01", "SX"), ("1A02", "FO"), ("1A03", "SX"), ("1A04", "SX"), ("1A05", "")])
+    nr = table("n", [("1A01", "FO"), ("1A02", "SX"), ("1A03", "Daily"), ("1A04", ""), ("1A05", "SX")])
+    cmp = compare_timetables(gtr, nr)
+    assert len(cmp.sections[0].matched) == 5
+    said = [w for w in cmp.warnings if "days" in w]
+    assert said == ["OUT SX: 1 GTR train runs on days its Network Rail train does not (1A01: GTR SX, Network Rail FO).",
+                    "OUT SX: 1 Network Rail train runs on days its GTR train does not (1A02: GTR FO, Network Rail SX)."]
+    many = compare_timetables(table("g", [(f"1B{i:02d}", "SX") for i in range(7)]),
+                              table("p", [(f"1B{i:02d}", "MO") for i in range(7)]), base_label="Print")
+    (line,) = [w for w in many.warnings if "days" in w]
+    assert line.startswith("OUT SX: 7 GTR trains run on days their print train does not (1B00: GTR SX, print MO; ")
+    assert line.endswith("1B04: GTR SX, print MO; and 2 more).")
+
+
 def test_train_on_next_days_sheet():
     """A timetable that shows an after-midnight SX train on its SO sheet: compared there, not 'missing'."""
     import openpyxl
@@ -1463,7 +1488,9 @@ def test_section4_subcommand_runs_and_matches_timetable_s4_check(tmp_path):
 
     def sheets(p):
         wb = openpyxl.load_workbook(p)
-        return {ws.title: [[c for c in r] for r in ws.iter_rows(values_only=True)][2:] for ws in wb}
+        # (the Made line has the minute, which may turn between the two runs)
+        return {ws.title: [r for r in ws.iter_rows(values_only=True) if not str(r[0]).startswith("Made")][2:]
+                for ws in wb}
     assert sheets(os.path.join(d, "sub.xlsx")) == sheets(os.path.join(d, "old.xlsx"))
     code, out = _s4_cli(["--xml", xml, "--pdf", f["s4_old"], "--out", d, "--name", "sub", "--format", "docx"])
     assert code == 0 and os.path.isfile(os.path.join(d, "sub.docx")), out
