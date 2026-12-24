@@ -212,7 +212,9 @@ class Client:
     def _open(self) -> socket.socket:
         raw = socket.create_connection((self.host, self.port), timeout=30)
         if self.tls:
-            return ssl.create_default_context().wrap_socket(raw, server_hostname=self.host)
+            context = ssl.create_default_context()
+            context.minimum_version = ssl.TLSVersion.TLSv1_2    # (Python's own least today; said here as well)
+            return context.wrap_socket(raw, server_hostname=self.host)
         return raw
 
     def _session(self) -> None:

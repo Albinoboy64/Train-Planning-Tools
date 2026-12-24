@@ -133,6 +133,25 @@ def test_a_frame_too_long_is_refused(monkeypatch):
     assert len(stomp.Reader().feed(b"MESSAGE\ncontent-length:3\n\nabc\x00")) == 1
 
 
+def test_a_tls_connection_takes_nothing_below_1_2(monkeypatch):
+    """The least version is set by the client itself, whatever Python's default, and the host's name is checked."""
+    import ssl
+    wrapped = []
+
+    class Context:
+        minimum_version = ssl.TLSVersion.MINIMUM_SUPPORTED            # (as if Python's own default were lower)
+
+        def wrap_socket(self, raw, server_hostname):
+            wrapped.append((raw, server_hostname, self.minimum_version))
+            return raw
+
+    monkeypatch.setattr(ssl, "create_default_context", Context)
+    monkeypatch.setattr(socket, "create_connection", lambda address, timeout: address)
+    feed = stomp.Client("me", "right", [], lambda t, b: None, host="feed.example", port=61619, tls=True)
+    assert feed._open() == ("feed.example", 61619)
+    assert wrapped == [(("feed.example", 61619), "feed.example", ssl.TLSVersion.TLSv1_2)]
+
+
 def test_the_client_connects_subscribes_and_hands_on_each_message():
     feed = FakeFeed(frames=[("TD_ALL_SIG_AREA", TD), ("TRAIN_MVT_ALL_TOC", TRUST)])
     got, states = [], []
