@@ -183,8 +183,8 @@ class GeneralPage(QWidget):
                                   ("notify_done", "Show a notification when a run finishes in the background",
                                    runs_lay),
                                   ("recent_full_path", "Show full paths in the file boxes' lists", files_lay),
-                                  ("keep_imported", "Keep a copy of each file brought in (Imported files), so "
-                                                    "remembered files still open after the original is moved",
+                                  ("keep_imported", "Keep a copy of each file brought in (Imported files),\n"
+                                                    "so remembered files still open after the original is moved",
                                    files_lay)):
             tick = QCheckBox(text)
             tick.setChecked(bool(getattr(window.opts, key)))

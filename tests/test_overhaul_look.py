@@ -333,13 +333,19 @@ def test_settings_opens_at_the_size_it_was_left_within_the_screen(window, qtbot,
         assert opts.settings_size == ""
 
 
-def test_larger_text_never_runs_settings_cards_off_the_right_edge(window, qtbot):
+@pytest.mark.parametrize("most", [None, 984], ids=["this screen", "a 1024 px screen"])
+def test_larger_text_never_runs_settings_cards_off_the_right_edge(window, qtbot, most):
+    """The window widens for larger text, but only within the screen: there the page itself must be narrow enough."""
     win, _page = _shown(window, qtbot, "General")
+    if most:
+        win.setMaximumWidth(most)
     for size in ("large", "xlarge", "small", "xlarge"):
         window.set_text_size(size)
-        for name in ("General", "Updates", "Accounts and keys", "File limits", "Section 4 rules", "Crew rules"):
+        for name in settings_window.PAGES:
             win.show_page(name)
             area = win.pages[name].findChild(widgets.SteadyScroll)
+            if area is None:                                                      # (a list: it has its own scroll bar)
+                continue
             qtbot.waitUntil(lambda a=area: a.horizontalScrollBar().maximum() == 0
                             and a.widget().width() <= a.viewport().width(), timeout=5000)
     win.close()
