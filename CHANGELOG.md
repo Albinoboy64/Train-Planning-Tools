@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.38** - One more en dash
+* **Capacity reports and summaries:** service group 9C reads *Rainham (Kent) – West Hampstead Thameslink*.
+
 **5.0.37** - Red tabs kept, and tabs put right get their colour back
 * **Compare two berthing charts:** a tab that is red on the newer chart stays red, and the comparison's *Notes* list it.
 * **Berthing chart:** a red tab that is put right has its usual colour again, or its part's on a chart split by date. It had none.

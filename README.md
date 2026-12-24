@@ -129,6 +129,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.42** - The STP macros with files on a shared drive
+* **Compare two CWNs:** the earlier CWN is copied to this PC before it is opened, as the newer one and an XML already were.
+* **Last run**, on the *Trial* sheet, times the copying from and to a shared drive on its own, so a slow drive shows. Make the macro workbook again to have this.
+
 **5.0.41** - CWNs made from the XML in less time
 * **CWNs by period:** laying the XML's date splits onto a CWN takes about 60% less time.
 * **Create a CWN:** it takes about 40% less time, or 25% less when it learns from an earlier CWN. The workbooks themselves have not changed.
@@ -148,9 +152,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Berthing chart:** a missing activity or broken rule on a departure no unit is linked into is listed in the *Notes* too, as the STP macro does, and marked where the chart has its berth.
 * **Crew prints:** a line that prepares or mobilises a train someone else brings in is listed as preparation. Read the prints again to see them.
 * **Shared signalling:** the weekly job that learns it starts at its times, however late GitHub begins it.
-
-**5.0.38** - One more en dash
-* **Capacity reports and summaries:** service group 9C reads *Rainham (Kent) – West Hampstead Thameslink*.
 
 ## Command line (optional)
 
