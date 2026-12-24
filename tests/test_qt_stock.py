@@ -490,6 +490,18 @@ def test_the_date_splits_report_choices_show_only_for_its_task_and_are_kept(tab)
     tab.split_ops.set_chosen(["TLGN"])
     o = stock_state.collect(tab._fields(), Options())
     assert o.split_staggers and o.split_operators == ["TLGN"]
+    # the turns that put a train away: only with the crew tabs, and kept
+    tick = tab.split_put_away
+    assert tab.put_away_row.isVisibleTo(tab) and not tick.isEnabled() and not tick.isChecked()
+    tab.split_tabs.buttons["crew"].click()
+    assert tick.isEnabled()
+    tick.setChecked(True)
+    o = stock_state.collect(tab._fields(), Options())
+    assert o.split_put_away and o.split_tabs == ["crew"]
+    tab.load(Options())
+    assert not tick.isChecked() and not tick.isEnabled()
+    tab.load(o)
+    assert tick.isChecked() and tick.isEnabled()
 
 
 # ------------------------------------------------------------------------------------- phase 4 (5.0.33)
@@ -534,7 +546,7 @@ def test_the_largest_text_fits_a_small_window(tab, qtbot):
     window.resize(880, 530)
     for tool, modes in (("timing", ("delays", "prints", "tovr", "changesum")),
                         ("stats", ("create", "plans", "packs", "units", "units_compare")),
-                        ("stock", ("work_check", "stp_macro", "add_others", "compare"))):
+                        ("stock", ("work_check", "stp_macro", "add_others", "compare", "date_check"))):
         window.show_tool(tool)
         page = window.page(tool)
         window.set_text_size("normal")
@@ -550,6 +562,10 @@ def test_the_largest_text_fits_a_small_window(tab, qtbot):
                         and all(x.height() >= x.heightForWidth(x.width()) for x in scroll.findChildren(QLabel)
                                 if x.isVisible() and x.wordWrap() and x.text()))
             qtbot.waitUntil(fits, timeout=3000)
+            if mode in ("changesum", "date_check"):          # (the longest tick, with a second column beside it too)
+                window.resize(1024, 768)
+                qtbot.waitUntil(fits, timeout=3000)
+                window.resize(880, 530)
     tick = window.page("timing").dl_sections
     assert "\n" in tick.text() and "\n" not in tick.accessibleName()
     window.resize(1300, 800)

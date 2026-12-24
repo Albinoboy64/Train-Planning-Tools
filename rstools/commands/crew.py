@@ -16,6 +16,8 @@ def crew_changes_cli(argv):
     ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs)")
     ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew prints (Word) of the earlier timetable, "
                                                             "read for this run only")
+    ap.add_argument("--put-away", action="store_true", help="also list the crew turns that detach, berth, dispose of "
+                    "or immobilise a changed train")
     ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
                     "Other; default: all)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
@@ -30,7 +32,7 @@ def crew_changes_cli(argv):
                 ap.error(f"this file could not be found: {path}")
     from rstools import crewchanges
     try:
-        res = crewchanges.run(a.old, a.new, a.out, a.name, ops, log=print, prints=a.prints)
+        res = crewchanges.run(a.old, a.new, a.out, a.name, ops, log=print, prints=a.prints, put_away=a.put_away)
     except crewchanges.CrewChangesError as exc:
         _fail(exc)
     print(res.summary)

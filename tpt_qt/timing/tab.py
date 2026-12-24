@@ -468,6 +468,12 @@ class TimingTab(RunPage, QWidget):
         self.cs_crew = QCheckBox(choices.CS_CREW_TEXT)
         self.cs_crew.setToolTip(choices.CS_CREW_TIP)
         form.add_full(self.cs_crew, under_label=True)
+        from rstools.crew.reliefs import PUT_AWAY_TEXT, PUT_AWAY_TIP
+        self.cs_put_away = QCheckBox(PUT_AWAY_TEXT)
+        self.cs_put_away.setToolTip(PUT_AWAY_TIP)
+        self.cs_put_away.setEnabled(False)
+        self.cs_crew.toggled.connect(self.cs_put_away.setEnabled)
+        form.add_full(self.cs_put_away, under_label=True)
         # what the summary shows (5.0.8)
         self.cs_pax = QCheckBox(choices.CS_PAX_TEXT)
         self.cs_pax.setToolTip(choices.CS_PAX_TIP)
@@ -808,8 +814,9 @@ class TimingTab(RunPage, QWidget):
                 "dl_daily": self.dl_daily.isChecked(), "dl_sections": self.dl_sections.isChecked(),
                 "dl_compare": self.dl_compare.isChecked(),
                 **{f"cs_{k}": b.text() for k, b in self.cs_boxes.items()}, "cs_real": self.cs_real.isChecked(),
-                "cs_crew": self.cs_crew.isChecked(), "cs_pax": self.cs_pax.isChecked(),
-                "cs_major": self.cs_major.isChecked(), "cs_groups": self.cs_groups.text(),
+                "cs_crew": self.cs_crew.isChecked(), "cs_put_away": self.cs_put_away.isChecked(),
+                "cs_pax": self.cs_pax.isChecked(), "cs_major": self.cs_major.isChecked(),
+                "cs_groups": self.cs_groups.text(),
                 "cs_layout": self.cs_layout.value() or "full", "cs_order": self.cs_order.value() or "size",
                 **{f"cc_{k}": b.text() for k, b in self.cc_boxes.items()},
                 **{k: d.date().toString(DATE_FORMAT) for k, d in self.cc_dates.items()},
@@ -874,6 +881,7 @@ class TimingTab(RunPage, QWidget):
                 b.set_text(st.get(f"cs_{k}", ""))
             self.cs_real.setChecked(st.get("cs_real", True) is not False)
             self.cs_crew.setChecked(st.get("cs_crew") is True)
+            self.cs_put_away.setChecked(st.get("cs_put_away") is True)
             self.cs_pax.setChecked(st.get("cs_pax") is True)
             self.cs_major.setChecked(st.get("cs_major") is True)
             self.cs_groups.setText(str(st.get("cs_groups") or ""))
@@ -1384,6 +1392,7 @@ class TimingTab(RunPage, QWidget):
         for k in ("old", "new"):
             self.window_.add_recent(f"cs_{k}", *cs[k][:1])
         real, for_crew = bool(state["cs_real"]), bool(state.get("cs_crew"))
+        put_away = for_crew and bool(state.get("cs_put_away"))
         view = choices.cs_view(state)
 
         def work() -> None:
@@ -1392,12 +1401,13 @@ class TimingTab(RunPage, QWidget):
                 res = run_summary(cs["old"], cs["new"], out_dir, name, (), (cs["old_tprs"], cs["new_tprs"]),
                                   (cs["old_s4"], cs["new_s4"]), cs["loadings"], cs["reasons"], real,
                                   log=lambda m: q.put(("log", m, None)),
-                                  progress=lambda f, m: q.put(("prog", f, m)), view=view)
+                                  progress=lambda f, m: q.put(("prog", f, m)), view=view, put_away=put_away)
                 said, warns = res.summary, choices.plain_warnings(res.warnings)
                 if for_crew:
                     from rstools.crewchanges import CrewChangesError, run as run_crew
                     try:
-                        got = run_crew(cs["old"], cs["new"], out_dir, log=lambda m: q.put(("log", m, None)))
+                        got = run_crew(cs["old"], cs["new"], out_dir, log=lambda m: q.put(("log", m, None)),
+                                       put_away=put_away)
                         said += f" Crew: {got.summary}"
                     except CrewChangesError as exc:
                         warns.append(f"The changes for crew were not saved: {exc}")

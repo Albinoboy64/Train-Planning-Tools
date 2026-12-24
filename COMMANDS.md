@@ -77,10 +77,10 @@ Weekday versions of unit diagrams, trains and crew turns that could be one versi
 ## date-splits
 
 ```
-TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN,Other] [--tabs trains,crew,stations,stock,calendar,groups] [--name NAME] [--out FOLDER]
+TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN,Other] [--tabs trains,crew,stations,stock,calendar,groups] [--put-away] [--name NAME] [--out FOLDER]
 ```
 
-A report of the date splits and what to check; staggered changes are shown in the part they belong to unless `--show-staggers`; `--tabs` adds tabs, none by default.
+A report of the date splits and what to check; staggered changes are shown in the part they belong to unless `--show-staggers`; `--tabs` adds tabs, none by default; `--put-away` also lists the crew turns that detach, berth, dispose of or immobilise a changed train.
 
 ## statspack
 
@@ -336,10 +336,10 @@ The trains at each location on a date or dates, a tab each; `--compare` / `--com
 
 ```
 TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] [OLD.vpt] --new NEW.xml [NEW_STP.xml ...] [NEW.vpt] [--old-tprs TPR.pdf ... --new-tprs TPR.pdf ...]
-               [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--passenger-only] [--major-only] [--service-groups 1A,2H] [--simple] [--by-service-group] [--out FOLDER] [--name NAME]
+               [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--passenger-only] [--major-only] [--service-groups 1A,2H] [--simple] [--by-service-group] [--put-away] [--out FOLDER] [--name NAME]
 ```
 
-A Word document of the changes, grouped and followed through to the unit diagrams, with evidence and a Reason line per group; `--reasons-from` suggests earlier reasons.
+A Word document of the changes, grouped and followed through to the unit diagrams, with evidence and a Reason line per group; `--reasons-from` suggests earlier reasons; `--put-away` also lists the crew turns that detach, berth, dispose of or immobilise a changed train.
 
 ## change-check
 
@@ -391,10 +391,10 @@ The worst trains for crowding, delays and runs with no arrival recorded, the rea
 ## crew-changes
 
 ```
-TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--prints PRINT.docx ...] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]
+TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--prints PRINT.docx ...] [--operators SNGX,TLGN] [--put-away] [--out FOLDER] [--name NAME]
 ```
 
-The changes between two timetables from the crew side, as a workbook by depot: the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go or given a unit type they do not use; the turns are the crew prints read under Settings > Crew rules, or `--prints` for this run only.
+The changes between two timetables from the crew side, as a workbook by depot: the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go or given a unit type they do not use; the turns are the crew prints read under Settings > Crew rules, or `--prints` for this run only. `--put-away` also lists the turns that detach, berth, dispose of or immobilise a changed train.
 
 ## crew-rules
 

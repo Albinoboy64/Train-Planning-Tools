@@ -48,8 +48,8 @@ LISTS: Dict[str, Tuple[Tuple[str, ...], str]] = {
                    "Prep", "Choice", "Joins",
                    "Joins at", "Joins TIPLOC", "Leaves", "Leaves at", "Leaves TIPLOC", "Source"),
                   "Each turn's trains worked, from the crew prints (for the date splits report's crew tabs), and "
-                  "the trains it only prepares (Prep: the activity; Choice: 1 A or 1 B, where the turn gives a choice "
-                  "of work)"),
+                  "the trains it only prepares, attaches to, assists with or puts away (Prep: the activity; Choice: "
+                  "1 A or 1 B, where the turn gives a choice of work)"),
     "crew_turns": (("Print", "Depot", "Turn", "Plan", "Days", "From", "To", "Signs on", "Signs off", "Trains",
                     "Prepares", "Fingerprint", "Routes", "Work", "Source"),
                    "Each turn version from the crew prints, with its work (for the merge check)"),

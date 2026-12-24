@@ -146,3 +146,9 @@ def test_audit5_a_turn_joining_a_minute_before_the_booked_start_works_it(record)
     found.start = 6 * 3600 + 60
     CC.trace(found, WORK)
     assert found.turns == ["BTN 101 SX (DVR)"] and found.matched == "Headcode, day and time"
+
+
+def test_a_turn_that_only_assists_with_a_train_is_not_the_one_working_it():
+    from rstools.crew.reliefs import without_help
+    assert without_help([WORK[0], dict(WORK[0], Prep="ASST"), dict(WORK[0], Prep="PP")]) == [
+        WORK[0], dict(WORK[0], Prep="PP")]

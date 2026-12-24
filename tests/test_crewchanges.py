@@ -120,3 +120,28 @@ def test_crw9_a_turn_with_a_choice_of_work_signs_off_after_either():
     after = [r[4] for r in SC.rule_rows(two(), SC.Crew({"TBD"}, [
         WORK[0], dict(late, Choice="1 A"), dict(late, Train="1Z99", Choice="1 B")])) if r[2] == "1A01"]
     assert after == [r for r in one if "connection" in r][:1]           # (both choices follow it: said once)
+
+
+def test_the_turns_that_do_other_work_with_a_changed_train_are_marked():
+    """Attaching and assisting always; detaching, berthing, disposing and immobilising when asked for."""
+    other = {"Print": "p DVR", "Depot": "PRD", "Days": "SX", "Train": "1A01", "Joins": "BTN", "Joins at": "06:00"}
+    work = [dict(WORK[0], Choice="1 A")] + [dict(other, Turn=str(n), Prep=code) for n, code in enumerate(
+        ("AP", "ASST", "DP*", "BRTS", "DISP", "IMM", "PPTC"), 1)]
+
+    def listed(crew):
+        return next(r for r in SC.turn_rows(two(), crew) if r[1] == "1A01")[4]
+    few = ["BTN 101 SX (DVR, one of a choice)", "PRD 1 SX (DVR, attaches)", "PRD 2 SX (DVR, assists)",
+           "PRD 7 SX (DVR, prep)"]
+    four = ["PRD 3 SX (DVR, detaches)", "PRD 4 SX (DVR, berths and secures)", "PRD 5 SX (DVR, disposes)",
+            "PRD 6 SX (DVR, immobilises)"]
+    assert sorted(listed(SC.Crew({"TBD"}, work)).split("), ")) == sorted(", ".join(few).split("), "))
+    every = SC.Crew({"TBD"}, work, put_away=True)
+    assert all(x in listed(every) for x in few + four)
+    assert "immobilises" in SC.marks_note(every) and "immobilises" not in SC.marks_note(SC.Crew())
+    assert SC.rule_rows(two(), every) == SC.rule_rows(two(), SC.Crew({"TBD"}, work[:1]))
+
+
+def test_a_mark_after_a_turn_is_not_counted_as_a_depot():
+    """'PRD 3 SX (DVR, prep)' was split at its comma, and By Depot had a row for a depot called 'prep)'."""
+    rows = CC.depot_rows([["New", "1A01", "SX", "retimed", "BTN 1 SX (DVR), PRD 3 SX (DVR, prep)", ""]], [], [], [])
+    assert [r[0] for r in rows] == ["BTN", "PRD"]

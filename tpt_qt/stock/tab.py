@@ -536,6 +536,12 @@ class StockTab(RunPage, QWidget):
         self.split_tabs.setToolTip("Tabs to add to the report: each train that changes, what the parts mean for "
                                    "crews, stations, stock, a calendar and service groups.")
         self.split_tabs_row = form.add_full(_wrap(_beside("Add tabs"), self.split_tabs))
+        from rstools.crew.reliefs import PUT_AWAY_TEXT, PUT_AWAY_TIP
+        self.split_put_away = QCheckBox(PUT_AWAY_TEXT)
+        self.split_put_away.setToolTip(PUT_AWAY_TIP)
+        self.put_away_row = form.add_full(_row(self.split_put_away))
+        self.split_tabs.toggled.connect(self._crew_tab_changed)
+        self._crew_tab_changed()
         self.mark_acts = QCheckBox("Highlight units missing an activity")
         self.mark_acts.setToolTip("Fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, in a "
                                   "colour for each, and list them in the chart's Notes.")
@@ -568,6 +574,9 @@ class StockTab(RunPage, QWidget):
         self.marks_row = _row(self.mark_splits)
         self.split_all_row = _row(self.split_all)
         self.berth_act_colours: Dict[str, str] = {}
+
+    def _crew_tab_changed(self) -> None:
+        self.split_put_away.setEnabled("crew" in self.split_tabs.chosen())
 
     def _build_chart_notes(self) -> None:
         """The notes on each unit's cells, the last two ticks and the links to the Settings pages."""
@@ -813,6 +822,8 @@ class StockTab(RunPage, QWidget):
         self.merge_days.set_chosen([f.merge_days])
         self._set_places(f.places)
         self.split_tabs.set_chosen(f.split_tabs)
+        self.split_put_away.setChecked(f.split_put_away)
+        self._crew_tab_changed()
         self.calendar.setChecked(f.berth_calendar)
         self.next_ops.set_chosen(f.next_operators)
         self._set_cwn_tools(f.cwn_tools)
@@ -878,6 +889,7 @@ class StockTab(RunPage, QWidget):
             split_staggers=self.split_staggers.isChecked(),
             split_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.split_ops.chosen()],
             split_tabs=[k for k in stock_state.SPLIT_TABS if k in self.split_tabs.chosen()],
+            split_put_away=self.split_put_away.isChecked(),
             merge_days=(self.merge_days.chosen() or ["neighbours"])[0], places=self._places(),
             berth_calendar=self.calendar.isChecked(),
             next_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.next_ops.chosen()],
@@ -1120,7 +1132,8 @@ class StockTab(RunPage, QWidget):
         for w in self.places_rows:
             w.setVisible(mode in BERTH_MODES and card.places)
         self._places_key()
-        self.split_tabs_row.setVisible(mode in BERTH_MODES and card.split_report)
+        for row in (self.split_tabs_row, self.put_away_row):
+            row.setVisible(mode in BERTH_MODES and card.split_report)
         self.cell_notes_row.setVisible(mode in BERTH_MODES and card.cell_notes)
         self.only_changed.setVisible(mode in BERTH_MODES and card.only_changed)
         self.colour_key.setVisible(mode in BERTH_MODES and card.colour_key)

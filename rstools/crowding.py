@@ -1377,7 +1377,8 @@ def _compendium(where: Optional[str] = None) -> Tuple[Dict[str, float], Dict[str
         except ValueError:
             continue
     turns: Dict[str, List[str]] = defaultdict(list)
-    for r in lists.get("crew_work", []):
+    from rstools.crew.reliefs import without_help
+    for r in without_help(lists.get("crew_work", [])):
         head = (r.get("Train") or "").strip().upper()[:4]
         turn = " ".join(x for x in ((r.get("Depot") or "").strip(), (r.get("Turn") or "").strip(),
                                     "(prep)" if (r.get("Prep") or "").strip() else "") if x)

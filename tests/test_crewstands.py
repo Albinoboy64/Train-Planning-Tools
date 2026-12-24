@@ -229,3 +229,11 @@ def test_a_walk_the_compendium_does_not_list_takes_what_it_allows():
     assert w.between("MOOR", "1", "2") == (None, CS.UNKNOWN)                # another operator's compendium
     assert w.between("DALE", "", "2") == (None, CS.UNKNOWN)                 # a platform not given
     assert len(w.rows) == 2
+
+
+def test_a_staff_car_is_written_in_words():
+    got = _travel([("", "Moor", None, "08:00", "1A01"), ("", "Dale", "09:00", None, ""),
+                   ("S/CAR", "Dale", None, "09:10", ""), ("", "Moor", "09:13", None, ""),
+                   ("", "Moor", None, "09:40", "1C03"), ("", "Dale", "10:40", None, "")])
+    mins, text = got.at(_stand("1A01", "09:00", "1Z99", "09:10"))
+    assert mins == 3.0 and text == "Off 1A01: Staff car, Dale 09:10 to Moor 09:13: TVD 1 SX (DVR)"

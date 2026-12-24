@@ -615,11 +615,14 @@ def test_the_change_summary_gives_the_same_document_as_its_engine(tab, qtbot, tm
     tab.set_mode("timetables")
     tab.set_state(state)
     assert tab.mode() == choices.CHANGES and tab.cs_boxes["new"].text() == new and not tab.cs_real.isChecked()
+    assert not tab.cs_put_away.isEnabled() and not tab.cs_put_away.isChecked()
     tab.cs_crew.setChecked(True)                         # the changes for crew too: no crew prints read here
+    assert tab.cs_put_away.isEnabled()
+    tab.cs_put_away.setChecked(True)
     state = tab.get_state()
     tab.set_mode("timetables")
     tab.set_state(state)
-    assert tab.cs_crew.isChecked()
+    assert tab.cs_crew.isChecked() and tab.cs_put_away.isChecked()
     crew_out = tmp_path / "crew"
     crew_out.mkdir()
     tab.out_dir.set_text(str(crew_out))

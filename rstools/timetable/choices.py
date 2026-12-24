@@ -850,7 +850,8 @@ def defaults() -> Dict[str, Any]:
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY", "dl_xml": "", **{k: "" for k in DL_KEYS}, **{k: False for k in DL_FLAGS},
             "dl_days": "01234", "dl_source": "both", "dl_ops": "", **{f"cs_{k}": "" for k, *_r in CS_BOXES},
-            "cs_real": True, "cs_crew": False, **CS_VIEW_KEYS, **{f"cc_{k}": "" for k, *_r in CC_BOXES},
+            "cs_real": True, "cs_crew": False, "cs_put_away": False, **CS_VIEW_KEYS,
+            **{f"cc_{k}": "" for k, *_r in CC_BOXES},
             **{k: "" for k in CC_DATES},
             "cc_days": "01234", "cc_source": "both", **{f"cr_{k}": "" for k, *_r in CR_BOXES},
             **{k: "" for k in CR_DATES}, "cr_days": "01234", "cr_source": "live",
@@ -908,7 +909,7 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["dl_source"] = s["dl_source"]
     if isinstance(s.get("dl_ops"), str):
         out["dl_ops"] = ",".join(delay_operators(s["dl_ops"]))
-    for key in ("cs_real", "cs_crew", "cs_pax", "cs_major"):
+    for key in ("cs_real", "cs_crew", "cs_put_away", "cs_pax", "cs_major"):
         if isinstance(s.get(key), bool):
             out[key] = s[key]
     if s.get("cs_layout") in dict(CS_LAYOUTS):
@@ -977,6 +978,7 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
             "tv_opcol": state["tv_opcol"], **{k: state[k].strip() for k in RUN_KEYS},
             "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
             "cs_crew": bool(state.get("cs_crew", False)),
+            "cs_put_away": bool(state.get("cs_put_away", False)),
             **{k: state.get(k, v) for k, v in CS_VIEW_KEYS.items()}, **_check_settings(state)}
 
 
@@ -989,6 +991,7 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
             "tv_opcol": state["tv_opcol"], **{k: state[k] for k in RUN_KEYS},
             "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
             "cs_crew": bool(state.get("cs_crew", False)),
+            "cs_put_away": bool(state.get("cs_put_away", False)),
             **{k: state.get(k, v) for k, v in CS_VIEW_KEYS.items()}, **_check_settings(state)}
 
 

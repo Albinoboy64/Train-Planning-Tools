@@ -372,6 +372,8 @@ def date_splits_cli(argv):
                     "Other; default: all)")
     ap.add_argument("--tabs", default="", help="tabs to add, e.g. trains,crew (trains, crew, stations, stock, "
                     "calendar, groups; default: none)")
+    ap.add_argument("--put-away", action="store_true", help="with the crew tabs, also list the turns that detach, "
+                    "berth, dispose of or immobilise a changed train")
     a = _local_out(ap, ap.parse_args(argv))
     if len(a.xml) > 2:
         ap.error("give at most two XMLs: the LTP one and the STP one")
@@ -388,7 +390,7 @@ def date_splits_cli(argv):
     from rstools.datesplit import load_names
     try:
         res = splitcheck.check(a.xml, a.out, a.name, load_names(), log=print, show_staggers=a.show_staggers,
-                               operators=ops, tabs=tabs)
+                               operators=ops, tabs=tabs, put_away=a.put_away)
     except BerthingError as exc:
         _fail(exc)
     print(res.summary)

@@ -95,6 +95,7 @@ class Options:
     split_staggers: bool = False     # date splits report: a staggered change as a part of its own (4.37.28)
     split_operators: List[str] = field(default_factory=list)  # date splits report: only these operators ([]: all)
     split_tabs: List[str] = field(default_factory=list)  # date splits report: tabs added (splitcheck.TABS)
+    split_put_away: bool = False     # ... its crew turns that detach, berth, dispose of or immobilise a train too
     merge_days: str = "neighbours"   # the merge check's day groups (stock_specs.MERGE_DAYS; 5.0.8, from the Stats Pack)
     places: Dict[str, str] = field(default_factory=dict)  # the trains at locations' choices (stock_state.PLACES; 5.0.8)
     berth_calendar: bool = False     # berthing chart and split CWN: a Calendar tab of the date splits (4.37.31)

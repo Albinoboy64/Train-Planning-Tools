@@ -11,7 +11,7 @@ from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from .prints import CHOICES, Version
 
-LEGS = {"PASS": "PASS", "TAXI": "Taxi", "S/CAR": "S/CAR"}       # a leg's activity and how the report writes it
+LEGS = {"PASS": "PASS", "TAXI": "Taxi", "S/CAR": "Staff car"}       # a leg's activity and how the report writes it
 # what a turn does at a change of train, as far as it says
 TRAVELS, ELSEWHERE, SIGNS, STAYS, CHOICE = "travels", "elsewhere", "signs", "stays", "choice"
 DAY = 86400
@@ -54,6 +54,7 @@ class _Part:
     end: str = ""
     leg: Optional[Leg] = None
     steps: Tuple[int, Optional[int]] = (0, None)
+    at: int = 0                 # its first line
 
 
 def _parts(v: Version) -> List[_Part]:
@@ -73,12 +74,12 @@ def _parts(v: Version) -> List[_Part]:
             there = after is not None and after.arr is not None and not after.arr.info and bool(after.place)
             leg = Leg(s.code, s.train, s.place, s.dep.secs, after.place if after is not None and there else "",
                       after.arr.secs if after is not None and after.arr is not None and there else None)
-            last = out[-1].leg if out else None
+            last, at = out[-1].leg if out else None, i
             if last is not None and last.how == leg.how and last.train and last.train == leg.train and (
                     last.end == leg.start):         # (one train, with a line for each place it calls at)
                 leg = Leg(last.how, last.train, last.start, last.dep, leg.end, leg.arr)
-                out.pop()
-            out.append(_Part("leg", leg.start, leg.end, leg))
+                at = out.pop().at
+            out.append(_Part("leg", leg.start, leg.end, leg, at=at))
         elif i > until and s.train and s.place:     # (prepared or put away: the crew is there)
             out.append(_Part("other", s.place, s.place))
     return out
@@ -133,6 +134,44 @@ def minutes(legs: Tuple[Leg, ...]) -> Optional[float]:
     if not legs or legs[-1].arr is None:
         return None
     return round((legs[-1].arr - legs[0].dep) / 60, 1)
+
+
+@dataclass(frozen=True)
+class Journey:
+    """How a turn gets from a train it leaves to the next it joins."""
+    needs: int                  # the seconds it must have before the next train leaves
+    text: str                   # 'PASS on 2Y20', 'Taxi, 15 min'
+
+
+def journey(v: Version, i: int, j: int) -> Optional[Journey]:
+    """The turn's own journey between its i-th and j-th trains worked (reliefs.stretches), as the time it needs: for
+    PASS all of it from the train to be caught, for a taxi or staff car its booked minutes. None when it shows none,
+    or one that does not fit between them. (Legs in another part of a choice of work are not this crew's.)"""
+    from .reliefs import choices, stretches
+    work, which = stretches(v), choices(v)
+    (first, end), then = work[i], work[j][0]
+    left, joins = v.steps[end].arr if end is not None else None, v.steps[then].dep
+    if left is None or joins is None:
+        return None
+    mine = {"", which[first], which[then]}
+    road, catch, said = 0, None, []
+    for p in _parts(v):
+        leg = p.leg
+        if leg is None or not first < p.at < then or which[p.at] not in mine:
+            continue
+        if leg.how == "PASS":
+            catch = leg.dep - road if catch is None else catch
+            said.append(f"{LEGS[leg.how]} on {leg.train}" if leg.train else LEGS[leg.how])
+            continue
+        if leg.arr is None:
+            return None
+        if catch is None:
+            road += leg.arr - leg.dep
+        said.append(f"{LEGS[leg.how]}, {round((leg.arr - leg.dep) / 60, 1):g} min")
+    needs = road if catch is None else joins.secs - catch
+    if not said or not 0 <= needs <= joins.secs - left.secs:
+        return None
+    return Journey(needs, ", then ".join(said))
 
 
 def legs_text(legs: Tuple[Leg, ...]) -> str:

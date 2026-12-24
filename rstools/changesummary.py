@@ -977,10 +977,10 @@ def summarise(old_paths: Sequence[str], new_paths: Sequence[str], operators: Seq
               reasons_from: Sequence[str] = (), real: bool = True, log: Log = lambda m: None,
               progress: Progress = lambda f, m: None, today: Optional[_dt.date] = None,
               records: Optional[str] = None, reasons_file: str = "", crew_from=None,
-              view: Optional[View] = None) -> Summary:
+              view: Optional[View] = None, put_away: bool = False) -> Summary:
     """Compare two timetables (each one or more Attune XMLs) and group their changes (see the module's notes).
     `reasons_from`: finished change summaries whose Reason lines are read (and kept for later runs); `view`: what
-    is shown (View)."""
+    is shown (View); `put_away`: the crew turns that detach, berth, dispose of or immobilise a train too."""
     from rstools.splitcause import names_for
     from rstools.statspack.seats import default_headcode_groups
     (old_paths, old_vpts), (new_paths, new_vpts) = split_paths(old_paths), split_paths(new_paths)
@@ -997,7 +997,7 @@ def summarise(old_paths: Sequence[str], new_paths: Sequence[str], operators: Seq
     new = side(new_paths, operators, log, new_vpts)
     return summarise_sides(old, new, old_paths, new_paths, names_for(list(old.xmls) + list(new.xmls)),
                            dict(default_headcode_groups()), tprs, section4, loadings, reasons_from, real, log,
-                           progress, today, records, reasons_file, crew_from, view)
+                           progress, today, records, reasons_file, crew_from, view, put_away)
 
 
 def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths: Sequence[str], name: Name,
@@ -1005,7 +1005,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
                     reasons_from: Sequence[str] = (), real: bool = True, log: Log = lambda m: None,
                     progress: Progress = lambda f, m: None, today: Optional[_dt.date] = None,
                     records: Optional[str] = None, reasons_file: str = "", crew_from=None,
-                    view: Optional[View] = None) -> Summary:
+                    view: Optional[View] = None, put_away: bool = False) -> Summary:
     view = view or View()
     days = sorted(old.main.shown().weekdays() & new.main.shown().weekdays())
     if not days:
@@ -1096,6 +1096,8 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
     groups.sort(key=lambda g: ((service_group_of(g),) if view.order == BY_GROUP else ()) + (
         -g.weight, KIND_ORDER.index(g.kind), g.heading))
     crew = _crew(crew_from)
+    if crew is not None:
+        crew.put_away = put_away
     counts = {wd: (len(runs_old[wd]), len(runs_new[wd])) for wd in days}
     about = _about(old, new, old_paths, new_paths, days, items, groups, smaller, running, crew,
                    bool(tprs[0] and tprs[1]), bool(section4[0] and section4[1]), bool(loadings), view)
@@ -1415,7 +1417,8 @@ def keep_history(s: Summary, log: Log = lambda m: None) -> None:
 def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: str = "",
         operators: Sequence[str] = (), tprs=((), ()), section4=((), ()), loadings: Sequence[str] = (),
         reasons_from: Sequence[str] = (), real: bool = True, log: Log = lambda m: None,
-        progress: Progress = lambda f, m: None, reasons_file: str = "", view: Optional[View] = None) -> Result:
+        progress: Progress = lambda f, m: None, reasons_file: str = "", view: Optional[View] = None,
+        put_away: bool = False) -> Result:
     """Make the change summary and save it as Word in `out_dir` (`reasons_file`: the kept reasons, default the
     data folder's)."""
     warnings: List[str] = []
@@ -1425,7 +1428,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
             warnings.append(m)
         log(m)
     s = summarise(old_paths, new_paths, operators, tprs, section4, loadings, reasons_from, real, note, progress,
-                  reasons_file=reasons_file, view=view)
+                  reasons_file=reasons_file, view=view, put_away=put_away)
     find_undone(s, log)
     path = write(s, out_dir, name)
     if s.view.narrows:      # (a narrowed summary would put fewer trains in the history than changed, and lose verdicts)

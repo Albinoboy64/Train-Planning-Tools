@@ -274,7 +274,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from rstools.berthing import splitcheck
             from rstools.datesplit import load_names
             res = splitcheck.check([p for p in files[:2] if p], o.output_dir, o.output_name, load_names(), log, prog,
-                                   o.split_staggers, o.split_operators, o.split_tabs)
+                                   o.split_staggers, o.split_operators, o.split_tabs,
+                                   o.split_put_away)
         elif mode == "places":
             res = _places_list(files, o, q, log, prog)
         elif mode == "merges":

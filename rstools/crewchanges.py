@@ -10,6 +10,7 @@ only once its crew work is done). By depot first, so each depot's diagrammer fin
 from __future__ import annotations
 
 import os
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Sequence, Set
@@ -48,7 +49,7 @@ def depot_rows(turns: Sequence[list], rules: Sequence[list], routes: Sequence[li
     turned: Dict[str, Set[str]] = defaultdict(set)
     trains: Dict[str, Set[str]] = defaultdict(set)
     for r in turns:                                    # Part, Train, Days, What changed, Turns, Depots
-        for t in str(r[4]).split(", "):
+        for t in re.split(r", (?![^(]*\))", str(r[4])):    # (not the comma in 'PRD 3 SX (DVR, prep)')
             depot = t.split(" ")[0]
             turned[depot].add(t)
             trains[depot].add(f"{r[1]} {r[2]}")
@@ -70,10 +71,11 @@ def depot_rows(turns: Sequence[list], rules: Sequence[list], routes: Sequence[li
 
 def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: str = "",
         operators: Sequence[str] = (), log: Log = lambda m: None, progress: Progress = lambda f, m: None,
-        where=None, prints: Sequence[str] = ()) -> Done:
+        where=None, prints: Sequence[str] = (), put_away: bool = False) -> Done:
     """Compare two timetables' main parts from the crew side and save the workbook in `out_dir` (a new file, never
     over another). The crew turns: `prints` (TRENT crew prints, Word) read for this run only, else those read under
-    Settings > Crew rules (`where`: that folder, default the data folder's)."""
+    Settings > Crew rules (`where`: that folder, default the data folder's). `put_away`: list the turns that detach,
+    berth, dispose of or immobilise a changed train too."""
     from rstools import changesummary as CS
     from rstools.berthing import splitcrew as SC
     from rstools.fsutil import clean_cell, output_folder, unique_stem
@@ -90,6 +92,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
         crew = SC.Crew({str(r["TIPLOC"]) for r in rows if r["TIPLOC"]}, work)
     else:
         crew = SC.load_crew(where)
+    crew.put_away = put_away
     if not crew.read:
         raise CrewChangesError("No crew prints have been read: read them under Settings > Crew rules > Read crew "
                                "prints... first, or give them for this run." if not prints else
@@ -134,8 +137,8 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
     sheet("Crew Turns", ["Train", "Days", "What changed", "Turns that work it", "Depots"], turns, [9, 14, 28, 70, 20],
           "The crew turns each change touches",
           "Each train that changes, with the turns that work it in the crew prints (by headcode, days and time). "
-          "Prep: the turn only prepares it. "
-          "Added trains are left out: no turn works them yet.")
+          + SC.marks_note(crew) +
+          " Added trains are left out: no turn works them yet.")
     sheet("Crew Rules", ["Turn", "Train", "Days", "What may break"], rules, [30, 9, 14, 90],
           "Crew rules after the change",
           f"Turns that work a retimed train, where the new times cut a connection below "

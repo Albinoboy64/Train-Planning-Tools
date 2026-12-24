@@ -59,9 +59,9 @@ class Found:
 def trace(found: Found, work: Sequence[dict]) -> None:
     """The turns and depots that work a cancelled train (see the module's notes)."""
     from rstools.berthing.splitcrew import _days, _turn
-    from rstools.crew.reliefs import only_worked
+    from rstools.crew.reliefs import only_worked, without_help
     wd = found.date.weekday()
-    rows = [r for r in work if str(r.get("Train", "")).upper()[:4] == found.headcode[:4].upper()
+    rows = [r for r in without_help(work) if str(r.get("Train", "")).upper()[:4] == found.headcode[:4].upper()
             and wd in _days(r.get("Days", ""))]
     if found.start is not None:
         timed = []

@@ -919,3 +919,52 @@ def test_what_a_compendium_allows_for_a_walk_not_listed_is_read(tmp_path):
         ("p", "Walking allowances between Platforms, Rooms and Taxi Points not mentioned above are 5 minutes"),
         BOOK[-1]]))
     assert [(r["From"], r["To"], r["Minutes"]) for r in got["walking"]][-1] == (C.NOT_LISTED, "", "5")
+
+
+def test_the_trains_a_turn_helps_or_puts_away_are_listed_when_they_are_there(tmp_path):
+    """The owner, 24 Dec 2026: attaching and assisting are matched by the arrival where that is the only time; a train
+    put away is listed only when its arrival, or another turn, shows it is there (often it is the unit's next one)."""
+    from rstools.crew import reliefs
+    path = docx(tmp_path / "sngx.docx", SNGX_HEAD + [
+        row(9, "LTP  TVD1    1"), row(10, "DVR"),
+        row(13, "On", "03.15", "377", "", "Otherton", "", "05.45", "5P03"),
+        row(13, "Off", "11.17", "", "", "Bigcity", "06.40"),
+        row(13, "Days", "SX", "377", "ASST", "Bigcity", "(06.50)", "", "1A11"),
+        row(15, "377", "AP", "Bigcity", "", "(07.00)", "1A12"),
+        row(15, "377", "DP*", "Bigcity", "(07.10)", "", "1A13"),
+        row(15, "377", "IMM", "Bigcity", "", "(07.20)", "5P03"),          # one it works
+        row(15, "377", "IMM", "Bigcity", "", "(16.20)", "1A15"),          # the unit's next train
+        row(15, "377", "DISP", "Bigcity", "", "(08.30)", "1A16"),         # brought in by turn 2 at 08:20
+        row(9, "LTP  TVD1    2"), row(10, "DVR"),
+        row(13, "On", "07.15", "377", "", "Otherton", "", "07.45", "1A16"),
+        row(13, "Off", "11.17", "", "", "Bigcity", "08.20"),
+        row(13, "Days", "SX")])
+    _rows, work, turns, _said = reliefs.read_prints([path])
+    assert [(w["Train"], w["Joins at"], reliefs.doing(w)) for w in work if reliefs.doing(w)] == [
+        ("1A11", "06:50", "assists"), ("1A12", "07:00", "attaches"), ("1A13", "07:10", "detaches"),
+        ("1A16", "08:30", "disposes")]
+    assert [w["Train"] for w in reliefs.only_worked(work)] == ["5P03", "1A16"]
+    assert turns[0]["Prepares"] == ""
+
+
+def test_a_turns_own_journey_between_its_trains(tmp_path):
+    from rstools.crew import travel
+    from rstools.crew.prints import Step, Time, Version
+
+    def at(t):
+        return None if t is None else Time(int(t[:2]) * 3600 + int(t[3:]) * 60, False, False)
+
+    def turn(*steps):
+        return Version("LTP", "TVD", "", "1", "DVR", "SX",
+                       steps=[Step(act=a, place=p, arr=at(x), dep=at(d), train=t) for a, p, x, d, t in steps])
+    first = [("", "Moor", None, "08:00", "1A01"), ("", "Dale", "09:00", None, "")]
+    last = [("", "Moor", None, "10:40", "1C03"), ("", "Dale", "11:40", None, "")]
+    ride = [("PASS", "Dale", None, "09:20", "2Y20"), ("", "Moor", "09:50", None, "")]
+    cab = [("TAXI", "Dale", None, "09:30", ""), ("", "Moor", "09:45", None, "")]
+    car = [("S/CAR", "Dale", None, "09:30", ""), ("", "Moor", "09:33", None, "")]
+    assert travel.journey(turn(*first, *ride, *last), 0, 1) == travel.Journey(80 * 60, "PASS on 2Y20")
+    assert travel.journey(turn(*first, *cab, *last), 0, 1) == travel.Journey(15 * 60, "Taxi, 15 min")
+    assert travel.journey(turn(*first, *car, *last), 0, 1) == travel.Journey(3 * 60, "Staff car, 3 min")
+    assert travel.journey(turn(*first, *last), 0, 1) is None
+    early = [("PASS", "Dale", None, "08:50", "2Y20"), ("", "Moor", "09:50", None, "")]
+    assert travel.journey(turn(*first, *early, *last), 0, 1) is None              # it leaves before the crew is there

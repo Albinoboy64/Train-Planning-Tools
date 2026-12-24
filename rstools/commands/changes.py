@@ -34,6 +34,8 @@ def change_summary_cli(argv):
                     "changes in one row")
     ap.add_argument("--by-service-group", action="store_true", help="the groups of changes by service group, not "
                     "largest first")
+    ap.add_argument("--put-away", action="store_true", help="also list the crew turns that detach, berth, dispose of "
+                    "or immobilise a changed train")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .docx")
     a = _local_out(ap, ap.parse_args(argv))
@@ -57,7 +59,8 @@ def change_summary_cli(argv):
                                   changesummary.SIMPLE if a.simple else changesummary.FULL,
                                   changesummary.BY_GROUP if a.by_service_group else changesummary.BY_SIZE)
         res = changesummary.run(a.old, a.new, a.out, a.name, ops, (a.old_tprs, a.new_tprs), (a.old_s4, a.new_s4),
-                                a.loadings, a.reasons_from, not a.no_real_running, log=print, view=view)
+                                a.loadings, a.reasons_from, not a.no_real_running, log=print, view=view,
+                                put_away=a.put_away)
     except changesummary.SummaryError as exc:
         _fail(exc)
     print(res.summary)

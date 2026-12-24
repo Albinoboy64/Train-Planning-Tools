@@ -61,6 +61,7 @@ class Fields:
     split_staggers: bool = False
     split_operators: List[str] = field(default_factory=list)
     split_tabs: List[str] = field(default_factory=list)
+    split_put_away: bool = False
     merge_days: str = "neighbours"
     places: Dict[str, str] = field(default_factory=dict)
     berth_calendar: bool = False
@@ -129,6 +130,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.split_staggers = bool(f.split_staggers)
     o.split_operators = [k for k in SPLIT_OPERATORS if k in f.split_operators]
     o.split_tabs = [k for k in SPLIT_TABS if k in f.split_tabs]
+    o.split_put_away = bool(f.split_put_away)
     o.merge_days = f.merge_days if f.merge_days in dict(MERGE_DAYS) else "neighbours"
     o.berth_calendar = bool(f.berth_calendar)
     o.next_operators = [k for k in SPLIT_OPERATORS if k in f.next_operators]
@@ -845,6 +847,7 @@ def fields_from(o: Options) -> Fields:
                                        else "whole"),
                   split_operators=[k for k in SPLIT_OPERATORS if k in (o.split_operators or [])],
                   split_tabs=[k for k in SPLIT_TABS if k in (o.split_tabs or [])],
+                  split_put_away=bool(o.split_put_away),
                   merge_days=o.merge_days if o.merge_days in dict(MERGE_DAYS) else "neighbours",
                   berth_calendar=bool(o.berth_calendar),
                   next_operators=[k for k in SPLIT_OPERATORS if k in (o.next_operators or [])],

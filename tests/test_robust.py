@@ -409,3 +409,46 @@ def test_crw9_a_changeover_between_two_choices_of_work_is_not_measured(data):
     assert not _run(data, "crew").links
     compendium.save({"crew_work": [dict(work[0], From="14/12/26"), dict(work[1], From="01/02/27")]}, where)
     assert not _run(data, "crew").links
+
+
+def _between_platforms(data, walking, own=()):
+    """1A03 comes into Clapham Junction's platform 13 at 08:00 and its crew takes 1A01, which left there from 1."""
+    from rstools.crew import compendium, turnsplits
+    from rstools.crew.prints import Step, Time, Version
+
+    def at(t):
+        return None if t is None else Time(int(t[:2]) * 3600 + int(t[3:]) * 60, False, False)
+    which = {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Source": "Crew prints"}
+    kept = {"walking": walking, "crew_work": [
+        {**which, "Train": "1A01", "Leaves": "Hheath", "Leaves at": "07:15", "Leaves TIPLOC": "HYWRDSH"},
+        {**which, "Train": "2D10", "Joins": "Hheath", "Joins at": "07:20", "Joins TIPLOC": "HYWRDSH"}]}
+    if own:
+        steps = [("", "Btn", None, "07:00", "1A01"), ("", "Hheath", "07:15", None, ""), *own,
+                 ("", "Hheath", None, "07:20", "2D10"), ("", "Lewes", "07:40", None, "")]
+        v = Version("LTP", "BTN", "", "101", "DVR", "SX",
+                    steps=[Step(act=a, place=p, arr=at(x), dep=at(d), train=t) for a, p, x, d, t in steps])
+        kept["crew_turns"] = [{**which, "Plan": "LTP", "Work": turnsplits.work_of(v)}]
+    compendium.save(kept, str(data / "data" / "crew_rules"))
+    x, = _run(data, "crew").links
+    return x.least, x.least_from
+
+
+def test_a_crew_changing_platform_needs_the_walk_or_what_the_compendium_allows(data):
+    """1A01 comes into platform 1 at Haywards Heath and 2D10 leaves from 2: it was the same place, with no walk."""
+    from rstools.crewstands import NOT_LISTED
+    listed = {"From": "Haywards Heath Platform 1", "To": "Haywards Heath Platform 2", "Minutes": "4"}
+    room = {"From": "Haywards Heath Platform 1", "To": "Haywards Heath Mess Room", "Minutes": "3", "Source": "c"}
+    allowed = {"From": NOT_LISTED, "To": "", "Minutes": "5", "Source": "c"}
+    assert _between_platforms(data, [listed]) == (240, "Walking times")
+    assert _between_platforms(data, [room, allowed]) == (300, "Compendium's allowance for a walk not listed")
+    assert _between_platforms(data, []) == (0, "No walk listed")
+
+
+def test_a_crew_changeover_takes_the_turns_own_journey(data):
+    from rstools import robustreport as RP
+    cab = [("TAXI", "Hheath", None, "07:16", ""), ("", "Hheath", "07:18", None, "")]
+    assert _between_platforms(data, [], cab) == (120, "Taxi, 2 min")
+    ride = [("PASS", "Hheath", None, "07:17", "2Y20"), ("", "Hheath", "07:19", None, "")]
+    assert _between_platforms(data, [], ride) == (180, "PASS on 2Y20")
+    row = RP.crew_row(_run(data, "crew").links[0], str)
+    assert len(row) == len(RP.CREW_HEAD) and row[RP.CREW_HEAD.index("Walk or journey")] == "PASS on 2Y20"

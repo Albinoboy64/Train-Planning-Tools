@@ -81,14 +81,17 @@ def how_to_read(check: str) -> List[str]:
         return [
             "A changeover here is a crew leaving one train and joining another, from the crew prints read under "
             "Settings > Crew rules > Read crew prints...: a relief, a change of train or travelling as a passenger. "
-            "The least time is the walk between the two where the walking times list gives one, none at the same place "
-            "or where it does not (the crew may travel by train or taxi).",
-            "A day counts as too late when the train left really arrived so late that, with the walk, the crew could "
-            "reach the next train a minute or more after its booked departure. The knock-on is how far after that "
-            "departure; how late the next train really left is shown beside it, as a late start can have other "
-            "causes too.",
-            f"Needed nine days in ten is the {nine}th percentile of the arriving train's lateness, plus the walk. "
-            "After a tight turnaround names the place where the arriving train's unit turns round too late on "
+            "The least time is the crew's own journey where the turn shows one: a taxi's or staff car's booked "
+            "minutes, or for PASS the time from the train the crew must catch to the next train. Otherwise it is the "
+            "walk between the two where the walking times list gives one, or, between platforms it does not list, the "
+            "time the compendium allows; none on the same platform or where neither gives one (the crew may travel "
+            "by train, taxi or staff car).",
+            "A day counts as too late when the train left really arrived so late that, with the walk or journey, the "
+            "crew could reach the next train a minute or more after its booked departure. The knock-on is how far "
+            "after that departure; how late the next train really left is shown beside it, as a late start can have "
+            "other causes too.",
+            f"Needed nine days in ten is the {nine}th percentile of the arriving train's lateness, plus the walk or "
+            "journey. After a tight turnaround names the place where the arriving train's unit turns round too late on "
             f"{round(100 * TIGHT_OFTEN)}% of days or more (the turnarounds check), so the two risks add up.",
             ordinary]
     if check == "connections":
@@ -121,7 +124,7 @@ def how_to_read(check: str) -> List[str]:
         "app cannot see the real first cause or who was responsible, so this estimate includes some knock-on "
         "delay, for example from following a late train.",
         "The replay puts each day's delays on the plan's trains in order of departure: a train starts late by its "
-        "own delay or by what its inward unit or crew passes on (the minimum turnaround, or the walking time, "
+        "own delay or by what its inward unit or crew passes on (the minimum turnaround, or the walk or journey, "
         "allowed), loses what it lost that day on each section, and makes up time where its sections allowed it: "
         "as much as the fastest quarter of runs over that section ran early.",
         "Its accuracy comes first: the timetable that ran, replayed with its own days, against how it really ran. "
@@ -220,8 +223,8 @@ def turnaround_sections(rep: Report):
 
 # ------------------------------------------------------------------------------------------------------ crew
 CREW_HEAD = ["Days", "Place", "Turns", "Leaves train", "Booked arrival", "Joins train", "Booked departure",
-             "Booked gap (min)", "Walk (min)", "Days recorded", "Days too late", "Too late (%)",
-             "Knock-on in all (min)", "Knock-on on a late day (min)", "Left late on average (min)",
+             "Booked gap (min)", "Walk or journey (min)", "Walk or journey", "Days recorded", "Days too late",
+             "Too late (%)", "Knock-on in all (min)", "Knock-on on a late day (min)", "Left late on average (min)",
              "Needed nine days in ten (min)", "Short by (min)", "After a tight turnaround at"]
 
 
@@ -230,7 +233,7 @@ def crew_row(x: Link, name: Callable[[str], str]) -> list:
     turns = ", ".join(x.units)
     # link_row: Part, Days, Place, Units, Arrives, Booked arrival, Leaves, Booked departure, Kind, Booked gap,
     # Minimum, Minimum from, then the measures
-    return [row[1], row[2], turns, row[4], row[5], row[6], row[7], row[9], row[10]] + row[12:] + \
+    return [row[1], row[2], turns, row[4], row[5], row[6], row[7], row[9], row[10], row[11]] + row[12:] + \
         [name(x.after) if x.after else ""]
 
 

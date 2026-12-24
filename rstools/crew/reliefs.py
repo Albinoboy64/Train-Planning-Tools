@@ -25,6 +25,16 @@ MOST_NAMED = 8                      # places not linked named in the result befo
 PREP_CODES = ("PP", "PB", "PC", "PU", "HP", "FMOB", "MOB")
 
 
+# other work with a train the turn does not work (the owner, 24 Dec 2026), by its activity code (the GN/TL compendium's
+# Activity Abbreviations): what the turn does, as a list of turns marks it. The second four only when asked for
+HELPS = {"AP": "attaches", "ASST": "assists"}
+PUTS_AWAY = {"DP": "detaches", "BRTS": "berths and secures", "DISP": "disposes", "IMM": "immobilises"}
+CALLS_WITHIN = 3600                 # a train brought in at a place this long or less before it leaves is calling there
+PUT_AWAY_TEXT = "Also list turns that detach, berth, dispose of or immobilise the train"
+PUT_AWAY_TIP = ("Beside the turns that work, prepare, attach to or assist with a changed train, list those that do "
+                "this work with it. Left out where the crew prints do not show the train is there at the time.")
+
+
 @dataclass
 class ReliefPoint:
     place: str                      # as the prints write it ('Lham', 'Vic (C)')
@@ -253,15 +263,48 @@ def prepared(v: Version) -> List[Tuple[int, Step]]:
     return list(out.values())
 
 
-def is_prep(row: dict) -> bool:
-    """Whether a crew work row is of a train the turn only prepares (its Prep column has the activity)."""
-    return bool(str(row.get("Prep") or "").strip())
+def helped(v: Version, brought: Dict[Tuple[str, str], List[Tuple[int, Set[int]]]], days: Set[int]
+           ) -> List[Tuple[int, Step, int]]:
+    """The trains a version does other work with (HELPS, PUTS_AWAY) and does not work, in order: each as its position
+    in the steps, its line and when the train is there. A train put away usually leaves long after the crew's work,
+    or is the unit's next one: such a line counts only by the train's arrival, its own or one `brought` in there by
+    another turn ((headcode, place) -> when, on which days) and calling (CALLS_WITHIN)."""
+    mine = {train for train, *_r in worked(v)}
+    out: Dict[Tuple[str, str], Tuple[int, Step, int]] = {}
+    for i, s in enumerate(v.steps):
+        if not s.train or s.train in mine or s.code not in {**HELPS, **PUTS_AWAY}:
+            continue
+        there = s.dep if s.dep is not None and s.code in HELPS else s.arr or s.dep
+        if there is None:
+            continue
+        if s.code in PUTS_AWAY and s.arr is None and not any(
+                on & days and (there.secs - at) % 86400 <= CALLS_WITHIN for at, on in brought.get((s.train, s.place),
+                                                                                                  ())):
+            continue
+        out.setdefault((s.train, s.code), (i, s, there.secs))
+    return list(out.values())
+
+
+def doing(row: dict) -> str:
+    """What the turn of a crew work row does with the train if it does not work it: 'prep', 'attaches'... (its Prep
+    column has the activity); '' when it works it."""
+    code = str(row.get("Prep") or "").strip("*`' ").upper()
+    return {**HELPS, **PUTS_AWAY}.get(code, "prep") if code else ""
+
+
+def puts_away(row: dict) -> bool:
+    return doing(row) in PUTS_AWAY.values()
+
+
+def without_help(rows: Iterable[dict]) -> List[dict]:
+    """The crew work rows of trains the turns work or prepare."""
+    return [r for r in rows if doing(r) in ("", "prep")]
 
 
 def only_worked(rows: Iterable[dict]) -> List[dict]:
-    """The crew work rows of trains the turns work: those they only prepare are no part of their connections, walks
-    or route knowledge."""
-    return [r for r in rows if not is_prep(r)]
+    """The crew work rows of trains the turns work: those they only prepare, attach to... are no part of their
+    connections, walks or route knowledge."""
+    return [r for r in rows if not doing(r)]
 
 
 def choices(v: Version) -> List[str]:
@@ -330,10 +373,9 @@ def turn_print(v: Version) -> str:
 def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: None
                 ) -> Tuple[List[dict], List[dict], List[dict], str]:
     """The relief points list's rows, the crew work list's rows (each version's trains worked, and those it only
-    prepares, with their activity under Prep: crew_work) and the
-    crew turns list's rows (each turn version with its fingerprint, turn_print: crew_turns) worked out from crew
-    prints (Word), each place linked to its TIPLOC through the XMLs given, and a line saying what was read and what
-    was not linked."""
+    prepares, attaches to or puts away, with their activity under Prep: crew_work) and the crew turns list's rows
+    (each turn version with its fingerprint, turn_print: crew_turns) worked out from crew prints (Word), each
+    place linked to its TIPLOC through the XMLs given, and a line saying what was read and what was not linked."""
     import os
 
     from .prints import read_print
@@ -374,6 +416,13 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
     def tip(place: str) -> str:
         return linked[place].tiploc if place in linked else ""
     work = []
+    from rstools.berthing.splitcrew import _days
+    days_of = {id(v): _days(v.days) for v in versions}
+    brought: Dict[Tuple[str, str], List[Tuple[int, Set[int]]]] = defaultdict(list)
+    for v in versions:
+        for train, _joins, _at, leaves, off in worked(v):
+            if off is not None:
+                brought[train, leaves].append((off, days_of[id(v)]))
     for v in versions:
         before: Optional[int] = None                # when the train before was left
         until: Optional[int] = None                 # and the last one before a choice of work
@@ -392,10 +441,11 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
                             "Choice": which[i], "Joins": joins, "Joins at": _hhmm(at), "Joins TIPLOC": tip(joins),
                             "Leaves": leaves, "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves)}))
             before = off
-        for i, s in prepared(v):                    # (Joins at: when the train leaves, by which it is matched)
+        # (Joins at: when the train leaves, or for some other work arrives, by which it is matched)
+        for i, s, when in [(i, s, s.dep.secs if s.dep else None) for i, s in prepared(v)] + helped(
+                v, brought, days_of[id(v)]):
             its.append((i, {**turn, "Break before": "", "Train": s.train, "Prep": s.act, "Choice": which[i],
-                            "Joins": s.place,
-                            "Joins at": _hhmm(s.dep.secs if s.dep else None), "Joins TIPLOC": tip(s.place),
+                            "Joins": s.place, "Joins at": _hhmm(when), "Joins TIPLOC": tip(s.place),
                             "Leaves": "", "Leaves at": "", "Leaves TIPLOC": ""}))
         work += [r for _i, r in sorted(its, key=lambda x: x[0])]
     turn_rows = [{"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn, "Plan": v.plan,

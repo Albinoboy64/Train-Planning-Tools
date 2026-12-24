@@ -320,18 +320,29 @@ class Walks:
         """The walk (minutes) from platform a to platform b at a station, and where it comes from."""
         if (_platform_key(a) or a.strip().lower()) == (_platform_key(b) or b.strip().lower()) != "":
             return 0.0, SAME_PLACE
-        for x, y, mins in self.rows:
-            if (self._on(x, loc, a) and self._on(y, loc, b)) or (self._on(x, loc, b) and self._on(y, loc, a)):
-                return mins, FROM_LIST
+        mins = self.listed(loc, a, b)
+        if mins is not None:
+            return mins, FROM_LIST
         pa, pb = self._plat_middle(loc, a), self._plat_middle(loc, b)
+        allowed = self.allowance(loc, a, b)
         if pa and pb:
             return round((math.hypot(pa[0] - pb[0], pa[1] - pb[1]) + CROSSING) / WALK_PACE, 1), FROM_MAP
-        if _platform_key(a) and _platform_key(b):
-            allowed = [mins for whose, mins in self._not_listed.items()
-                       if any(self._at(end, loc) for end in self._ends_of.get(whose, ()))]
-            if allowed:
-                return max(allowed), FROM_LIST
-        return None, UNKNOWN
+        return (None, UNKNOWN) if allowed is None else (allowed, FROM_LIST)
+
+    def listed(self, loc: str, a: str, b: str) -> Optional[float]:
+        """The walk (minutes) the walking times list from platform a to platform b at a station."""
+        for x, y, mins in self.rows:
+            if (self._on(x, loc, a) and self._on(y, loc, b)) or (self._on(x, loc, b) and self._on(y, loc, a)):
+                return mins
+        return None
+
+    def allowance(self, loc: str, a: str, b: str) -> Optional[float]:
+        """What the compendium that lists the station allows (minutes) for a walk between platforms it does not
+        list."""
+        if not (_platform_key(a) and _platform_key(b)):
+            return None
+        return max((mins for whose, mins in self._not_listed.items()
+                    if any(self._at(end, loc) for end in self._ends_of.get(whose, ()))), default=None)
 
     def to_sign_on(self, loc: str, plat: str) -> Tuple[Optional[float], str, str]:
         """The walk (minutes) from a platform to the nearest signing-on point, the point and where it comes from."""
@@ -566,7 +577,8 @@ def run(xmls: Sequence[str], out_dir: str, name: str = "", weekdays: Sequence[in
                    "itself has the walk in its sign-on allowance. Where there is no signing-on point within "
                    f"{WALK_MOST:g} minutes' walk, How the crew travels is what the turns in the crew prints show "
                    "for the crew leaving the train that arrives or joining the one that leaves (PASS on a train, a "
-                   "taxi), and Crew travel its time from setting off to arriving, the shortest where turns differ.")
+                   "taxi or staff car), and Crew travel its time from setting off to arriving, the shortest where "
+                   "turns differ.")
     from_map = sum(1 for r in rows if FROM_MAP in (r[14], r[17]))
     notes = [f"Relief points: {plural(len(reliefs), 'place')} from the crew prints read under Settings > Crew rules.",
              f"Least stand counted: {least // 60} minutes (set with --least on the command line).",

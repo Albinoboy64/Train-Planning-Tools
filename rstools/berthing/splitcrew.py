@@ -6,7 +6,8 @@
   changes, counted for each part.
 - Unit starts and finishes: diagrams whose first departure, last arrival or stabling place changes.
 - Crew turns: each train that changes, with the turns (drivers, on-board staff) that work it in the crew prints,
-  and those that only prepare it, marked prep.
+  and those that only prepare it, marked prep, attach to it or assist with it (and, when asked for, detach, berth,
+  dispose of or immobilise it).
 - Crew rules after the change: turns whose connections or breaks a retimed train shortens, or whose sign-on or
   sign-off moves.
 - Route knowledge: trains that run somewhere new, with the depots whose turns work them and that work no other
@@ -40,6 +41,7 @@ class Crew:
     signs: Dict[str, Set[str]] = field(default_factory=dict)    # depot -> route codes its turns sign (SNGX prints)
     routes: Dict[str, str] = field(default_factory=dict)        # route code -> its route (D006-B)
     turns: List[dict] = field(default_factory=list)             # crew_turns rows (each turn version, its work)
+    put_away: bool = False      # list the turns that detach, berth, dispose of or immobilise a train too
     _trains: Dict[str, List[tuple]] = field(default_factory=dict, repr=False, compare=False)     # (see by_train)
     _filed: int = field(default=-1, repr=False, compare=False)
 
@@ -87,10 +89,11 @@ def _days(code: str) -> Set[int]:
 
 
 def _turn(r: dict) -> str:
-    """'BHD 101 SX (DVR)'; 'BHD 101 SX (DVR, prep)' for a row of a train the turn only prepares."""
-    from rstools.crew.reliefs import is_prep
+    """'BHD 101 SX (DVR)'; 'BHD 101 SX (DVR, prep)' for a row of a train the turn only prepares ('attaches',
+    'assists'... for other work with it), and '(DVR, one of a choice)' for one in a choice of work."""
+    from rstools.crew.reliefs import doing
     grade = str(r.get("Print", "")).split(" ")[-1] if " " in str(r.get("Print", "")) else ""
-    said = ", ".join(x for x in (grade, "prep" if is_prep(r) else "") if x)
+    said = ", ".join(x for x in (grade, doing(r), "one of a choice" if r.get("Choice") else "") if x)
     return " ".join(x for x in (str(r.get("Depot", "")), str(r.get("Turn", "")), str(r.get("Days", ""))) if x) + (
         f" ({said})" if said else "")
 
@@ -106,14 +109,17 @@ def _within(secs: Optional[int], run: Optional[TC.Run]) -> bool:
 
 def turns_of(crew: Crew, headcode: str, days: Sequence[int], run: Optional[TC.Run]) -> List[dict]:
     """The crew work rows of a train: its headcode (four characters, as the prints write it), on any of `days`,
-    joined while it runs. The turns that only prepare it are among them (reliefs.is_prep; _turn marks them)."""
+    joined while it runs. The turns that only prepare it, attach to it or assist with it are among them
+    (reliefs.doing; _turn marks them), and with `crew.put_away` those that put it away."""
+    from rstools.crew.reliefs import puts_away
     wanted = set(days)
-    return [r for r, on, joined in crew.by_train(headcode[:4].upper()) if on & wanted and _within(joined, run)]
+    return [r for r, on, joined in crew.by_train(headcode[:4].upper())
+            if on & wanted and _within(joined, run) and (crew.put_away or not puts_away(r))]
 
 
 def _working(crew: Crew, headcode: str, days: Sequence[int], run: Optional[TC.Run]) -> List[dict]:
-    """turns_of without the turns that only prepare the train: they do not run with it, so its connections, route
-    and unit type are not theirs."""
+    """turns_of without the turns that only prepare the train, attach to it...: they do not run with it, so its
+    connections, route and unit type are not theirs."""
     from rstools.crew.reliefs import only_worked
     return only_worked(turns_of(crew, headcode, days, run))
 
@@ -283,6 +289,15 @@ def ends_rows(p: Parts) -> List[list]:
         out += [[s.label(), k, engine.key_operator(k), weekdays_text(days), what[0].upper() + what[1:]]
                 for (k, what), days in sorted(seen.items())]
     return out
+
+
+def marks_note(crew: Crew) -> str:
+    """What the marks after a turn mean, for the note above a list of turns."""
+    from rstools.crew.reliefs import HELPS, PUTS_AWAY
+    words = list(HELPS.values()) + (list(PUTS_AWAY.values()) if crew.put_away else [])
+    said = f"{', '.join(words[:-1])} or {words[-1]}"
+    return (f"Prep: the turn only prepares it. {said[0].upper()}{said[1:]}: the turn does that to it and does not work "
+            "it. One of a choice: the turn gives a choice of work, and this is in one part of it.")
 
 
 def turn_rows(p: Parts, crew: Crew) -> List[list]:
@@ -482,7 +497,7 @@ def sheets(p: Parts, crew: Crew) -> List[Tuple[str, list, list, list, str, str]]
         ("Crew turns", ["Part", "Train", "Days", "What changed", "Turns that work it", "Depots"],
          turn_rows(p, crew), [24, 9, 14, 28, 70, 20], "The crew turns each change touches",
          "Each train that changes, with the turns that work it in the crew prints read (by headcode, days and "
-         "time). Prep: the turn only prepares it." + need),
+         "time). " + marks_note(crew) + need),
         ("Crew rules", ["Part", "Turn", "Train", "Days", "What may break"], rule_rows(p, crew), [24, 30, 9, 14, 90],
          "Crew rules after the change",
          f"Turns that work a retimed train, where the new times cut a connection below {SHORT_CONNECTION // 60} "
