@@ -11,7 +11,12 @@ The account comes from the environment (NR_FEED_USERNAME, NR_FEED_PASSWORD: the 
 the command line, and is never printed. Nothing is written when nothing new was learned (exit code 0, the release
 keeps last week's file).
 
+GitHub starts this repository's scheduled jobs 2 to 20 hours late, and some not at all, so the workflow is started
+several times before each of the week's three listening times and each run asks --plan what to do, as tsr_weekly.py's
+do (5.0.39): it waits and then starts the next run of itself (which begins within minutes), listens, or ends at once.
+
     python packaging/signalling_weekly.py --out signalling.json.gz [--hours 4] [--previous last.json.gz]
+    python packaging/signalling_weekly.py --plan        (step=listen|pass|done and wait=seconds, for $GITHUB_OUTPUT)
 """
 from __future__ import annotations
 
@@ -23,6 +28,25 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+# when to listen, UTC: Wednesday's morning peak, Thursday's evening peak and a Saturday (moves made only at weekends)
+LISTEN_AT = ((2, dt.time(5, 30)), (3, dt.time(15, 30)), (5, dt.time(7, 0)))
+LATE = dt.timedelta(hours=2)            # a run this long after one of those still listens
+AHEAD = dt.timedelta(hours=24)          # and one this long before leads to it
+PASS_AFTER = 320 * 60                   # the longest a run waits before starting the next (job limit 355)
+
+
+def plan(now: dt.datetime) -> tuple:
+    """What a run started at `now` (UTC) does: ("listen", 0), ("pass", seconds to wait before starting the next run)
+    or ("done", 0)."""
+    for day, at in LISTEN_AT:
+        when = dt.datetime.combine(now.date() + dt.timedelta(days=(day - now.weekday()) % 7), at, now.tzinfo)
+        if when <= now < when + LATE:
+            return "listen", 0
+        if now < when <= now + AHEAD:
+            return "pass", int(min((when - now).total_seconds(), PASS_AFTER))
+    return "done", 0
 
 
 def contributions(folder: str, say=print):
@@ -56,7 +80,8 @@ def unchallenged(given, heard, say=print):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", required=True, help="the gzipped JSON file to write")
+    ap.add_argument("--out", default="", help="the gzipped JSON file to write")
+    ap.add_argument("--plan", action="store_true", help="say whether this run listens, hands on or ends")
     ap.add_argument("--hours", type=float, default=4.0, help="how long to listen")
     ap.add_argument("--previous", default="", help="last week's file, built on (optional)")
     ap.add_argument("--contributions", default="", help="a folder of the owner's PCs' shared learning (the "
@@ -65,6 +90,12 @@ def main(argv=None) -> int:
     ap.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
     ap.add_argument("--tick", type=float, default=60.0, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
+    if args.plan:
+        step, wait = plan(dt.datetime.now(dt.timezone.utc))
+        print(f"step={step}\nwait={wait}")
+        return 0
+    if not args.out:
+        ap.error("--out is needed")
     login, passcode = os.environ.get("NR_FEED_USERNAME", ""), os.environ.get("NR_FEED_PASSWORD", "")
     if not login or not passcode:
         print("NR_FEED_USERNAME and NR_FEED_PASSWORD are not set (the repository's secrets).", file=sys.stderr)

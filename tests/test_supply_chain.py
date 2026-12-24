@@ -91,7 +91,7 @@ def test_the_weekly_signalling_job_publishes_meanings_learned_never_a_release_of
     command line), builds on last week's file, and publishes on the signalling-weekly pre-release, never marked
     latest; it may write the repository's releases, nothing more, and never uploads what it heard."""
     text = _read(".github", "workflows", "signalling-weekly.yml")
-    assert re.search(r'- cron: "\d+ \d+ \* \* \d"', text)
+    assert re.search(r'- cron: "\d+ [\d,]+ \* \* \d"', text)
     for line in (ln for ln in text.splitlines() if "secrets." in ln):
         assert re.fullmatch(r"\s+NR_FEED_\w+: \$\{\{ secrets\.NR_FEED_\w+ \}\}", line), line
     assert "--prerelease --latest=false" in text and "gh release download signalling-weekly" in text

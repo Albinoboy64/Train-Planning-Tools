@@ -11,15 +11,25 @@ name: Weekly signalling
 
 on:
   schedule:
-    # each asked for about 8 hours early: GitHub starts this repository's scheduled jobs 6 to 11 hours late (audit 5)
-    - cron: "30 20 * * 2"    # for Wednesdays, about 05:30 UTC, for 5 1/2 hours (through the morning peak)
-    - cron: "30 7 * * 4"     # for Thursdays, about 15:30 UTC (through the evening peak)
-    - cron: "0 22 * * 5"     # for Saturdays, about 07:00 UTC (weekend-only moves)
+    # GitHub starts this repository's scheduled jobs 2 to 20 hours late, and some not at all (only one of this job's
+    # had run by 24 Dec 2026), so each listening time is asked for four times from the day before, and the runs hand
+    # on to each other: one that starts early waits (up to 5 h 20) and then starts the next itself, which GitHub begins
+    # within minutes. Each decides the same way (signalling_weekly.py --plan, which has the times), and one not
+    # needed ends at once.
+    - cron: "35 7,13,19 * * 2"     # for Wednesdays at 05:30 UTC, for 5 1/2 hours (through the morning peak)
+    - cron: "35 0,17,23 * * 3"     # (the first for Wednesday; the others for Thursdays at 15:30, the evening peak)
+    - cron: "35 5,10 * * 4"
+    - cron: "35 9,15,21 * * 5"     # for Saturdays at 07:00 UTC (weekend-only moves)
+    - cron: "35 2 * * 6"
   workflow_dispatch:
     inputs:
       hours:
         description: "Hours to listen"
         default: "5.5"
+      chain:
+        description: "Started by an earlier run: listen only at the week's times"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write          # (the signalling-weekly release only)
+      actions: write           # (starting the next run of this job)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -41,7 +52,24 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.15.3"
+      - name: Listen now, hand on, or end
+        id: plan
+        env:
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' && !inputs.chain }}
+        run: |
+          if [ "$BY_HAND" = "true" ]; then echo "step=listen" >> "$GITHUB_OUTPUT"; exit 0; fi
+          python packaging/signalling_weekly.py --plan >> "$GITHUB_OUTPUT"
+      - name: Wait, then start the next run
+        if: steps.plan.outputs.step == 'pass'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WAIT: ${{ steps.plan.outputs.wait }}
+        run: |
+          sleep "$WAIT"
+          gh workflow run signalling-weekly.yml --repo "$REPO" --ref main -f chain=true
       - name: Fetch last week's file
+        if: steps.plan.outputs.step == 'listen'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -49,6 +77,7 @@ jobs:
           gh release download signalling-weekly --repo "$REPO" --pattern signalling.json.gz \
             --dir "$RUNNER_TEMP/previous" || echo "No file from last week."
       - name: Fetch the owner's shared learning
+        if: steps.plan.outputs.step == 'listen'
         env:
           GH_TOKEN: ${{ github.token }}
           LEARN_REPO: ${{ vars.LEARN_REPO }}
@@ -59,6 +88,7 @@ jobs:
           gh release download learned --repo "$LEARN_REPO" --pattern 'learned-*.json.gz' \
             --dir "$RUNNER_TEMP/contributions" || echo "No shared learning yet."
       - name: Listen and learn
+        if: steps.plan.outputs.step == 'listen'
         env:
           NR_FEED_USERNAME: ${{ secrets.NR_FEED_USERNAME }}
           NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}
@@ -75,6 +105,7 @@ jobs:
           python packaging/signalling_weekly.py --out "$RUNNER_TEMP/signalling.json.gz" --hours "$HOURS" \
             --previous "$PREVIOUS" --contributions "$RUNNER_TEMP/contributions"
       - name: Publish it on the signalling-weekly release
+        if: steps.plan.outputs.step == 'listen'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

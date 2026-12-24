@@ -325,3 +325,37 @@ def test_a_table_line_found_wrong_is_dropped_from_every_shared_file_and_the_buil
     assert _job().main(["--out", str(out), "--previous", str(path)]) == 0
     week = shared.read(str(out))
     assert week.tables[("ZZ", 3, 1)].berth.endswith("103") and wrong not in week.tables
+
+
+def test_the_weekly_job_hands_on_until_one_can_listen_at_each_of_its_times():
+    """(5.0.39) GitHub starts scheduled jobs hours late, so one started before a listening time waits and starts the
+    next. Every asked-for start, on time or hours late, leads to its time; each wait fits in the job's timeout."""
+    import datetime as dt
+    import re
+    job = _job()
+    with open(os.path.join(ROOT, ".github", "workflows", "signalling-weekly.yml"), encoding="utf-8") as fh:
+        text = fh.read()
+    limit = int(re.search(r"timeout-minutes: (\d+)", text).group(1)) * 60
+    assert job.PASS_AFTER + 600 < limit and 5.5 * 3600 + 600 < limit
+    sunday = dt.datetime(2027, 1, 3, tzinfo=dt.timezone.utc)
+    led = {}
+    for minute, hours, day in re.findall(r'- cron: "(\d+) ([\d,]+) \* \* (\d)"', text):
+        for hour in hours.split(","):
+            asked = sunday + dt.timedelta(days=int(day), hours=int(hour), minutes=int(minute))
+            t = asked
+            while (step := job.plan(t))[0] == "pass":
+                assert 0 < step[1] <= job.PASS_AFTER
+                t += dt.timedelta(seconds=step[1] + 120)              # (the next run begins a little later)
+            assert step == ("listen", 0), asked
+            led.setdefault((t.weekday(), t.hour), []).append(asked)
+    assert sorted(led) == [(2, 5), (3, 15), (5, 7)] and all(len(v) == 4 for v in led.values())
+
+    def at(day, h, m=0):
+        return job.plan(sunday + dt.timedelta(days=day, hours=h, minutes=m))[0]
+    assert at(3, 5, 30) == at(3, 7, 29) == at(6, 8) == "listen"
+    assert at(3, 11, 5) == at(6, 13) == at(1, 12) == "done"           # (once it has listened, and on other days)
+
+
+def test_the_weekly_job_says_what_a_run_does(capsys):
+    assert _job().main(["--plan"]) == 0
+    assert capsys.readouterr().out.startswith("step=")
