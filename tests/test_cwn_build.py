@@ -356,3 +356,52 @@ def test_phase7_two_trains_of_one_headcode_are_each_at_their_own_time(tmp_path):
     tab = FX.build(read_xml(str(path)), None, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={}, tabs=TABS)[0]
     assert [(b.content.id, b.content.time, b.code(FX.WEEKDAYS)) for b in tab.blocks] == [
         ("5C01BS", "09+10", "FSX"), ("2B50BS", "10.00", ""), ("5C01BS", "21+10", "FO")]
+
+
+AWKWARD = ("=SUM(A1)", " (via  Hove) ", "two\nlines", "a & b < \"c\"", "#N/A", "1V23", "0012", "bell\x07", "x" * 33000)
+
+
+def _awkward_tabs(tmp_path):
+    """Built tabs with text a file could change, and two tabs whose names Excel would not take as they are."""
+    learned = FX.Learned(dest_lines={("BRGHTN", "HOVE", "WRTHING"): AWKWARD})
+    return FX.build(read_xml(plan_xml(tmp_path)), None, learned, MONDAY, FX.WEEKDAYS, crs={}, tabs=[
+        ("BTN", "Brighton = (BTN)", frozenset({"BRGHTN"})), ("HO/V", "Hove (HOV)", frozenset({"HOVE"})),
+        ("ho/v", "Lovers Walk", frozenset({"LOVRSWS"}))])
+
+
+def test_phase8_a_week_read_from_memory_is_the_week_its_file_holds(tmp_path):
+    """CWNs by period reads each week it builds from memory; the file `write` makes of the same tabs must read alike."""
+    from cwn_compare.loader import load_any
+    from cwn_compare.model import parse_workbook
+    tabs = _awkward_tabs(tmp_path)
+    path = str(tmp_path / "week.xlsx")
+    FX.write(tabs, FX.WEEKDAYS, [""], path)
+    wb = load_any(path, read_only=True)
+    try:
+        filed = parse_workbook(wb)
+    finally:
+        wb.close()
+    kept = FX.read_built(tabs, FX.WEEKDAYS)
+    assert kept == filed and repr(kept) == repr(filed)
+    assert len(kept.sheets) == 3 and all(sm.blocks for sm in kept.sheets.values()) and not kept.warnings
+    values = [v for r in kept.sheets["BTN"].blocks[0].rows for v in r["v"]]
+    assert {"=SUM(A1)", "two lines", "bell"} <= set(values)
+
+
+def test_phase8_formats_worked_out_once_are_the_formats_worked_out_for_every_cell(tmp_path, monkeypatch):
+    import zipfile
+    tabs = _awkward_tabs(tmp_path)
+
+    def parts(name):
+        path = str(tmp_path / name)
+        FX.write(tabs, FX.WEEKDAYS, ["Cover"], path)
+        with zipfile.ZipFile(path) as z:
+            return {n: z.read(n) for n in z.namelist() if n != "docProps/core.xml"}
+    once = parts("once.xlsx")
+    put = FX.Looks.put
+
+    def every(self, *args, **kw):
+        self.known = {}
+        put(self, *args, **kw)
+    monkeypatch.setattr(FX.Looks, "put", every)
+    assert parts("every.xlsx") == once

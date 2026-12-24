@@ -553,6 +553,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   `%LOCALAPPDATA%\TrainPlanningTools-checks\live`; when every difference is intended, `accept`.
 - **Never format empty cells in a workbook:** Excel counts every formatted blank cell and calls the file slow
   (`xlsxw.SheetWriter.row` skips them, 4.35.37). New writers do the same.
+- **Give many cells one look with `fromxml.Looks`** in a write-only workbook: setting a font, border and fill on each
+  cell took most of the time a CWN took to write (5.0.41). A week built from the XML is read with `fromxml.read_built`,
+  never written and read back; it and `write` share `tab_rows` and `cover_rows`, so change a row there.
 - **Data worked out at build time** (`detail_off`, `fitted`) carries a fingerprint of its sources and a test that
   fails until it is rebuilt; new shipped data follows the same pattern. Network files are read and written through
   `rstools/zfile.py` (`ZstdError` is not an `OSError`).

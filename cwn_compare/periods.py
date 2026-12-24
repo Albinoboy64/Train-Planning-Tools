@@ -619,20 +619,6 @@ def _part_of(base: Period, spans: Sequence[Any], week: Callable[[Any], Any], log
         "dates of its part on its cover, on the row under its name, and combine them again.")
 
 
-def _built(tabs, cover: Set[int], folder: str, name: str):
-    """The tabs the XML builder made, written and read back as a CWN (its blocks as any CWN's)."""
-    from . import fromxml as X
-    from .loader import load_any
-    from .model import parse_workbook
-    path = os.path.join(folder, name + ".xlsx")
-    X.write([t for t in tabs if t.blocks], frozenset(cover), [""], path)
-    wb = load_any(path, read_only=True)                # (its trains and tab names are used, never its formats)
-    try:
-        return parse_workbook(wb), wb
-    finally:
-        wb.close()
-
-
 SAME_VISIT = 5          # minutes: day variants of one visit to a place may be this far apart; another visit is further
 
 
@@ -678,11 +664,14 @@ class _Writer:
 
     def __init__(self, base: Period):
         from openpyxl import Workbook
+
+        from .fromxml import Looks
         self.wb = Workbook(write_only=True)
         self.base = base
         self.taken: List[str] = []
         self.fonts: Dict[tuple, object] = {}
         self.fills: Dict[str, object] = {}
+        self.looks = Looks()
 
     def font(self, name: str, size: float, bold: bool, italic: bool):
         from openpyxl.styles import Font
@@ -798,16 +787,12 @@ class _Writer:
                         continue
                     v = note
                 cell = text_cell(ws, v if v not in (None, "") else None)
-                if c in own:
-                    cell.number_format = own[c][1]
-                cell.font = font
-                if c < note_col:
-                    cell.border = hair
-                    if aligns.get(c) is not None:
-                        cell.alignment = aligns[c]
                 colour = fills.get(c) or (str(base_fill)[-6:] if base_fill and c < note_col else "")
-                if colour:
-                    cell.fill = self.fill(colour)
+                inside = c < note_col
+                self.looks.put(cell, font=font, border=hair if inside else None,
+                               alignment=aligns.get(c) if inside else None,
+                               fill=self.fill(colour) if colour else None,
+                               number_format=own[c][1] if c in own else "")
                 cells.append(cell)
             ws.append(cells)
         if src is not None and src.auto_filter.ref:     # its filter buttons, over the rows and columns there are now
@@ -1294,8 +1279,6 @@ def _xml_periods(base: Period, xml_path: str, vpt_path: str, all_changes: bool, 
                  progress: Callable[[float, str], None], warnings: List[str]) -> list:
     """The date-split parts of the XML after the base CWN's: for each, (the part's period: its week built from
     the XML, the base part's week built the same way, its full changes or {})."""
-    import tempfile as tf
-
     from rstools.berthing.engine import left_out_rows, shown_parts
     from rstools.berthing.xmlread import BerthingError, read_xml
     from . import fromxml as X
@@ -1327,29 +1310,28 @@ def _xml_periods(base: Period, xml_path: str, vpt_path: str, all_changes: bool, 
     titles = {k: str(base.wb[sm.title].cell(1, 1).value or "") for k, sm in base.model.sheets.items()}
     learned = X.learn(base.model, xml, titles, crs)
     out = []
-    with tf.TemporaryDirectory(prefix="tpt-periods-") as folder:
-        done: Dict[Any, Period] = {}
+    done: Dict[Any, Period] = {}
 
-        def week(s) -> Period:
-            """A part's week built from the XML, in the base CWN's columns (built once)."""
-            if s not in done:
-                monday = _monday_in(s)
-                log(f"Building {s.label()} (the week of {monday:%d/%m/%Y}) from the XML")
-                progress(0.3 + 0.3 * len(done) / len(spans), f"Building {s.label()} from the XML...")
-                model, wb = _built(X.build(xml, acts, learned, monday, frozenset(base.cover), crs), base.cover,
-                                   folder, f"part {len(done)}")
-                done[s] = Period(xml_path, s.label(), s.dates(), model, wb, set(base.cover))
-                _line_up(base, done[s])
-            return done[s]
-        first = _part_of(base, spans, lambda s: week(s).model, log)
-        later = [s for s in spans if s.start > first.start]
-        if not later:
-            raise PeriodsError(f"The first period's CWN is for the last part of the Attune XML ({first.dates()}), so "
-                               "there is no later part to lay onto it.")
-        first_runs = xml_runs([xml], first) if all_changes else {}
-        for s in later:
-            full = full_changes(first_runs, xml_runs([xml], s), base.cover) if all_changes else {}
-            out.append((week(s), week(first).model, full))
+    def week(s) -> Period:
+        """A part's week built from the XML, in the base CWN's columns (built once)."""
+        if s not in done:
+            monday = _monday_in(s)
+            log(f"Building {s.label()} (the week of {monday:%d/%m/%Y}) from the XML")
+            progress(0.3 + 0.3 * len(done) / len(spans), f"Building {s.label()} from the XML...")
+            tabs = X.build(xml, acts, learned, monday, frozenset(base.cover), crs)
+            model = X.read_built([t for t in tabs if t.blocks], frozenset(base.cover))
+            done[s] = Period(xml_path, s.label(), s.dates(), model, None, set(base.cover))
+            _line_up(base, done[s])
+        return done[s]
+    first = _part_of(base, spans, lambda s: week(s).model, log)
+    later = [s for s in spans if s.start > first.start]
+    if not later:
+        raise PeriodsError(f"The first period's CWN is for the last part of the Attune XML ({first.dates()}), so "
+                           "there is no later part to lay onto it.")
+    first_runs = xml_runs([xml], first) if all_changes else {}
+    for s in later:
+        full = full_changes(first_runs, xml_runs([xml], s), base.cover) if all_changes else {}
+        out.append((week(s), week(first).model, full))
     return out
 
 

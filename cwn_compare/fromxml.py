@@ -17,11 +17,14 @@ Nothing else is guessed: the AM column is left empty (how TRENT sets it is still
 from __future__ import annotations
 
 import datetime
+import itertools
 import os
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
+from functools import partial
+from types import SimpleNamespace
+from typing import Callable, Dict, FrozenSet, Iterator, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from rstools import coupling
 from rstools.days import code_within
@@ -518,58 +521,100 @@ def text_cell(ws, value):
     return cell
 
 
+class Looks:
+    """A workbook's cell formats, each worked out once: openpyxl looks a font, border, alignment and fill up in its
+    lists for every cell given them, most of the time a CWN took to write (5.0.41). `put` gives a cell a look set
+    before by its number; the look's objects are kept, so an id is never another object's."""
+
+    def __init__(self) -> None:
+        self.known: Dict[tuple, tuple] = {}
+
+    def put(self, cell, font=None, border=None, alignment=None, fill=None, number_format: str = "") -> None:
+        key = (id(font), id(border), id(alignment), id(fill), number_format)
+        got = self.known.get(key)
+        if got is not None:
+            cell._style = got[0]                  # (a write-only cell: nothing changes its look after this)
+            return
+        if number_format:
+            cell.number_format = number_format
+        for name, value in (("font", font), ("border", border), ("alignment", alignment), ("fill", fill)):
+            if value is not None:
+                setattr(cell, name, value)
+        self.known[key] = (cell._style, font, border, alignment, fill)
+
+
+def cover_rows(tabs: Sequence[Tab], cover: Sequence[str]) -> Iterator[Tuple[Sequence[str], str]]:
+    """The first sheet's rows, each with its look: '' (none), 'big' or 'small'."""
+    for line in cover:
+        yield (line,), "big"
+    yield (), ""
+    for row in KEY:
+        yield row, "small"
+    yield (), ""
+    for tab in tabs:
+        yield (f"{tab.code} {tab.title}",), ""
+
+
+def tab_rows(tab: Tab, base: FrozenSet[int]) -> Iterator[Tuple[List[str], str, bool]]:
+    """A tab's rows under its title and heading rows: (values, 'plain', 'bold' or 'through', whether shaded). What
+    `write` writes and `read_built` reads, so a week read from memory is the week the file would hold."""
+    # (as TRENT's CWNs: every row bold but a start whose units come off a berth, with no inward working; the
+    #  owner, 17 Dec 2026)
+    for n, block in enumerate(tab.blocks):
+        look = "through" if block.content.loc in ("C", "P") else "bold" if has_inward(block.content) else "plain"
+        for values in rows_of(block, base):
+            yield values, look, n % 2 == 0
+
+
+def titled(tabs: Sequence[Tab]) -> List[Tuple[str, Tab]]:
+    """Each tab with its sheet's name in the workbook."""
+    from rstools.fsutil import sheet_title
+    taken = ["Cover"]
+    for tab in tabs:
+        taken.append(sheet_title(tab.code, taken))
+    return list(zip(taken[1:], tabs))
+
+
 def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path: str) -> None:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
-    from rstools.fsutil import sheet_title
-
+    from rstools.printfit import fit
     wb = Workbook(write_only=True)
-    big = Font(name=FONT, size=42, bold=True)
+    looks = Looks()
     head = Font(name=FONT, size=12, bold=True)
-    plain = Font(name=FONT, size=12)
-    # (as TRENT's CWNs: every row bold but a start whose units come off a berth, with no inward working; the
-    #  owner, 17 Dec 2026)
-    worked = Font(name=FONT, size=12, bold=True)
-    through = Font(name=FONT, size=12, bold=True, italic=True)
+    fonts = {"plain": Font(name=FONT, size=12), "bold": head,
+             "through": Font(name=FONT, size=12, bold=True, italic=True)}
     band = PatternFill("solid", fgColor="FF" + BAND)
     hair = Border(bottom=Side(style="hair"))
     left, right, centre = Alignment(horizontal="left"), Alignment(horizontal="right"), Alignment(horizontal="center")
+    front = {"big": (Font(name=FONT, size=42, bold=True), centre), "small": (Font(name=FONT, size=10), None),
+             "": (None, None)}
 
-    from rstools.printfit import fit
     ws = wb.create_sheet("Cover")
     ws.column_dimensions["A"].width = 110
     fit(ws)                                  # (before the first row: a write-only sheet writes its set-up then)
-    small = Font(name=FONT, size=10)
-    for line in cover:
-        cell = text_cell(ws, line)
-        cell.font, cell.alignment = big, centre
-        ws.append([cell])
-    ws.append([])
-    for row in KEY:
+    for line, look in cover_rows(tabs, cover):
         cells: list = []
-        for v in row:
-            if not v:                            # (no format on an empty cell: Excel counts each one)
+        for v in line:
+            if not v and look == "small":        # (no format on an empty cell: Excel counts each one)
                 cells.append(None)
                 continue
             cell = text_cell(ws, v)
-            cell.font = small
+            if look:
+                font, alignment = front[look]
+                looks.put(cell, font=font, alignment=alignment)
             cells.append(cell)
         ws.append(cells)
-    ws.append([])
-    for tab in tabs:
-        ws.append([text_cell(ws, f"{tab.code} {tab.title}")])
-    taken = ["Cover"]
-    for tab in tabs:
-        taken.append(sheet_title(tab.code, taken))
-        ws = wb.create_sheet(taken[-1])
+    for title, tab in titled(tabs):
+        ws = wb.create_sheet(title)
         for n, w in enumerate(WIDTHS, 1):
             ws.column_dimensions[chr(64 + n)].width = w
         ws.freeze_panes = "A3"
         fit(ws)
         ws.print_title_rows = "1:2"
         cell = text_cell(ws, tab.title)
-        cell.font = head
+        looks.put(cell, font=head)
         ws.append([cell])
         cells = []
         for h in HEAD:
@@ -577,24 +622,70 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
                 cells.append(None)
                 continue
             cell = text_cell(ws, h)
-            cell.font, cell.alignment = head, left
+            looks.put(cell, font=head, alignment=left)
             cells.append(cell)
         ws.append(cells)
-        for n, block in enumerate(tab.blocks):
-            fill = band if n % 2 == 0 else None
-            font = through if block.content.loc in ("C", "P") else worked if has_inward(block.content) else plain
-            for values in rows_of(block, base):
-                cells = []
-                for col, v in enumerate(values, 1):
-                    cell = text_cell(ws, v or None)
-                    cell.font, cell.border = font, hair
-                    cell.alignment = right if col == 6 else left
-                    if fill is not None:
-                        cell.fill = fill
-                    cells.append(cell)
-                ws.append(cells)
+        for values, look, shaded in tab_rows(tab, base):
+            cells = []
+            for col, v in enumerate(values, 1):
+                cell = text_cell(ws, v or None)
+                looks.put(cell, font=fonts[look], border=hair, alignment=right if col == 6 else left,
+                          fill=band if shaded else None)
+                cells.append(cell)
+            ws.append(cells)
     from rstools.xlsave import save_written
     save_written(wb, path)
+
+
+class _Cell(NamedTuple):
+    """One cell as the CWN reader looks at it."""
+    value: Optional[str]
+    font: SimpleNamespace
+    fill: Optional[SimpleNamespace]
+    number_format: str = "General"
+
+
+class _Sheet:
+    """One built sheet as the CWN reader asks for it, its rows made as they are read so none stay in memory."""
+
+    def __init__(self, title: str, rows: Callable[[], Iterator[Tuple[_Cell, ...]]]):
+        self.title, self.rows = title, rows
+
+    def iter_rows(self, min_row: int = 1, max_row: Optional[int] = None, max_col: Optional[int] = None,
+                  values_only: bool = False) -> Iterator[tuple]:
+        for row in itertools.islice(self.rows(), min_row - 1, max_row):
+            yield tuple(c.value for c in row[:max_col]) if values_only else row[:max_col]
+
+
+def read_built(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str] = ("",)):
+    """The CWN `write` would make of these tabs as the CWN reader reads it (a CWNModel), with no file written: writing
+    each week and reading it back was two fifths of the time CWNs by period took (5.0.41)."""
+    from rstools.fsutil import clean_cell
+
+    from .model import parse_workbook
+    fonts = {"plain": SimpleNamespace(b=False, i=False), "bold": SimpleNamespace(b=True, i=False),
+             "through": SimpleNamespace(b=True, i=True)}
+    band = SimpleNamespace(fill_type="solid", fgColor=SimpleNamespace(rgb="FF" + BAND))
+    seen: Dict[str, Optional[str]] = {"": None}
+
+    def row_of(values: Sequence[str], look: str, shaded: bool = False) -> Tuple[_Cell, ...]:
+        for v in values:
+            if v not in seen:
+                seen[v] = clean_cell(v)
+        font, fill = fonts[look], band if shaded else None
+        return tuple([_Cell(seen[v], font, fill) for v in values])
+
+    def front() -> Iterator[Tuple[_Cell, ...]]:
+        for line, _look in cover_rows(tabs, cover):
+            yield row_of(line, "plain")
+
+    def rows_in(tab: Tab) -> Iterator[Tuple[_Cell, ...]]:
+        yield row_of((tab.title,), "bold")
+        yield row_of(HEAD, "bold")
+        for values, look, shaded in tab_rows(tab, base):
+            yield row_of(values, look, shaded)
+    sheets = [_Sheet("Cover", front)] + [_Sheet(title, partial(rows_in, tab)) for title, tab in titled(tabs)]
+    return parse_workbook(SimpleNamespace(worksheets=sheets))
 
 
 # --------------------------------------------------------------------------- #
