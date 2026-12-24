@@ -129,6 +129,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.39** - The rest of the audit's open items
+* **CIF files:** an STP train replaces the LTP one with the same dates and days whichever comes first in the file. It was dropped when it came second.
+* **Track map:** other operators' trains from Network Rail's timetable stay on the map after midnight (on today's map). They left it at 00:00.
+* **Network view:** Stewarts Lane Berthing Sidings, and other sidings Network Rail's list of timing points leaves out, are drawn where its track model has them, not at a guessed place.
+* **Berthing chart:** a missing activity or broken rule is marked on a departure no unit is linked into too, and listed in the *Notes*, as the STP macro does.
+* **Crew prints:** a line that prepares or mobilises a train someone else brings in is listed as preparation. Read the prints again to see them.
+* **Shared signalling:** the weekly job that learns it starts at its times, however late GitHub begins it.
+
 **5.0.38** - One more en dash
 * **Capacity reports and summaries:** service group 9C reads *Rainham (Kent) – West Hampstead Thameslink*.
 
@@ -147,14 +155,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Settings:** paste rows copied in Excel into the lists (**Ctrl+V**), add a desktop shortcut, and make the backup folder from the page. A built-in fleet or depot row you remove stays removed.
 * **Track map:** *Play* goes on into the next day, trains running after midnight stay on the track diagrams, *Show* says why a choice is grey, and more depots and sidings are at their real places. **Live trains:** blue is on time and pale blue early, in place of green beside red.
 * **Window:** Stock Tools' tasks are regrouped, with *Checks* and *STP macro* on their own; a file on a slow network drive no longer holds the window up, and the name an output will have is shown when the one typed cannot be used.
-
-**5.0.35** - The map's colours and key, tidier Settings and reports
-* **Track map, key:** it stays in the map's top left corner while there is something to explain, and is under every picture and print of the map. Click its heading to close it; *Show > Key to the colours and marks* takes it away.
-* **Track map, colours:** line speeds and gradients have new colours, and trains an hour, seats and crowding too, with no red beside green in a scale. The fastest and steepest lines are also drawn wider.
-* **Track map, easier to read:** bridges and platforms are quieter, names are drawn over the lines, and round London a station with no room for its name is a small dot until you zoom in. Moorgate's platforms 9 and 10 are between their tracks.
-* **Settings:** the pages are in groups, with a search over them, and each says how it saves. The lists show every column, berthing rows can be inserted and moved, and *File limits* shows the common ones first. The window opens wider, and then at the size you left it.
-* **Task pages:** labels are no longer cut short, and the cards line up.
-* **Reports:** every Excel report has a *Made* line with the date, time and version (CWNs, station working books and berthing charts have none). A stats pack has a *Contents* tab, and a stats pack comparison has its totals on a *Summary* tab. The Section 4 clashes and dated berthing charts print one page wide. No figures change.
 
 ## Command line (optional)
 

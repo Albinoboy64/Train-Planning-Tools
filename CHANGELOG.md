@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.35** - The map's colours and key, tidier Settings and reports
+* **Track map, key:** it stays in the map's top left corner while there is something to explain, and is under every picture and print of the map. Click its heading to close it; *Show > Key to the colours and marks* takes it away.
+* **Track map, colours:** line speeds and gradients have new colours, and trains an hour, seats and crowding too, with no red beside green in a scale. The fastest and steepest lines are also drawn wider.
+* **Track map, easier to read:** bridges and platforms are quieter, names are drawn over the lines, and round London a station with no room for its name is a small dot until you zoom in. Moorgate's platforms 9 and 10 are between their tracks.
+* **Settings:** the pages are in groups, with a search over them, and each says how it saves. The lists show every column, berthing rows can be inserted and moved, and *File limits* shows the common ones first. The window opens wider, and then at the size you left it.
+* **Task pages:** labels are no longer cut short, and the cards line up.
+* **Reports:** every Excel report has a *Made* line with the date, time and version (CWNs, station working books and berthing charts have none). A stats pack has a *Contents* tab, and a stats pack comparison has its totals on a *Summary* tab. The Section 4 clashes and dated berthing charts print one page wide. No figures change.
+
 **5.0.34** - A new user guide, and one name for each thing
 * **User guide:** rewritten in the order the work goes, in 14 shorter chapters: a first run with the sample files, the files you need and where each comes from, what the result colours mean, what to do when something goes wrong, and a glossary. **F1** opens a section of its own for every task and Settings page.
 * **Searching it:** words are found in any order and form (*back up* finds *Backups*), the best match first and highlighted; Enter goes to the next. A search with no match suggests near words.
