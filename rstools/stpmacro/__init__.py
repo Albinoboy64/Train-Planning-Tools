@@ -46,7 +46,7 @@ if ($new.Count -eq 0) { Say 'SHARED'; Release $app; exit 0 }
 if ($new.Count -eq 1) { Say ('PID ' + $new[0]) }
 $book = $null
 try {
-    $app.Visible = $false
+    if ($app.Visible) { $app.Visible = $false }     # (hidden already: told again, Excel refuses the next calls)
     $app.DisplayAlerts = $false
     $book = $app.Workbooks.Add()
     $project = $null

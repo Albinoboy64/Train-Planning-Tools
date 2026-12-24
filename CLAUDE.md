@@ -607,6 +607,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   55 s run (5.0.40). Close one workbook before opening the next: two whole CWNs open at once took 4.7 GB.
 - **The macros let events run (`DoEvents`) in Excel only,** and clear another run's working folder only once it is a
   day old: LibreOffice ended in the middle of a call, and a comparison beside another lost its copy (5.0.40).
+- **Never set a new hidden Excel's `Visible` to false:** real Excel then refuses the next calls (0x800AC472), so opening
+  a good file failed most times (5.0.40; no PC that ran the tests had Excel before).
 - **VBA copies a whole array when a Variant holding one is assigned, returned or sorted by swapping:** sort places
   with `SortKeys` (`NumKey` for numbers), read `list(i)(j)` in place, put results in with `PutBlock`, read a sheet
   with `ReadGrid`, and take a tab's last row from `LastTextRow`, not `UsedRange` (Excel counts formatted cells).

@@ -134,6 +134,7 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Find missing activities** and **Check platform workings:** both stopped with a compile error in Excel, in every version so far. They run now.
 * **Compare two CWNs:** one workbook is open at a time, and rows taken out are put back in blocks. Two 17 MB CWNs take under a third of the memory and about 60% of the time; what it writes is unchanged.
 * **The other buttons:** the XML is read once and let go of early, and lists are sorted and written in blocks, so each is quicker and Excel seldom says *Not responding*.
+* **Help > Check this PC...:** it could say Excel would not open a good file. It now starts Excel in a way Excel accepts, and so does making the macro workbook.
 * **A run that stops:** the message says which step it stopped at and why, with what to do when Excel is out of memory. The status bar shows each step with a count, and *Last run* on the *Trial* sheet keeps each step's time.
 
 **5.0.39** - The rest of the audit's open items

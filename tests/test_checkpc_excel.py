@@ -14,6 +14,9 @@ from rstools.checkpc import excel
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the check works only on Windows")
 
+# the user's own folders, as they are before each test is given its own (conftest._private_folders)
+REAL_FOLDERS = {k: os.environ[k] for k in ("LOCALAPPDATA", "APPDATA", "HOME", "USERPROFILE") if k in os.environ}
+
 
 class FakeStdout:
     """Gives its lines, then either ends or (hang=True) waits until the child is killed."""
@@ -228,14 +231,25 @@ def test_end_office_waits_then_ends(monkeypatch):
     assert kills == [43]
 
 
+def test_a_hidden_excel_is_never_told_to_hide():
+    # (5.0.40) Excel started this way is hidden already; told so again, real Excel refused the calls after it, so
+    # Check this PC... said a good file would not open. Two scripts start Excel: this one and the macro workbook's.
+    from rstools import stpmacro
+    for script in (excel.open_script("EXCEL"), excel.open_script("WORD"), stpmacro._SCRIPT):
+        hides = [x.strip() for x in script.splitlines() if "$app.Visible =" in x]
+        assert hides and all(x.startswith("if ($app.Visible)") for x in hides)
+
+
 def test_running_office_is_false_for_this_python():
     assert not excel.running_office(os.getpid())         # running, but not Excel or Word
     assert not excel.running_office(0x7FFFFFF0)
 
 
 @pytest.mark.skipif(not excel.registered("Excel.Application"), reason="Excel is not installed on this PC")
-def test_really_opens_a_workbook(tmp_path):
+def test_really_opens_a_workbook(tmp_path, monkeypatch):
     from openpyxl import Workbook
+    for name, value in REAL_FOLDERS.items():        # (Excel opens nothing with the suite's stand-in user folders)
+        monkeypatch.setenv(name, value)
     book = Workbook()
     book.active["A1"] = "Check"
     path = str(tmp_path / "tiny.xlsx")

@@ -28,6 +28,7 @@ inside the script's text, and no PowerShell policy or setting is changed.
 from __future__ import annotations
 
 import base64
+import io
 import os
 import queue
 import re
@@ -114,7 +115,7 @@ if ($new.Count -eq 0) { Say 'SHARED'; Release $app; exit 0 }
 if ($new.Count -eq 1) { Say ('PID ' + $new[0]) }
 $file = $null
 try {
-    $app.Visible = $false
+    if ($app.Visible) { $app.Visible = $false }     # (hidden already: told again, Excel refuses the next calls)
     $app.DisplayAlerts = @ALERTS_OFF@
     $app.AutomationSecurity = 3
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -188,6 +189,8 @@ def _read_lines(stream: Optional[IO[str]], out: "queue.Queue[Optional[str]]") ->
         if stream is not None:
             for line in stream:
                 out.put(line.rstrip("\r\n"))
+            if isinstance(stream, io.IOBase):       # (the child has no more to say)
+                stream.close()
     except (OSError, ValueError):
         pass
     finally:
