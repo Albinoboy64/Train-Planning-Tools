@@ -28,9 +28,9 @@ def stop(loc, *acts):
         "</diagStatic>"
 
 
-def diagram(num, parts, days=ALL, plan="L", start="", end=""):
+def diagram(num, parts, days=ALL, plan="L", start="", end="", fleet="377/4"):
     dates = f' startdate="{start}" enddate="{end}"' if start else ""
-    return (f'<unitDiagram id="{num}" type="{plan}" daysrun="{days}"{dates}><depot id="BI"/><res id="377/4"/>'
+    return (f'<unitDiagram id="{num}" type="{plan}" daysrun="{days}"{dates}><depot id="BI"/><res id="{fleet}"/>'
             f'<details>{"".join(parts)}</details></unitDiagram>')
 
 
@@ -118,6 +118,51 @@ def nights_xml():
     return xml(trains, diagrams).replace("</locationList>", places + "</locationList>")
 
 
+def partners_xml():
+    """Attaches and detaches in the other units' diagrams, and maintenance moves (18 Dec 2026, the owner: no false
+    errors). BI1 joins BI2, which has the ATTACH; BI10 and BI11 come in together, BI11 goes on with its DETACH where
+    they came in, and BI10 leaves alone next day (BI12); BI20 and BI21 come in together and BI21's next diagram
+    (BI23) has the DETACH; BI30 and BI31 berth apart and leave together (BI32, BI33), with ATTACH at the end of
+    BI31; BI9001, a MAINT diagram, ends with no STABLD. Only BI40 (one unit in the day, then two, no ATTACH) is a
+    fault."""
+    legs = [("5A01", "BRGHTN", "05:00:00", "HOVE", "05:10:00", "4", "1"),
+            ("5A03", "BRGHTN", "05:20:00", "HOVE", "05:30:00", "5", "1"),
+            ("1A02", "HOVE", "06:00:00", "VIC", "07:30:00", "1", "8"),
+            ("2E35", "HOVE", "21:00:00", "BRGHTN", "21:10:00", "1", "2"),
+            ("5T95", "BRGHTN", "21:30:00", "LOVRSWS", "21:40:00", "2", ""),
+            ("2K02", "BRGHTN", "06:00:00", "VIC", "07:00:00", "2", "9"),
+            ("1C94", "HOVE", "22:00:00", "BRGHTN", "22:10:00", "2", "3"),
+            ("1C91", "BRGHTN", "06:30:00", "VIC", "07:20:00", "3", "10"),
+            ("1C89", "BRGHTN", "06:40:00", "VIC", "07:40:00", "3", "11"),
+            ("5C50", "BRGHTN", "21:30:00", "HOVEY36", "21:40:00", "4", "S3"),
+            ("5C53", "BRGHTN", "21:45:00", "HOVEY36", "21:55:00", "5", "S3"),
+            ("5C51", "HOVEY36", "06:40:00", "BRGHTN", "06:50:00", "S3", "5"),
+            ("5Y01", "HOVE", "10:00:00", "LOVRSWS", "10:20:00", "1", ""),
+            ("5D01", "BRGHTN", "11:00:00", "HOVE", "11:10:00", "6", "2"),
+            ("5D02", "HOVE", "11:30:00", "VIC", "12:30:00", "2", "12")]
+    at = {hc: (o, dep, d, arr) for hc, o, dep, d, arr, _dp, _ap in legs}
+
+    def mv(hc, *units):
+        return move(*at[hc], hc, units)
+    end = stop("VIC", "STABLD")
+    diagrams = [diagram(1, [mv("5A01"), mv("1A02", "2", "1"), end]),
+                diagram(2, [mv("5A03"), stop("HOVE", "ATTACH"), mv("1A02", "2", "1"), end]),
+                diagram(10, [mv("2E35", "10", "11"), stop("BRGHTN", "STABLD"), note("BRGHTN", "BI12 06:00")]),
+                diagram(11, [mv("2E35", "10", "11"), stop("BRGHTN", "DETACH"), mv("5T95"), stop("LOVRSWS", "STABLD")]),
+                diagram(12, [mv("2K02"), end]),
+                diagram(20, [mv("1C94", "20", "21"), stop("BRGHTN", "STABLD"), note("BRGHTN", "BI22 06:30")]),
+                diagram(21, [mv("1C94", "20", "21"), stop("BRGHTN", "STABLD"), note("BRGHTN", "BI23 06:40")]),
+                diagram(22, [mv("1C91"), end]),
+                diagram(23, [stop("BRGHTN", "DETACH"), mv("1C89"), end]),
+                diagram(30, [mv("5C50"), stop("HOVEY36", "STABLD"), note("HOVEY36", "BI32 06:40")]),
+                diagram(31, [mv("5C53"), stop("HOVEY36", "ATTACH", "STABLD"), note("HOVEY36", "BI33 06:40")]),
+                diagram(32, [mv("5C51", "32", "33"), stop("BRGHTN", "STABLD")]),
+                diagram(33, [mv("5C51", "32", "33"), stop("BRGHTN", "STABLD")]),
+                diagram(40, [mv("5D01"), mv("5D02", "40", "99"), end]),
+                diagram(9001, [mv("5Y01")], fleet="MAINT")]
+    return xml([train(hc, hc, [(o, dep, d, arr, dp, ap)]) for hc, o, dep, d, arr, dp, ap in legs], diagrams)
+
+
 def write_chart(path):
     """An LTP berthing chart with the berths the nights plan uses (named as the built-in berth list names them)."""
     wb = openpyxl.Workbook()
@@ -152,6 +197,7 @@ def files(tmp_path, monkeypatch):
     own_folders(monkeypatch, tmp_path)
     (tmp_path / "STP week.xml").write_text(plan_xml(), encoding="utf-8")
     (tmp_path / "nights.xml").write_text(nights_xml(), encoding="utf-8")
+    (tmp_path / "partners.xml").write_text(partners_xml(), encoding="utf-8")
     write_cwn(str(tmp_path / "CWN.xlsx"))
     write_chart(str(tmp_path / "chart.xlsx"))
     return tmp_path
@@ -226,6 +272,13 @@ def test_stage14_the_macro_checks_the_nights_where_the_chart_says_cet_is_done(fi
         ("Detach", "BI60", "It berths as 2 and leaves as 1 units, with no DETACH.")]
     assert summary.startswith("4 activities could or should be in the diagrams")
     assert F.check(str(files / "nights.xml"), "", "", "chart", said=macro.nights) == []
+
+
+def test_the_macro_counts_the_partners_attaches_and_leaves_out_maintenance_moves(files):
+    """(5.0.36) On May 2027's XML the macro listed 26 maintenance diagrams with no STABLD that the app does not."""
+    rows, _summary = F.app_side(str(files / "partners.xml"))
+    assert [(r[1], r[5]) for r in rows] == [("Attach", "BI40")]
+    assert F.check(str(files / "partners.xml"), str(files / "run")) == []
 
 
 def test_stage14_the_macro_marks_the_berths_on_a_new_copy_of_the_chart(files, macro):

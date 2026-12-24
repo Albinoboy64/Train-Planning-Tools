@@ -48,6 +48,7 @@ Private stAfter() As Long, stIds() As String, nSt As Long
 ' where packaging/macro_check_fn3.py runs the macros, neither keeps a value set with d(k) = v nor reads with d(k))
 Private trainSlot As Object, trainCalls() As String, nTrainSlots As Long   ' trainKey -> its calls ("loc<TAB>plat" lines)
 Private placeSlot As Object, placeNames() As String, nPlaceSlots As Long   ' TIPLOC -> name
+Private bestAt As Object                            ' "day|diagram" -> the diagram that runs then
 Private haveMeta As Boolean, nTrains As Long
 
 ' one diagram being read (UnitDiagramParser's state)
@@ -674,6 +675,10 @@ Private Sub msChoose()
         Loop
         sortKey(j + 1) = t: bestDg(j + 1) = td: bestDay(j + 1) = d
     Next i
+    Set bestAt = CreateObject("Scripting.Dictionary")
+    For i = 1 To nBest
+        bestAt.Add bestDay(i) & "|" & dgKey(bestDg(i)), bestDg(i)
+    Next i
 End Sub
 
 ' --------------------------------------------------------------------------- the checks
@@ -684,6 +689,48 @@ Private Function msActs(d As Long, after As Long) As String
         If stAfter(i) = after Then s = s & Mid$(stIds(i), 1, Len(stIds(i)) - 1)
     Next i
     msActs = s & "|"
+End Function
+
+Private Function msAt(day As Long, k As String) As Long
+    ' The diagram `k` that runs on a weekday (0: none).
+    If bestAt.Exists(day & "|" & k) Then msAt = bestAt.Item(day & "|" & k)
+End Function
+
+Private Function msMaint(d As Long) As Boolean
+    ' activities._maint: a MAINT diagram is a maintenance move, not a unit, so its activities are not checked.
+    msMaint = (UCase$(dgFleet(d)) = "MAINT")
+End Function
+
+Private Function msActsOn(o As Long, m As Long, arriving As Boolean, fallback As Boolean) As String
+    ' activities._acts_on: diagram o's activities where it has move m's train, just after it arrives or just before
+    ' it leaves; at o's end (or start) when it does not have it there, with `fallback`, else none.
+    Dim i As Long, mv As Long, same As Boolean
+    msActsOn = "|"
+    For i = 0 To dgMoveN(o) - 1
+        mv = dgMove0(o) + i
+        If mvTrain(mv) = mvTrain(m) Then
+            If arriving Then
+                same = (mvTo(mv) = mvTo(m) And mvArr(mv) = mvArr(m))
+            Else
+                same = (mvFrom(mv) = mvFrom(m) And mvDep(mv) = mvDep(m))
+            End If
+            If same Then
+                msActsOn = msActs(o, IIf(arriving, i + 1, i))
+                Exit Function
+            End If
+        End If
+    Next i
+    If fallback Then msActsOn = msActs(o, IIf(arriving, dgMoveN(o), 0))
+End Function
+
+Private Function msPartners(day As Long, d As Long, m As Long, arriving As Boolean) As String
+    ' The activities of the other units on move m of diagram d, where they have the train.
+    Dim k As Variant, o As Long, s As String
+    For Each k In msCoupledOn(day, d, m)
+        o = msAt(day, CStr(k))
+        If o > 0 And o <> d Then s = s & msActsOn(o, m, arriving, False)
+    Next k
+    msPartners = s
 End Function
 
 Private Function msHas(acts As String, k As Long) As Boolean
@@ -725,7 +772,7 @@ Private Sub msCheck(xmlPath As String)
     nG = 0
     For n = 1 To nBest
         d = bestDg(n): day = bestDay(n)
-        If dgMoveN(d) > 0 Then
+        If dgMoveN(d) > 0 And Not msMaint(d) Then
             first = dgMove0(d)
             last = first + dgMoveN(d) - 1
             If Not msHas(msActs(d, dgMoveN(d)), K_STABLED) Then
@@ -738,6 +785,7 @@ Private Sub msCheck(xmlPath As String)
                 loc = mvFrom(a)
                 ua = msUnitsOn(day, d, a)
                 ub = msUnitsOn(day, d, b)
+                If ua <> ub Then acts = acts & msPartners(day, d, b, True) & msPartners(day, d, a, False)
                 If ua > ub And Not msHas(acts, K_ATTACH) Then
                     msGroup groups, day, Array("Whole timetable", K_ATTACH, dgKey(d), "", loc, _
                             msRoad(a, loc, False), mvTrain(b), mvTrain(a), "It comes in as " & ub & _
@@ -767,7 +815,7 @@ Private Sub msNights(xmlPath As String, groups As Object)
     ' as (with none in any diagram of either formation there), and CET where CET is done on its road and it stands
     ' within the reach the plan's own CET has there (or, where the chart gives it, 'Max 12 CET', the cars it
     ' reaches), with none.
-    Dim links As Variant, lk As Variant, at As Object, i As Long, j As Long, da As Long, dn As Long, o As Long
+    Dim links As Variant, lk As Variant, goesOn As Object, cameOn As Object, i As Long, j As Long, da As Long, dn As Long, o As Long
     Dim acts() As String, together() As String, usable() As Boolean, nL As Long, k As Variant, rk As String
     Dim rKey() As String, rMost() As Long, nR As Long, most As Long, stated As Long, cars As Long
     Dim came As Long, goes As Long, loc As String, road As String, pos As Long, hit As Boolean
@@ -778,19 +826,25 @@ Private Sub msNights(xmlPath As String, groups As Object)
     End If
     nL = UBound(links) + 1
     If nL = 0 Then Exit Sub
-    Set at = CreateObject("Scripting.Dictionary")      ' "day|diagram" -> the diagram that runs then
-    For i = 1 To nBest
-        at.Add bestDay(i) & "|" & dgKey(bestDg(i)), bestDg(i)
+    ' where each unit goes next and came from, for an attach or detach in the diagrams of the units that join or
+    ' leave ("day|diagram" -> the diagram that runs then, 0 for none; the last link counts, as in the app)
+    Set goesOn = CreateObject("Scripting.Dictionary")
+    Set cameOn = CreateObject("Scripting.Dictionary")
+    For i = nL - 1 To 0 Step -1
+        lk = links(i)
+        If lk(6) <> "" Then
+            If Not goesOn.Exists(lk(0) & "|" & lk(1)) Then _
+                    goesOn.Add lk(0) & "|" & lk(1), msAt(CLng(lk(5)), CStr(lk(6)))
+            If Not cameOn.Exists(lk(5) & "|" & lk(6)) Then _
+                    cameOn.Add lk(5) & "|" & lk(6), msAt(CLng(lk(0)), CStr(lk(1)))
+        End If
     Next i
     ReDim acts(0 To nL): ReDim together(0 To nL): ReDim usable(0 To nL): ReDim rKey(0 To nL): ReDim rMost(0 To nL)
     For i = 0 To nL - 1
         lk = links(i)
-        da = 0
+        da = msAt(CLng(lk(0)), CStr(lk(1)))
         dn = 0
-        If at.Exists(lk(0) & "|" & lk(1)) Then da = at.Item(lk(0) & "|" & lk(1))
-        If lk(6) <> "" Then
-            If at.Exists(lk(5) & "|" & lk(6)) Then dn = at.Item(lk(5) & "|" & lk(6))
-        End If
+        If lk(6) <> "" Then dn = msAt(CLng(lk(5)), CStr(lk(6)))
         If da > 0 And dn > 0 Then
             If dgMoveN(da) > 0 And dgMoveN(dn) > 0 Then usable(i) = True
         End If
@@ -798,16 +852,18 @@ Private Sub msNights(xmlPath As String, groups As Object)
             acts(i) = msActs(da, dgMoveN(da)) & msActs(dn, 0)
             together(i) = acts(i)                          ' (an attach or detach may be in any of the formation's)
             For Each k In msCoupledOn(CLng(lk(5)), dn, dgMove0(dn))
-                If at.Exists(lk(5) & "|" & k) Then
-                    o = at.Item(lk(5) & "|" & k)
-                    together(i) = together(i) & msActs(o, 0)
-                End If
+                o = msAt(CLng(lk(5)), CStr(k))
+                If o > 0 Then together(i) = together(i) & msActsOn(o, dgMove0(dn), False, True)
+                o = 0
+                If k <> lk(6) And cameOn.Exists(lk(5) & "|" & k) Then o = cameOn.Item(lk(5) & "|" & k)
+                If o > 0 Then together(i) = together(i) & msActs(o, dgMoveN(o))
             Next k
             For Each k In msCoupledOn(CLng(lk(0)), da, dgMove0(da) + dgMoveN(da) - 1)
-                If at.Exists(lk(0) & "|" & k) Then
-                    o = at.Item(lk(0) & "|" & k)
-                    together(i) = together(i) & msActs(o, dgMoveN(o))
-                End If
+                o = msAt(CLng(lk(0)), CStr(k))
+                If o > 0 Then together(i) = together(i) & msActsOn(o, dgMove0(da) + dgMoveN(da) - 1, True, True)
+                o = 0
+                If k <> lk(1) And goesOn.Exists(lk(0) & "|" & k) Then o = goesOn.Item(lk(0) & "|" & k)
+                If o > 0 Then together(i) = together(i) & msActs(o, 0)
             Next k
             If msHas(acts(i), K_CET) And CStr(lk(3)) <> "" And CLng(lk(4)) > 0 Then
                 If msCanCet(CStr(lk(2)), CStr(lk(3))) <> 0 Then
@@ -831,8 +887,8 @@ Private Sub msNights(xmlPath As String, groups As Object)
     For i = 0 To nL - 1
         If usable(i) Then
             lk = links(i)
-            da = at.Item(lk(0) & "|" & lk(1))
-            dn = at.Item(lk(5) & "|" & lk(6))
+            da = msAt(CLng(lk(0)), CStr(lk(1)))
+            dn = msAt(CLng(lk(5)), CStr(lk(6)))
             loc = CStr(lk(2))
             road = CStr(lk(3))
             pos = CLng(lk(4))
@@ -907,7 +963,7 @@ Private Sub msAcrossVersions()
     ReDim sLen(0 To 15): ReDim sHasLen(0 To 15): ReDim sActs(0 To 15): ReDim sEnds(0 To 15)
     ReDim rows(0 To 15)
     For d = 1 To nDg
-        For i = 0 To dgMoveN(d)
+        For i = 0 To IIf(msMaint(d), -1, dgMoveN(d))
             bm = 0: am = 0
             If i > 0 Then bm = dgMove0(d) + i - 1
             If i < dgMoveN(d) Then am = dgMove0(d) + i
