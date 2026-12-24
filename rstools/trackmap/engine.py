@@ -7,7 +7,7 @@ import os
 import re
 import threading
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from rstools.plainerror import sentence
@@ -42,7 +42,7 @@ class View:
 
     def events(self) -> List[int]:
         """Every time something arrives or leaves (for stepping train by train)."""
-        return sorted({s.start for s in self.stands} | {s.end for s in self.stands if s.end < END})
+        return sorted({s.start for s in self.stands if s.start >= 0} | {s.end for s in self.stands if s.end < END})
 
     def focus(self, margin: float = 90.0) -> Optional[Tuple[float, float, float, float]]:
         """The part of the page worth showing: the place's platforms and roads (and where it is named), with a
@@ -169,6 +169,7 @@ def _stands_for(xml, locs: Sequence[str], day: int, night: bool) -> List[Stand]:
     if night:
         return night_stands(xml, locs, day)
     found = stands(xml, locs, day)
+    _over_midnight(xml, locs, day, found)
     morning = [s for s in found if s.start == 0 and not s.arrived_as and not s.passing]
     if morning:                                 # there from the start of the day: on the road it was berthed on
         put = {(n.next_unit or n.unit, n.loc): n.plat for n in night_stands(xml, locs, (day - 1) % 7) if n.plat}
@@ -179,6 +180,46 @@ def _stands_for(xml, locs: Sequence[str], day: int, night: bool) -> List[Stand]:
                 s.plat = p
         found.sort(key=lambda s: (s.loc, s.plat, s.start, s.order))
     return found
+
+
+def _over_midnight(xml, locs: Sequence[str], day: int, found: List[Stand]) -> None:
+    """`found` (a day's stands) with the day before's trains still running after midnight taken in: a unit there
+    from the start of the day is there from when its train arrives, not from 00:00 as well as on the train, and one
+    that calls or turns round here after midnight stands here until it goes."""
+    before = (day - 1) % 7
+    night = night_stands(xml, locs, before)
+    known = {(n.next_unit, n.loc): n for n in night if n.next_unit and not n.next_day}
+    morning = [s for s in found if s.start == 0 and not s.arrived_as and not s.passing]
+    _hold_back([s for s in morning if (s.unit, s.loc) not in known], [n for n in night if not n.next_unit])
+    for s in morning:
+        n = known.get((s.unit, s.loc))
+        if n is not None and DAY_SECONDS < n.start < s.end + DAY_SECONDS:
+            s.start, s.arrived_as, s.formation, s.order = n.start - DAY_SECONDS, n.arrived_as, n.formation, n.order
+            if n.unit != s.unit:
+                s.was = n.unit
+            if n.plat and n.plat != s.plat:                # on the road it came in on, until it leaves
+                s.leaves_from = s.leaves_from or s.plat
+                s.plat = n.plat
+    found += [replace(s, start=s.start - DAY_SECONDS, end=s.end - DAY_SECONDS) for s in stands(xml, locs, before)
+              if s.leaves_as and s.end > DAY_SECONDS]
+    found.sort(key=lambda s: (s.loc, s.plat, s.start, s.order))
+
+
+def _hold_back(morning: List[Stand], night: List[Stand]) -> None:
+    """The units there in the morning (`morning`) and those that came in the night before (`night`) that the XML does
+    not join up: where more of a type are there than had come in by midnight, that many wait for the trains that
+    bring them in after it. Which unit came on which train is not known, so none says what it came in as."""
+    units: Dict[Tuple[str, str], List[Stand]] = {}
+    for s in morning:
+        units.setdefault((s.loc, s.fleet), []).append(s)
+    for key, there in units.items():
+        came = [n for n in night if (n.loc, n.fleet) == key]
+        late = sorted((n for n in came if n.start > DAY_SECONDS), key=lambda n: n.start)
+        for n in late[:max(0, len(there) - (len(came) - len(late)))]:
+            at = n.start - DAY_SECONDS
+            free = [s for s in there if s.start == 0 and s.end > at]
+            if free:                                       # (the same diagram, else the same road, else the last to go)
+                max(free, key=lambda s: (s.unit == n.unit, s.plat == n.plat, s.end)).start = at
 
 
 def _names_of(xml, locs: Sequence[str], extra: Optional[Mapping[str, str]]) -> Dict[str, str]:

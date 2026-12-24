@@ -179,3 +179,16 @@ def test_other_operators_come_from_network_rails_timetable_for_the_same_weekday(
     assert (a.name, a.arr, a.dep, a.stops, a.line) == ("Hove", None, 36000, True, "SL")
     assert (b.loc, b.arr, b.dep, b.stops) == ("PRSTP", 36300, 36300, False)         # a pass
     assert (c.arr, c.dep, c.plat, c.stops, c.path) == (36600, None, "8", True, "SL")
+
+
+def test_another_operators_train_running_past_midnight_is_there_the_next_day(tmp_path, monkeypatch):
+    """(24 Dec 2026) its train left the map at 00:00."""
+    from rstools.trackmap import otherops
+    from rstools.trackmap.route import Point, Route
+    late = Route("1Z99AA", "1Z99AA", "LTP", {0}, [Point("A", "A", None, 86000), Point("B", "B", 87000, None)], [], [],
+                 operator="ZZ")
+    monkeypatch.setattr("rstools.others.load", lambda paths, log: ["plan"])
+    monkeypatch.setattr(otherops, "_on_day", lambda plans, day: [late] if day == 0 else [])
+    routes, problems = otherops.routes_each(["a.cif"], 1)
+    assert not problems and [(r.start, r.end, r.operator, r.days) for r in routes] == [(-400, 600, "ZZ", {1})]
+    assert otherops.routes_each(["a.cif"], 0)[0] == [late]

@@ -57,6 +57,7 @@ class LiveFeed(QObject):
         self.live: Any = None                            # rstools.livefeed.model.LiveState
         self.state = ""
         self._kept_at = 0.0
+        self._keeper: Optional[threading.Thread] = None   # the thread that last wrote records (_let_go waits for it)
         self.plans: Dict[str, Any] = {}                  # today's timetable by train UID (rstools.livefeed.schedule;
         #                                 replaced, never changed in place: the trains' helper thread reads it)
         self.plans_day: Any = None                       # the day it is for (datetime.date)
@@ -179,6 +180,23 @@ class LiveFeed(QObject):
         if closing and keeping is not None:
             keeping.join(CLOSING_WAIT)
         self.state = ""
+        self._let_go(keeping)
+
+    def _let_go(self, keeping: Optional[threading.Thread]) -> None:
+        """Another copy of the app may record from now on, once the last records are kept (`keeping`, and any still
+        being written from the minute before); not when Live has been turned on again here meanwhile."""
+        writing = [t for t in (self._keeper, keeping) if t is not None and t.is_alive()]
+
+        def done() -> None:
+            for t in writing:
+                t.join()
+            if self.client is None:
+                from rstools.livefeed import recording
+                recording.let_go()
+        if not writing:
+            done()
+        else:
+            threading.Thread(target=done, name="tpt-live-let-go", daemon=True).start()
 
     def trains(self) -> list:
         return self.live.now() if self.live is not None else []
@@ -492,7 +510,7 @@ class LiveFeed(QObject):
                                                                     onmap.now_on_the_day()[0])
         if time.monotonic() - self._kept_at >= KEEP_EVERY:
             self._kept_at = time.monotonic()
-            self._keep()
+            self._keeper = self._keep() or self._keeper
         self.changed.emit()
 
     def _keep(self) -> Optional[threading.Thread]:

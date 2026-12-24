@@ -1402,3 +1402,46 @@ def test_find_on_the_network():
                                                            "network.")
     assert index_in(net.routes, late) == 3 and index_in(net.routes, _routes()[1]) == 1
     assert index_in(net.routes, _route("5X00XX", [("AAA", "Alpha", None, 1)])) == -1
+
+
+def test_a_place_the_shipped_list_knows_is_not_guessed(monkeypatch):
+    """TMP-15: a depot past the end of a train's line was drawn 800 m beyond it, though Network Rail's list of timing
+    points says where it is. A place the list has where no train could be in its time is still guessed."""
+    from rstools.network import places as listed
+    from rstools.network import stations, tracks
+    h = 3600
+    monkeypatch.setattr(stations, "load", lambda *a: STATIONS)
+    monkeypatch.setattr(tracks, "load", lambda *a: {})
+    monkeypatch.setattr(listed, "load", lambda *a: {
+        "DEP": listed.Place("Lovers Walk T&RSMD", 499000.0, 100500.0, ""),
+        "FAR": listed.Place("Far Depot", 300000.0, 700000.0, "")})
+    far = _route("5Z01XX", [("CCC", "Gamma", None, 10 * h), ("BBB", "Beta", 10 * h + 600, 10 * h + 660),
+                            ("AAA", "Alpha", 11 * h, 11 * h), ("FAR", "Far Depot", 11 * h + 120, None)])
+    net = model.build(_routes() + [far])
+    a = net.places["AAA"]
+    assert net.places["DEP"] == (pytest.approx(a[0] - 10), pytest.approx(a[1] - 5))
+    assert model.guess_text(net, "DEP") == ""
+    assert model.guess_text(net, "FAR") == "Far Depot is not on the map: it is drawn just past Alpha."
+
+
+def test_the_booked_tracks_step_tells_how_far_it_is(monkeypatch):
+    """UXM-25: the loading bar stood still for up to 10 s while a large plan's trains were put on their tracks."""
+    from rstools import progress
+    from rstools.livefeed import position
+
+    class Placer:
+        def _load(self):
+            return True
+
+        def track(self, *_key):
+            return None
+
+        def leg(self, *_key):
+            return None
+    monkeypatch.setattr(position, "placer_for", lambda _net: Placer())
+    net = model.build(_routes() * 20, STATIONS)
+    rail = model.railway_paths.Railway({"nodes": [], "edges": []}, lambda e, n: (e, n))
+    told = []
+    with progress.listen(told.append):
+        assert len(model._booked_timelines(net.routes, net, rail)) == 40
+    assert len(told) > 10 and told == sorted(told) and told[-1] < 1.0

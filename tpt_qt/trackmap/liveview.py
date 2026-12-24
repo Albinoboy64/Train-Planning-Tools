@@ -73,6 +73,7 @@ def show_live(self: MapPage, on: bool) -> None:
         return
     if self.playing:
         self.toggle_play()
+    self._turning = None
     self._before_live = (self.day.currentIndex(), self.t, self._day_chosen)
     if not self.network_shown() and self.view is None:     # (a track diagram shown stays: its real trains are
         self.show_network(True)                            # drawn at their signals)

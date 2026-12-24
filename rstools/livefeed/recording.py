@@ -49,7 +49,8 @@ _MUTEXES: Dict[str, int] = {}                   # a folder this process records 
 
 
 def _ours(where: str) -> bool:
-    """Whether this process is the one that records in the folder: the first to ask, until it ends. Two copies of
+    """Whether this process is the one that records in the folder: the first to ask, until it lets go (let_go, when
+    Live is turned off) or ends. Two copies of
     the app with Live on hear the same messages, and each kept them (audit 5: the recording was doubled)."""
     import sys
     if sys.platform != "win32":
@@ -70,8 +71,19 @@ def _ours(where: str) -> bool:
     if ctypes.get_last_error() == 183:                  # ERROR_ALREADY_EXISTS: another copy has it
         k32.CloseHandle(handle)
         return False
-    _MUTEXES[key] = handle                              # (held until this process ends)
+    _MUTEXES[key] = handle                              # (held until let_go, or this process ends)
     return True
+
+
+def let_go(where: Optional[str] = None) -> None:
+    """Live is off here: another copy of the app may record in the folder from now on."""
+    import sys
+    handle = _MUTEXES.pop(os.path.normcase(os.path.abspath(where or folder())), None)
+    if handle is not None and sys.platform == "win32":
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        k32.CloseHandle(handle)
 
 
 def append(lines: Iterable[str], where: Optional[str] = None, keep_days: int = RECORD_DAYS,

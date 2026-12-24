@@ -21,14 +21,17 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import motion
 from . import paths as railway_paths
+from . import places as place_list
 from . import stations as station_list
 from . import tracks as track_list
+from rstools import progress
 from rstools.clock import DAY_SECONDS as DAY
 
 Point = Tuple[float, float]
 UNIT = 100.0                        # metres in a network unit
 LONG_GAP = 600.0                    # a line between two points further apart than this (60 km) is not drawn
 END_STEP = 8.0                      # a depot or sidings past the end of the line: this far (800 m) beyond it
+LISTED_NEAR = 3.0                   # a point put by the shipped list (to 100 m) is put on a track this near (300 m)
 ON_RAILS = 0.5                      # a station this near (50 m) a shipped track is put on it
 NEAR_STATION = 25.0                 # a point named after a station is put no further than this (2.5 km) from it
 MAX_KMH = 161.0                     # no GTR train runs faster than 100 mph ...
@@ -213,6 +216,8 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
             if found:
                 net.places[tip] = (statistics.median(x for x, _y in found), statistics.median(y for _x, y in found))
     _place_between(net, routes, north, rail, way, ours)
+    if shipped:
+        _place_listed(net, routes, north, rail)
     _place_beyond(net, routes)
     _place_short_moves(net, routes)
     net.unplaced = sorted(t for t in net.names if t not in net.places)
@@ -317,6 +322,36 @@ def _place_between(net: Network, routes: Sequence, north: float, rail: Optional[
                     net.places[tip] = on[2]
 
 
+def _place_listed(net: Network, routes: Sequence, north: float, rail: Optional[railway_paths.Railway]) -> None:
+    """A point still not placed put where Network Rail's list of timing points has it (places.py, to 100 m), on the
+    line beside it; not when a train could not run there in its time from the placed point next to it (the list has
+    some in the wrong place)."""
+    listed = place_list.load()
+    for tip in [t for t in net.names if t not in net.places and t in listed]:
+        at = (listed[tip].east / UNIT, (north - listed[tip].north) / UNIT)
+        if not _reached(net, routes, tip, at, north):
+            continue
+        on = rail.locate(at, LISTED_NEAR) if rail is not None else None
+        net.places[tip] = on[2] if on is not None else at
+
+
+def _reached(net: Network, routes: Sequence, tip: str, at: Point, north: float) -> bool:
+    """Whether every train through `tip` can be at `at` in its time from the nearest placed point on its way."""
+    for r in routes:
+        pts = r.points
+        for k, p in enumerate(pts):
+            if p.loc != tip:
+                continue
+            near = min((i for i, q in enumerate(pts) if q.loc in net.places), key=lambda i: abs(i - k), default=None)
+            if near is None:
+                continue
+            here = net.places[pts[near].loc]
+            secs = pts[k].first - pts[near].time if near < k else pts[near].first - p.time
+            if math.dist(here, at) > (max(secs, 0) + ROUNDING) * _per_second(north - (here[1] + at[1]) / 2 * UNIT):
+                return False
+    return True
+
+
 def _place_beyond(net: Network, routes: Sequence) -> None:
     """A route's first or last points beyond its placed ones put just past the end of the line."""
     # a route's first or last points beyond its placed ones (a depot or sidings): just past the end of the line
@@ -408,7 +443,7 @@ def booked_timelines(net: Network, stop: Callable[[], bool] = lambda: False
     """The network's trains on their own tracks (_booked_timelines): worked out after the network is made (several
     seconds for a day of GTR's, in a helper thread), its timelines then replaced. None when the network was not made
     on the shipped railway, has no trains, or TPS is not shipped, or when `stop()` says the view has gone (checked
-    for each train)."""
+    for each train). How far it is goes to rstools.progress."""
     if not net.shipped or not net.routes or not net.north:
         return None
     with _RAILWAY_LOCK:
@@ -506,9 +541,10 @@ def _booked_timelines(routes: Sequence, net: Network, rail: railway_paths.Railwa
         return legs[key]
 
     out: List[Tuple[List[float], List[Point]]] = []
-    for r in routes:
+    for n, r in enumerate(routes):
         if stop():
             return None
+        progress.tell(n / len(routes))
         placed = [p for p in r.points if p.loc in net.places]
         times: List[float] = []
         where: List[Point] = []

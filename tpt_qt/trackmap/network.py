@@ -224,12 +224,14 @@ class NetworkView(QWidget):
         self._gone = threading.Event()                   # its page closed (or the view deleted): helper threads
         self.destroyed.connect(self._gone.set)           # stop early (an Event's own method: never this widget's)
         self._bg_again = False                           # ... and the view has moved since it was asked for
-        self._booking = False                            # each train's booked tracks being worked out (busy)
+        self._booking = False                            # each train's booked tracks being worked out (busy) ...
+        self.booked_share = 0.0                          # ... and the share of the trains done (_booking_on)
         self._bg_queue = workers.SignalQueue()
         self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in,
                                                                     "speeds": self._speeds_in,
                                                                     "network": self._network_in,
                                                                     "booked": self._booked_in,
+                                                                    "booking": self._booking_on,
                                                                     "detail": self._detail_in}, self)
         self._detail_making = False                      # the shipped details being sorted in a helper thread
         # other tools' results, a unit's day and the faint layer
@@ -394,11 +396,17 @@ class NetworkView(QWidget):
         for then in waiting:
             then()
 
+    def _booking_on(self, net: model.Network, done: float) -> None:
+        """How far the trains of the network shown are on to their booked tracks (0 to 1), for the loading bar."""
+        if net is self.net and self._booking:
+            self.booked_share = done
+            self.loadingStarted.emit()
+
     def _booked_in(self, net: model.Network, timelines: Optional[list]) -> None:
         """The trains' timelines on their booked tracks (model.booked_timelines), used if that network is still the
         one shown."""
         if net is self.net:
-            self._booking = False
+            self._booking, self.booked_share = False, 0.0
         if net is not self.net or not timelines or len(timelines) != len(net.routes):
             return
         net.timelines = timelines
@@ -430,11 +438,13 @@ class NetworkView(QWidget):
                     if not self._bg_making and time.monotonic() > start + BG_ASKED:   # (one not asked for soon,
                         break                            # as on a closed page, is not waited for);
                     time.sleep(0.05)                     # then each train on its own booked tracks,
-                got = None if gone.is_set() else model.booked_timelines(net_now, gone.is_set)  # shown when ready
+                from rstools import progress             # shown when ready (the bar told how far it is)
+                with progress.listen(lambda f: self._bg_queue.put(("booking", net_now, f))):
+                    got = None if gone.is_set() else model.booked_timelines(net_now, gone.is_set)
             finally:
                 self._bg_queue.put(("booked", net_now, got))
         from tpt_qt import workers
-        self._booking = True
+        self._booking, self.booked_share = True, 0.0
         self._shapes_made.clear()
         workers.start(index_tracks)
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)

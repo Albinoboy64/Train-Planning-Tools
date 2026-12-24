@@ -472,10 +472,20 @@ def trains_on(path: str, day: int) -> List[Route]:
 
 def still_running(path: str, day: int) -> List[Route]:
     """The trains of the day before `day` still running after midnight, as copies on `day`'s clock (their times
-    before midnight negative): the network shows them on their way in the small hours."""
+    before midnight negative): the map shows them on their way in the small hours."""
+    return carried_over(trains_on(path, (day - 1) % 7), day)
+
+
+def days_run(path: str) -> List[int]:
+    """The weekdays (0 = Monday) the XML has trains on."""
+    return sorted({d for vs in plan_of(path).trains.values() for r in vs if r.points for d in r.days if 0 <= d < 7})
+
+
+def carried_over(routes: Sequence[Route], day: int) -> List[Route]:
+    """Those of the day before's trains (`routes`) still running after midnight, as copies on `day`'s clock."""
     from dataclasses import replace
     out = []
-    for r in trains_on(path, (day - 1) % 7):
+    for r in routes:
         if r.end <= DAY:
             continue
         pts = [replace(p, arr=None if p.arr is None else p.arr - DAY, dep=None if p.dep is None else p.dep - DAY)

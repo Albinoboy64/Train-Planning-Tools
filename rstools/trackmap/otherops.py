@@ -33,8 +33,13 @@ def routes_on(paths: Sequence[str], day: int) -> List[Route]:
     rstools.others.runs_on), in time order. A train the main XML also has keeps its own ID: the two are drawn
     apart by their operator. Raises rstools.others.OthersError for a file that cannot be read."""
     from rstools import others
+    return _on_day(others.load(paths, lambda _m: None), day)
+
+
+def _on_day(plans: Sequence, day: int) -> List[Route]:
+    from rstools import others
     out: List[Route] = []
-    for plan in others.load(paths, lambda _m: None):
+    for plan in plans:
         for t in others.runs_on(plan, day):
             r = from_plan_train(t, plan.locations, others.operator(plan, t))
             if len(r.points) >= 2:
@@ -44,14 +49,17 @@ def routes_on(paths: Sequence[str], day: int) -> List[Route]:
 
 def routes_each(paths: Sequence[str], day: int) -> Tuple[List[Route], List[str]]:
     """routes_on, file by file: a file that cannot be read is left out with its problem, and the rest are still
-    drawn (one bad file in the list hid every other operator's trains)."""
-    from rstools.others import OthersError
+    drawn (one bad file in the list hid every other operator's trains). The day before's trains still running after
+    midnight are among them, on this day's clock (route.carried_over)."""
+    from rstools import others
+    from .route import carried_over
     out: List[Route] = []
     problems: List[str] = []
     for p in paths:
         try:
-            out.extend(routes_on([p], day))
-        except OthersError as exc:
+            plans = others.load([p], lambda _m: None)
+            out.extend(carried_over(_on_day(plans, (day - 1) % 7), day) + _on_day(plans, day))
+        except others.OthersError as exc:
             problems.append(str(exc))
     return sorted(out, key=lambda r: (r.start, r.operator, r.headcode)), problems
 

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QTimer
 
+from rstools.clock import DAY_SECONDS
 from rstools.trackmap import playclock, style
 from tpt_qt import workers
 from tpt_qt.trackmap.common import (
@@ -18,6 +19,9 @@ from tpt_qt.trackmap.common import (
 
 if TYPE_CHECKING:
     from tpt_qt.trackmap.window import MapPage
+
+
+SAME_START = 120                    # s: a train read with its VPT's times starts this near the XML's own
 
 
 def _real_time(self: MapPage) -> bool:
@@ -38,12 +42,21 @@ def toggle_play(self: MapPage) -> None:
     self.play_button.setText("Pause" if self.playing else "Play")
     self._play_icon()
     if self.playing:
-        self._restart_play()
+        self._start_play()
     else:
         self.play_timer.stop()
         self.clock.reset()
         if self.network_shown():                     # (paused: what is just off the screen drawn too)
             self.network._draw()
+
+
+def _start_play(self: MapPage) -> None:
+    """Play from the time shown; from the day's end, with no other day to go on to, from its start (a comparison: from
+    where it starts)."""
+    if self.t >= playclock.DAY_END and self._turning is None and (
+            self.compare is not None or playclock.next_day(self.day.currentIndex(), self._run_days) is None):
+        self.set_time(0 if self.compare is None else self.compare.start - 120)
+    self._restart_play()
 
 
 def play_real_time(self: MapPage) -> None:
@@ -57,7 +70,7 @@ def play_real_time(self: MapPage) -> None:
     self.playing = True
     self.play_button.setText("Pause")
     self._play_icon()
-    self._restart_play()
+    self._start_play()
 
 
 def _speed_picked(self: MapPage) -> None:
@@ -102,6 +115,8 @@ def _frame(self: MapPage) -> None:
     if not self.playing:
         self.play_timer.stop()
         return
+    if self._turning is not None:                    # (the next day is being read: the clock waits for it)
+        return
     now = time.monotonic()
     if now - self._drawn_at < self._draw_cost:      # a busy map: frames are left out so drawing takes at
         self._shown_quick().update()                 # most half the time (the clock still keeps time; the
@@ -111,6 +126,10 @@ def _frame(self: MapPage) -> None:
     else:
         gone = self.clock.advance(style.SPEEDS.get(self.speed.currentText(), 300), now)
         part = self.clock.carry
+    to = playclock.turns(self.t, gone, self.day.currentIndex(), self._run_days) if self.compare is None else None
+    if to is not None:
+        self._turn_day(*to)
+        return
     if playclock.past_end(self.t + gone):
         self.toggle_play()
         self.set_time(playclock.DAY_END)
@@ -123,10 +142,83 @@ def _frame(self: MapPage) -> None:
         self.set_time(self.t + gone, part)
 
 
+def _turn_day(self: MapPage, day: int, t: int) -> None:
+    """Play has reached the end of the day shown: the next one is read, and play goes on from `t` in it once its
+    trains (and the page) are ready. What is drawn stays until then."""
+    from rstools.days import DAY_NAMES
+    self.day.setCurrentIndex(day)
+    self._day_chosen = True
+    self._read_places(then_show=False, words=f"Reading {DAY_NAMES[day]}'s trains")
+    if "xml" in self._loads:
+        self._turning, self._turn_read = (day, t), False
+    elif self.playing:                               # (the XML has gone: nothing to play on)
+        self.toggle_play()
+
+
+def _follow_on(self: MapPage) -> None:
+    """The next day's trains are in as play goes on into it: the train followed, if it is still running, is followed on
+    as the day before's train on this day's clock; one that has finished, as its next run if it runs this day too."""
+    r = self.following
+    if r is None:
+        return
+    on = next((x for x in self._late if x.train == r.train
+               and abs(x.start + DAY_SECONDS - r.start) <= SAME_START), None)
+    self.following = on or next((x for x in self._routes if x.train == r.train
+                                     and abs(x.start - r.start) <= SAME_START), None)
+    if self.following is None:
+        self.stop_following()
+
+
+def _turn_page(self: MapPage) -> None:
+    """The next day's trains are in as play goes on into it: the track diagram page made again for that day, as it is
+    shown now (the same page, place and zoom)."""
+    if self._turning is None:
+        return
+    v = self.view
+    if v is not None and not self._route_only():
+        page = (v.map_name, v.page.index)
+        self._restore = {"page": page, "view": (self.map.scale_, self.map.dx, self.map.dy)}
+        self.show_place(page)
+    self._turn_read = True
+    self._turn_step()
+
+
+def _turn_step(self: MapPage) -> None:
+    """Play goes on in the next day once everything it draws there has been read."""
+    if self._turning is None or not self._turn_read or "others" in self._loads:
+        return
+    if not self.network_shown():
+        if "place" not in self._loads:
+            self._turned()
+        return
+    if self._plans_got != self._plans_req or self._plans_day != self._turning[0]:
+        return
+    self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
+    self.network.when_made(self._turned)
+
+
+def _turned(self: MapPage) -> None:
+    """The next day is ready: its time shown, and played on from (paused meanwhile, it stays there)."""
+    if self._turning is None:
+        return
+    (_day, t), self._turning = self._turning, None
+    self.set_time(t)
+    if self.network_shown():
+        self._network_loading()
+        self._follow_on_network()
+    else:
+        self._report()
+    if self.playing:
+        self._restart_play()
+
+
 def _slid(self: MapPage, value: int) -> None:
     if getattr(self, "_quiet", False):
         return
-    self.t, self.part = int(value), 0.0
+    if self._turning is not None:                    # (the next day is being read: it opens at this time)
+        self._turning = (self._turning[0], int(value))
+        return
+    self.t, self.part, self._move_hint = int(value), 0.0, False
     if self.network_shown():
         self._network_time()
         return
@@ -136,6 +228,7 @@ def _slid(self: MapPage, value: int) -> None:
 
 
 def set_time(self: MapPage, t: int, part: float = 0.0) -> None:
+    self._move_hint = False
     self.t = playclock.clamp(t)
     self.part = part if 0 <= self.t < playclock.DAY_END else 0.0
     self._quiet = True
@@ -171,6 +264,9 @@ def _time_typed(self: MapPage, text: str) -> None:
     if t is None:
         self.tell(f"{text} {playclock.TYPE_TEXT}")
         return
+    if self._turning is not None:                    # (the next day is being read: it opens at this time)
+        self._turning = (self._turning[0], t)
+        return
     self.clock.reset()                               # (while playing, it plays on from there)
     self.set_time(t)
     if typing_in(self.time_label):                   # (Space and the arrow keys then work the map again)
@@ -178,7 +274,7 @@ def _time_typed(self: MapPage, text: str) -> None:
 
 
 def step(self: MapPage, direction: int) -> None:
-    if self._live_running():
+    if self._live_running() or self._turning is not None:
         return
     if self.network_shown():                       # the network: a minute at a time
         self.set_time(self.t + 60 * direction)
@@ -454,6 +550,7 @@ def _compare_in(self: MapPage, value, error: str) -> None:
 
 
 def start_compare(self: MapPage, cmp, day: Optional[int] = None) -> None:
+    self._turning = None
     if self.playing:
         self.toggle_play()
     if self._real_time():
@@ -518,7 +615,7 @@ def _locate(self: MapPage, r, linger: int = 0):
 
 def _page_trains(self: MapPage) -> list:
     v = self.view
-    routes = self._routes + self._other_routes
+    routes = self._routes + self._late + self._other_routes
     if v is None or v.night or not routes:
         return []
     if self._page_routes is None or self._page_routes[0] is not v or self._page_routes[1] != len(routes):

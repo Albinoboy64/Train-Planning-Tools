@@ -2902,13 +2902,139 @@ def test_a_time_is_typed_on_the_map(page, qtbot, world):
 
 
 def test_play_says_when_the_day_has_ended(page, qtbot, world):
-    """UXM-16: Play at 06:00 +1 did nothing and said nothing."""
+    """UXM-16: Play at 06:00 +1 did nothing and said nothing. With no other day to go on to it stops there, and Play
+    starts the day again."""
     from rstools.trackmap import playclock
     _network_on(page, qtbot, world)
-    page.set_time(playclock.DAY_END)
+    page._run_days = [page.day.currentIndex()]                          # (a plan of one day)
+    page.set_time(playclock.DAY_END - 60)
     page.toggle_play()
     qtbot.waitUntil(lambda: not page.playing, timeout=5000)
     assert page.status.text() == playclock.END_TEXT and page.time_label.text() == "06:00 +1"
+    page.toggle_play()
+    assert page.playing and page.t < 3600
+    page.toggle_play()
+
+
+def test_play_goes_on_into_the_next_day_on_the_network(page, qtbot, world):
+    """UXM-16: play stopped at the end of the day, though the plan has the next one. The day before's last train is
+    followed over midnight."""
+    net = _network_on(page, qtbot, world)
+    page.speed.setCurrentText("5 min / s")
+    page.day.setCurrentIndex(6)                                          # Sunday runs on to Monday
+    page._day_picked()
+    qtbot.waitUntil(lambda: "xml" not in page._loads and page._plans_day == 6 and not net.busy(), timeout=30000)
+    page.follow(next(r for r in page._routes if r.train == "1U73BS"), 86400 - 60)
+    assert page.t == 86400 - 60
+    page.toggle_play()
+    qtbot.waitUntil(lambda: page.day.currentIndex() == 0 and page._turning is None, timeout=30000)
+    assert page.playing and 0 <= page.t < 3600 and page._plans_day == 0
+    assert page.following is not None and page.following.train == "1U73BS" and page.following.start == -3600
+    page.toggle_play()
+    page.set_time(600)
+    assert net.net.routes[net.followed].start == -3600 and net.t == 600
+
+
+def test_play_goes_on_into_the_next_day_on_a_page(page, qtbot, world):
+    """(24 Dec 2026) the page stays as it is zoomed, the train still running is drawn on its way and its unit only
+    once it has arrived."""
+    _shown(page, qtbot, world)
+    page.day.setCurrentIndex(0)
+    page._day_picked()
+    qtbot.waitUntil(lambda: page.view.day == 0 and not page._loads, timeout=30000)
+    page.map.animations = False
+    page._zoom_key(1.25)
+    shown, zoom = (page.view.map_name, page.view.page.index), page.map.scale_
+    page.set_time(86400 - 60)
+    page.toggle_play()
+    qtbot.waitUntil(lambda: page.day.currentIndex() == 1 and page._turning is None, timeout=30000)
+    assert page.playing and page.t < 3600 and page.view.day == 1
+    page.toggle_play()
+    assert (page.view.map_name, page.view.page.index) == shown and page.map.scale_ == pytest.approx(zoom)
+
+    def standing():
+        return [s.unit for tr in page.scene.trains for s in tr.stands]
+    page.set_time(29 * 60)
+    assert "1U73BS" in [r.train for r in page._page_trains()] and "BI40" not in standing()
+    page.set_time(31 * 60)
+    assert "1U73BS" not in [r.train for r in page._page_trains()] and standing().count("BI40") == 1
+
+
+def test_a_time_typed_while_the_next_day_is_read_is_kept(page, qtbot, world):
+    _network_on(page, qtbot, world)
+    page.day.setCurrentIndex(0)
+    page.set_time(86400 - 60)
+    page.toggle_play()
+    qtbot.waitUntil(lambda: page._turning is not None, timeout=10000)
+    page.toggle_play()                                                   # (paused meanwhile: it stays paused)
+    _type_time(page, "07:30")
+    qtbot.waitUntil(lambda: page._turning is None, timeout=30000)
+    assert page.day.currentIndex() == 1 and page.t == 27000 and not page.playing
+
+
+def test_an_xml_that_cannot_be_read_does_not_leave_the_last_ones_trains(page, qtbot, world):
+    """UXM-11: the box named the new file while the last one's trains, units and follow list stayed."""
+    _shown(page, qtbot, world)
+    page.set_time(3 * 3600)
+    assert page.scene.trains and page._routes
+    bad = world / "cut short.xml"
+    bad.write_text((world / "plan.xml").read_text()[:900])
+    page.xml.setText(str(bad))
+    qtbot.waitUntil(lambda: bool(_told(page)) and not page._loads, timeout=30000)
+    qtbot.waitUntil(lambda: page.view is not None and not page.view.stands, timeout=30000)
+    said = _told(page)
+    assert "cut short.xml" in said and not page._routes and page.follow_box.count() == 0
+    assert not page.scene.trains
+    page.xml_box.choose = lambda _parent: str(bad)                       # NEW-7: the same file, put right
+    bad.write_text((world / "plan.xml").read_text())
+    page.xml_box._browse()
+    qtbot.waitUntil(lambda: bool(page._routes), timeout=30000)
+
+
+def test_show_greys_what_it_cannot_draw_and_says_why(page, qtbot, world, monkeypatch):
+    """UXM-24: ticks that did nothing looked as if they worked."""
+    monkeypatch.setattr("rstools.crowding.expected_loads", lambda *a: {})
+    ticks = page.show_ticks
+    page._show_can()
+    first = "Choose the Attune XML first."
+    assert {k: t.toolTip() for k, t in ticks.items() if not t.isEnabled()} == \
+        {"tph": first, "seats": first, "crowding": first, "stabling": first}
+    _network_on(page, qtbot, world)
+    page._show_can()
+    assert [k for k, t in ticks.items() if not t.isEnabled()] == ["crowding"]
+    assert ticks["crowding"].toolTip() == "Run Check crowding and performance first."
+    ticks["tph"].setChecked(True)
+    assert page.status.text() == "Lines coloured by trains in their busiest hour."
+    ticks["planlines"].setChecked(False)
+    page.status.setText("")
+    ticks["seats"].setChecked(True)
+    assert not page.status.text().startswith("Lines coloured")           # (nothing is coloured)
+    ticks["seats"].setChecked(False)
+    page._show_can()
+    assert not ticks["seats"].isEnabled() and ticks["seats"].toolTip() == "Tick The plan's lines first."
+    assert ticks["tph"].isEnabled()                                      # (ticked already: it can be unticked)
+    monkeypatch.setattr(page, "_contrast", {"map_text": "#FFFFFF"})
+    ticks["background"].setChecked(False)
+    page._show_can()
+    assert not ticks["background"].isEnabled() and ticks["background"].toolTip() == "Not drawn in high contrast."
+
+
+def test_the_first_map_shown_says_how_to_move_it(page, qtbot, world, monkeypatch):
+    """UXM-25: nothing said that the map drags and zooms with the wheel."""
+    from tpt_qt.trackmap.common import MOVE_TEXT, MOVE_TOLD
+    monkeypatch.setitem(MOVE_TOLD, "yes", False)
+    _shown(page, qtbot, world)
+    assert page.status.text().endswith(MOVE_TEXT)
+    page.page_box.setCurrentIndex(1)
+    page._page_picked()
+    qtbot.waitUntil(lambda: not page._loads, timeout=30000)
+    assert MOVE_TEXT not in page.status.text()
+    monkeypatch.setitem(MOVE_TOLD, "yes", False)
+    net = _network_on(page, qtbot, world)
+    qtbot.waitUntil(lambda: not net.busy(), timeout=30000)
+    assert page.status.text().endswith(MOVE_TEXT)
+    page.set_time(8 * 3600)
+    assert MOVE_TEXT not in page.status.text()
 
 
 def test_find_on_the_network_moves_to_the_train_and_offers_stations(page, qtbot, world):

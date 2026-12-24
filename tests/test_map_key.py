@@ -54,13 +54,15 @@ def test_the_marks_on_and_beside_the_railway():
 def test_no_scale_puts_red_beside_green():
     """Colours a colour-blind planner confuses are not used as steps of one scale."""
     from rstools.crowding import LOAD_BANDS
+    from rstools.livefeed.onmap import LATE_COLOURS
     from rstools.network import linespeed
 
     def green(c):
         r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
         return g > r + 15 and g > b + 15
     for scale in (linespeed.SPEED_COLOURS, linespeed.SPEED_DARK, linespeed.GRADE_COLOURS, linespeed.GRADE_DARK,
-                  overlays.SPACING_COLOURS, overlays.SPACING_DARK, style.TPH_COLOURS, [c for _n, c in LOAD_BANDS]):
+                  overlays.SPACING_COLOURS, overlays.SPACING_DARK, style.TPH_COLOURS, [c for _n, c in LOAD_BANDS],
+                  LATE_COLOURS):
         assert not any(green(c) for c in scale)
 
 

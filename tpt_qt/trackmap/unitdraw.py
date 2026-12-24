@@ -86,7 +86,7 @@ def _draw_units_held(self: MapPage) -> None:
     _draw_labels(self, d, sc, show, ops, labels, mids, spots, font, (label_fill, label_edge, label_ink))
     _draw_depot_counts(self, d, sc, k, font)
     _draw_live_signalling(self, d, cw, ch, label_edge)
-    _draw_live_trains(self, d, live_signs, font, label_fill)
+    _draw_live_trains(self, d, live_signs, font, label_fill, label_ink)
     self.map.overlay.set_items(d.polys, d.boxes, d.dots, d.words)
     self._fill_panel(sc)
 
@@ -399,9 +399,9 @@ def _draw_live_signalling(self: MapPage, d: _Drawn, cw: float, ch: float, label_
                 self._live_marks.append((x, y, m))
 
 
-def _draw_live_trains(self: MapPage, d: _Drawn, live_signs: list, font: _LabelFont, label_fill) -> None:
-    """Live: each real train's headcode in a box of its lateness's colour (kept in _live_boxes for the
-    pointer)."""
+def _draw_live_trains(self: MapPage, d: _Drawn, live_signs: list, font: _LabelFont, label_fill, label_ink) -> None:
+    """Live: each real train's headcode, in the labels' own ink, in a box edged in its lateness's colour (kept in
+    _live_boxes for the pointer)."""
     boxes, words = d.boxes, d.words
     font_px, line_h = font.px, font.line_h
     self._live_boxes = [(x - w / 2, y - line_h - 6, x + w / 2, y - 4, tr) for x, y, w, tr in live_signs]
@@ -410,4 +410,4 @@ def _draw_live_trains(self: MapPage, d: _Drawn, live_signs: list, font: _LabelFo
         for x, y, w, tr in live_signs:
             edge = rgb(late_colour(tr.late))
             boxes.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4, label_fill, edge, 2))
-            words.append((x, y - line_h / 2 - 5, tr.headcode, font_px, edge, True))
+            words.append((x, y - line_h / 2 - 5, tr.headcode, font_px, label_ink, True))

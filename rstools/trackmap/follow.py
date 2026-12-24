@@ -63,6 +63,11 @@ def lead(cmp, follow, xml: str, t: int):
     return follow, xml
 
 
+def _same_train(a, b) -> bool:
+    """The same train on the same day (the day before's, still running after midnight, has the same ID)."""
+    return b is not None and a.train == b.train and getattr(a, "start", 0) == getattr(b, "start", 0)
+
+
 def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
          locate: Callable, on_page: Callable[[str], bool], unit: str, picked: str, others=(),
          op_colours: Optional[Dict[str, str]] = None, standing: Sequence = ()) -> List[tuple]:
@@ -96,7 +101,6 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
                 where = f"to {run.to}" if run.moving else f"at {run.frm}"
                 out.append((run, "run", [r.headcode, where], picked, r))
     if cmp is None:                              # every other train on its way between stations on this page
-        lead = follow.train if follow is not None else ""
         for r in others:
             if getattr(r, "operator", ""):       # another operator's train: moving, or standing at a stop
                 run = locate(r, OTHER_LINGER)
@@ -106,7 +110,7 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
                 where = f"to {run.to}" if run.moving else f"at {run.frm}"
                 out.append((run, "other", [f"{r.operator} {r.headcode}", where], col, r))
                 continue
-            if not moving or r.train == lead or on_page(r.train):
+            if not moving or _same_train(r, follow) or on_page(r.train):
                 continue
             run = locate(r, 0)                   # (standing at a stop on this page too: its units are drawn only
             if run is None:                      # at the place chosen, so it would vanish at any other station)

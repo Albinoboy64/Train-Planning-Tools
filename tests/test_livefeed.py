@@ -1997,6 +1997,10 @@ def test_audit5_only_one_copy_records_the_train_describers(tmp_path):
     if sys.platform == "win32":
         assert got.stdout.strip() == "0", got.stderr
     assert recording.append([line], str(tmp_path), now=now) == 1
+    recording.let_go(str(tmp_path))                  # NEW-5: Live turned off here, the other copy records
+    got = subprocess.run([sys.executable, "-c", code, str(tmp_path), line], capture_output=True, text=True,
+                         cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), check=False)
+    assert got.stdout.strip() == "1", got.stderr
 
 
 def test_audit5_only_timetables_past_midnight_are_held_for_the_next_day():

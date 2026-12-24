@@ -1566,3 +1566,34 @@ def test_the_track_maps_times_are_written_as_before():
                   next_time=86400 + 4 * 60 + 45)
     assert train_text(TrainDraw(("TV", "1"), [night], (0, 0), (1, 0), 80.0, 4), {}, night=True)[0] == \
         "5A01 > 2B05 00:04"
+
+
+def test_a_unit_on_a_train_after_midnight_is_not_standing_at_its_berth_too(world):
+    """(24 Dec 2026) the next day's page had every unit at its berth from 00:00, its train still on the way there."""
+    from rstools.trackmap.engine import build
+    from rstools.trackmap.pdfmap import import_map, load_map
+    name = import_map(str(world / "map.pdf"))
+    view = build(name, load_map(name)[0].index, str(world / "plan.xml"), "Brighton", 1)
+    units = lambda t: {u.stand.unit: u.stand for u in view.at(t).units}
+    assert "BI40" not in units(0) and "BI40" not in units(29 * 60)                       # 1U73 comes in at 00:30
+    stand = units(31 * 60)["BI40"]
+    assert (stand.start, stand.arrived_as, stand.was, stand.plat) == (1800, "1U73BS", "BI4", "7")
+    assert 1800 in view.events() and min(view.events()) >= 0
+
+
+def test_units_the_xml_does_not_join_up_wait_for_the_trains_that_bring_them():
+    """(24 Dec 2026) many diagrams end 'Stabld', so which one a unit works next is not said: as many of its type as had
+    not come in by midnight are left out until their trains arrive."""
+    from rstools.trackmap.engine import _hold_back
+    from rstools.trackmap.occupancy import END, Stand
+
+    def unit(key, start, end, plat="1", fleet="377/4"):
+        return Stand(key, fleet, "DEPOT", plat, start, end, "", "", (key,))
+    morning = [unit("BI10", 0, 5 * 3600), unit("BI11", 0, 6 * 3600), unit("BI12", 0, 7 * 3600),
+               unit("BI13", 0, 8 * 3600, fleet="387/1")]
+    night = [unit("BI1", 80000, END), unit("BI2", 86400 + 600, END), unit("BI3", 86400 + 1200, END)]
+    _hold_back(morning, night)
+    assert [s.start for s in morning] == [0, 1200, 600, 0]          # (one was in by midnight; two came after)
+    again = [unit("BI10", 0, 5 * 3600), unit("BI11", 0, 6 * 3600)]
+    _hold_back(again, [unit("A", 70000, END), unit("B", 70000, END), unit("C", 86400 + 60, END)])
+    assert [s.start for s in again] == [0, 0]                        # (both there already: C stays out of use)

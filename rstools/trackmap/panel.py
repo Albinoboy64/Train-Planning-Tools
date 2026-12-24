@@ -94,7 +94,7 @@ def card(view, tr, routes: Sequence = (), day: Optional[int] = None, clock: Call
     out.append((f"At {station}, {where}" if station and station.casefold() not in where.casefold() else f"At {where}",
                 ""))
     if not night:
-        came = clock(first.start) if first.arrived_as else "the start of the day"
+        came = clock(first.start) if first.arrived_as or first.start > 0 else "the start of the day"
         out.append((f"Here from {came} to {clock(end) if leaves else 'the end of the day'}", ""))
         if went is not None:
             at = min((i for i, p in enumerate(went.points) if p.loc == loc),

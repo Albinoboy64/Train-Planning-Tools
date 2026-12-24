@@ -72,6 +72,9 @@ LAYER_OFF = (("delays", "Take the delays off"), ("punctuality", "Take the punctu
              ("weather", "Take the weather warnings off"))      # (Show > Data on the network, while shown)
 
 
+MOVE_TEXT = "Drag to move the map, turn the wheel to zoom, and right-click for more."
+MOVE_TOLD = {"yes": False}              # said with the first map shown since the app opened, not again
+
 NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
              "background": ("Drawing the background map", 2.0),         # words, and about how long each takes
              "booked": ("Putting the trains on their booked tracks", 4.0),   # (shares of the bar)

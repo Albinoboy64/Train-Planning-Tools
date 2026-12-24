@@ -16,7 +16,8 @@ from rstools.clock import DAY_SECONDS as DAY
 
 Point = Tuple[float, float]
 
-LATE_COLOURS = ("#2E8B57", "#E0902F", "#C0392B", "#3F7CB8")    # on time (or not known), up to 5 late, more, early
+LATE_COLOURS = ("#3F7CB8", "#E0902F", "#C0392B", "#8FB3D9")    # on time (or not known), up to 5 late, more, early
+#                                    (blues, not green beside the red: 24 Dec 2026, as the map's other scales)
 LATE_NAMES = ("On time", "Up to 5 minutes late", "More than 5 minutes late", "Early")     # ... as the legend says
 SPREAD = 1.2                        # network units (120 m) between live trains set round one place
 LATE_EASE_SECS = 40.0               # a change in a train's lateness is taken up over about this long ...

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from rstools.clock import DAY_SECONDS
 from rstools.days import DAY_NAMES
 from rstools.naming import agree, plural
 
@@ -17,27 +18,31 @@ def day_of(xml: str, day: str, chosen: bool = True) -> int:
 
 
 def read_places(xml: str, day: str, chosen: bool, vpt: str):
-    """(places, trains, day, trains matched to the VPT or None, the VPT's note): the places units stand at in the
-    XML (busiest first), and the day's trains (on their booked running lines when a VPT is given). Raises
-    TrackMapError for an XML that cannot be read."""
+    """(places, trains, day, trains matched to the VPT or None, the VPT's note, the day before's trains still running
+    after midnight, the weekdays with trains): the places units stand at in the XML (busiest first), and the day's
+    trains (on their booked running lines when a VPT is given). Raises TrackMapError for an XML that cannot be read."""
     from rstools import progress
 
     from .engine import places_in
     from .otherops import with_vpt_lines
-    from .route import RouteError, trains_on
+    from .route import RouteError, carried_over, days_run, trains_on
     with progress.part(0.0, 0.35):                       # (the shares of the time each part takes, for a progress
         d = day_of(xml, day, chosen)                     # bar: the unit diagrams read, then the trains, then the VPT)
         found = places_in(xml, d)
     try:
         with progress.part(0.35, 0.85):
-            trains = trains_on(xml, d)
+            trains, run_days = trains_on(xml, d), days_run(xml)
+            before = [r for r in trains_on(xml, (d - 1) % 7) if r.end > DAY_SECONDS]
     except RouteError:
-        trains = []
+        trains, run_days, before = [], [], []
     with progress.part(0.85, 1.0):
         matched, note = with_vpt_lines(trains, vpt, d)
     if matched is not None:
         trains = matched[0]
-    return found, trains, d, (matched[1] if matched else None), note
+    if before:
+        lined, _said = with_vpt_lines(before, vpt, (d - 1) % 7)
+        before = lined[0] if lined is not None else before
+    return found, trains, d, (matched[1] if matched else None), note, carried_over(before, d), run_days
 
 
 def network_text(running: int, t: int, routes: Sequence, hidden: int = 0, lost: int = 0, day: str = "") -> str:
@@ -74,6 +79,28 @@ def sample_time(routes: Sequence, t: int) -> int:
     most = max(((sum(1 for r in routes if r.start <= a and b <= r.end), -a, b) for a, b in zip(edges, edges[1:])
                 if a >= 0), default=None)
     return t if most is None else clamp((most[2] - most[1]) // 2)
+
+
+def show_cannot(plan: bool, lines: bool, contrast: bool) -> Dict[str, str]:
+    """Show's ticks that would draw nothing now: key -> why. plan: there is a timetable to draw; lines: 'The plan's
+    lines' is ticked; contrast: the map is in high contrast."""
+    out = {}
+    if contrast:
+        out["background"] = "Not drawn in high contrast."
+    for key in ("tph", "seats"):                         # (they colour the plan's lines)
+        if not plan:
+            out[key] = CHOOSE_XML
+        elif not lines:
+            out[key] = "Tick The plan's lines first."
+    from rstools.crowding import expected_loads
+    if not expected_loads():
+        out["crowding"] = "Run Check crowding and performance first."
+    if not plan:
+        out["crowding"] = out["stabling"] = CHOOSE_XML
+    return out
+
+
+CHOOSE_XML = "Choose the Attune XML first."
 
 
 def not_found_text(path: str) -> str:
