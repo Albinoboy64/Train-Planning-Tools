@@ -1,2 +1,2 @@
 """Train Planning Tools - Stock Tools, Stats Pack, Timing Tools and Side by side."""
-__version__ = "5.0.36"
+__version__ = "5.0.37"

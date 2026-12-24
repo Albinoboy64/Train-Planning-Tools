@@ -1344,7 +1344,24 @@ class _Filling:
 
 def read_layout(path: str) -> Layout:
     """A chart read for the layout of a new one: one sheet for each location (layout.one_sheet_each)."""
-    return one_sheet_each(read_chart(path, load_locations()))
+    return one_sheet_each(_usual_tabs(read_chart(path, load_locations())))
+
+
+def _usual_tabs(chart: Layout) -> Layout:
+    """The colour each location's red tab had before (5.0.37: a tab put right had none): the one its operator's own
+    layout gives it, unless the chart's other tabs show it was not made with that layout's colours."""
+    if not any(sh.was_red and not sh.tab for sh in chart.sheets):
+        return chart
+    from . import sets
+    from .layout import place_name
+    usual = {auto.norm(sh.name): sh.tab for sh in sets.base_layout(_operator_of(chart)).sheets}
+    own = [sh for sh in chart.sheets if not getattr(sh, "base", "")]
+    others = [sh.tab == usual.get(auto.norm(place_name(sh)), "") for sh in own if not sh.was_red]
+    if 2 * sum(others) >= len(others):
+        for sh in own:
+            if sh.was_red and not sh.tab:
+                sh.tab = usual.get(auto.norm(place_name(sh)), "")
+    return chart
 
 
 def _layout_for(layout_path: str, operator: str, log: Log) -> Layout:
@@ -1774,7 +1791,7 @@ def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[st
     with its own dates (berthing.rounds)."""
     log(f"Reading {os.path.basename(chart_path)}")
     progress(0.03, "Reading the chart...")
-    chart = read_chart(chart_path, load_locations())
+    chart = _usual_tabs(read_chart(chart_path, load_locations()))
     operator, table = _operator_of(chart), _table()
     fleets = auto.operator_fleets(operator, table)
     from . import rounds
@@ -1889,13 +1906,17 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     progress(0.65, "Finding the changes...")
     changes, marked, words, went = diff_all(old, new)
     lost = not_on_newer(changes, new)
-    highlight(new, marked, colour.upper(), words, went)    # (a comparison has no Notes sheet: its change report
-    #                                                          lists the cells a unit has left)
+    red = [sh.name for sh in new.sheets if sh.was_red]      # (5.0.37) the newer chart's own red tabs stay red
+    for sh in new.sheets:
+        sh.tab = RED_TAB if sh.was_red else sh.tab
+    highlight(new, marked, colour.upper(), words, went)    # (its change report lists the cells a unit has left: a
+    #                                                          comparison's Notes only name its red tabs)
     path = _out(out_dir, name, default_name("compare", [old_path, new_path]), WITH_REPORT)
     report = os.path.splitext(path)[0] + " – Change Report.xlsx"
     shade = colour_name(colour) or f"#{colour.upper()[-6:]}"
     progress(0.75, "Writing the chart...")
-    _save(lambda: writer.write(new, path, lambda t: _updates_line(t, shade), (), (), counts,
+    _save(lambda: writer.write(new, path, lambda t: _updates_line(t, shade), [RED_LEGEND] if red else (),
+                               [red_note(red)] if red else (), counts,
                                _front(summary, ""),
                                _marking((), only_changed, (),
                                         colour_key and chart_key(

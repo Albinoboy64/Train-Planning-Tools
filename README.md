@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.37** - Red tabs kept, and tabs put right get their colour back
+* **Compare two berthing charts:** a tab that is red on the newer chart stays red, and the comparison's *Notes* list it.
+* **Berthing chart:** a red tab that is put right has its usual colour again, or its part's on a chart split by date. It had none.
+* **Capacity reports:** the hourly table's title says *Total capacity by hour*, and one service group's description has en dashes (*Bognor Regis – Barnham, Brighton – Hove*).
+
 **5.0.36** - The last of the audit: smaller faults and the choices made on them
 * **After updating:** make the STP macro workbook again (its messages and Bognor's *Plat 1* have changed, and *Find missing activities* no longer lists maintenance moves, or an attach or detach that another unit's diagram has), and read your crew prints again under *Settings > Crew rules*, each with its own trains' XML.
 * **Berthing chart:** in a round of changes, a date split that is new or has moved gets its own tab. Older highlights keep their own words in the colour key, red tabs stay red, and *Notes* lists berths over their capacity with the rules off. A long dated chart prints seven nights to a page.
@@ -156,17 +161,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Reports:** a few lines follow the same names: *turnaround* in the crowding report, change summary, next-day list and TPR check; day-first dates in the associations report and the stats pack's Summary; *+1 train* in place of *+1 trains* in the timetable summary. No figures change.
 * **Command line:** each command's help ends with a whole example, and a mistyped command names the nearest one.
 * **Track map:** a fault that could end the app as the map closed is fixed.
-
-**5.0.33** - Pages that remember, sample files and smaller windows
-* **Berthing chart:** a round of changes on a chart split by date fills each tab from its own dates, and a dated chart can have a round. Boxes keep the size the chart was made with, the *Runs* line stays with location notes off, and a short note in a day column is no longer lost. Make again any split chart that had a round before this version, and any split chart made with notes off before adding a round.
-* **Crew:** a turn that only prepares a train is listed again, marked *prep*. Where there is no signing-on point or walk, *Relief points and walking* says how the crew gets there (*PASS* on a train, a taxi) with its time, or why it is not known; long walks are no longer estimated from the map. Reliefs after midnight are placed on their own day, and two operators' compendiums are kept side by side. Read your crew prints again with their XML, and each operator's compendium, in *Settings > Crew rules*.
-* **Section 4 check:** a row that could not be read makes the result amber only when the timetable has trains through it. **CWNs by period:** 19 and 19A are the same diagram. **CWN comparison:** a removed train after midnight (*00.02+1*) is listed at the end of its sheet, as in the CWN, not at the top.
-* **Kept when you close:** the task, files and dates of Stock Tools, Stats Pack, Timing Tools and Side by side, and what the track map was showing. Files that have gone since are named.
-* **Sample files:** more tasks have them, the comparisons use two different files, and they are never mixed with your own. A task without any says why.
-* **Before a run:** a folder in a file box, dates that are no use, and an output folder that is not there are said on the page, and the folder can be made.
-* **Settings:** a list row that cannot be kept is named, *Save* and Excel no longer overwrite each other, and *Back up now* and *Undo the last restore...* are new. An update can be cancelled or tried again.
-* **Track map:** type a time, find a unit diagram on the network, follow a train without leaving it, and see when trains run on a day with none now.
-* **Window:** it can be made smaller (880 by 530) with nothing cut off, at Extra large text too. **Ctrl+O** opens the last output and **Ctrl+D** shows *Details*.
 
 ## Command line (optional)
 

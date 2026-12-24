@@ -685,7 +685,8 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
         cols = list(zip(*[r[1:] for r in hrows]))
         hrows.append(["Total"] + [sum(c) for c in cols])
     at = group.journey[0] if group.kind == JOURNEY else (window.station if window else "")
-    by_hour = Report("Capacity by Hour", f"Total {what} by hour {'at ' + at if at else 'of departure'}"
+    by_hour = Report("Capacity by Hour", f"Total {what.removeprefix('total ')} by hour "
+                     f"{'at ' + at if at else 'of departure'}"
                      f"{DASH}{group.label}", ["Hour"] + [DAY_NAMES[d] for d in days] + (["All days"] if len(days) > 1
                                                                                        else []),
                      hrows, ["body"] * (len(hrows) - 1) + ["total"] if hrows else [])

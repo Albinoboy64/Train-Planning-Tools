@@ -1283,7 +1283,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'is highlighted, with a change report. Spacing slips ((4 387) 00 45), the old L marker and 12700 / 12 '
              "700 are not differences. The compared chart keeps the newer chart's box sizes. A berth the newer chart "
              'does not have cannot be marked on it: the run and the change report name it, and the report lists its '
-             'changes.'),
+             "changes. A tab that is red on the newer chart stays red, and the comparison's Notes list it."),
         ]),
         ('Berthing locations and the berth list', [
             ('Berthing locations (Settings > Berthing locations, or Berthing locations... in Stock Tools) are the '

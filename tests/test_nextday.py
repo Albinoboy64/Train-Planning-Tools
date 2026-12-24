@@ -1801,6 +1801,53 @@ def test_a_round_keeps_a_tab_red_until_its_unit_is_put_right(plan, split):
     assert "Hove Yard" not in fixed[0]
 
 
+def tab_colour(path, title):
+    got = openpyxl.load_workbook(path)[title].sheet_properties.tabColor
+    return got.rgb[-6:] if got is not None else ""
+
+
+def test_a_comparison_keeps_the_newer_charts_red_tabs(plan):
+    """(5.0.37) Red on the newer chart, so red on the comparison, whose Notes name the tab as a chart's do: a round
+    added to the comparison still sees to it. Red on the older chart alone is not carried over."""
+    good, odd = plan / "good.xml", plan / "odd.xml"
+    good.write_text(split_plan())
+    odd.write_text(split_plan().replace("BI3 05+00", "BI9 05+00").replace("BI5 05+00", "BI9 05+00"))
+    a, b = (engine.generate([str(p)], out_dir=str(plan), name=p.stem).chart for p in (good, odd))
+    assert tab_colour(b, "Hove Yard") == engine.RED_TAB
+    out = engine.compare_charts(a, b, "FF92D050", str(plan), "compared").chart
+    assert tab_colour(out, "Hove Yard") == engine.RED_TAB
+    assert "1 tab in red, with a unit to check: Hove Yard." in notes_of(out)
+    usual = tab_colour(a, "Hove Yard")
+    fixed = engine.add_round(out, [str(odd)], [str(good)], "FF92D050", str(plan), "fixed").chart
+    assert tab_colour(fixed, "Hove Yard") == usual == "00B0F0"         # (its colour in the built-in layout)
+    again = engine.generate([str(good)], b, out_dir=str(plan), name="again").chart
+    assert tab_colour(again, "Hove Yard") == usual
+    back = engine.compare_charts(b, a, "FF92D050", str(plan), "back").chart
+    assert tab_colour(back, "Hove Yard") == usual and "Notes" not in openpyxl.load_workbook(back).sheetnames
+
+
+@pytest.mark.parametrize("calendar", [False, True])
+def test_a_split_tab_that_is_put_right_has_its_parts_colour_again(plan, calendar):
+    """(5.0.37) Its colour is read from the Calendar, or from another tab of the same part."""
+    from rstools.berthing.layout import read_chart
+    from rstools.berthing.mapping import load
+    (plan / "later.xml").write_text(later_plan(arrive="22:45:00"))
+    chart = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True, calendar=calendar).chart
+    wb = openpyxl.load_workbook(chart)
+    ws = next(w for w in wb.worksheets if w.title.startswith("Hove Yard 16.09"))
+    name, was = ws.title, ws.sheet_properties.tabColor.rgb[-6:]
+    ws.sheet_properties.tabColor = "FF" + engine.RED_TAB
+    if not calendar:
+        twin, base = wb.copy_worksheet(ws), wb.copy_worksheet(wb["Hove Yard"])
+        base.title, twin.title = "Brighton2", name.replace("Hove Yard", "Brighton2")
+        twin.sheet_properties.tabColor = "FF" + was
+    notes = wb["Notes"] if "Notes" in wb.sheetnames else wb.create_sheet("Notes")
+    notes.cell(notes.max_row + 2, 1).value = engine.red_note([name])
+    wb.save(plan / "red.xlsx")
+    back = {sh.name: sh for sh in read_chart(str(plan / "red.xlsx"), load()).sheets}
+    assert back[name].was_red and back[name].tab == was != engine.RED_TAB
+
+
 def test_a_round_keeps_a_tab_red_for_a_broken_rule(plan):
     """Five units on one siding: over its capacity. The rules are checked only when a chart is made, so the tab
     stays red while a cell still has the rule's colour."""

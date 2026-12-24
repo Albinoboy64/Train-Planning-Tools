@@ -6,6 +6,17 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.33** - Pages that remember, sample files and smaller windows
+* **Berthing chart:** a round of changes on a chart split by date fills each tab from its own dates, and a dated chart can have a round. Boxes keep the size the chart was made with, the *Runs* line stays with location notes off, and a short note in a day column is no longer lost. Make again any split chart that had a round before this version, and any split chart made with notes off before adding a round.
+* **Crew:** a turn that only prepares a train is listed again, marked *prep*. Where there is no signing-on point or walk, *Relief points and walking* says how the crew gets there (*PASS* on a train, a taxi) with its time, or why it is not known; long walks are no longer estimated from the map. Reliefs after midnight are placed on their own day, and two operators' compendiums are kept side by side. Read your crew prints again with their XML, and each operator's compendium, in *Settings > Crew rules*.
+* **Section 4 check:** a row that could not be read makes the result amber only when the timetable has trains through it. **CWNs by period:** 19 and 19A are the same diagram. **CWN comparison:** a removed train after midnight (*00.02+1*) is listed at the end of its sheet, as in the CWN, not at the top.
+* **Kept when you close:** the task, files and dates of Stock Tools, Stats Pack, Timing Tools and Side by side, and what the track map was showing. Files that have gone since are named.
+* **Sample files:** more tasks have them, the comparisons use two different files, and they are never mixed with your own. A task without any says why.
+* **Before a run:** a folder in a file box, dates that are no use, and an output folder that is not there are said on the page, and the folder can be made.
+* **Settings:** a list row that cannot be kept is named, *Save* and Excel no longer overwrite each other, and *Back up now* and *Undo the last restore...* are new. An update can be cancelled or tried again.
+* **Track map:** type a time, find a unit diagram on the network, follow a train without leaving it, and see when trains run on a day with none now.
+* **Window:** it can be made smaller (880 by 530) with nothing cut off, at Extra large text too. **Ctrl+O** opens the last output and **Ctrl+D** shows *Details*.
+
 **5.0.32** - Notes, reliefs and possession windows no longer lost
 * **Section 4 check:** times and possessions the PDFs strike through are no longer checked as if in force, and windows passed over without a word (*until* or a dash for *to*, a missing *to*) are read. 26 of the 30 windows that could not be read now are; five rows are left on *Not Checked*, four of them with no days in the PDF. Add your own rule sets again to have this.
 * **Berthing chart:** a round of changes keeps every box's height, the notes you edited for a location on its date split tabs, the hover notes of smaller boxes, and the cells earlier rounds' units left. Berths made for units with no place of their own no longer pile up under the last one.

@@ -143,6 +143,8 @@ def test_capacity_report_adds_loads_and_a_busiest_trains_tab(monkeypatch):
         wb = openpyxl.load_workbook(paths[0])
         assert wb.sheetnames == ["Capacity Summary", "Capacity by Hour", "Capacity by Train", "Busiest Trains",
                                  "Notes"]
+        said = [str(c.value) for r in wb["Capacity by Hour"].iter_rows() for c in r if c.value]
+        assert any(t.startswith("Total capacity by hour") for t in said)        # (5.0.37: not 'Total total')
         rows = [[c.value for c in r] for r in wb["Busiest Trains"].iter_rows()]
         head = next(r for r in rows if r and r[0] == "Day")
         got = dict(zip(head, rows[rows.index(head) + 1]))

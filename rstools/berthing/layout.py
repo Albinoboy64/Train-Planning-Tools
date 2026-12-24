@@ -441,6 +441,9 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
         out.split_noted = any(SPLIT_NOTE.match(v) for v in said)
         out.calendar = next((_calendar_colours(ws) for ws in wb.worksheets
                              if _text(ws.cell(1, 1).value) == CALENDAR), {})
+        for sh in out.sheets:
+            if sh.was_red and isinstance(sh, GridSheet):
+                sh.tab = _part_colour(out, sh)
         _find_dates(out, said, name)
         _own_boxes(out, wb.properties.creator == APP_NAME)
     finally:
@@ -491,6 +494,19 @@ def _key_words(ws) -> Dict[str, str]:
             shades.setdefault(shade_fill(_rgb(cell.font.color)), words)
         r += 1
     return {**shades, **out}
+
+
+def _part_colour(layout: Layout, sheet: GridSheet) -> str:
+    """The colour a date split's own tab had before it was red (5.0.37): its part's on the Calendar tab, else that of
+    another tab of the part ('' for a tab that is not a split's own, or when nothing says)."""
+    if not sheet.base or sheet.runs is None:
+        return ""
+    own = sheet.runs.own
+    if own.label() in layout.calendar:
+        return layout.calendar[own.label()]
+    base_tab = {sh.name: sh.tab for sh in layout.sheets}
+    return next((sh.tab for sh in layout.sheets if isinstance(sh, GridSheet) and sh.base and sh.runs is not None
+                 and sh.runs.own.dates() == own.dates() and sh.tab and sh.tab != base_tab.get(sh.base)), "")
 
 
 def _calendar_colours(ws) -> Dict[str, str]:
