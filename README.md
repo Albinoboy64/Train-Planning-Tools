@@ -133,7 +133,7 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **CIF files:** an STP train replaces the LTP one with the same dates and days whichever comes first in the file. It was dropped when it came second.
 * **Track map:** other operators' trains from Network Rail's timetable stay on the map after midnight (on today's map). They left it at 00:00.
 * **Network view:** Stewarts Lane Berthing Sidings, and other sidings Network Rail's list of timing points leaves out, are drawn where its track model has them, not at a guessed place.
-* **Berthing chart:** a missing activity or broken rule is marked on a departure no unit is linked into too, and listed in the *Notes*, as the STP macro does.
+* **Berthing chart:** a missing activity or broken rule on a departure no unit is linked into is listed in the *Notes* too, as the STP macro does, and marked where the chart has its berth.
 * **Crew prints:** a line that prepares or mobilises a train someone else brings in is listed as preparation. Read the prints again to see them.
 * **Shared signalling:** the weekly job that learns it starts at its times, however late GitHub begins it.
 
