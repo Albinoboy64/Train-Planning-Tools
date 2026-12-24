@@ -109,3 +109,70 @@ def test_a_closed_window_is_let_go(monkeypatch):
                                              "thumb_wanted": True, "tray": False})
     assert winshell.handle_message(0x0082, 0, 0, lambda e: None) is None
     assert not any(k in winshell._state for k in ("hwnd", "created", "thumb_added", "thumb_wanted", "tray"))
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows shortcuts")
+def test_a_desktop_shortcut_is_added_once_and_never_over_something_else(tmp_path, monkeypatch, real_desktop):
+    """Settings > General > Add a desktop shortcut, with real shortcut files, in the test's own desktop folder: the
+    owner's desktop is looked at before and after, and nothing on it has changed."""
+    from rstools import shortcut, updater
+    real = real_desktop
+    before = sorted(os.listdir(real)) if real else []
+    assert shortcut.desktop_dir() != real
+    exe = tmp_path / "Café app" / "TrainPlanningTools.exe"
+    other = tmp_path / "Old copy" / "TrainPlanningTools.exe"
+    for f in (exe, other, tmp_path / "Word.exe"):
+        f.parent.mkdir(exist_ok=True)
+        f.write_bytes(b"MZ")
+    assert shortcut.add() == (False, shortcut.NO_APP)                        # (run from its source code)
+    monkeypatch.setattr(updater, "running_exe", lambda: str(exe))
+    link = os.path.join(shortcut.desktop_dir(), "Train Planning Tools.lnk")
+    assert shortcut.add() == (True, "The shortcut is on your desktop.")
+    assert os.path.samefile(shortcut.target(link), exe)
+    assert shortcut.add() == (True, "The shortcut is already on your desktop.")
+    os.remove(link)
+    shortcut._write(link, str(other))
+    assert shortcut.add() == (True, shortcut.MOVED) and os.path.samefile(shortcut.target(link), exe)
+    os.remove(link)
+    shortcut._write(link, str(tmp_path / "Word.exe"))
+    done, said = shortcut.add()
+    assert not done and "left as it is" in said and shortcut.target(link).endswith("Word.exe")
+    os.remove(link)
+    assert os.listdir(shortcut.desktop_dir()) == []
+    assert (sorted(os.listdir(real)) if real else []) == before
+
+
+def test_a_desktop_shortcut_on_a_moved_desktop_a_network_drive_or_that_fails(tmp_path, monkeypatch):
+    from rstools import errorlog, shortcut, updater
+    made, noted = [], []
+    exe = tmp_path / "TrainPlanningTools.exe"
+    exe.write_bytes(b"MZ")
+    monkeypatch.setattr(updater, "running_exe", lambda: str(exe))
+
+    def write(link, target):
+        made.append(link)
+        open(link, "w").close()
+    monkeypatch.setattr(shortcut, "_write", write)
+    onedrive = tmp_path / "OneDrive - Work" / "Desktop"
+    onedrive.mkdir(parents=True)
+    monkeypatch.setattr(shortcut, "desktop_dir", lambda: str(onedrive))      # (where Windows says it is now)
+    assert shortcut.add()[0] and made == [str(onedrive / "Train Planning Tools.lnk")]
+    os.remove(made[0])
+    monkeypatch.setattr("rstools.fsutil.is_network_path", lambda path: True)
+    assert shortcut.add() == (True, shortcut.DONE + shortcut.ON_NETWORK)
+    os.remove(made[0])
+
+    def refused(link, target):
+        raise OSError("IPersistFile.Save")
+    monkeypatch.setattr(shortcut, "_write", refused)
+    monkeypatch.setattr(errorlog, "write", noted.append)
+    done, said = shortcut.add()
+    assert not done and said.startswith("The shortcut could not be added") and "Send to > Desktop" in said
+    assert len(noted) == 1 and os.listdir(onedrive) == []
+    monkeypatch.setattr(shortcut, "desktop_dir", lambda: "")
+    assert shortcut.add() == (False, shortcut.NO_DESKTOP)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows' own desktop folder")
+def test_the_desktop_folder_is_the_one_windows_names(real_desktop):
+    assert os.path.isdir(real_desktop)                                       # (looked up only)

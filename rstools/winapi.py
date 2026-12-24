@@ -40,7 +40,8 @@ def _user32(W: Any, ptr: Any, c: Any) -> Dict[str, tuple]:
 def _ole32(W: Any, ptr: Any, c: Any) -> Dict[str, tuple]:
     return {
         "CoInitializeEx": (c.c_long, ptr, W.DWORD), "CLSIDFromString": (c.c_long, W.LPCWSTR, ptr),
-        "CoCreateInstance": (c.c_long, ptr, ptr, W.DWORD, ptr, ptr), "CoTaskMemFree": (None, ptr)}
+        "CoCreateInstance": (c.c_long, ptr, ptr, W.DWORD, ptr, ptr), "CoTaskMemFree": (None, ptr),
+        "CoUninitialize": (None,)}
 
 
 def _shell32(W: Any, ptr: Any, c: Any) -> Dict[str, tuple]:

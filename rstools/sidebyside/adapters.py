@@ -19,10 +19,10 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                      ("cwn_round", "Add a new round to an earlier CWN comparison"),
                      ("date_check", "Check the date splits"),
                      ("sp_merges", "Check unit diagrams and trains for possible merges"),
-                     ("places", "List the trains at chosen locations"),
                      ("berth_next", "Create next-day diagram numbers from an Attune XML"),
+                     ("berth_round", "Add a round of changes to a berthing chart"),
                      ("berthing", "Compare two berthing charts"),
-                     ("berth_round", "Add a round of changes to a berthing chart")]),
+                     ("places", "List the trains at chosen locations")]),
     ("Stats Pack", [("sp_plans", "Compare the stats packs of two plans"),
                     ("sp_packs", "Compare two stats pack files you already have"),
                     ("units", "Compare the unit reports of two plans"),
@@ -396,7 +396,8 @@ def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, 
             items.append(SideItem(f"{x.inbound.key}|{x.outbound.key}|{x.loc}", ", ".join(x.units),
                                   f"{name(x.loc)}: {x.inbound.headcode} {RB.clock(x.arr)} to {x.outbound.headcode} "
                                   f"{RB.clock(x.dep)}", state_of(x.fail_share),
-                                  f"Too late {row[11]:g}%", [], [figures(RP.CREW_HEAD, row, 7)], len(items)))
+                                  f"Too late {row[RP.CREW_HEAD.index('Too late (%)')]:g}%", [],
+                                  [figures(RP.CREW_HEAD, row, 7)], len(items)))
     elif check == "turnarounds":
         for x in RB.ranked_links(rep.links):
             row = RP.link_row(x, name)

@@ -15,7 +15,7 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_short_weeks", "berth_split_files",
               "berth_mark_rules", "berth_cell_notes", "berth_only_changed", "berth_colour_key", "split_staggers",
               "split_operators",
-              "split_tabs", "berth_calendar", "next_operators", "cwn_tools", "merge_days", "places",
+              "split_tabs", "split_put_away", "berth_calendar", "next_operators", "cwn_tools", "merge_days", "places",
               "berth_rule_files", "berth_period", "berth_period_sheets", "berth_dates",
               "use_others",
               "berth_operator", "berth_leave_out",
@@ -139,23 +139,23 @@ MERGE_DAYS_TIP = ("Which weekdays may be put together: next to each other only, 
 LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1, "berth_dated": 1}
 
 # every task of the Stock Tools tab, grouped, each group in the order the work goes: (mode, wording)
-STOCK_GROUPS = [            # (18 Dec 2026: the first group of ten split in three; date splits beside the CWNs)
+STOCK_GROUPS = [            # (24 Dec 2026, the owner: the checks and the STP macro in groups of their own)
     ("Compare", [("compare", "Compare two CWNs or platform workings"),
                  ("batch", "Compare two folders of CWNs or workings (batch)"),
                  ("cumulative", "Add a new round to an earlier CWN comparison")]),
-    ("Platform workings", [(mode, BERTH_MODES[mode][0]) for mode in ("work_berth", "work_check", "add_others",
-                                                                       "stp_macro")]),
+    ("Checks", [(mode, BERTH_MODES[mode][0]) for mode in ("work_check", "date_check", "merges")]),
+    ("Platform workings", [(mode, BERTH_MODES[mode][0]) for mode in ("work_berth", "add_others")]),
     ("Make and arrange CWNs", [("cwn_build", BERTH_MODES["cwn_build"][0]),
                                ("cwn_split", BERTH_MODES["cwn_split"][0]),
-                               ("date_check", BERTH_MODES["date_check"][0]),
-                               ("merges", BERTH_MODES["merges"][0]),
                                ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
                                ("reorder", "Put each train's day variants in order (one CWN)")]),
     ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_dated", "berth_next",
                                                                      "berth_blank", "berth_round",
                                                                      "berth_compare")]),
-    ("Station working books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)"),
-                       ("places", BERTH_MODES["places"][0])]),
+    ("Station books and train lists", [
+        ("station", "Create a station working book from an Attune XML (TRACS-RS layout)"),
+        ("places", BERTH_MODES["places"][0])]),
+    ("STP macro", [("stp_macro", BERTH_MODES["stp_macro"][0])]),
 ]
 CATEGORY_GROUPS = [["CANCELLED", "NEW"],                                  # whole trains
                    ["DAYS", "LOCATION", "PLATFORM", "TIME"],             # timing and route

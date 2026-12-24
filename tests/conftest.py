@@ -14,7 +14,7 @@ import urllib.request
 
 import pytest
 
-from rstools import fsutil
+from rstools import fsutil, shortcut
 
 # fixtures several test files use (the main window, the track map's world and page, Stock Tools' tab, the next-day
 # plan), asked for by name
@@ -36,6 +36,16 @@ os.environ.setdefault("QSG_RHI_PREFER_SOFTWARE_RENDERER", "1")
 os.environ.setdefault("QSG_RENDER_LOOP", "basic")
 
 _REAL_DOWNLOADS_DIR = fsutil.downloads_dir
+
+
+_REAL_DESKTOP = shortcut.desktop_dir()
+
+
+@pytest.fixture
+def real_desktop():
+    """The PC's real desktop folder, to look at only: every test's own `shortcut.desktop_dir` is a temporary folder.
+    (Asked for above, as Windows works it out from %USERPROFILE%, which each test has of its own.)"""
+    return _REAL_DESKTOP
 
 
 @pytest.fixture
@@ -208,7 +218,7 @@ def _local_only(sock, address):
 @pytest.fixture(autouse=True)
 def _private_folders(tmp_path_factory, monkeypatch):
     base = tmp_path_factory.mktemp("user")
-    for name in ("appdata", "home", "Downloads", "tmp"):
+    for name in ("appdata", "home", "Downloads", "Desktop", "tmp"):
         (base / name).mkdir()
     folder = str(base / "appdata")
     for k in ("LOCALAPPDATA", "APPDATA"):
@@ -217,6 +227,7 @@ def _private_folders(tmp_path_factory, monkeypatch):
     for k in ("HOME", "USERPROFILE"):
         monkeypatch.setenv(k, str(base / "home"))
     monkeypatch.setattr(fsutil, "downloads_dir", lambda: str(base / "Downloads"))
+    monkeypatch.setattr(shortcut, "desktop_dir", lambda: str(base / "Desktop"))   # (never the real desktop)
     monkeypatch.setattr(tempfile, "tempdir", str(base / "tmp"))      # nothing is left in the system's temp folder
     monkeypatch.setattr(urllib.request, "urlopen", _blocked)
     import http.client

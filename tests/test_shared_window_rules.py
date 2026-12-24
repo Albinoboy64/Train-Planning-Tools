@@ -788,3 +788,94 @@ def test_result_bar_words_day_picks_and_the_merge_counts():
                                                              "or merged; 8 variants were merged")
     assert stock_jobs.reorder_text(0, 0, 0, True) == ("Every train's day variants are already in order and none can "
                                                       "be merged, so no copy was saved.")
+
+
+def _paste(text, rows=(), row=None, column=0, names=("TIPLOC", "Depot name", "Operator")):
+    from rstools import table_rows
+    return table_rows.paste(names, [dict(zip(names, r)) for r in rows], text, row, column)
+
+
+def _cells(done):
+    return [tuple(r.values()) for r in done.rows]
+
+
+def test_rows_copied_in_excel_are_read_as_excel_copies_them():
+    from rstools.table_rows import copied_cells
+    assert copied_cells("A\tB\r\nC\tD\r\n") == [["A", "B"], ["C", "D"]]
+    assert copied_cells('"one\ntwo ""x"" y"\tB\r\n') == [['one two "x" y', "B"]]        # (a line break in a cell)
+    assert copied_cells('"Shed"\t5" pipe\t"open\r\n') == [['"Shed"', '5" pipe', '"open']]      # (plain quotes stay)
+    assert copied_cells("\r\nA\t\t\r\n\t\r\n") == [["A", "", ""]] and copied_cells("") == []
+
+
+def test_pasted_rows_go_below_the_row_selected_and_write_over_nothing():
+    rows = [("A", "Alpha", "TL"), ("B", "Beta", "SN")]
+    done = _paste("C\tGamma\tTL\r\nD\tDelta\r\n", rows, row=0)
+    assert _cells(done) == [rows[0], ("C", "Gamma", "TL"), ("D", "Delta", ""), rows[1]]
+    assert (done.first, done.count, done.said) == (1, 2, "2 rows pasted. Save to keep them.")
+    assert _cells(_paste("C\tGamma", rows)) == [*rows, ("C", "Gamma", "")]                  # (none selected: the end)
+    assert _paste("C\tGamma", rows).said == "1 row pasted. Save to keep it."
+    blank = [rows[0], ("", "", ""), ("", "", ""), rows[1]]                                  # (blank rows are filled)
+    assert _cells(_paste("C\tx\nD\ty\nE\tz", blank, row=1)) == [rows[0], ("C", "x", ""), ("D", "y", ""),
+                                                                 ("E", "z", ""), rows[1]]
+    assert _cells(_paste("Gamma\tTL", rows, row=1, column=1))[2] == ("", "Gamma", "TL")
+    one = _paste("Omega\r\n", rows, row=1, column=1)                                        # (one cell alone)
+    assert _cells(one) == [rows[0], ("B", "Omega", "SN")] and one.said == "1 cell pasted. Save to keep it."
+
+
+def test_pasted_headings_put_each_column_in_its_place():
+    done = _paste("operator\tTIPLOC\r\nTL\tC\r\nSN\tD\r\n", [("A", "Alpha", "TL")], column=2)
+    assert _cells(done)[1:] == [("C", "", "TL"), ("D", "", "SN")] and done.count == 2
+    assert _cells(_paste("TIPLOC\t\tDepot Name\nC\t\tGamma")) == [("C", "Gamma", "")]        # (an empty column)
+
+
+@pytest.mark.parametrize("text, column, said", [
+    ("", 0, "There is nothing to paste. Copy the rows in Excel first."),
+    ("A\tB\tC\tD", 0, "The rows copied have 4 columns, and the list has 3 from TIPLOC, the column selected. Copy only "
+                      "the columns the list has."),
+    ("A\tB\tC", 1, "The rows copied have 3 columns, and the list has 2 from Depot name, the column selected. Select a "
+                   "cell in the column the first one belongs in, or copy the headings too"),
+    ("TIPLOC\tDepot name\tSize\nA\tB\t4", 0, "This list has no column called Size. Copy the rows without that column."),
+    ("TIPLOC\tDepot name\nA\tB\t4", 0, "Column 3 of the rows copied has no heading."),
+    ("TIPLOC\tTiploc\nA\tB", 0, "The rows copied have two columns called Tiploc."),
+    ("TIPLOC\tDepot name", 0, "Only the headings were copied."),
+    ("A\tB\n" * 101, 0, "101 rows were copied, more than the 100 that can be pasted at once"),
+    ("A" * 2000, 0, "What was copied is larger than")])
+def test_a_paste_that_does_not_fit_is_refused_with_nothing_put_in(monkeypatch, text, column, said):
+    from rstools import limits, table_rows
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "PASTE_MAX_ROWS": 100, "SETTINGS_CSV_MAX_BYTES": 1000})
+    rows = [dict(TIPLOC="A", Operator="TL")]
+    with pytest.raises(table_rows.PasteError) as refused:
+        table_rows.paste(("TIPLOC", "Depot name", "Operator"), rows, text, 0, column)
+    assert str(refused.value).startswith(said) and rows == [dict(TIPLOC="A", Operator="TL")]
+
+
+def test_stock_tools_groups_and_side_by_sides_order():
+    """The owner's groups (5.0.36); Side by side lists Stock Tools' tasks in the same order."""
+    from cwn_compare.stock_specs import STOCK_GROUPS
+    from rstools.sidebyside.adapters import MODE_GROUPS
+    assert [(g, [m for m, _t in tasks]) for g, tasks in STOCK_GROUPS] == [
+        ("Compare", ["compare", "batch", "cumulative"]),
+        ("Checks", ["work_check", "date_check", "merges"]),
+        ("Platform workings", ["work_berth", "add_others"]),
+        ("Make and arrange CWNs", ["cwn_build", "cwn_split", "cwn_periods", "reorder"]),
+        ("Berthing charts", ["berth_make", "berth_dated", "berth_next", "berth_blank", "berth_round",
+                             "berth_compare"]),
+        ("Station books and train lists", ["station", "places"]),
+        ("STP macro", ["stp_macro"])]
+    names = [t for _g, tasks in STOCK_GROUPS for _m, t in tasks]
+    side = [names.index(t) for _m, t in dict(MODE_GROUPS)["Stock Tools"]]
+    assert side == sorted(side)
+
+
+def test_the_guide_names_stock_tools_groups_as_the_task_list_does():
+    from cwn_compare.stock_specs import STOCK_GROUPS
+    from rstools import guide
+    text = " ".join(str(p) for chapter in guide.GUIDE for p in _all_words(chapter))
+    assert f"Its groups ({', '.join(g for g, _t in STOCK_GROUPS)})" in text
+    assert "under Station working books" not in text and "under Make and arrange CWNs" not in text
+
+
+def _all_words(part):
+    if isinstance(part, str):
+        return [part]
+    return [w for p in part for w in _all_words(p)] if isinstance(part, (list, tuple)) else []

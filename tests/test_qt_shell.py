@@ -1839,3 +1839,139 @@ def test_settings_says_in_amber_that_saved_berthing_locations_cannot_be_read(qtb
     assert page.save()                                              # (saved again: read as any other set)
     assert page.info.property("role") == "note" and page.info.text().startswith("Your SNGX locations")
     win.close()
+
+
+def test_general_adds_a_desktop_shortcut_and_says_so(window, qtbot, monkeypatch, tmp_path):
+    from rstools import shortcut, updater
+    from tpt_qt import settings_window
+    win = settings_window.open_settings(window, "General")
+    page = win.pages["General"]
+    button = page.shortcut_button
+    assert button.text() == "Add a desktop shortcut" and not button.isEnabled()        # (run from its source code)
+    assert button.toolTip() == shortcut.NO_APP and page.shortcut_note.isHidden()
+    win.close()
+    monkeypatch.setattr(updater, "running_exe", lambda: str(tmp_path / "TrainPlanningTools.exe"))
+    page = settings_window.GeneralPage(window)
+    qtbot.addWidget(page)
+    said = [(True, shortcut.DONE), (False, shortcut.FAILED)]
+    monkeypatch.setattr(shortcut, "add", lambda: said.pop(0))
+    for role, words in (("note", "The shortcut is on your desktop."), ("warn", shortcut.FAILED)):
+        page.shortcut_button.click()
+        qtbot.waitUntil(lambda words=words: page.shortcut_note.text() == words)
+        assert page.shortcut_note.property("role") == role and page.shortcut_button.isEnabled()
+
+
+def _copied(text):
+    from PySide6.QtGui import QGuiApplication
+    QGuiApplication.clipboard().setText(text)
+
+
+def _table_key(page, keys):
+    """The table's own key pressed. (Not through qtbot.keyClick: the window may not be the active one, and Ctrl stays
+    down for the tests after it.) It works while the table has the focus, not a cell being edited."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QShortcut
+    key, = [sc for sc in page.table.findChildren(QShortcut) if sc.key().toString() == keys]
+    assert key.context() == Qt.ShortcutContext.WidgetShortcut
+    key.activated.emit()
+
+
+@pytest.mark.parametrize("name", ["Fleet data", "Depots", "Stabling locations", "Corridors", "Track map names",
+                                  "Berthing locations"])
+def test_rows_copied_in_excel_are_pasted_into_every_settings_list(window, qtbot, name):
+    """Ctrl+V: new rows below the one selected, selected and in view; Ctrl+Z takes them out; one more change and
+    the paste can no longer be undone."""
+    from tpt_qt import settings_window
+    win = settings_window.open_settings(window, name)
+    page = win.pages[name]
+    before, names = page.rows(blank=True), page.headings()
+    _copied(f"{names[1]}\t{names[0]}\r\nBeta\tZZONE\r\nBeta\tZZTWO\r\n")
+    page.table.setFocus()
+    page.search.setText(before[1][names[0]])                                       # (a search never hides them)
+    page.table.selectRow(next(r for r in range(page.table.model().rowCount()) if not page.table.isRowHidden(r)))
+    where = page.place()[0]
+    _table_key(page, "Ctrl+V")
+    after = page.rows(blank=True)
+    assert after[:where + 1] + after[where + 3:] == before and page.search.text() == ""
+    assert [(r[names[0]], r[names[1]]) for r in after[where + 1:where + 3]] == [("ZZONE", "Beta"), ("ZZTWO", "Beta")]
+    assert page.status.text() == "2 rows pasted. Save to keep them." and page.dirty
+    assert len(page.table.selectionModel().selectedRows()) == 2 and page.place()[0] == where + 1
+    assert not page.paste.undo_button.isHidden()
+    lines = [a.text() for a in page.paste.build_menu().actions()]
+    assert "Paste rows" in lines and lines[-1] == "Undo paste"
+    _table_key(page, "Ctrl+Z")
+    assert page.rows(blank=True) == before and not page.dirty and page.paste.undo_button.isHidden()
+    page.paste.paste()
+    page.add_row()                                                                 # (something else changed)
+    assert page.paste.undo_button.isHidden() and "Undo paste" not in [
+        a.text() for a in page.paste.build_menu().actions()]
+    now = page.rows(blank=True)
+    page.paste.undo()
+    assert page.rows(blank=True) == now
+    page.dirty = False
+    win.close()
+
+
+def test_a_paste_that_does_not_fit_changes_nothing_and_a_cell_being_edited_takes_plain_text(window, qtbot,
+                                                                                            monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QLineEdit, QMessageBox
+    from tpt_qt import settings_window
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, text, *a: said.append(text))
+    win = settings_window.open_settings(window, "Depots")
+    page = win.pages["Depots"]
+    before = page.rows(blank=True)
+    _copied("A\tB\tC\tD\r\n")
+    page.paste.paste()
+    assert said == ["Nothing was pasted. The rows copied have 4 columns, and the list has 3 from TIPLOC, the column "
+                    "selected. Copy only the columns the list has."]
+    assert page.rows(blank=True) == before and not page.dirty and page.paste.undo_button.isHidden()
+    page.table.edit(page.proxy.index(0, 1))
+    box = page.table.findChild(QLineEdit)
+    qtbot.waitUntil(box.isVisible)
+    _copied("One\tTwo\r\n")
+    qtbot.keyClick(box, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+    assert page.model.rowCount() == len(before) and len(said) == 1                  # (no rows added)
+    qtbot.keyClick(box, Qt.Key.Key_Escape)
+    page.dirty = False
+    win.close()
+
+
+def test_pasted_rows_are_checked_and_kept_by_save(window, qtbot, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from tpt_qt import settings_window
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, text, *a: said.append(text))
+    win = settings_window.open_settings(window, "Depots")
+    page = win.pages["Depots"]
+    twice = page.rows()[0]["TIPLOC"]
+    _copied(f"ZZONE\tOne\tTL\r\n{twice}\tTwo\tTL\r\n")
+    page.paste.paste()
+    assert not page.save() and twice in said[0] and page.dirty
+    page.paste.undo()
+    _copied("ZZONE\tOne\tTL\r\n")
+    page.paste.paste()
+    assert page.save() and page.paste.undo_button.isHidden()
+    assert page._read(page.path)[-1] == {"TIPLOC": "ZZONE", "Depot": "One", "Operator": "TL"}
+    win.close()
+
+
+def test_settings_fits_880_px_at_the_largest_text_with_every_button_in_view(window, qtbot):
+    """General's backup buttons ran 14 px past the edge, and a list page's row buttons with Paste rows among them
+    would have made the window wider: they go onto a second line."""
+    from PySide6.QtWidgets import QPushButton
+    from tpt_qt import settings_window
+    window.set_text_size("xlarge")
+    win = settings_window.open_settings(window, "General")
+    for name in ("General", "Fleet data", "Berthing locations"):
+        settings_window.open_settings(window, name)
+        page = win.pages[name]
+        for _ in range(3):
+            win.resize(880, 530)
+            qtbot.wait(100)            # (fixed wait: the pages take the larger text in steps, none with a signal)
+        assert win.width() == 880, name
+        assert [b.text() for b in page.findChildren(QPushButton)
+                if b.isVisible() and b.mapTo(win, b.rect().topRight()).x() > win.width()] == [], name
+    window.set_text_size("normal")
+    win.close()

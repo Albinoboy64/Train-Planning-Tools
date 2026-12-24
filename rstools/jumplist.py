@@ -15,8 +15,6 @@ _IID_LIST = "{6332debf-87b5-4670-90c0-5e57b408a49e}"
 _CLSID_COLLECTION = "{2d3468c1-36a7-43b6-ac24-d3f02fd9607a}"
 _IID_COLLECTION = "{5632b1a4-e38a-400a-928a-d4cd63230295}"
 _IID_ARRAY = "{92ca9dcd-5622-4bba-a805-5e9f541bd8c9}"
-_CLSID_LINK = "{00021401-0000-0000-C000-000000000046}"
-_IID_LINK = "{000214F9-0000-0000-C000-000000000046}"
 _IID_STORE = "{886d8eeb-8cf2-4446-8d02-cdba1dbdcf99}"
 _PKEY_TITLE = ("{F29F85E0-4FF9-1068-AB91-08002B27B3D9}", 2)
 CATEGORY = "Recent outputs"
@@ -38,11 +36,8 @@ def _update(paths, app_id) -> bool:
     from ctypes import wintypes as W
 
     from rstools import winapi
-    ole32 = winapi.dll("ole32")
-    ole32.CoInitializeEx(None, 0x2)
-
-    class GUID(ctypes.Structure):
-        _fields_ = [("a", W.DWORD), ("b", W.WORD), ("c", W.WORD), ("d", ctypes.c_ubyte * 8)]
+    from rstools.wincom import CLSID_LINK, GUID, IID_LINK, create, guid, method, query, release
+    winapi.dll("ole32").CoInitializeEx(None, 0x2)
 
     class PROPERTYKEY(ctypes.Structure):
         _fields_ = [("fmtid", GUID), ("pid", W.DWORD)]
@@ -50,34 +45,6 @@ def _update(paths, app_id) -> bool:
     class PROPVARIANT(ctypes.Structure):
         _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort),
                     ("r3", ctypes.c_ushort), ("value", ctypes.c_void_p), ("pad", ctypes.c_void_p)]
-
-    def guid(text):
-        out = GUID()
-        ole32.CLSIDFromString(text, ctypes.byref(out))
-        return out
-
-    def create(clsid, iid):
-        ptr = ctypes.c_void_p()
-        if ole32.CoCreateInstance(ctypes.byref(guid(clsid)), None, 1, ctypes.byref(guid(iid)), ctypes.byref(ptr)):
-            raise OSError("CoCreateInstance")
-        return ptr
-
-    def method(obj, index, *argtypes):
-        table = ctypes.cast(ctypes.cast(obj, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
-        return ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *argtypes)(table[index])
-
-    def release(obj):
-        if obj and obj.value:
-            ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(
-                ctypes.cast(ctypes.cast(obj, ctypes.POINTER(ctypes.c_void_p))[0],
-                            ctypes.POINTER(ctypes.c_void_p))[2])(obj)
-
-    def query(obj, iid):
-        out = ctypes.c_void_p()
-        if method(obj, 0, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(obj, ctypes.byref(guid(iid)),
-                                                                           ctypes.byref(out)):
-            raise OSError("QueryInterface")
-        return out
 
     dest = create(_CLSID_LIST, _IID_LIST)
     made = []
@@ -98,7 +65,7 @@ def _update(paths, app_id) -> bool:
         for i in range(count.value):
             item = ctypes.c_void_p()
             if method(removed, 4, W.UINT, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(
-                    removed, i, ctypes.byref(guid(_IID_LINK)), ctypes.byref(item)) == 0:  # GetAt as IShellLinkW
+                    removed, i, ctypes.byref(guid(IID_LINK)), ctypes.byref(item)) == 0:  # GetAt as IShellLinkW
                 buf = ctypes.create_unicode_buffer(1024)
                 method(item, 3, W.LPWSTR, ctypes.c_int, ctypes.c_void_p, W.DWORD)(item, buf, 1024, None, 0)
                 gone.add(os.path.normcase(buf.value))
@@ -110,7 +77,7 @@ def _update(paths, app_id) -> bool:
         for path in paths[:max(int(slots.value), 1)]:
             if os.path.normcase(path) in gone:
                 continue
-            link = create(_CLSID_LINK, _IID_LINK)
+            link = create(CLSID_LINK, IID_LINK)
             made.append(link)
             method(link, 20, W.LPCWSTR)(link, path)                                    # SetPath
             method(link, 7, W.LPCWSTR)(link, path)                                     # SetDescription (the tip)

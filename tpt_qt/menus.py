@@ -150,6 +150,7 @@ PAGE_SHORTCUTS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
                    ("Up, Down, Ctrl+Left, Ctrl+Right", "Move the map"), ("Ctrl+F", "Find a train or location"),
                    ("N", "Show or hide the network"), ("F9", "Show or hide the side panel"), ("F11", "Full screen"),
                    ("Esc", "Leave full screen, or stop picking a track"))),
+    ("Settings lists", (("Ctrl+V", "Add rows copied in Excel"), ("Ctrl+Z", "Undo the paste"))),
 )
 
 

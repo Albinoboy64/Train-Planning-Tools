@@ -32,6 +32,7 @@ DEFAULTS: Dict[str, int] = {
     "META_MAX_BYTES": 256 * MB,         # the comparison data hidden in an output, unpacked (real ones are a few MB)
     "SETTINGS_MAX_BYTES": 64 * MB,      # the app's settings.json (real ones are well under 1 MB)
     "SETTINGS_CSV_MAX_BYTES": 16 * MB,  # a fleet, depot or units CSV kept in the data folder (real ones are a few KB)
+    "PASTE_MAX_ROWS": 5000,             # rows pasted into a Settings list at once (the longest built-in list has 136)
     "PROGRESS_MAX_BYTES": 64 * MB,      # a saved Side by side progress file (real ones are well under 1 MB)
     "BERTH_NOTES_MAX_BYTES": 16 * MB,   # the berthing chart notes edited in the app (real ones are a few KB)
     "BERTH_NOTE_CHARS": 1000,           # one berthing chart note (the longest in a real chart is ~200 characters)
@@ -141,6 +142,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "ZIP_RATIO_FROM": "Smallest size checked for growth", "META_MAX_BYTES": "Comparison data kept in an output",
           "SETTINGS_MAX_BYTES": "Settings file",
           "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Side by side progress",
+          "PASTE_MAX_ROWS": "Rows pasted into a Settings list at once",
           "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
           "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
           "LOADINGS_MAX_ROWS": "Counts in a GTR loading file",

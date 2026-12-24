@@ -16,7 +16,8 @@ WORDS = {
                "Show a notification when a run finishes in the background Files brought in Show full paths in the "
                "file boxes' lists Keep a copy of each file brought in (Imported files), so remembered files still "
                "open after the original is moved Clear remembered inputs recent files Backups Back up daily to Back "
-               "up now Restore from a backup Undo the last restore Opening the app Start menu desktop shortcut pin",
+               "up now Restore from a backup Undo the last restore Opening the app Add a "
+               "desktop shortcut Start menu pin",
     "Updates": "Automatic checks Check for updates when the app starts Check for data updates when the app starts "
                "(about once a day) Check for updates now Data updates new version GitHub access token Save token",
     "Accounts and keys": "Network Rail open data account Email Password login Test the connection Sign up Keep real "
@@ -30,7 +31,8 @@ WORDS = {
     "Depots": "",
     "Stabling locations": "sidings yards",
     "Corridors": "routes service groups capacity",
-    "Berthing locations": "Chart for SNGX TLGN Make from XML Open in Excel berth list Insert row Move up Move down",
+    "Berthing locations": "Chart for SNGX TLGN Make from XML Open in Excel berth list Insert row Paste "
+                          "rows Undo paste Move up Move down",
     "Berthing notes": "Chart for SNGX TLGN Timetable Location Text beside the name Notes, one per line Copy from "
                       "previous timetable Remove notes",
     "Track map names": "labels sidings roads",
@@ -60,7 +62,8 @@ def words(page: str) -> str:
     elif page in list_pages.LIST_PAGES:
         from rstools.table_rows import header, shown_heading
         spec = list_pages.page(page)
-        own += [spec.text] + [shown_heading(name) for name in header(spec.default)]
+        own += ["Add row Paste rows Undo paste Remove rows Back to built-in Open in Excel", spec.text]
+        own += [shown_heading(name) for name in header(spec.default)]
     return _plain(" ".join(own))
 
 

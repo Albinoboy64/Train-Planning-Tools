@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, Qt, QTimer
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QModelIndex, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                                QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -26,11 +26,12 @@ from rstools.palette import TEXT_SIZES
 from rstools.run_texts import SETTINGS_GROUPS, SETTINGS_PAGES, settings_saving
 from rstools.table_rows import shown_heading
 from tpt_qt import APP_TITLE, theme, workers
-from tpt_qt.widgets import (ACCOUNTS_PAGE, FittedColumns, Form, JobControls, LabelColumn, Pills, SteadyScroll,
-                            WebLink, ask_save, card, sure, note, search_box, set_enabled, set_warn, typing_in)
+from tpt_qt.paste_rows import PASTE, PASTE_TIP, PasteRows
+from tpt_qt.widgets import (ACCOUNTS_PAGE, FittedColumns, FlowLayout, Form, JobControls, LabelColumn, Pills,
+                            SteadyScroll, WebLink, ask_save, card, sure, note, search_box, set_enabled, set_warn,
+                            typing_in)
 
-START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
-             "Send to > Desktop (create shortcut)")
+START_PIN = "right-click TrainPlanningTools.exe in its folder and choose Pin to Start"
 TITLE = f"{APP_TITLE} - Settings"
 ACCOUNTS = ACCOUNTS_PAGE           # 'Accounts and keys' (was 'Live data' before 4.37)
 PAGES = SETTINGS_PAGES             # the pages down the left, in order
@@ -124,6 +125,14 @@ def _refused(parent: QWidget, found: Sequence[str], most: int = 8) -> None:
                         + "\n".join(found[:most]) + more)
 
 
+def _wrapping(foot: QHBoxLayout) -> FlowLayout:
+    """A list page's row buttons, at the left of its foot: onto a second line in a narrow window with large text."""
+    holder = QWidget()
+    lay = FlowLayout(holder, theme.GAP, tall=True, between=theme.GAP)
+    foot.addWidget(holder, 1)
+    return lay
+
+
 def _save_button(slot) -> QPushButton:
     save = QPushButton("Save")
     save.setProperty("role", "primary")
@@ -203,10 +212,39 @@ class GeneralPage(QWidget):
                                   "runs. Colours, options and saved settings are kept."))
         body.addWidget(self._backups_card(labels))
         start, start_lay = _vcard("Opening the app")
-        start_lay.addWidget(_note("To open the app from the Start menu or the desktop, " + START_PIN + "."))
+        self._shortcut_row(start_lay)
+        start_lay.addWidget(_note("To open the app from the Start menu, " + START_PIN + "."))
         for c in (runs, files, start):
             body.addWidget(c)
         body.addStretch(1)
+
+    def _shortcut_row(self, lay: QVBoxLayout) -> None:
+        """Add a desktop shortcut, with what came of it beside it (rstools.shortcut)."""
+        from rstools import shortcut, updater
+        self.shortcut_button = QPushButton(shortcut.BUTTON)
+        self.shortcut_button.setToolTip(shortcut.TIP)
+        self.shortcut_button.clicked.connect(self.add_shortcut)
+        set_enabled(self.shortcut_button, bool(updater.running_exe()), shortcut.NO_APP)
+        lay.addWidget(self.shortcut_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.shortcut_note = _note("")
+        self.shortcut_note.setAccessibleName("Desktop shortcut status")
+        self.shortcut_note.hide()
+        lay.addWidget(self.shortcut_note)
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"shortcut": self._shortcut_made}, self)
+
+    def add_shortcut(self) -> None:
+        """The shortcut made on a helper thread: a desktop kept on a server can be slow to answer."""
+        from rstools import shortcut
+        self.shortcut_button.setEnabled(False)
+        workers.run_job(self.q, "shortcut", lambda log: shortcut.add())
+
+    def _shortcut_made(self, result, error: str) -> None:
+        done, said = result or (False, error)
+        self.shortcut_button.setEnabled(True)
+        set_warn(self.shortcut_note, not done)
+        self.shortcut_note.setText(said)
+        self.shortcut_note.show()
 
     def _backups_card(self, labels) -> QWidget:
         """Daily backups (rstools/backup.py): a folder, off while it is blank; Restore from a backup..."""
@@ -234,11 +272,9 @@ class GeneralPage(QWidget):
         self.undo_button.setToolTip("Put back the files the last restore replaced. It asks first.")
         self.undo_button.clicked.connect(self.undo_restore)
         row = QWidget()
-        buttons = QHBoxLayout(row)
-        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons = FlowLayout(row, theme.GAP, tall=True, between=theme.GAP)      # (Extra large text at 880 px)
         for b in (self.backup_button, restore, self.undo_button):
-            buttons.addWidget(b)
-        buttons.addStretch(1)
+            buttons.add(b)
         form.add_full(row, under_label=True)
         watch = getattr(self.window_, "backup_watch", None)
         if watch is not None:
@@ -1150,8 +1186,11 @@ class ListPage(QWidget):
         lay.addWidget(self.table, 1)
         self.status = _note("")
         self.status.setAccessibleName(f"{name} status")
-        lay.addWidget(self.status)
+        self.paste = PasteRows(self, TITLE, self.model)
+        lay.addLayout(self.paste.status_row(self.status))
+        buttons = _wrapping(foot)
         for text, slot, tip in (("Add row", self.add_row, "Add an empty row at the end of the list."),
+                                (PASTE, self.paste.paste, PASTE_TIP),
                                 ("Remove rows", self.remove_rows, "Remove the rows selected."),
                                 ("Back to built-in", self.reset, "Put the app's own list back, in place of yours. "
                                                                  "It asks first."),
@@ -1159,9 +1198,10 @@ class ListPage(QWidget):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(slot)
-            foot.addWidget(b)
-        foot.addStretch(1)
-        foot.addWidget(_save_button(self.save))
+            buttons.add(b)
+            if slot in (self.add_row, self.paste.paste, self.remove_rows):
+                self.paste.menu.append(b)
+        foot.addWidget(_save_button(self.save), 0, Qt.AlignmentFlag.AlignBottom)
         self.show_file()
 
     def show_file(self) -> None:
@@ -1226,7 +1266,28 @@ class ListPage(QWidget):
         self.proxy.invalidate()
         self.fitted.fit()
         self.dirty = False
+        self.paste.forget()
         self.filter()
+
+    def headings(self) -> List[str]:
+        return [c.name for c in self.columns]
+
+    def place(self) -> Tuple[Optional[int], int]:
+        """Where a paste goes: the row selected (its place in the file; None for none) and the column."""
+        picked = self.table.selectionModel().selectedRows()
+        at = self.table.currentIndex()
+        if not picked:
+            return None, max(0, at.column())
+        row = at if at.row() in {i.row() for i in picked} else picked[-1]
+        return self.proxy.mapToSource(row).row(), max(0, at.column())
+
+    def show_rows(self, first: int, count: int) -> None:
+        """Select these rows of the file, the first of them in view."""
+        chosen = QItemSelection()
+        for r in range(first, first + count):
+            at = self.proxy.mapFromSource(self.model.index(r, 0))
+            chosen.select(at, at.siblingAtColumn(len(self.columns) - 1))
+        _select(self.table, self.proxy.mapFromSource(self.model.index(first, 0)), chosen)
 
     def filter(self) -> None:
         """Show only the rows with the searched text in any column (any letter case); every row when it is empty."""
@@ -1318,9 +1379,17 @@ class ListPage(QWidget):
                                              "check the settings folder can be written to, and try again.")
             return False
         self.dirty = False
+        self.paste.forget()
         self.stamp = _stamp(self.path)
         self.status.setText(f"Saved: {self.path}")
         return True
+
+
+def _select(table: QAbstractItemView, first: QModelIndex, chosen: QItemSelection) -> None:
+    """Rows of a table selected, the first one current and in view."""
+    table.setCurrentIndex(first)
+    table.selectionModel().select(chosen, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+    table.scrollTo(first)
 
 
 def _operator_row(operator: str, changed) -> Tuple[QHBoxLayout, Pills]:
@@ -1402,10 +1471,13 @@ class BerthingPage(QWidget):
         lay.addWidget(self.table, 1)
         self.status = _note("")
         self.status.setAccessibleName("Berthing locations status")
-        lay.addWidget(self.status)
+        self.paste = PasteRows(self, TITLE, self.table.model())
+        lay.addLayout(self.paste.status_row(self.status))
+        buttons = _wrapping(bottom)
         self.row_buttons: Dict[str, QPushButton] = {}           # (the rows' order is the chart's)
         for text, slot, tip in (("Add row", self.add_row, "Add an empty row at the end of the list."),
                                 ("Insert row", self.insert_row, "Add an empty row above the one selected."),
+                                (PASTE, self.paste.paste, PASTE_TIP),
                                 ("Remove rows", self.remove_rows, "Remove the rows selected."),
                                 ("Move up", lambda: self.move_rows(-1), "Move the rows selected up one: the chart "
                                                                         "shows them in this order."),
@@ -1414,9 +1486,9 @@ class BerthingPage(QWidget):
             b = self.row_buttons[text] = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(slot)
-            bottom.addWidget(b)
-        bottom.addStretch(1)
-        bottom.addWidget(_save_button(self.save))
+            buttons.add(b)
+            self.paste.menu.append(b)
+        bottom.addWidget(_save_button(self.save), 0, Qt.AlignmentFlag.AlignBottom)
         self.reload()
 
     def operator(self) -> str:
@@ -1437,7 +1509,24 @@ class BerthingPage(QWidget):
                 self.table.setItem(r, c, QTableWidgetItem("" if value is None else str(value)))
         self.table.blockSignals(False)
         self.fitted.fit()
+        self.paste.forget()
         self.filter()
+
+    def headings(self) -> List[str]:
+        from rstools.berthing import sets
+        return list(sets.FIELDS)
+
+    def place(self) -> Tuple[Optional[int], int]:
+        """Where a paste goes: the row selected (None for none) and the column."""
+        picked, at = self._picked(), self.table.currentIndex()
+        row = None if not picked else at.row() if at.row() in picked else picked[-1]
+        return row, max(0, at.column())
+
+    def show_rows(self, first: int, count: int) -> None:
+        """Select these rows, the first of them in view."""
+        model = self.table.model()
+        _select(self.table, model.index(first, 0),
+                QItemSelection(model.index(first, 0), model.index(first + count - 1, model.columnCount() - 1)))
 
     def filter(self) -> None:
         """Only the rows with the searched text in any column (any letter case); every row when it is empty."""
@@ -1801,7 +1890,7 @@ class NotesPage(QWidget):
         else:
             k, blk = berth
             tt = self._tt()
-            e = self._saved(tt).get(k)
+            e = self._saved(tt).get(notes.saved_key(self._saved(tt), k))
             shown = e if e is not None else notes.entry_of(blk)
             self.side.setText(shown["label_note"])
             self.text.setPlainText("\n".join(shown["notes"]))
@@ -1823,16 +1912,17 @@ class NotesPage(QWidget):
             QMessageBox.warning(self, TITLE, "Choose a location from the list.")
             return False
         saved = self._saved(self._tt())
-        was = saved.get(berth[0])
+        key = notes.saved_key(saved, berth[0])
+        was = saved.get(key)
         if e is None:
-            saved.pop(berth[0], None)
+            saved.pop(key, None)
         else:
-            saved[berth[0]] = e
+            saved[key] = e
         ok = notes.save(self.data)
         if not ok:
-            saved.pop(berth[0], None)
+            saved.pop(key, None)
             if was is not None:
-                saved[berth[0]] = was
+                saved[key] = was
             QMessageBox.warning(self, TITLE, "The notes could not be saved: the settings folder cannot be written. "
                                              "Your changes are still on screen. " + FOLDER_NEXT)
         return ok
@@ -1866,7 +1956,8 @@ class NotesPage(QWidget):
             QMessageBox.information(self, TITLE, "There is no earlier timetable in the list to copy from." if berth
                                     else "Choose a location from the list.")
             return
-        e = self._saved(self.timetables[i - 1]).get(berth[0]) or notes.entry_of(berth[1])
+        before = self._saved(self.timetables[i - 1])
+        e = before.get(notes.saved_key(before, berth[0])) or notes.entry_of(berth[1])
         self.side.setText(e["label_note"])
         self.text.setPlainText("\n".join(e["notes"]))
         self.state.setText(f"Copied from {notes.timetable_label(self.timetables[i - 1])}. Press Save to keep it.")

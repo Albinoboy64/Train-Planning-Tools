@@ -618,7 +618,9 @@ _SHORTCUT_NAMES = ("train planning", "trainplanning", "rolling stock", "rollings
 def _shortcut_folders():
     env = os.environ.get
     roaming, home = env("APPDATA", ""), os.path.expanduser("~")
-    return [os.path.join(home, "Desktop"), os.path.join(env("PUBLIC", ""), "Desktop") if env("PUBLIC") else "",
+    from rstools import shortcut
+    return [*dict.fromkeys((os.path.join(home, "Desktop"), shortcut.desktop_dir())),     # (OneDrive can move it)
+            os.path.join(env("PUBLIC", ""), "Desktop") if env("PUBLIC") else "",
             os.path.join(roaming, "Microsoft", "Windows", "Start Menu", "Programs"),
             os.path.join(roaming, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"),
             os.path.join(roaming, "Microsoft", "Internet Explorer", "Quick Launch")]

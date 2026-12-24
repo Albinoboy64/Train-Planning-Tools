@@ -23,7 +23,8 @@ COMMON_LIMITS = ("XML_MAX_BYTES", "VPT_MAX_BYTES", "PDF_MAX_BYTES", "PDF_MAX_PAG
 
 
 # the least a limit may be, where 1 would refuse every file (sizes: 1 MB, or the built-in limit where that is less)
-LEAST_COUNTS = {"PDF_MAX_PAGES": 100, "ZIP_RATIO_LIMIT": 50, "ZIP_MAX_ENTRIES": 1000, "BERTH_NOTE_CHARS": 50}
+LEAST_COUNTS = {"PDF_MAX_PAGES": 100, "ZIP_RATIO_LIMIT": 50, "ZIP_MAX_ENTRIES": 1000, "BERTH_NOTE_CHARS": 50,
+                "PASTE_MAX_ROWS": 100}
 
 
 def least(name: str) -> int:
