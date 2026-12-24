@@ -129,6 +129,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.44** - The STP macros brought up to the app's rules, and checked in Excel itself
+* **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed.
+* **Compare two CWNs:** trains after midnight shown *+1*, trains with no day code that are split by days, an original with no LOC column and a key to the day codes on the cover are compared as the app compares them. Two real CWNs that differed from the app's report in 1,372 places now match it. It says first when the two have no tab or no train in common, and refuses a CWN with platform workings.
+* **Add berthing:** units into a siding after midnight are taken in the right order, *05.05* and *05+05* are one time, and a road put in by guess is amber with a note, as in the app.
+* **Check RSIDs:** a list saved in Excel lost its departure times, so some checks were wrong or missing. Rows with dates or days it cannot read are counted and named, and more ways of writing a date are read.
+* **Find missing activities** parts location names Attune ran together, and **Check platform workings** says when no train had a platform and times to check.
+* **Status bar:** while a file is opened or saved it says that Excel may show *Not responding* and is still working.
+
 **5.0.43** - Live trains: the least TLS version said by the app itself
 * **Live trains:** a secured connection to the feed says itself that it takes nothing below TLS 1.2, as Python already did.
 
@@ -139,14 +147,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.41** - CWNs made from the XML in less time
 * **CWNs by period:** laying the XML's date splits onto a CWN takes about 60% less time.
 * **Create a CWN:** it takes about 40% less time, or 25% less when it learns from an earlier CWN. The workbooks themselves have not changed.
-
-**5.0.40** - The STP macro workbook: far less memory, for 32-bit Excel
-* **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed. A workbook made before keeps its old macros.
-* **Find missing activities** and **Check platform workings:** both stopped with a compile error in Excel, in every version so far. They run now.
-* **Compare two CWNs:** one workbook is open at a time, and rows taken out are put back in blocks. Two 17 MB CWNs take under a third of the memory and about 60% of the time; what it writes is unchanged.
-* **The other buttons:** the XML is read once and let go of early, and lists are sorted and written in blocks, so each is quicker and Excel seldom says *Not responding*.
-* **Help > Check this PC...:** it could say Excel would not open a good file. It now starts Excel in a way Excel accepts, and so does making the macro workbook.
-* **A run that stops:** the message says which step it stopped at and why, with what to do when Excel is out of memory. The status bar shows each step with a count, and *Last run* on the *Trial* sheet keeps each step's time.
 
 ## Command line (optional)
 

@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.40** - The STP macro workbook: far less memory, for 32-bit Excel
+* **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed. A workbook made before keeps its old macros.
+* **Find missing activities** and **Check platform workings:** both stopped with a compile error in Excel, in every version so far. They run now.
+* **Compare two CWNs:** one workbook is open at a time, and rows taken out are put back in blocks. Two 17 MB CWNs take under a third of the memory and about 60% of the time; what it writes is unchanged.
+* **The other buttons:** the XML is read once and let go of early, and lists are sorted and written in blocks, so each is quicker and Excel seldom says *Not responding*.
+* **Help > Check this PC...:** it could say Excel would not open a good file. It now starts Excel in a way Excel accepts, and so does making the macro workbook.
+* **A run that stops:** the message says which step it stopped at and why, with what to do when Excel is out of memory. The status bar shows each step with a count, and *Last run* on the *Trial* sheet keeps each step's time.
+
 **5.0.39** - The rest of the audit's open items
 * **CIF files:** an STP train replaces the LTP one with the same dates and days whichever comes first in the file. It was dropped when it came second.
 * **Track map:** other operators' trains from Network Rail's timetable stay on the map after midnight (on today's map). They left it at 00:00.
