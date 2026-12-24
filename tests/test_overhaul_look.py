@@ -10,8 +10,8 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import (QGroupBox, QLabel, QLineEdit, QPushButton, QScrollArea,
-                               QTableView, QToolButton, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QGroupBox, QLabel, QLineEdit, QPushButton, QRadioButton,
+                               QScrollArea, QTableView, QToolButton, QWidget)
 
 from rstools import recent_types
 from tpt_qt import app as qt_app, settings_window, theme, widgets
@@ -143,6 +143,260 @@ def test_chart_for_is_a_pair_of_pills(window):
     settings_window._choose(page.op, "TLGN")
     assert page.op.chosen() == ["TLGN"]
     win.close()
+
+
+# (5.0.35, the look: UXD-11, 12, 17, UXS-8, 9 and UXW-24)
+def _shown(window, qtbot, page, **opts):
+    for key, value in opts.items():
+        setattr(window.opts, key, value)
+    win = settings_window.open_settings(window, page)
+    qtbot.waitExposed(win)
+    QApplication.processEvents()
+    return win, win.pages[page]
+
+
+@pytest.mark.parametrize("name", ["Fleet data", "Corridors", "Depots", "Stabling locations", "Track map names",
+                                  "Berthing locations"])
+def test_a_settings_list_fits_its_page_at_the_usual_size(window, qtbot, name):
+    win, page = _shown(window, qtbot, name)
+    header, view = page.table.horizontalHeader(), page.table
+    if win.width() >= settings_window.USUAL_SIZE[0]:
+        qtbot.waitUntil(lambda: header.length() <= view.viewport().width())
+    else:                                                # (GitHub's 1024 px screen: nearly all of them)
+        qtbot.waitUntil(lambda: header.sectionPosition(max(0, header.count() - 2)) <= view.viewport().width())
+    metrics = header.fontMetrics()
+    for i in range(header.count()):
+        words = str(view.model().headerData(i, Qt.Orientation.Horizontal))
+        lines = header.texts[i].split("\n")
+        assert " ".join(lines) == words and len(lines) <= 3                       # (wrapped, never cut)
+        assert header.sectionSize(i) >= max(metrics.horizontalAdvance(line) for line in lines) + 8, words
+    assert header.height() >= max(t.count("\n") + 1 for t in header.texts.values()) * metrics.height()
+    header.resizeSection(0, header.sectionSize(0) + 60)                           # (dragged: kept as it was put)
+    wide = header.sectionSize(0)
+    win.resize(win.width() - 30, win.height())
+    QApplication.processEvents()
+    assert header.sectionSize(0) == wide
+    win.close()
+
+
+def test_berthing_rows_are_inserted_and_moved_and_saved_in_that_order(window, qtbot, monkeypatch):
+    from rstools.berthing import sets
+    win, page = _shown(window, qtbot, "Berthing locations")
+    monkeypatch.setattr(settings_window, "_refused", lambda _p, found, most=8: refused.extend(found))
+    refused: list = []
+    was, buttons = page.rows(), page.row_buttons
+    page.table.clearSelection()
+    page.table.setCurrentCell(-1, -1)
+    assert not buttons["Move up"].isEnabled() and buttons["Insert row"].toolTip() == "Select a row first."
+    page.table.selectRow(1)
+    buttons["Move down"].click()
+    assert page.dirty and page._picked() == [2]
+    assert page.rows()[:4] == [was[0], was[2], was[1], was[3]]
+    buttons["Move up"].click()
+    assert page.rows() == was and page._picked() == [1]
+    page.table.selectRow(0)
+    buttons["Move up"].click()                                                    # (at the top: stays)
+    assert page.rows() == was
+    page.table.selectRow(2)
+    buttons["Insert row"].click()
+    blank = page.rows(blank=True)
+    assert page.table.rowCount() == len(was) + 1 and not any(blank[2].values()) and page._picked() == [2]
+    from PySide6.QtWidgets import QTableWidgetItem
+    page.table.setItem(2, 2, QTableWidgetItem("New road"))
+    assert not page.save() and refused == ["Row 3: Sheet is blank."]              # (checked as an added row is)
+    page.table.setItem(2, 0, QTableWidgetItem(was[1]["Sheet"]))
+    page.table.selectRow(2)
+    page.search.setText(was[1]["Sheet"])
+    assert not buttons["Move up"].isEnabled() and "Clear the search" in buttons["Move up"].toolTip()
+    page.move_rows(-1)
+    assert page.rows()[2]["Berth"] == "New road"
+    page.search.clear()
+    buttons["Move up"].click()
+    want = [(r["Sheet"], r["Berth"]) for r in page.rows()]
+    assert want[1] == (was[1]["Sheet"], "New road")
+    assert page.save() and not page.dirty
+    assert [(r["Sheet"], r["Berth"]) for r in sets.rows("SNGX")] == want
+    win.close()
+
+
+def test_file_limits_show_the_common_ones_and_any_changed(window, qtbot):
+    from rstools import limits
+    from rstools.limits_edit import COMMON_LIMITS
+    win, page = _shown(window, qtbot, "File limits")
+
+    def seen():
+        return {n for n, box in page.boxes.items() if box.isVisibleTo(page)}
+    assert seen() == set(COMMON_LIMITS) and page.more_note.text() == "These are all as built in."
+    page.every.click()
+    assert seen() == set(limits.DEFAULTS) and page.every.text() == "Show fewer limits"
+    page.search.setText("hsp answer")
+    assert seen() == {*COMMON_LIMITS, "HSP_MAX_BYTES"}
+    page.boxes["HSP_MAX_BYTES"].setText("70")
+    assert page.apply("HSP_MAX_BYTES") and limits.get("HSP_MAX_BYTES") == 70 * limits.MB
+    page.search.setText("no such limit")
+    assert page.more_note.text() == "Nothing found."
+    page.every.click()
+    assert seen() == {*COMMON_LIMITS, "HSP_MAX_BYTES"} and page.search.isHidden()
+    for typed in ("0.0001", "0", "words"):                                       # (back to the last good value)
+        page.boxes["HSP_MAX_BYTES"].setText(typed)
+        assert not page.apply("HSP_MAX_BYTES")
+        assert page.boxes["HSP_MAX_BYTES"].text() == "70" and "so the limit stays 70 MB" in page.status.text()
+        assert limits.get("HSP_MAX_BYTES") == 70 * limits.MB
+    limits.reload()
+    win.close()
+
+
+def test_leaving_a_rounded_limit_alone_does_not_change_it(window, qtbot):
+    """BACKUP_MAX_BYTES (476.8 MB, rounded) was kept as another number once its box was left."""
+    from rstools import limits
+    win, page = _shown(window, qtbot, "File limits")
+    assert page.apply("BACKUP_MAX_BYTES") and limits.current() == limits.DEFAULTS
+    win.close()
+
+
+def test_settings_pages_are_in_groups_and_each_says_how_it_saves(window, qtbot):
+    from rstools.run_texts import SETTINGS_GROUPS, settings_saving
+    assert tuple(p for _t, pages in SETTINGS_GROUPS for p in pages) == settings_window.PAGES
+    win, _page = _shown(window, qtbot, "General")
+    heads = {t for t, _p in SETTINGS_GROUPS}
+    items = [win.nav.item(i) for i in range(win.nav.count())]
+    assert {i.text() for i in items if not i.flags() & Qt.ItemFlag.ItemIsSelectable} == heads
+    assert [i.text() for i in items if i.text() not in heads] == list(settings_window.PAGES)
+    assert win.nav.verticalScrollBar().maximum() == 0                             # (every page in view)
+    assert win.nav.currentItem().isSelected() and win.nav.currentItem().text() == "General"
+    places = set()
+    for page in settings_window.PAGES:
+        win.show_page(page)
+        assert win.saving.isVisible() and win.saving.text() == settings_saving(page)
+        saves = [b.text() for b in win.pages[page].findChildren(QPushButton) if b.text().startswith("Save")]
+        assert all(f"press {b}" in win.saving.text() for b in saves), page
+        assert ("at once" in win.saving.text()) == (page in ("General", "Updates", "Accounts and keys", "File limits",
+                                                             "Section 4 rules", "Crew rules"))
+        QApplication.processEvents()
+        places.add((win.saving.x(), win.saving.y()))
+    assert len(places) == 1
+    win.close()
+
+
+def test_settings_are_found_by_a_pages_name_or_a_setting_on_it(window, qtbot):
+    from rstools.settings_find import find
+    assert find("berthing notes")[0] == "Berthing notes" and find("dark")[0] == "General"
+    assert find("") == list(settings_window.PAGES) and find("zzz") == []
+    win, _page = _shown(window, qtbot, "General")
+    qtbot.keyClicks(win.search, "passphrase")
+    assert [win.nav.item(i).text() for i in range(win.nav.count())] == ["Accounts and keys"]
+    assert win.current_page() == "General"
+    qtbot.keyClick(win.search, Qt.Key.Key_Return)
+    assert win.current_page() == "Accounts and keys" and win.isVisible()
+    win.search.setText("zzz")
+    assert win.nav.count() == 0 and win.nothing.text() == "Nothing found." and win.nothing.isVisible()
+    qtbot.keyClick(win.search, Qt.Key.Key_Return)
+    assert win.current_page() == "Accounts and keys"
+    win.search.setText("hsp answer")                                              # (a folded limit: opened at it)
+    qtbot.keyClick(win.search, Qt.Key.Key_Return)
+    assert win.pages["File limits"].boxes["HSP_MAX_BYTES"].isVisible()
+    settings_window.open_settings(window, "Depots")
+    assert win.search.text() == "" and win.nav.currentItem().text() == "Depots" and win.nothing.isHidden()
+    # every label, tick, choice, button and card on a page finds that page
+    for name in settings_window.PAGES:
+        win.show_page(name)
+        page = win.pages[name]
+        words = [w.text() for kind in (widgets.FormLabel, QCheckBox, QRadioButton, QPushButton)
+                 for w in page.findChildren(kind)] + [b.title() for b in page.findChildren(QGroupBox)]
+        for text in words:
+            plain = text.replace("...", "").replace("(optional)", "").replace("(MB)", "").strip(" :")
+            assert plain in ("Browse", "Save", "Add row", "Remove rows", "Back to built-in", "Open in Excel",
+                             "Forget", "Stop") or name in find(plain), (name, text)
+    win.close()
+
+
+def test_settings_opens_at_the_size_it_was_left_within_the_screen(window, qtbot, monkeypatch):
+    win, _page = _shown(window, qtbot, "General")
+    usual = win.size()
+    win.close()
+    assert window.opts.settings_size == ""                                        # (not changed: nothing to keep)
+    win, _page = _shown(window, qtbot, "General")
+    win.resize(usual.width() - 60, usual.height() - 80)
+    win.close()
+    assert window.opts.settings_size == f"{usual.width() - 60}x{usual.height() - 80}"
+    win, _page = _shown(window, qtbot, "General")
+    assert (win.width(), win.height()) == (usual.width() - 60, usual.height() - 80)
+    room = win.screen().availableGeometry()
+    win.close()
+    win, _page = _shown(window, qtbot, "General", settings_size="9000x5000")      # (from a bigger screen)
+    assert win.width() <= room.width() - 40 and win.height() <= room.height() - 60
+    win.close()
+    from cwn_compare.options import Options
+    for bad in (7, "wide", "10x10", None):
+        opts = Options(settings_size=bad)
+        opts.clean()
+        assert opts.settings_size == ""
+
+
+def test_larger_text_never_runs_settings_cards_off_the_right_edge(window, qtbot):
+    win, _page = _shown(window, qtbot, "General")
+    for size in ("large", "xlarge", "small", "xlarge"):
+        window.set_text_size(size)
+        for name in ("General", "Updates", "Accounts and keys", "File limits", "Section 4 rules", "Crew rules"):
+            win.show_page(name)
+            area = win.pages[name].findChild(widgets.SteadyScroll)
+            qtbot.waitUntil(lambda a=area: a.horizontalScrollBar().maximum() == 0
+                            and a.widget().width() <= a.viewport().width(), timeout=5000)
+    win.close()
+
+
+@pytest.mark.parametrize("size", ["normal", "xlarge"])
+@pytest.mark.parametrize("width", [theme.MIN_WINDOW, (1280, 820)])
+def test_no_label_beside_a_box_is_cut(window, qtbot, size, width):
+    """'Timetable to compare with (optional):' lost its second line."""
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    window.set_text_size(size)
+    window.resize(*width)
+    window.show()
+    from cwn_compare.stock_specs import BERTH_MODES
+    stock = window.page("stock")
+    window.show_tool("stock")
+    seen = 0
+    for mode in ("compare", "util", *BERTH_MODES):
+        stock.set_mode(mode)
+        for _ in range(4):
+            QApplication.processEvents()
+        for lab in stock.findChildren(widgets.FormLabel):
+            if not lab.isVisible() or not lab.text():
+                continue
+            seen += 1
+            assert lab.height() >= lab.heightForWidth(lab.width()) or not lab.wordWrap(), (mode, lab.text())
+            if not lab.wordWrap():
+                assert lab.width() >= lab.fontMetrics().horizontalAdvance(lab.text()), (mode, lab.text())
+        if stock.places_lbl.isVisible():
+            assert stock.places_lbl.height() < 2 * stock.places_lbl.fontMetrics().height()
+            assert stock.places_lbl.width() >= stock.places_lbl.fontMetrics().horizontalAdvance(stock.places_lbl.text())
+    assert seen > 20
+
+
+def test_every_tool_pages_cards_end_on_one_line(window, qtbot):
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    window.resize(1280, 820)
+    window.show()
+    edges = {}
+    for tool in ("timetables", "stock", "stats", "timing", "live"):
+        window.show_tool(tool)
+        for _ in range(6):
+            QApplication.processEvents()
+        page = window.page(tool)
+        edges[tool] = max(c.mapTo(window, c.rect().topRight()).x() for c in page.findChildren(QGroupBox)
+                          if c.isVisible())
+    assert len(set(edges.values())) == 1, edges
+
+
+def test_a_web_link_is_underlined_only_while_pointed_to_and_always_in_high_contrast(window, qtbot):
+    link = widgets.WebLink("Rail Data Marketplace", "https://example.org/", window)
+    assert "text-decoration: none" in link.text() and link.toolTip() == "https://example.org/"
+    link._underline(True)
+    assert "text-decoration: underline" in link.text()
+    link._underline(False)
+    window.set_theme("contrast")
+    qtbot.waitUntil(lambda: "text-decoration: underline" in link.text())
 
 
 # ------------------------------------------------------------------------------------------------ result bar

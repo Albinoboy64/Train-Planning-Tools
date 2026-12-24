@@ -174,6 +174,7 @@ class Options:
     keep_imported: bool = True       # copy each file brought in into Imported files (rstools.imported, IMP-38)
     days: List[int] = field(default_factory=list)   # CWN days to check and output (empty = every day)
     window_state: str = ""           # the window's last size, place and maximised state (Qt's saveGeometry, base64)
+    settings_size: str = ""          # Settings' last size when changed by hand, '1100x700' ('' = its usual one)
     last_tab: int = 0                # tool shown at start: 9 the track map, anything else Stock Tools (before 4.37)
     last_tool: str = ""              # the tool shown when the app last closed, shown again at start ('' = Stock)
     timetable_set: str = ""          # the timetable set chosen on the tool pages' Timetable line ('' none)
@@ -258,6 +259,8 @@ class Options:
         self.trackmap_hidden_operators = [k for k in self.trackmap_hidden_operators if isinstance(k, str)][:200]
         self.network_plans = [p for p in self.network_plans if isinstance(p, str)][:12] \
             if isinstance(self.network_plans, list) else []
+        if not isinstance(self.settings_size, str) or not re.fullmatch(r"\d{3,5}x\d{3,5}", self.settings_size):
+            self.settings_size = ""
         if not isinstance(self.live_window_state, str):
             self.live_window_state = ""
         self.live_files = {k: v for k, v in self.live_files.items() if isinstance(k, str) and isinstance(v, str)}

@@ -1,10 +1,10 @@
 """The settings lists edited in Settings (no window code): for each page, what it says, the user's copy of the list
-and the built-in one, which columns hold numbers and how wide each starts. The window's list editors
+and the built-in one, and which columns hold numbers. The window's list editors
 (tpt_qt.settings_window) read them from here."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Sequence
+from dataclasses import dataclass
+from typing import Callable, List, Sequence
 
 from rstools import table_rows
 from rstools.table_rows import Column, Rows, header
@@ -16,7 +16,6 @@ class ListPage:
     user_copy: Callable[[], str]               # makes (or upgrades) the user's copy, returns its path
     default: str                               # the built-in file
     numbers: Sequence[str] = ()
-    widths: Dict[str, int] = field(default_factory=dict)
     keys: Sequence[str] = ()                   # what a row is for: never blank, and one row for each
     needed: Sequence[str] = ()                 # other columns a row is of no use without
     decimals: Sequence[str] = ()               # the number columns that may have decimals
@@ -47,21 +46,19 @@ def page(name: str) -> ListPage:
                         "XML gives it: a TIPLOC, or a name where the XML has none. A place found in a run's XML or "
                         "TRENT unit print that is in neither list is added automatically (with the file and date it "
                         "was found in); change or remove rows as you like.", stabling.ensure_user_stabling,
-                        stabling.DEFAULT_STABLING, widths={"Found": 200, "Location": 200},
-                        keys=["TIPLOC"])
+                        stabling.DEFAULT_STABLING, keys=["TIPLOC"])
     if name == "Track map names":
         from rstools.trackmap import mapnames
         return ListPage("What the track maps call a siding or road where the XML names it differently, such as "
                         "Streatham Hill Shed – UP SIDINGS. A row here replaces the app's own for the same location; "
                         "the user guide (F1) explains road numbers and how to put a road on a track.",
                         mapnames.ensure_user_names, mapnames.DEFAULT_NAMES,
-                        widths={"XML location": 240, "Map label": 240, "Notes": 300},
                         keys=["XML location"], stays_empty=True)
     from rstools.statspack import seats
     return ListPage("The corridors and service groups of capacity reports: the stations on the route, the stations a "
                     "train must also call at or pass, and the fleets or headcodes it is limited to.",
                     seats.ensure_user_groups, seats.DEFAULT_GROUPS, ["Minimum route stations"],
-                    {"Route stations": 300, "Name": 260}, keys=["Type", "Name"],
+                    keys=["Type", "Name"],
                     needed=["Route stations"], stays_empty=True)
 
 
@@ -70,7 +67,7 @@ LIST_PAGES = ("Fleet data", "Depots", "Stabling locations", "Corridors", "Track 
 
 def columns_of(spec: ListPage, user_path: str) -> List[Column]:
     """A page's columns, with what each may hold."""
-    out = columns(user_path, spec.default, spec.numbers, spec.widths)
+    out = columns(user_path, spec.default, spec.numbers)
     for c in out:
         c.whole = c.number and c.name not in spec.decimals
         c.needed = c.name in spec.keys or c.name in spec.needed
@@ -88,8 +85,7 @@ def empty_question(name: str) -> str:
             "built-in list back?")
 
 
-def columns(user_path: str, default_path: str, numbers: Sequence[str] = (),
-            widths: Dict[str, int] | None = None) -> List[Column]:
+def columns(user_path: str, default_path: str, numbers: Sequence[str] = ()) -> List[Column]:
     """The list's columns: the user's copy's, then any of the built-in file's it lacks. A copy whose headings share
     none of the built-in file's (a damaged file, read as text) gives the built-in file's alone."""
     built_in = header(default_path)
@@ -99,4 +95,4 @@ def columns(user_path: str, default_path: str, numbers: Sequence[str] = (),
     for n in built_in:
         if n not in names:
             names.append(n)
-    return [Column(n, (widths or {}).get(n, max(80, min(260, 9 * len(n)))), n in numbers) for n in names]
+    return [Column(n, n in numbers) for n in names]

@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
-                               QLabel, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
+                               QLabel, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QSplitter,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.filetypes import dialog_filter
@@ -32,7 +32,7 @@ from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import (LABEL_MOST, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
                             open_settings_at, page_header, search_box, seems_file, set_enabled, start_folder)
-from tpt_qt.widgets import note as _small, remote, share_other_files, typing_in
+from tpt_qt.widgets import SteadyScroll, note as _small, remote, share_other_files, typing_in
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
 
@@ -220,15 +220,13 @@ class SideTab(RunPage, QWidget):
         page.addWidget(padded(self.timetable_line))
         # the body fills the page and scrolls down only in a window too short for it (as the other tools' pages):
         # a short window squeezed the Files card's rows into each other
-        self.page_scroll = QScrollArea(self)
+        self.page_scroll = SteadyScroll(self)
         self.page_scroll.setObjectName("pageScroll")
-        self.page_scroll.setWidgetResizable(True)
-        self.page_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.page_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         body = QWidget()
         body.setObjectName("pageBody")
         self.page_scroll.setWidget(body)
-        lay = self.body_lay = _BodyLayout(body)
+        lay = self.body_lay = self.page_scroll.inside = _BodyLayout(body)
         lay.setContentsMargins(theme.PAGE_PAD, theme.GAP, theme.PAGE_PAD, theme.GAP)
         lay.setSpacing(theme.GAP)
         page.addWidget(self.page_scroll, 1)
@@ -657,7 +655,7 @@ class SideTab(RunPage, QWidget):
                    sum(w.sizeHint().width() for w in row2) + gap * 3 * len(row2))
         # (the page's width, never the card's own: ticks too wide for it made the card wider than the page, and the
         # boxes' Browse... buttons went off its edge)
-        across = min(self.files_card.width(), self.page_scroll.viewport().width() - 2 * theme.PAGE_PAD)
+        across = min(self.files_card.width(), self.page_scroll.width() - 2 * theme.PAGE_PAD)
         inside = across - 2 * theme.CARD_PAD - gap * 2
         self.label_column.fit(LABEL_MOST, inside, self.days.days.sizeHint().width())
         room = inside - self.label_column.width

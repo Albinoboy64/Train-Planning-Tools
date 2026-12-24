@@ -183,6 +183,7 @@ def about(parent: QWidget) -> QDialog:
     top = QHBoxLayout()
     top.setSpacing(14)
     from tpt_qt.app import icon_path
+    from tpt_qt.widgets import WebLink
     logo = QLabel()
     logo.setAccessibleName("Train Planning Tools logo")
     if os.path.exists(icon_path()):
@@ -204,10 +205,8 @@ def about(parent: QWidget) -> QDialog:
     text.setMaximumWidth(460)
     lay.addWidget(text)
     url = project_url()
-    link = QLabel(f'<a href="{url}">{url}</a>')
-    link.setOpenExternalLinks(True)
+    link = WebLink(url, url)
     link.setAccessibleName("Project page on GitHub")
-    link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
     lay.addWidget(link)
     lay.addSpacing(theme.GAP)
     lay.addWidget(heading("Map data"))

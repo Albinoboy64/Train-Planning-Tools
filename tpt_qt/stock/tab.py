@@ -25,9 +25,9 @@ from rstools import run_texts
 from tpt_qt import APP_TITLE, theme, workers
 from rstools.filetypes import dialog_filter
 from tpt_qt.runpage import RunPage
-from tpt_qt.widgets import alive, card as _card, first_lower, form_label_text, note as _small, plain_label
-from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, FlowLayout, Form, LabelColumn,
-                            LogView, MoreOptions, OpenButton, OutputCard,
+from tpt_qt.widgets import alive, card as _card, first_lower, form_label_text, note as _small
+from tpt_qt.widgets import (LABEL_MOST, ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, FlowLayout, Form,
+                            LabelColumn, LogView, MoreOptions, OpenButton, OutputCard,
                             Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs,
                             finish_title, keep, open_actions, open_files, open_many, page_header, remote, seems_file,
                             set_enabled, settings_link, share_other_files, subheading)
@@ -45,6 +45,7 @@ BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "oth
 KIND_FILTER = {"xml": XML_FILTER, "xlsx": CHART_FILTER, "vpt": VPT_FILTER,
                "plan": dialog_filter("xml", "vpt", "cif", "prints", name="Timetable files")}
 LABELS_MOST = 170                              # px: the label column (a longer label wraps), so both columns fit
+BOXES_LEAST = 340                              # px: a file box and its Browse button beside the label column
 ONE_COLUMN = 760                               # px: a task with nothing for the right-hand column, at most this wide
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
          "berthing charts.")
@@ -89,25 +90,11 @@ def _block(label: str, widget: QWidget, tip: str = "") -> QWidget:
     return holder
 
 
-class _ShownLabels(LabelColumn):
-    """The page's label column, as wide as the widest label the task shows (not every task's: a berthing task's
-    long labels made a comparison's boxes too narrow for both columns to fit), at most `most` wide."""
-
-    def __init__(self, root: QWidget, most: int) -> None:
-        super().__init__(most)
-        self.root = root
-
-    def refit(self) -> None:
-        self.labels = [lab for lab in self.labels if alive(lab)]
-        wide = 0
-        for lab in self.labels:
-            need = lab.fontMetrics().horizontalAdvance(plain_label(lab.text()) + ":") + 2
-            lab.setWordWrap(need > self.most)
-            if lab.isVisibleTo(self.root):
-                wide = max(wide, min(need, self.most))
-        self.width = wide
-        for grid in self.grids:
-            grid.setColumnMinimumWidth(0, wide)
+def _beside(text: str) -> QLabel:
+    """A few words before a box in the same row, always on one line."""
+    label = _small(text)
+    label.setWordWrap(False)
+    return label
 
 
 def _top(form: Form, key: str) -> None:
@@ -179,7 +166,9 @@ class StockTab(RunPage, QWidget):
         outer.addWidget(padded(self.timetable_line))
         # two columns side by side when they fit, else one above the other (widgets.TwoColumns); every form on the
         # page shares one label column, so every box starts on one line whichever task is shown
-        self.labels = _ShownLabels(self, LABELS_MOST)
+        # (only the labels the task shows: a berthing task's long ones made a comparison's boxes too narrow for both
+        # columns to fit)
+        self.labels = LabelColumn(LABELS_MOST, shown_on=self)
         self.page_scroll = TwoColumns(self)
         self.page_scroll.turned.connect(self._place_cards)
         outer.addWidget(self.page_scroll, 1)
@@ -434,8 +423,8 @@ class StockTab(RunPage, QWidget):
         self.places.setToolTip("Leave some locations off this chart, or add others.")
         self.places.clicked.connect(self._choose_locations)
         self.op_lbl = form.add_row("Chart for", self.operator, key="operator")
-        self.places_lbl = _small("Locations: the usual set")
-        form.add_full(_row(self.places_lbl, self.places), under_label=True)
+        self.places_lbl = _beside("Locations: the usual set")
+        form.add_full(_wrap(self.places_lbl, self.places), under_label=True)
         self.timetable = QLineEdit()
         self.timetable.setPlaceholderText("e.g. December 2026")
         self.tt_lbl = form.add_row("Timetable on cover", self.timetable, optional=True, key="timetable")
@@ -524,7 +513,7 @@ class StockTab(RunPage, QWidget):
         self.next_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
         self.next_ops.setToolTip("The operators whose units the list covers, worked out with every unit at the "
                                  "berths. None chosen: all of them.")
-        self.next_ops_lbl = _small("Operators")
+        self.next_ops_lbl = _beside("Operators")
         self.extra_row = _row(self.calendar, self.next_ops_lbl, self.next_ops)
 
     def _build_split_report(self, form: Form) -> None:
@@ -534,11 +523,11 @@ class StockTab(RunPage, QWidget):
                                        "belongs to, as in a chart. Tick to show it as a part of its own.")
         self.split_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
         self.split_ops.setToolTip("The operators whose diagrams the report covers. None chosen: all of them.")
-        self.split_report_row = form.add_full(_wrap(self.split_staggers, _row(_small("Operators"),
+        self.split_report_row = form.add_full(_wrap(self.split_staggers, _row(_beside("Operators"),
                                                                                           self.split_ops)))
         self.merge_days = Pills(list(stock_specs.MERGE_DAYS), exclusive=True, label="Day groups")
         self.merge_days.setToolTip(stock_specs.MERGE_DAYS_TIP)
-        self.merge_row = form.add_full(_wrap(_small("Day groups"), self.merge_days))
+        self.merge_row = form.add_full(_wrap(_beside("Day groups"), self.merge_days))
 
     def _build_chart_marks(self, form: Form) -> None:
         """The report's tabs to add, and what a chart highlights: missing activities, broken berthing rules and what
@@ -546,7 +535,7 @@ class StockTab(RunPage, QWidget):
         self.split_tabs = Pills(list(stock_state.SPLIT_TABS.items()), label="Add tabs", wraps=True)
         self.split_tabs.setToolTip("Tabs to add to the report: each train that changes, what the parts mean for "
                                    "crews, stations, stock, a calendar and service groups.")
-        self.split_tabs_row = form.add_full(_wrap(_small("Add tabs"), self.split_tabs))
+        self.split_tabs_row = form.add_full(_wrap(_beside("Add tabs"), self.split_tabs))
         self.mark_acts = QCheckBox("Highlight units missing an activity")
         self.mark_acts.setToolTip("Fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, in a "
                                   "colour for each, and list them in the chart's Notes.")
@@ -1051,7 +1040,18 @@ class StockTab(RunPage, QWidget):
         self.right_col.setVisible(not one)
         self.left_col.setMaximumWidth(ONE_COLUMN if one else (1 << 24) - 1)
         cols.cols.setAlignment(self.left_col, Qt.AlignmentFlag.AlignLeft if one else Qt.AlignmentFlag(0))
+        self._fit_labels()
+
+    def _fit_labels(self) -> None:
+        """The label column: as wide as on the other tools for a task in one column, where there is room for its
+        boxes beside it; else LABELS_MOST, so that both columns fit."""
+        room = min(ONE_COLUMN, self.width() - 2 * theme.PAGE_PAD) - 2 * theme.CARD_PAD - 2 * theme.GAP
+        self.labels.fit(LABEL_MOST if self.right_col.isHidden() else LABELS_MOST, room, BOXES_LEAST)
         self.labels.refit()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_labels()
 
     def _later(self, name: str, ms: int, fn: Callable[[], None]) -> None:
         """fn once the boxes have been still for ms (typing a path): one timer per job, restarted on each change."""
@@ -1149,7 +1149,7 @@ class StockTab(RunPage, QWidget):
         """The choices of Create a CWN from an Attune XML (its days) and Combine the CWNs of timetable periods."""
         self.build_days = Pills([(k, k) for k in ("SX", "SO", "SU")], exclusive=True, label="Days")
         self.build_days.setToolTip("The days the CWN is for: Monday to Friday (SX), Saturday (SO) or Sunday (SU).")
-        self.build_row = form.add_full(_row(_small("Days"), self.build_days))
+        self.build_row = form.add_full(_row(_beside("Days"), self.build_days))
         self.period_layout = QComboBox()
         self.period_layout.setAccessibleName("Layout")
         for key, shown in (("merged", "Merged: each period's version under the first one's"),
@@ -1179,10 +1179,10 @@ class StockTab(RunPage, QWidget):
         self.period_names.setPlaceholderText("Each cover's name")
         self.period_names.setToolTip("Other names for the periods, first period first, with ; between them. Leave "
                                      "one blank to keep its cover's name (or its dates, from the XML).")
-        self.period_rows = [form.add_full(_wrap(_row(_small("Layout"), self.period_layout), self.period_only)),
+        self.period_rows = [form.add_full(_wrap(_row(_beside("Layout"), self.period_layout), self.period_only)),
                             form.add_full(_wrap(self.period_mark, self.period_whole, self.period_short)),
                             form.add_full(_wrap(self.period_diagrams, self.period_order, self.period_all)),
-                            form.add_full(_row(_small("Period names"), self.period_names))]
+                            form.add_full(_row(_beside("Period names"), self.period_names))]
 
     def _build_places(self, form) -> None:
         """The choices of List the trains at chosen locations (Timing Tools' task until 5.0.8)."""
@@ -1211,14 +1211,14 @@ class StockTab(RunPage, QWidget):
         self.pl_hsp_link = settings_link("Add key...", "Accounts and keys", self.window_)
         self.pl_hsp_row = form.add_full(_row(self.pl_hsp_state, self.pl_hsp_link))
         self.pl_real.toggled.connect(lambda: self._places_key())
-        self.places_rows = [form.add_full(_row(_small("Locations"), self.pl_texts["places"])),
-                            form.add_full(_row(_small("Dates"), self.pl_texts["d1"], QLabel("to"),
+        self.places_rows = [form.add_full(_row(_beside("Locations"), self.pl_texts["places"])),
+                            form.add_full(_row(_beside("Dates"), self.pl_texts["d1"], QLabel("to"),
                                                self.pl_texts["d2"])),
-                            form.add_full(_row(_small("Days"), self.pl_days)),
-                            form.add_full(_row(_small("Show"), self.pl_show)),
-                            form.add_full(_row(_small("Operators"), self.pl_ops)),
-                            form.add_full(_row(_small("Compare with date (optional)"), self.pl_texts["cdate"])),
-                            form.add_full(_row(_small("Real dwells"), self.pl_real))]
+                            form.add_full(_row(_beside("Days"), self.pl_days)),
+                            form.add_full(_row(_beside("Show"), self.pl_show)),
+                            form.add_full(_row(_beside("Operators"), self.pl_ops)),
+                            form.add_full(_row(_beside("Compare with date (optional)"), self.pl_texts["cdate"])),
+                            form.add_full(_row(_beside("Real dwells"), self.pl_real))]
         self.pl_texts["places"].setMinimumWidth(320)
 
     def _places_key(self) -> None:

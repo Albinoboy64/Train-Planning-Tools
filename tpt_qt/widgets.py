@@ -8,7 +8,7 @@ import os
 import time
 from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import (QEvent, QPoint, QRect, QSize, QSortFilterProxyModel, QStringListModel, Qt, QTimer,
+from PySide6.QtCore import (QEvent, QObject, QPoint, QRect, QSize, QSortFilterProxyModel, QStringListModel, Qt, QTimer,
                             Signal)
 from PySide6.QtGui import QColor, QPainter, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QBoxLayout, QColorDialog, QComboBox,
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QBoxLayout, Q
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStyle,
                                QStyledItemDelegate, QStyleOptionComboBox, QStylePainter, QTableView, QTableWidget,
-                               QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, QWidgetItem)
+                               QTableWidgetItem, QToolButton, QToolTip, QVBoxLayout, QWidget, QWidgetItem)
 
 from rstools import run_texts
 from rstools.naming import first_lower  # a label inside a sentence (other pages import it from here)
@@ -1504,10 +1504,11 @@ LABEL_LEAST = 130            # px: a form's label column never narrower than thi
 
 class LabelColumn:
     """The label column every form on a page shares: as wide as the widest label any of its forms holds (whichever
-    task shows it, so switching task never moves a box), never wider than `most` (a longer label wraps)."""
+    task shows it, so switching task never moves a box), never wider than `most` (a longer label wraps, and is tall
+    enough for its lines). With `shown_on`, a page, only the labels it shows count."""
 
-    def __init__(self, most: int = LABEL_MOST) -> None:
-        self.most = most
+    def __init__(self, most: int = LABEL_MOST, shown_on: Optional[QWidget] = None) -> None:
+        self.most, self.shown_on = most, shown_on
         self.grids: List[QGridLayout] = []
         self.labels: List[QLabel] = []
         self.width = 0
@@ -1528,7 +1529,9 @@ class LabelColumn:
             lab.setWordWrap(need > self.most)
             # (held to the column: a wrapped label asks for more than it, and the card's boxes then started further in)
             lab.setMaximumWidth(self.most if need > self.most else QWIDGETSIZE_MAX)
-            wide = max(wide, min(need, self.most))
+            lab.setMinimumHeight(lab.heightForWidth(self.most) if need > self.most else 0)
+            if self.shown_on is None or lab.isVisibleTo(self.shown_on):
+                wide = max(wide, min(need, self.most))
         self.width = wide
         for grid in self.grids:
             grid.setColumnMinimumWidth(0, wide)
@@ -1706,6 +1709,38 @@ def settings_link(text: str, page: str, window=None, parent: Optional[QWidget] =
     return button
 
 
+class WebLink(QLabel):
+    """A web address as a link, its address in the tooltip. Every link in the window follows one rule: in the link
+    colour, underlined only while it is pointed to; in high contrast always underlined, as the quiet buttons are."""
+
+    def __init__(self, text: str, url: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.words, self.url = text, url
+        self.setToolTip(url)
+        self.setAccessibleName(text)
+        self.setOpenExternalLinks(True)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self._underline(False)
+
+    def _underline(self, on: bool) -> None:
+        on = on or theme.current(theme.current_setting()) == "contrast"
+        look = "underline" if on else "none"
+        self.setText(f'<a href="{self.url}" style="text-decoration: {look}">{self.words}</a>')
+
+    def enterEvent(self, event) -> None:
+        super().enterEvent(event)
+        self._underline(True)
+
+    def leaveEvent(self, event) -> None:
+        super().leaveEvent(event)
+        self._underline(False)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.StyleChange and hasattr(self, "url"):      # (another theme)
+            self._underline(self.underMouse())
+
+
 def set_enabled(widget: QWidget, on: bool, why: str = "") -> None:
     """Grey a control, saying why in its tooltip (and to a screen reader); usable again, its own tooltip is back."""
     if widget.property("tpt_tip") is None:
@@ -1874,6 +1909,147 @@ def number_columns(view: QTableView, rows: int = 200) -> List[int]:
     return out
 
 
+def _numbers_right(view: QTableView, columns: Sequence[int]) -> None:
+    """These columns' cells and headings on the right."""
+    for i in columns:
+        if not isinstance(view.itemDelegateForColumn(i), _RightAligned):
+            view.setItemDelegateForColumn(i, _RightAligned(view))
+        view.model().setHeaderData(i, Qt.Orientation.Horizontal,
+                                   Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                                   Qt.ItemDataRole.TextAlignmentRole)
+
+
+class WrappedHeader(QHeaderView):
+    """A table's headings over as many lines as wrap() was last given, each split where it comes out narrowest (Qt
+    keeps a heading on one line)."""
+    ROUND = 14                          # px: beside a heading's words, both sides together
+
+    def __init__(self, view: QTableView) -> None:
+        super().__init__(Qt.Orientation.Horizontal, view)
+        self.setSectionsClickable(True)
+        self.setHighlightSections(True)
+        self.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.texts: Dict[int, str] = {}
+
+    def _heading(self, i: int) -> str:
+        return str(self.model().headerData(i, Qt.Orientation.Horizontal) or "")
+
+    def wrap(self, lines: int) -> List[int]:
+        """The headings over at most `lines` lines; the width each then needs."""
+        self.texts = {i: self._split(i, lines) for i in range(self.count())}
+        return [self.sectionSizeFromContents(i).width() for i in range(self.count())]
+
+    def _split(self, i: int, lines: int) -> str:
+        fm = self.fontMetrics()
+        parts = [self._heading(i)]
+        while len(parts) < lines:
+            longest = max(range(len(parts)), key=lambda k: fm.horizontalAdvance(parts[k]))
+            words = parts[longest].split(" ")
+            if len(words) == 1:
+                break
+            cut = min(range(1, len(words)), key=lambda k: max(fm.horizontalAdvance(" ".join(words[:k])),
+                                                              fm.horizontalAdvance(" ".join(words[k:]))))
+            parts[longest:longest + 1] = [" ".join(words[:cut]), " ".join(words[cut:])]
+        return "\n".join(parts)
+
+    def settle(self, widths: Sequence[int]) -> None:
+        """Each heading on as few lines as its column's own width allows."""
+        across = self.fontMetrics().horizontalAdvance
+        for i, width in enumerate(widths):
+            for lines in range(1, self.texts[i].count("\n") + 1):
+                shorter = self._split(i, lines)
+                if max(across(part) for part in shorter.split("\n")) + self.ROUND <= width:
+                    self.texts[i] = shorter
+                    break
+
+    def sectionSizeFromContents(self, logicalIndex: int) -> QSize:
+        """The heading's lines and a little room round them (Windows' style adds 40 px, for a sort arrow it draws over
+        the words, not beside them)."""
+        fm = self.fontMetrics()
+        lines = self.texts.get(logicalIndex, self._heading(logicalIndex)).split("\n")
+        return QSize(max(fm.horizontalAdvance(line) for line in lines) + self.ROUND,
+                     super().sectionSizeFromContents(logicalIndex).height() + (len(lines) - 1) * fm.lineSpacing())
+
+    def initStyleOptionForIndex(self, option, logicalIndex: int) -> None:
+        super().initStyleOptionForIndex(option, logicalIndex)
+        if "\n" in self.texts.get(logicalIndex, ""):
+            option.text = self.texts[logicalIndex]
+
+
+class _WholeText(QStyledItemDelegate):
+    """A cell cut short shows its whole text in a tooltip."""
+
+    def helpEvent(self, event, view, option, index) -> bool:
+        text = str(index.data() or "")
+        if event.type() == QEvent.Type.ToolTip and text \
+                and self.sizeHint(option, index).width() > view.visualRect(index).width():
+            QToolTip.showText(event.globalPos(), text, view)
+            return True
+        return super().helpEvent(event, view, option, index)
+
+
+class FittedColumns(QObject):
+    """A list's columns fitted to its page, so all of them show where they can: each as wide as what it holds, its
+    heading over two or three lines when that is what it takes; when the page is still too narrow, the columns of
+    long text share the room left and show the rest in a tooltip. Fitted again as the page changes size, until a
+    column is dragged by hand."""
+    SHORT = 100                         # px: a column of longer text than this may be cut to it
+
+    def __init__(self, view: QTableView) -> None:
+        super().__init__(view)
+        self.view, self.header = view, WrappedHeader(view)
+        view.setHorizontalHeader(self.header)
+        view.setItemDelegate(_WholeText(view))
+        view.setWordWrap(False)
+        self.by_hand, self._fitting = False, False
+        self.header.sectionResized.connect(self._dragged)
+        view.viewport().installEventFilter(self)
+
+    def _dragged(self, _i: int, _old: int, _new: int) -> None:
+        if not self._fitting:
+            self.by_hand = True
+
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() == QEvent.Type.Resize and not self._fitting \
+                and event.size().width() != event.oldSize().width():
+            self.fit()
+        return False
+
+    def fit(self, numbers: Optional[Sequence[int]] = None) -> None:
+        model = self.view.model()
+        if model is None or not model.columnCount():
+            return
+        self._fitting = True
+        try:
+            _numbers_right(self.view, number_columns(self.view) if numbers is None else numbers)
+            if not self.by_hand:
+                self._fit(model.columnCount())
+        finally:
+            self._fitting = False
+
+    def _fit(self, count: int) -> None:
+        room = self.view.viewport().width()
+        holds = [self.view.sizeHintForColumn(i) + 12 for i in range(count)]
+        short = [min(w, self.SHORT) for w in holds]
+        wide: List[int] = []
+        for cells, lines in ((holds, 1), (holds, 2), (holds, 3), (short, 2), (short, 3)):
+            wide = [max(*pair, 50) for pair in zip(self.header.wrap(lines), cells)]
+            if sum(wide) <= room:
+                break
+        full = [max(pair) for pair in zip(wide, holds)]
+        spare = room - sum(wide)
+        while spare > 0 and any(w < f for w, f in zip(wide, full)):       # (the narrowest cut column first)
+            i = min((i for i in range(count) if wide[i] < full[i]), key=lambda i: wide[i])
+            wide[i] += 1
+            spare -= 1
+        wide[-1] += max(0, spare)
+        self.header.settle(wide)
+        for i, w in enumerate(wide):
+            self.header.resizeSection(i, w)
+        self.header.updateGeometry()
+        self.view.updateGeometries()
+
+
 def fit_table(view: QTableView, numbers: Optional[Sequence[int]] = None, least: Sequence[int] = (),
               most: int = 320, stretch_last: bool = True) -> None:
     """A table's columns fitted to what they hold: headings on the left like the cells under them, never cut short;
@@ -1887,14 +2063,9 @@ def fit_table(view: QTableView, numbers: Optional[Sequence[int]] = None, least: 
         return
     nums = list(number_columns(view) if numbers is None else numbers)
     view.resizeColumnsToContents()
+    _numbers_right(view, nums)
     full: Dict[int, int] = {}                            # each column's whole width
     for i in range(model.columnCount()):
-        if i in nums:
-            if not isinstance(view.itemDelegateForColumn(i), _RightAligned):
-                view.setItemDelegateForColumn(i, _RightAligned(view))
-            model.setHeaderData(i, Qt.Orientation.Horizontal,
-                                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                                Qt.ItemDataRole.TextAlignmentRole)
         head = header.sectionSizeFromContents(i).width() + 12
         low = least[i] if i < len(least) else 60
         full[i] = max(view.columnWidth(i) + 12, head, low)
@@ -2054,7 +2225,28 @@ def set_warn(label: QLabel, warn: bool) -> None:
     label.style().polish(label)
 
 
-class TwoColumns(QScrollArea):
+class SteadyScroll(QScrollArea):
+    """A page that scrolls down, its cards' right edge in one place whether or not the scroll bar shows: the bar
+    stands in the page's own right margin (`edge` px; `inside`: the contents' layout). Each page's cards ended where
+    its bar left them, up to 24 px apart."""
+
+    def __init__(self, parent: Optional[QWidget] = None, edge: int = theme.PAGE_PAD) -> None:
+        super().__init__(parent)
+        self.edge = edge
+        self.inside: Optional[QLayout] = None
+        self.setWidgetResizable(True)
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.inside is not None:
+            now = self.inside.contentsMargins()
+            right = max(0, self.edge - (self.width() - self.viewport().width()))
+            if now.right() != right:
+                self.inside.setContentsMargins(now.left(), now.top(), right, now.bottom())
+
+
+class TwoColumns(SteadyScroll):
     """A tool page's cards in two columns: side by side when both fit its width, else the right one under the left
     (the page then scrolls down, never sideways). Looked at again on a resize and whenever a column's contents change
     size (the task, the theme, the text size). `left` and `right` are the columns' layouts. `turned` says the
@@ -2067,12 +2259,10 @@ class TwoColumns(QScrollArea):
         self.moves: Optional[QWidget] = None
         self.setObjectName("pageScroll")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)          # (Tab goes to the first box, not to the page round it)
-        self.setWidgetResizable(True)
-        self.setFrameShape(QScrollArea.Shape.NoFrame)
         self.body = body = QWidget()
         body.setObjectName("pageBody")
         self.setWidget(body)
-        self.cols = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
+        self.cols = self.inside = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
         self.cols.setContentsMargins(theme.PAGE_PAD, theme.GAP, theme.PAGE_PAD, theme.CARD_GAP)
         self.cols.setSpacing(theme.CARD_GAP)
         self.left_col, self.right_col = QWidget(), QWidget()

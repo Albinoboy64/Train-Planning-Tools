@@ -1,5 +1,7 @@
-"""Settings: the pages down the left (styled as the main window's navigation), the chosen page on the right, its
-sections in cards. A change applies at once; only the account and keys, the GitHub token and the lists have a Save.
+"""Settings: the pages down the left in groups (styled as the main window's navigation), under a search that finds
+them by the settings on them (rstools.settings_find), the chosen page on the right, its sections in cards. A change
+applies at once; only the account and keys, the GitHub token and the lists have a Save, and a line under each page's
+name says which.
 General (theme, text size, the output folder, notices, recent files, Imported files), Updates, Accounts and keys,
 File limits, the settings lists (fleet data, depots, stabling locations, corridors, track map names), each list in a
 table that draws only the rows in view, Berthing locations, Berthing notes and Rules. F1 opens
@@ -10,22 +12,22 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut, QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                                QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                               QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
+                               QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton,
                                QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.plainerror import sentence
 from rstools.filetypes import dialog_filter
 from rstools.naming import plural
 from rstools.palette import TEXT_SIZES
-from rstools.run_texts import SETTINGS_PAGES
+from rstools.run_texts import SETTINGS_GROUPS, SETTINGS_PAGES, settings_saving
 from rstools.table_rows import shown_heading
 from tpt_qt import APP_TITLE, theme, workers
-from tpt_qt.widgets import (ACCOUNTS_PAGE, Form, JobControls, LabelColumn, Pills, ask_save, card, fit_table, sure,
-                            note, search_box, typing_in)
+from tpt_qt.widgets import (ACCOUNTS_PAGE, FittedColumns, Form, JobControls, LabelColumn, Pills, SteadyScroll,
+                            WebLink, ask_save, card, sure, note, search_box, set_enabled, typing_in)
 
 START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
              "Send to > Desktop (create shortcut)")
@@ -34,6 +36,9 @@ ACCOUNTS = ACCOUNTS_PAGE           # 'Accounts and keys' (was 'Live data' before
 PAGES = SETTINGS_PAGES             # the pages down the left, in order
 CHART_TYPES = ("SNGX", "TLGN")
 NOTE_MOST = 640                     # px: a note wraps at this width
+EDGE = theme.PAGE_PAD - 2           # px: from every page's cards and tables to the window's own edge (2)
+USUAL_SIZE = (1090, 660)            # px: wide enough for every column of Fleet data
+LEAST_SIZE = (640, 420)             # px: a remembered size is never smaller
 SAVED_PLACEHOLDER = "Saved (type to change it)"
 FOLDER_NEXT = "Check the app's folder is not read-only (or move the app to a folder of your own), then save again."
 
@@ -56,21 +61,22 @@ def _frame(page: QWidget, scroll: bool = True) -> Tuple[QVBoxLayout, QHBoxLayout
     outer.setContentsMargins(0, 0, 0, 0)
     outer.setSpacing(theme.CARD_GAP)
     if scroll:
-        area = QScrollArea(page)
+        area = SteadyScroll(page, EDGE)                       # (the scroll bar stands in the margin beside the cards)
         area.setObjectName("settingsScroll")
-        area.setWidgetResizable(True)
-        area.setFrameShape(QScrollArea.Shape.NoFrame)
         inner = QWidget()
         inner.setObjectName("settingsBody")
         body = QVBoxLayout(inner)
-        body.setContentsMargins(0, 0, theme.GAP, 0)          # (room for the scroll bar beside the cards)
+        body.setContentsMargins(0, 0, EDGE, 0)
+        area.inside = body
         area.setWidget(inner)
         outer.addWidget(area, 1)
     else:
         body = QVBoxLayout()
+        body.setContentsMargins(0, 0, EDGE, 0)
         outer.addLayout(body, 1)
     body.setSpacing(theme.CARD_GAP)
     foot = QHBoxLayout()
+    foot.setContentsMargins(0, 0, EDGE, 0)
     foot.setSpacing(theme.GAP)
     outer.addLayout(foot)
     return body, foot
@@ -83,16 +89,6 @@ def _vcard(title: str) -> Tuple[QGroupBox, QVBoxLayout]:
     lay = QVBoxLayout(box)
     card_layout(lay)
     return box, lay
-
-
-def _link(text: str, url: str) -> QLabel:
-    """A web address as a link, its address in the tooltip."""
-    link = QLabel(f'<a href="{url}">{text}</a>')
-    link.setToolTip(url)
-    link.setAccessibleName(text)
-    link.setOpenExternalLinks(True)
-    link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-    return link
 
 
 def _stamp(*paths: str) -> tuple:
@@ -492,7 +488,7 @@ class AccountsPage(QWidget):
             "on for it. The password is kept protected for your Windows login and is only sent to Network Rail. "
             "Network Rail's live feeds connect without encryption, so give this account a password you use nowhere "
             "else.").setMaximumWidth(NOTE_MOST)
-        form.add_full(_link("Sign up for a Network Rail open data account", account.SIGN_UP), under_label=True)
+        form.add_full(WebLink("Sign up for a Network Rail open data account", account.SIGN_UP), under_label=True)
         from PySide6.QtWidgets import QSpinBox
         self.days = QSpinBox()
         self.days.setRange(1, 3650)
@@ -547,7 +543,7 @@ class AccountsPage(QWidget):
             "Service Performance (HSP). Subscribe to HSP at raildata.org.uk and copy the Consumer key from its API "
             "access page. It is kept protected for your Windows login and is only sent to the Rail Data "
             "Marketplace.").setMaximumWidth(NOTE_MOST)
-        form.add_full(_link("Rail Data Marketplace", account.MARKETPLACE), under_label=True)
+        form.add_full(WebLink("Rail Data Marketplace", account.MARKETPLACE), under_label=True)
         body.addWidget(hsp)
 
         keys = card("Knowledgebase keys")
@@ -574,7 +570,7 @@ class AccountsPage(QWidget):
             "Incidents, Knowledgebase Stations, Knowledgebase National Service Indicator), then copy its address and "
             "Consumer key from the product's pages. The keys are kept the same way as the HSP key."
         ).setMaximumWidth(NOTE_MOST)
-        form.add_full(_link("Rail Data Marketplace", account.MARKETPLACE), under_label=True)
+        form.add_full(WebLink("Rail Data Marketplace", account.MARKETPLACE), under_label=True)
         body.addWidget(keys)
         body.addWidget(self._exchange_card(labels))
         body.addWidget(self._sharing_card(labels))
@@ -950,8 +946,10 @@ class AccountsPage(QWidget):
 
 
 class LimitsPage(QWidget):
-    """The File limits: each box applies when it is left (or Enter), when it holds a positive number; Back to
-    built-in puts every limit back at once."""
+    """The File limits: each box applies when it is left (or Enter); a value that is no use (rstools.limits_edit)
+    goes back to the one in use, saying why. The limits of the files a planner gives the app come first; the rest are
+    folded away, with a search of their own, apart from any that is changed. Back to built-in puts every limit back at
+    once."""
 
     def __init__(self, window) -> None:
         super().__init__()
@@ -963,13 +961,28 @@ class LimitsPage(QWidget):
         body.addWidget(intro)
         self.boxes: Dict[str, QLineEdit] = {}
         now = limits.current()
-        more = [n for n in limits.DEFAULTS if n not in COMMON_LIMITS]     # (every limit a refusal can name is here)
+        self.more = [n for n in limits.DEFAULTS if n not in COMMON_LIMITS]    # (every limit a refusal can name)
         labels = LabelColumn(most=380)
-        for title, names in (("Common limits", COMMON_LIMITS), ("More limits", more)):
-            if not names:
-                continue
-            box_card = card(title)
-            form = Form(box_card, labels)
+        common = card("Common limits")
+        more_card, more_lay = _vcard("More limits")
+        self.every = QPushButton("Show every limit")
+        self.every.setProperty("role", "quiet")
+        self.every.setCheckable(True)
+        self.every.setToolTip("Show or hide the limits that rarely need changing.")
+        self.search = search_box("Search these limits", "Search the limits")
+        find = QHBoxLayout()
+        find.addWidget(self.every)
+        find.addWidget(self.search)
+        find.addStretch(1)
+        more_lay.addLayout(find)
+        self.more_note = _note("")
+        more_lay.addWidget(self.more_note)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(theme.GAP + 4)
+        grid.setVerticalSpacing(theme.GAP)
+        self.more_form = Form(column=labels, grid=grid)
+        more_lay.addLayout(grid)
+        for form, names in ((Form(common, labels), COMMON_LIMITS), (self.more_form, self.more)):
             for name in names:
                 box = QLineEdit(_show(now[name], _is_mb(name)))
                 box.setAccessibleName(_limit_label(name))
@@ -977,8 +990,12 @@ class LimitsPage(QWidget):
                 box.editingFinished.connect(lambda n=name: self.apply(n))
                 self.boxes[name] = box
                 form.add_row(_limit_label(name) + (" (MB)" if _is_mb(name) else ""), box, key=name)
-            body.addWidget(box_card)
+        body.addWidget(common)
+        body.addWidget(more_card)
         body.addStretch(1)
+        self.every.toggled.connect(lambda _on: self.show_more())
+        self.search.textChanged.connect(lambda _t: self.show_more())
+        self.show_more()
         reset = QPushButton("Back to built-in")
         reset.setToolTip("Put every limit back to the app's own.")
         reset.clicked.connect(self.reset)
@@ -987,26 +1004,54 @@ class LimitsPage(QWidget):
         foot.addWidget(reset, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
         foot.addWidget(self.status, 1)
 
-    def apply(self, name: str) -> bool:
-        """One limit, kept as soon as its box is left: a box that is not a positive number says so and the limit in
-        use stays."""
+    def show_more(self) -> None:
+        """More limits folded (only the changed ones show) or open (those the search finds)."""
         from rstools import limits
-        from rstools.limits_edit import _is_mb, _limit_label, _show, parse_limit
+        from rstools.limits_edit import _limit_label, is_changed
+        on, now = self.every.isChecked(), limits.current()
+        self.every.setText("Show fewer limits" if on else "Show every limit")
+        self.search.setVisible(on)
+        typed = self.search.text().strip().casefold()
+        shown = [n for n in self.more if (typed in _limit_label(n).casefold() if on else is_changed(n, now[n]))]
+        for name in self.more:
+            self.more_form.set_row_visible(name, name in shown)
+        self.more_note.setText(("" if shown else "Nothing found.") if on else
+                               "Only the limits changed from the built-in ones are shown." if shown else
+                               "These are all as built in.")
+
+    def find_setting(self, text: str) -> None:
+        """Settings was searched for a limit: the folded ones opened at it when it is one of them."""
+        from rstools.limits_edit import _limit_label
+        typed = text.strip().casefold()
+        if typed and any(typed in _limit_label(n).casefold() for n in self.more) \
+                and not any(typed in _limit_label(n).casefold() for n in self.boxes if n not in self.more):
+            self.every.setChecked(True)
+            self.search.setText(text.strip())
+
+    def apply(self, name: str) -> bool:
+        """One limit, kept as soon as its box is left: one that cannot be used says why, and the box goes back to the
+        limit in use."""
+        from rstools import limits
+        from rstools.limits_edit import _is_mb, _limit_label, _show, parse_limit, refusal
         from tpt_qt.widgets import set_warn
         box = self.boxes[name]
-        got = parse_limit(name, box.text())
         now = limits.current()
-        if got is None:
+        in_use = _show(now[name], _is_mb(name))
+        if box.text().strip() == in_use:                 # (as shown: rounded, it may read as another number)
+            return True
+        why = refusal(name, box.text(), now[name])
+        got = parse_limit(name, box.text())
+        if why or got is None:
             set_warn(self.status, True)
-            self.status.setText(f"{_limit_label(name)}: '{box.text()}' is not a positive number, so the limit stays "
-                                f"{_show(now[name], _is_mb(name))}.")
+            self.status.setText(why)
+            box.setText(in_use)
             return False
         if got == now[name]:
             return True
         return self._keep({**now, name: got}, f"{_limit_label(name)} changed. It is used from the next file read.")
 
     def save(self) -> bool:
-        """Every box at once (a test, or a page that asks): False with the first that is not a positive number."""
+        """Every box at once (a test, or a page that asks): False when one of them cannot be used."""
         return all([self.apply(name) for name in self.boxes])
 
     def _keep(self, values: Dict[str, Any], said: str) -> bool:
@@ -1030,6 +1075,7 @@ class LimitsPage(QWidget):
         for name, box in self.boxes.items():
             box.setText(_show(limits.DEFAULTS[name], _is_mb(name)))
         self._keep(dict(limits.DEFAULTS), "Back to the built-in limits.")
+        self.show_more()
 
 
 class ListPage(QWidget):
@@ -1066,15 +1112,13 @@ class ListPage(QWidget):
         self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.proxy.setSortCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.table = QTableView()
+        self.fitted = FittedColumns(self.table)
         self.table.setModel(self.proxy)
         self.table.setAccessibleName(name)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.setSortingEnabled(True)
         self.table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)   # the file's own order until a heading is clicked
-        for i, c in enumerate(self.columns):
-            self.table.setColumnWidth(i, c.width)
-        self.table.horizontalHeader().setStretchLastSection(True)
         lay.addWidget(self.table, 1)
         self.status = _note("")
         self.status.setAccessibleName(f"{name} status")
@@ -1152,7 +1196,7 @@ class ListPage(QWidget):
             self.model.appendRow([QStandardItem(row.get(col.name, "")) for col in self.columns])
         self.model.blockSignals(False)
         self.proxy.invalidate()
-        fit_table(self.table, least=[c.width for c in self.columns])
+        self.fitted.fit()
         self.dirty = False
         self.filter()
 
@@ -1305,6 +1349,8 @@ class BerthingPage(QWidget):
         berth_list.setToolTip("Open the list of berths and their codes in Excel.")
         berth_list.clicked.connect(self._berth_list)
         bar.addWidget(self.make_button)
+        bar.addWidget(reset)
+        bar.addWidget(berth_list)
         self.job = JobControls(self.info, self)
         bar.addWidget(self.job)
         bar.addStretch(1)
@@ -1318,25 +1364,29 @@ class BerthingPage(QWidget):
         find.addWidget(self.shown, 1)
         lay.addLayout(find)
         self.table = QTableWidget(0, len(sets.FIELDS))
+        self.fitted = FittedColumns(self.table)
         self.table.setAccessibleName("Berthing locations")
         self.table.setHorizontalHeaderLabels(list(sets.FIELDS))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
-        for i, w in enumerate((170, 190, 160, 80, 90, 100)):
-            self.table.setColumnWidth(i, w)
         self.table.itemChanged.connect(lambda _i: setattr(self, "dirty", True))
+        self.table.itemSelectionChanged.connect(self._buttons)
         lay.addWidget(self.table, 1)
         self.status = _note("")
         self.status.setAccessibleName("Berthing locations status")
         lay.addWidget(self.status)
+        self.row_buttons: Dict[str, QPushButton] = {}           # (the rows' order is the chart's)
         for text, slot, tip in (("Add row", self.add_row, "Add an empty row at the end of the list."),
-                                ("Remove rows", self.remove_rows, "Remove the rows selected.")):
-            b = QPushButton(text)
+                                ("Insert row", self.insert_row, "Add an empty row above the one selected."),
+                                ("Remove rows", self.remove_rows, "Remove the rows selected."),
+                                ("Move up", lambda: self.move_rows(-1), "Move the rows selected up one: the chart "
+                                                                        "shows them in this order."),
+                                ("Move down", lambda: self.move_rows(1), "Move the rows selected down one: the "
+                                                                         "chart shows them in this order.")):
+            b = self.row_buttons[text] = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(slot)
             bottom.addWidget(b)
-        bottom.addWidget(reset)
-        bottom.addWidget(berth_list)
         bottom.addStretch(1)
         bottom.addWidget(_save_button(self.save))
         self.reload()
@@ -1358,7 +1408,7 @@ class BerthingPage(QWidget):
                 value = row.get(name, "")
                 self.table.setItem(r, c, QTableWidgetItem("" if value is None else str(value)))
         self.table.blockSignals(False)
-        fit_table(self.table, least=(120, 120, 100, 70, 80, 90))
+        self.fitted.fit()
         self.filter()
 
     def filter(self) -> None:
@@ -1371,6 +1421,18 @@ class BerthingPage(QWidget):
             self.table.setRowHidden(r, miss)
             hidden += miss
         self.shown.setText(f"Showing {total - hidden:,} of {plural(total, 'row')}" if text else "")
+        self._buttons()
+
+    def _picked(self) -> List[int]:
+        """The rows selected that are shown, first to last."""
+        return sorted({i.row() for i in self.table.selectedIndexes() if not self.table.isRowHidden(i.row())})
+
+    def _buttons(self) -> None:
+        picked, searched = bool(self._picked()), bool(self.search.text().strip())
+        for name in ("Move up", "Move down"):
+            set_enabled(self.row_buttons[name], picked and not searched,
+                        "Clear the search first: rows move among all the rows." if searched else "Select a row first.")
+        set_enabled(self.row_buttons["Insert row"], picked, "Select a row first.")
 
     def rows(self, blank: bool = False) -> List[Dict[str, str]]:
         """The table's rows, those with nothing in them only with `blank` (row numbers are then as shown)."""
@@ -1450,9 +1512,36 @@ class BerthingPage(QWidget):
         self.table.scrollToBottom()
         self.dirty = True
 
+    def insert_row(self) -> None:
+        picked = self._picked()
+        if not picked:
+            return
+        self.search.clear()                  # (the new row is never hidden by the search)
+        self.table.insertRow(picked[0])
+        self.table.setCurrentCell(picked[0], 0)
+        self.dirty = True
+
+    def move_rows(self, by: int) -> None:
+        """The rows selected one place up (-1) or down (1), still selected; nothing when one is at the end already."""
+        picked = self._picked()
+        if not picked or self.search.text().strip() or not 0 <= (picked[0] if by < 0 else picked[-1]) + by \
+                < self.table.rowCount():
+            return
+        for r in picked if by < 0 else reversed(picked):
+            for c in range(self.table.columnCount()):
+                here, there = self.table.takeItem(r, c), self.table.takeItem(r + by, c)
+                self.table.setItem(r, c, there or QTableWidgetItem(""))
+                self.table.setItem(r + by, c, here or QTableWidgetItem(""))
+        self.dirty = True
+        column = max(0, self.table.currentColumn())
+        self.table.setCurrentCell((picked[0] if by < 0 else picked[-1]) + by, column)
+        chosen, model = QItemSelection(), self.table.model()
+        for r in picked:
+            chosen.select(model.index(r + by, 0), model.index(r + by, self.table.columnCount() - 1))
+        self.table.selectionModel().select(chosen, QItemSelectionModel.SelectionFlag.ClearAndSelect)
+
     def remove_rows(self) -> None:
-        for r in sorted({i.row() for i in self.table.selectedIndexes() if not self.table.isRowHidden(i.row())},
-                        reverse=True):
+        for r in reversed(self._picked()):
             self.table.removeRow(r)
             self.dirty = True
         self.filter()
@@ -1775,16 +1864,14 @@ class RulesPage(QWidget):
         lay.addWidget(built)
         sets_box, sl = _vcard("Section 4 rule sets")
         self.table = QTableWidget(0, len(rules.SET_COLUMNS))
+        self.fitted = FittedColumns(self.table)
         self.table.setAccessibleName("Section 4 rule sets")
-        self.table.setHorizontalHeaderLabels([t for _c, t, _w in rules.SET_COLUMNS])
+        self.table.setHorizontalHeaderLabels([t for _c, t in rules.SET_COLUMNS])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().hide()
-        for i, (_c, _t, w) in enumerate(rules.SET_COLUMNS):
-            self.table.setColumnWidth(i, w)
-        self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setMinimumHeight(150)
         self.table.itemSelectionChanged.connect(self._buttons)
         sl.addWidget(self.table, 1)
@@ -1811,7 +1898,7 @@ class RulesPage(QWidget):
         latest, ll = _vcard("Latest rules")
         ll.addWidget(_note("The latest Timetable Planning Rules and Engineering Access Statement are on Network "
                            "Rail's website."))
-        ll.addWidget(_link("Network Rail's operational rules page", rules.RULES_URL))
+        ll.addWidget(WebLink("Network Rail's operational rules page", rules.RULES_URL))
         lay.addWidget(latest)
         lay.addStretch(0)
         self.fill()
@@ -1832,7 +1919,7 @@ class RulesPage(QWidget):
                 self.table.setItem(r, c, QTableWidgetItem(value))
             if s["name"] == select:
                 self.table.selectRow(r)
-        fit_table(self.table, least=[w for _c, _t, w in rules.SET_COLUMNS])
+        self.fitted.fit()
         if not found:
             self.status.setText(rules.NO_SETS)
         self._buttons()
@@ -1947,13 +2034,13 @@ class CrewRulesPage(QWidget):
                             "until a compendium that gives it is read again."))
         box, bl = _vcard("Lists")
         self.table = QTableWidget(0, 3)
+        self.fitted = FittedColumns(self.table)
         self.table.setAccessibleName("Crew rules lists")
         self.table.setHorizontalHeaderLabels(["List", "Rows", "Read from"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setMinimumHeight(220)
         self.table.itemSelectionChanged.connect(self._buttons)
         self.table.itemDoubleClicked.connect(lambda _i: self.open_list())
@@ -2072,7 +2159,7 @@ class CrewRulesPage(QWidget):
             for c, value in enumerate((compendium.LISTS[name][1], str(len(rows)) if rows else "Not read",
                                        ", ".join(sources))):
                 self.table.setItem(r, c, QTableWidgetItem(value))
-        fit_table(self.table, least=(420, 70, 160))
+        self.fitted.fit()
         self._buttons()
 
     def _buttons(self) -> None:
@@ -2135,37 +2222,133 @@ class SettingsWindow(QDialog):
         self.setWindowTitle(TITLE)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(theme.GAP, theme.PAGE_PAD - 4, theme.PAGE_PAD, theme.PAGE_PAD - 4)
+        lay.setContentsMargins(theme.GAP, theme.PAGE_PAD - 4, theme.PAGE_PAD - EDGE, theme.PAGE_PAD - 4)
         lay.setSpacing(theme.PAGE_PAD)
+        self.search = search_box("Search Settings", "Search Settings")
+        self.search.setToolTip("Find a page by its name or by a setting on it. Enter opens the first.")
+        self.search.setMinimumWidth(0)
+        self.search.textChanged.connect(lambda _t: self._find())
+        self.search.returnPressed.connect(self._open_first)
         self.nav = QListWidget()
         self.nav.setObjectName("settingsNav")           # (styled as the main window's navigation: tpt_qt.theme)
         self.nav.setAccessibleName("Settings pages")
-        self.nav.addItems(list(PAGES))
-        self.nav.setFixedWidth(theme.NAV_WIDTH - 16)
         self.nav.setSpacing(1)
+        self.nothing = note("")
+        self.nothing.setAccessibleName("Search result")
         self.stack = QStackedWidget()
         self.heading = QLabel("")
         self.heading.setProperty("role", "title")
         self.heading.setFont(theme.title_font(self.heading.font()))
         self.heading.setAccessibleName("Settings page")
+        self.saving = note("")                           # (how the page saves, in the same place on every page)
         right = QVBoxLayout()
         right.setSpacing(theme.GAP + 2)
-        right.addWidget(self.heading)
+        head = QVBoxLayout()
+        head.setSpacing(2)
+        head.addWidget(self.heading)
+        head.addWidget(self.saving)
+        right.addLayout(head)
         right.addWidget(self.stack, 1)
-        lay.addWidget(self.nav)
+        side = QVBoxLayout()
+        side.setSpacing(theme.GAP)
+        side.addWidget(self.search)
+        side.addWidget(self.nothing)
+        side.addWidget(self.nav, 1)
+        lay.addLayout(side)
         lay.addLayout(right, 1)
         self.pages: Dict[str, QWidget] = {}
-        self.nav.currentTextChanged.connect(self.show_page)
+        self._fill_nav()
+        self._fit_nav()
+        self.nav.setFocus()                              # (the arrow keys go through the pages, as before the search)
+        self.nav.currentTextChanged.connect(self._chosen)
+        changed = getattr(window, "option_changed", None)
+        if changed is not None:
+            changed.connect(self._follow)
         help_key = QShortcut(QKeySequence("F1"), self)     # (the main window's F1 never reaches this window)
         help_key.activated.connect(self.open_guide)
         self.help_key = help_key
         # one size for every page (a tall page scrolls inside it), within the screen: 150% on a 1080p screen included
         screen = self.screen().availableGeometry() if self.screen() is not None else None
         grown = max(1.0, TEXT_SIZES.get(self.window_.opts.text_size, ("", 1.0))[1])     # (larger text: wider, never
-        width, height = round(980 * grown), 660                                  # scrolled sideways)
+        width, height = round(USUAL_SIZE[0] * grown), USUAL_SIZE[1]              # scrolled sideways)
+        kept = str(getattr(window.opts, "settings_size", "") or "")             # (as it was last left)
+        if kept:
+            width, height = (max(int(n), least) for n, least in zip(kept.split("x"), LEAST_SIZE))
         if screen is not None:
             width, height = min(width, screen.width() - 40), min(height, screen.height() - 60)
         self.resize(width, height)
+        self._own_size = self.size()                     # (the size it gave itself: kept only once changed by hand)
+
+    def _chosen(self, page: str) -> None:
+        if page:                                         # (none while a search hides the page shown)
+            self.show_page(page)
+
+    def _fill_nav(self, found: Optional[Sequence[str]] = None) -> None:
+        """The pages under their groups' headings, or the ones a search `found`, best first."""
+        self.nav.blockSignals(True)
+        self.nav.clear()
+        if found is None:
+            for title, pages in SETTINGS_GROUPS:
+                head = QListWidgetItem(title)
+                head.setFlags(Qt.ItemFlag.NoItemFlags)   # (never chosen: the arrow keys pass over it)
+                head.setFont(theme.group_font(self.font()))
+                self.nav.addItem(head)
+                self.nav.addItems(list(pages))
+        else:
+            self.nav.addItems(list(found))
+        shown = self.nav.findItems(self.heading.text(), Qt.MatchFlag.MatchExactly) if self.heading.text() else []
+        if shown:
+            self.nav.setCurrentItem(shown[0])
+        else:
+            self.nav.setCurrentRow(-1)
+        self.nav.blockSignals(False)
+
+    def _find(self) -> None:
+        from rstools.settings_find import find
+        text = self.search.text().strip()
+        found = find(text) if text else None
+        self._fill_nav(found)
+        self.nothing.setText("Nothing found." if found == [] else "")
+
+    def _open_first(self) -> None:
+        """Enter in the search box: the first page found."""
+        first = self.nav.item(0)
+        if self.search.text().strip() and first is not None:
+            self.show_page(first.text())
+
+    def _fit_nav(self) -> None:
+        """The pages' list as wide as its longest name at the text size, the search box over it as wide."""
+        wide = max(theme.NAV_WIDTH - 16, self.nav.sizeHintForColumn(0) + self.nav.verticalScrollBar().sizeHint().width()
+                   + 2 * theme.GAP)
+        self.nav.setFixedWidth(wide)
+        self.search.setFixedWidth(wide)
+        self.nothing.setFixedWidth(wide)
+
+    def _follow(self, key: str) -> None:
+        """The text made larger or smaller while Settings is open: what is sized from it fitted again."""
+        from tpt_qt.widgets import alive
+        if key != "text_size" or not alive(self):
+            return
+        self.heading.setFont(theme.title_font(QApplication.font()))
+        self._find()
+        self._fit_nav()
+        QTimer.singleShot(0, self, self._widen)          # (once the page has its new sizes)
+
+    def _widen(self) -> None:
+        """Wider, within the screen, when the page shown needs it: its cards never run off the right edge."""
+        page = self.stack.currentWidget()
+        area = page.findChild(SteadyScroll) if page is not None else None
+        inner = area.widget() if area is not None else None
+        screen = self.screen()
+        if area is None or inner is None or screen is None or not self.isVisible():
+            return
+        more = inner.minimumSizeHint().width() - area.viewport().width()
+        width = min(self.width() + more, screen.availableGeometry().width() - 40)
+        if more > 0 and width > self.width():
+            by_hand = self.size() != self._own_size
+            self.resize(width, self.height())
+            if not by_hand:
+                self._own_size = self.size()
 
     def open_guide(self) -> None:
         """F1: the user guide at the section for the page shown."""
@@ -2200,8 +2383,13 @@ class SettingsWindow(QDialog):
         self.stack.setCurrentWidget(self.pages[page])
         self._look_again()
         self.heading.setText(page)
+        self.saving.setText(settings_saving(page))
+        searched = getattr(self.pages[page], "find_setting", None)
+        if callable(searched) and self.search.text().strip():
+            searched(self.search.text())
+        QTimer.singleShot(0, self, self._widen)
         items = self.nav.findItems(page, Qt.MatchFlag.MatchExactly)
-        if items and self.nav.currentItem() is not items[0]:
+        if items and not (self.nav.currentItem() is items[0] and items[0].isSelected()):
             self.nav.setCurrentItem(items[0])
 
     def _look_again(self) -> None:
@@ -2245,6 +2433,8 @@ class SettingsWindow(QDialog):
             leave = getattr(page, "leave", None)
             if callable(leave):
                 leave()
+        if self.size() != self._own_size:
+            self.window_.set_option("settings_size", f"{self.width()}x{self.height()}")
         super().done(result)
 
 
@@ -2255,6 +2445,7 @@ def open_settings(window, page: str = "General") -> SettingsWindow:
         win = SettingsWindow(window)
         window.settings_win = win
         win.show()
+    win.search.clear()                               # (a search left in the box may hide the page asked for)
     win.show_page(page)
     win.raise_()
     win.activateWindow()

@@ -433,8 +433,8 @@ INTRO = ("The Network Rail rules the app uses. The Section 4 check uses the rule
          "chosen: the built-in one, unless you add newer Section 4 PDFs as a rule set (or choose another).")
 NO_SETS = ("No Section 4 rule set has been added. Download the Section 4 PDFs for your routes from the link below, "
            "then press 'Add Section 4 rule set...'.")
-SET_COLUMNS = (("use", "In use", 60), ("name", "Name", 200), ("periods", "Covers", 170),
-               ("rows", "Possessions", 90), ("files", "From", 300), ("added", "Added", 130))
+SET_COLUMNS = (("use", "In use"), ("name", "Name"), ("periods", "Covers"), ("rows", "Possessions"), ("files", "From"),
+               ("added", "Added"))
 
 
 def show_date(text: str) -> str:

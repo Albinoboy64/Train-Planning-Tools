@@ -233,10 +233,20 @@ def test_list_pages_and_file_limits_are_shared(tmp_path):
     for name in list_pages.LIST_PAGES:
         spec = list_pages.page(name)
         assert spec.text and os.path.isfile(spec.default)
-        cols = list_pages.columns(spec.default, spec.default, spec.numbers, spec.widths)
-        assert cols and all(c.width >= 80 for c in cols)
+        cols = list_pages.columns(spec.default, spec.default, spec.numbers)
+        assert cols and {c.name for c in cols if c.number} == set(spec.numbers)
     assert limits_edit.parse_limit("XML_MAX_BYTES", "2") == 2 * 1024 * 1024
     assert limits_edit.parse_limit("PDF_MAX_PAGES", "inf") is None
+    from rstools import limits
+    for name, built_in in limits.DEFAULTS.items():                 # (a least never refuses the built-in limit)
+        assert 1 <= limits_edit.least(name) <= built_in
+        assert limits_edit.refusal(name, limits_edit._show(built_in, limits_edit._is_mb(name)), built_in) == ""
+    assert limits_edit.refusal("XML_MAX_BYTES", "0.0001", 512 * limits.MB) == (
+        "Attune XML: 0.0001 is too small (the least is 1 MB), so the limit stays 512 MB.")
+    assert limits_edit.refusal("PDF_MAX_PAGES", "3", 20000) == (
+        "PDF pages: 3 is too small (the least is 100), so the limit stays 20000.")
+    assert limits_edit.refusal("PDF_MAX_PAGES", "lots", 20000) == (
+        "PDF pages: 'lots' is not a positive number, so the limit stays 20000.")
 
 
 def test_a_settings_list_refuses_rows_that_make_no_sense():

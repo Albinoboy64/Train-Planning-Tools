@@ -22,6 +22,40 @@ COMMON_LIMITS = ("XML_MAX_BYTES", "VPT_MAX_BYTES", "PDF_MAX_BYTES", "PDF_MAX_PAG
                  "CSV_MAX_BYTES", "CIF_MAX_BYTES", "OFFICE_MAX_BYTES")
 
 
+# the least a limit may be, where 1 would refuse every file (sizes: 1 MB, or the built-in limit where that is less)
+LEAST_COUNTS = {"PDF_MAX_PAGES": 100, "ZIP_RATIO_LIMIT": 50, "ZIP_MAX_ENTRIES": 1000, "BERTH_NOTE_CHARS": 50}
+
+
+def least(name: str) -> int:
+    """The least a limit may be set to: one smaller would refuse ordinary files."""
+    from rstools import limits
+    return min(limits.MB, limits.DEFAULTS[name]) if _is_mb(name) else LEAST_COUNTS.get(name, 1)
+
+
+def shown(name: str, value: int) -> str:
+    """A limit in words: '512 MB', '20000'."""
+    return f"{_show(value, True)} MB" if _is_mb(name) else str(value)
+
+
+def refusal(name: str, text: str, now: int) -> str:
+    """Why a limit typed is not taken ('' when it is), and that the one in use (`now`) stays."""
+    from rstools import limits
+    got = parse_limit(name, text)
+    stays = f"so the limit stays {shown(name, now)}."
+    if got is None:
+        return f"{_limit_label(name)}: '{text.strip()}' is not a positive number, {stays}"
+    if got < least(name):
+        lowest = limits.size_text(least(name)) if _is_mb(name) else str(least(name))
+        return f"{_limit_label(name)}: {text.strip()} is too small (the least is {lowest}), {stays}"
+    return ""
+
+
+def is_changed(name: str, value: int) -> bool:
+    """A limit that is not as built in: always in view in Settings."""
+    from rstools import limits
+    return value != limits.DEFAULTS[name]
+
+
 def _limit_label(name: str) -> str:
     from rstools import limits
     return limits.label(name)

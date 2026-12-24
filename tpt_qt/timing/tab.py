@@ -36,7 +36,7 @@ TITLE = f"{APP_TITLE} - Timing Tools"
 
 ABOUT = ("Check timetables, train prints, Section 4, Timetable Planning Rules, associations and past running, and "
          "create changes sheets.")
-COLUMN_EMS = 64                     # the page's one column: at most this many text heights wide (wider reads badly)
+COLUMN_EMS = 66                     # the page's one column: at most this many text heights wide (wider reads badly)
 DATE_FORMAT = "dd/MM/yyyy"          # (rstools.statspack.period.parse_date reads it)
 
 
@@ -123,7 +123,7 @@ class TimingTab(RunPage, QWidget):
         self._build_rsids(left)
         self._build_output(left)
         left.addStretch(1)
-        self.page_scroll.right.addStretch(1)
+        self.page_scroll.right_col.hide()                # (its gap would hold the cards' edge in)
         outer.addWidget(self._build_run())
         self._fit_column()
         self.file_keys(self.out_dir)

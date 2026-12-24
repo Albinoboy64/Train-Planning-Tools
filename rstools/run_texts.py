@@ -78,6 +78,25 @@ SETTINGS_PAGES = ("General", "Updates", "Accounts and keys", "File limits", "Fle
                   "Stabling locations", "Corridors", "Berthing locations", "Berthing notes", "Track map names",
                   "Section 4 rules", "Crew rules")
 
+# ... under these headings (every page once, in the order above)
+SETTINGS_GROUPS = (("The app", ("General", "Updates", "Accounts and keys", "File limits")),
+                   ("Units and places", ("Fleet data", "Depots", "Stabling locations", "Corridors")),
+                   ("Charts and maps", ("Berthing locations", "Berthing notes", "Track map names")),
+                   ("Rules", ("Section 4 rules", "Crew rules")))
+SAVED_AT_ONCE = "Changes are saved at once."
+SAVED_WITH_SAVE = "Changes are saved when you press Save."
+
+
+def settings_saving(page: str) -> str:
+    """The line under a Settings page's name that says how it saves."""
+    if page in ("General", "File limits", "Section 4 rules", "Crew rules"):
+        return SAVED_AT_ONCE
+    if page == "Updates":
+        return "Changes are saved at once, the access token when you press Save token."
+    if page == "Accounts and keys":
+        return "Changes are saved when you press Save, the days of real times and signalling tables at once."
+    return SAVED_WITH_SAVE
+
 
 def settings_page_in(text: str, pages: Sequence[str] = SETTINGS_PAGES) -> str:
     """The Settings page a message names, out of `pages` ('... in Settings > Accounts and keys.' -> 'Accounts and

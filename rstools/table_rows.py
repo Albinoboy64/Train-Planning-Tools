@@ -17,7 +17,6 @@ Rows = List[Dict[str, str]]
 @dataclass
 class Column:
     name: str
-    width: int = 120                    # pixels at normal text size
     number: bool = False                # a number, 0 or more, or blank
     whole: bool = False                 # (a number) with no decimals: seats, vehicles, units
     needed: bool = False                # never blank

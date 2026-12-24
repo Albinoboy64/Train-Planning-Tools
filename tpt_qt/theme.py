@@ -189,6 +189,14 @@ def section_font(base: QFont) -> QFont:
     return f
 
 
+def group_font(base: QFont) -> QFont:
+    """A small heading over a group in a list."""
+    f = QFont(base)
+    f.setPointSizeF(font_pt(base, 0.92))
+    f.setWeight(QFont.Weight.DemiBold)
+    return f
+
+
 PALETTE_ROLES = {"bg": "palette(window)", "panel": "palette(window)", "card": "palette(window)",
                  "fg": "palette(window-text)", "muted": "palette(window-text)", "border": "palette(window-text)",
                  "card_edge": "palette(window-text)", "accent": "palette(highlight)",
@@ -251,8 +259,9 @@ QLabel[role="warn"] {{ color: {c["warn"]}; }}
 QLabel[role="subhead"] {{ color: {c["fg"]}; font-weight: 600; }}
 
 QListWidget#settingsNav {{ background: {c["bg"]}; border: none; outline: none; }}
-QListWidget#settingsNav::item {{ border: none; border-radius: 6px; padding: 7px 10px; color: {c["fg"]}; }}
-QListWidget#settingsNav::item:hover {{ background: {c["hover"]}; }}
+QListWidget#settingsNav::item {{ border: none; border-radius: 6px; padding: 0px 10px; color: {c["fg"]}; }}
+QListWidget#settingsNav::item:disabled {{ color: {c["muted"]}; padding: 4px 10px 0px 10px; }}
+QListWidget#settingsNav::item:enabled:hover {{ background: {c["hover"]}; }}
 QListWidget#settingsNav::item:selected {{ background: {nav_sel}; color: {nav_sel_fg};
     border-left: 3px solid {c["accent"]}; padding-left: 7px; }}
 QScrollArea#settingsScroll, QWidget#settingsBody {{ background: {c["bg"]}; }}
