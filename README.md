@@ -129,6 +129,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.35** - The map's colours and key, tidier Settings and reports
+* **Track map, key:** it stays in the map's top left corner while there is something to explain, and is under every picture and print of the map. Click its heading to close it; *Show > Key to the colours and marks* takes it away.
+* **Track map, colours:** line speeds and gradients have new colours, and trains an hour, seats and crowding too, with no red beside green in a scale. The fastest and steepest lines are also drawn wider.
+* **Track map, easier to read:** bridges and platforms are quieter, names are drawn over the lines, and round London a station with no room for its name is a small dot until you zoom in. Moorgate's platforms 9 and 10 are between their tracks.
+* **Settings:** the pages are in groups, with a search over them, and each says how it saves. The lists show every column, berthing rows can be inserted and moved, and *File limits* shows the common ones first. The window opens wider, and then at the size you left it.
+* **Task pages:** labels are no longer cut short, and the cards line up.
+* **Reports:** every Excel report has a *Made* line with the date, time and version (CWNs, station working books and berthing charts have none). A stats pack has a *Contents* tab, and a stats pack comparison has its totals on a *Summary* tab. The Section 4 clashes and dated berthing charts print one page wide. No figures change.
+
 **5.0.34** - A new user guide, and one name for each thing
 * **User guide:** rewritten in the order the work goes, in 14 shorter chapters: a first run with the sample files, the files you need and where each comes from, what the result colours mean, what to do when something goes wrong, and a glossary. **F1** opens a section of its own for every task and Settings page.
 * **Searching it:** words are found in any order and form (*back up* finds *Backups*), the best match first and highlighted; Enter goes to the next. A search with no match suggests near words.
@@ -158,15 +166,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Timetable comparison:** a train that calls at a place twice has each call compared with its own. **RSID check:** a train in two date ranges at the same time, each with its RSID, is not reported as changed; make the STP macro workbook again to have this there.
 * **Timetables page:** renaming a set no longer blanks the *Timetable* line, and sets cannot be changed while *Check everything* runs.
 * **Track map:** line widths, busiest hours and the seats on a stretch count a train over midnight once. **GTR loadings:** a kept copy damaged on the disk is read again from the workbook.
-
-**5.0.31** - Results that say what happened
-* **Results:** green means a run finished with nothing to look at. Nothing measured or matched, or something to check, is amber and says so first; a failure is red, *Check everything* included, and is never notified as finished.
-* **Section 4 check:** a *Not Checked* sheet lists each possession window that could not be read (30 in the built-in rules), so its result is amber. The TPR, crowding and robustness checks say when they checked nothing.
-* **Add berthing arrangements:** a unit put on a road by guess is filled amber in the workbook, with a note to check it.
-* **Wrong files:** the same file in two boxes, a timetable given as the changes tracker, a CWN compared with platform workings, and a file that is not the list or rule it is chosen for are refused. A mistyped location or service group, and files that have gone, are named.
-* **Stop:** station books already saved are listed, *Check everything* still saves its checklist, the change summary keeps its history, and loading files stop being read at once.
-* **Window:** another task, set or refused run clears the last run's result, Details and *Open*. Enter presses *OK* in the berthing chart's dialogs, and means *No* when asked to delete, replace or forget. *Check everything* does not run on a set with no files.
-* **RSID check:** the dates on its *Issues* sheet are day first.
 
 ## Command line (optional)
 

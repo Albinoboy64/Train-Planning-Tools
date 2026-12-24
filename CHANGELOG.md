@@ -6,6 +6,15 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.31** - Results that say what happened
+* **Results:** green means a run finished with nothing to look at. Nothing measured or matched, or something to check, is amber and says so first; a failure is red, *Check everything* included, and is never notified as finished.
+* **Section 4 check:** a *Not Checked* sheet lists each possession window that could not be read (30 in the built-in rules), so its result is amber. The TPR, crowding and robustness checks say when they checked nothing.
+* **Add berthing arrangements:** a unit put on a road by guess is filled amber in the workbook, with a note to check it.
+* **Wrong files:** the same file in two boxes, a timetable given as the changes tracker, a CWN compared with platform workings, and a file that is not the list or rule it is chosen for are refused. A mistyped location or service group, and files that have gone, are named.
+* **Stop:** station books already saved are listed, *Check everything* still saves its checklist, the change summary keeps its history, and loading files stop being read at once.
+* **Window:** another task, set or refused run clears the last run's result, Details and *Open*. Enter presses *OK* in the berthing chart's dialogs, and means *No* when asked to delete, replace or forget. *Check everything* does not run on a set with no files.
+* **RSID check:** the dates on its *Issues* sheet are day first.
+
 **5.0.30** - Wrong results put right
 * **Section 4 check:** possession windows with their days written as letters run together (*TWThF*, *FS*), or once after the times, are read; the built-in rules are rebuilt with them (6,448 possession rows, 5,818 before), and a window that cannot be read is named in the log. *After passage of* and *until passage of* remarks follow the night over midnight. Trains sharing a headcode each have their row. A rule set you added needs adding again.
 * **Crew prints:** a unit's time in brackets no longer moves the times after it on by a day; work on the grade's line is kept; reading one grade's print keeps the other's lists; and the walking report takes the signing-on point from the compendium's depot. Read all your crew prints again, together, in *Settings > Crew rules*; the compendium need not be.
