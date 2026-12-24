@@ -372,3 +372,34 @@ def test_the_smallest_window_with_the_largest_text_shows_every_button(window, qt
             assert run.width() >= run.sizeHint().width(), mode
     finally:
         theme.apply(app, "light", window.opts.text_size)
+
+
+@pytest.mark.parametrize("key", ["stock", "timing", "stats", "live"])
+def test_stop8_a_stop_before_a_runs_first_message_ends_it(window, qtbot, key):
+    """The page stayed at Stopping... until the job first had something to say."""
+    page, ran = window.page(key), []
+    page.begin_run()
+    page.stop_run()
+    assert page.status.text() == "Stopping..."
+    page.start_run(lambda: ran.append(1))
+    qtbot.waitUntil(lambda: not page.running, timeout=5000)
+    assert ran == [] and page.run_bar.run.isEnabled()
+
+
+@pytest.mark.parametrize("key", ["stock", "timing", "stats"])
+def test_uxs19_a_name_that_cannot_be_used_as_typed_is_said_under_its_box_and_in_details(window, key):
+    """A typed 'SX Proof 1/2' was saved as 'SX Proof 1-2' without a word."""
+    page = window.page(key)
+    card = page.out_card
+    for fine in ("", "SX Proof 1", "SX Proof 1.xlsx"):
+        card.name.setText(fine)
+        assert card.name_note.text() == "" and card.name_note.isHidden()
+    card.name.setText("SX Proof 1/2")
+    assert card.name_note.text().startswith("Will be saved as SX Proof 1-2. ") and not card.name_note.isHidden()
+    if not card.name.isEnabled():
+        return
+    page.begin_run()
+    page._finish("done")
+    assert "Note: the output name used is SX Proof 1-2. " in page.log.toPlainText()
+    card.name_used()
+    assert card.name_note.isHidden()

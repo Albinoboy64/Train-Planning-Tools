@@ -217,12 +217,16 @@ def _is_retired(row: Dict[str, str], hdr: List[str]) -> bool:
 
 def _upgrade(path: str):
     """Add new classes and columns from the built-in table; fill cells the user left blank or
-    'Unknown'; drop retired classes the user never edited. Values the user entered are never changed."""
+    'Unknown'; drop retired classes the user never edited. Values the user entered are never changed, and a
+    built-in class the user removed stays removed (rstools.seenrows)."""
+    from rstools import seenrows
     _dh, default = _read_csv(DEFAULT_CSV)
+    built_in = [d["Class Name"] for d in default]
     if not os.path.exists(path):
         _write(path, default)
         from rstools.fsutil import write_json
         write_json(_withdrawn_path(path), list(_WITHDRAWN))
+        seenrows.note(path, built_in)
         return
     hdr, user = _read_csv(path)
     if not hdr:
@@ -233,9 +237,12 @@ def _upgrade(path: str):
     changed = len(kept) != len(user) or any(c not in hdr for c in COLUMNS)
     user = kept
     by_name = {r.get("Class Name", ""): r for r in user}
+    seen = seenrows.read(path) if any(by_name) else set()     # (no class can be read in it: every one is added)
     for d in default:
         u = by_name.get(d["Class Name"])
         if u is None:
+            if d["Class Name"] in seen:
+                continue
             user.append(dict(d))
             changed = True
             continue
@@ -255,6 +262,7 @@ def _upgrade(path: str):
                 changed = True
     if changed:
         _write(path, user, [c for c in hdr if c and c not in COLUMNS])     # the user's own columns are kept
+    seenrows.note(path, built_in)
     if todo:
         from rstools.fsutil import write_json
         write_json(_withdrawn_path(path), done + todo)

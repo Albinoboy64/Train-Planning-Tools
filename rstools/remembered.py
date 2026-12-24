@@ -28,7 +28,8 @@ CLEARED = ("the files chosen and the recent-file lists, the Recent outputs menu,
            "and the track map's XML, place, running-line "
            "VPT, other operators' files and the extra plans shown on the network")
 KEPT = ("colours, theme, text size, output options, operator choices, tick-box options, the Saved settings "
-        "menu's settings and everything in Settings (fleet data, depots, corridors, berthing locations, notes, rules)")
+        "menu's settings and everything in Settings (fleet data, depots, corridors, berthing locations, notes, rules, "
+        "berthing rule files)")
 
 
 def clear_options(opts) -> None:

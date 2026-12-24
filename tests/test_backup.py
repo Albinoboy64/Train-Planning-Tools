@@ -302,3 +302,23 @@ def test_the_last_backup_is_said_with_a_uk_date(tmp_path):
     assert backup.last_text(str(out)) == time.strftime("Last backup: %d/%m/%Y at %H:%M.", now)
     os.rename(path, out / "Train Planning Tools backup 2020-02-03.zip")
     assert backup.last_text(str(out)) == "Last backup: 03/02/2020."
+
+
+def test_an_older_list_restored_is_given_the_rows_added_since(tmp_path):
+    """fleet_seen.json says which built-in classes this PC's fleet list has been given. A backup carries it beside its
+    list; one an earlier version made has none, and this PC's own would keep out the classes added since."""
+    data, out = _data(tmp_path), tmp_path / "b"
+    out.mkdir()
+    (data / "depots_seen.json").write_text('{"version": 1, "rows": ["A"]}', encoding="utf-8")
+    (data / "depots.csv").write_text("TIPLOC,Depot\n", encoding="utf-8")
+    got = backup.read(backup.make(str(out), str(data), today="2026-12-16"))
+    here = tmp_path / "here"
+    here.mkdir()
+    for name in ("fleet", "depots"):
+        (here / f"{name}_seen.json").write_text('{"version": 1, "rows": ["B"]}', encoding="utf-8")
+    backup.restore(got, ["Settings and lists"], str(here))
+    assert not (here / "fleet_seen.json").exists()                        # (the backup's fleet list came without one)
+    assert "A" in (here / "depots_seen.json").read_text(encoding="utf-8")
+    backup.undo_restore(str(here))
+    assert "B" in (here / "fleet_seen.json").read_text(encoding="utf-8")
+    assert "B" in (here / "depots_seen.json").read_text(encoding="utf-8")

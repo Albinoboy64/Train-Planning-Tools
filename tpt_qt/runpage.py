@@ -6,18 +6,20 @@ jobs do."""
 from __future__ import annotations
 
 import time
-from typing import Any, Optional, Sequence, Tuple, cast
+from typing import Any, Callable, Iterable, Optional, Sequence, Tuple, cast
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QScrollArea, QWidget
 
 from rstools import formats, run_texts
+from rstools.naming import name_change
 from tpt_qt.widgets import FileBox, set_enabled
 
 RUN_GOING = "A run is in progress."
 DROP_NOTE_MS = 10000                           # a drop's note leaves the status bar after 10 s
 TASK_LOCKED = "A run is in progress. Stop it, or let it finish, to choose another task."
+LOOKING = "Looking for the files on the network drive..."
 
 
 class RunPage:
@@ -38,6 +40,8 @@ class RunPage:
     running: bool = False
     _started: float = 0.0
     _took: float = 0.0
+    _looking: Optional[object] = None         # (the look on a network drive before a run, look_first)
+    _look_q: Any = None
 
     def file_keys(self, output: Optional[FileBox] = None) -> None:
         """Alt+F goes to the first file box the task shows and Alt+O to the output folder (UI-27; the page's own
@@ -94,11 +98,59 @@ class RunPage:
         if self.log is not None:
             self.log.clear()
         formats.take()                  # (notes left by a run of another page or a file read for a box)
+        card = getattr(self, "out_card", None)
+        changed = name_change(card.name.text()) if card is not None and card.name.isEnabled() else ""
+        if changed:
+            formats.say(f"Note: the output name used is {changed}")
         self.q.reset()
         self._started = time.monotonic()
         self.status.setText(status or "Working...")
         self.window_.host.running(True)
         self.window_.host.progress(0.0)
+
+    # ------------------------------------------------------------------------------------ the checks before a run
+    def look_first(self, texts: Iterable[str], check: Callable[[], Any], go: Callable[[Any], None]) -> None:
+        """The checks before a run, then the run: `go` gets what `check` found. `texts`: the file boxes' texts. When
+        one names a file on a network drive the checks go on a helper thread, as a server that does not answer held
+        the window for seconds for each file: the page is as in a run meanwhile (a second press does nothing, Stop
+        and closing the window end it). `check` works on what it was given and touches no widget; it and `go` are
+        called at once, here, when every file is on this PC."""
+        from tpt_qt import widgets, workers
+        if not any(widgets.remote(p) for text in texts for p in str(text or "").split(";")):
+            go(check())
+            return
+        if self._look_q is None:
+            self._look_q = workers.SignalQueue()
+            workers.Dispatcher(self._look_q, {"looked": self._looked}, cast(QWidget, self))
+        mine, before, q = object(), self.status.text(), self._look_q
+        self.begin_run(LOOKING)
+        self._looking = mine
+
+        def work() -> None:
+            from rstools import errorlog
+            try:
+                q.put(("looked", mine, before, go, check(), ""))
+            except Exception as exc:               # said on the page (and in the error log)
+                q.put(("looked", mine, before, go, None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _looked(self, mine: object, before: str, go: Callable[[Any], None], found: Any, error: str) -> None:
+        """The helper's checks are done: on with the run, unless Stop was pressed meanwhile."""
+        if mine is not self._looking:
+            return
+        self._looking = None
+        self.running = False
+        set_enabled(self.run_bar.run, True)
+        if self.LOCKS_TASK:
+            set_enabled(self.task_box, True)
+        self.run_bar.stop.setEnabled(False)
+        self.window_.host.running(False)
+        self.window_.host.clear()
+        self.status.setText(before)
+        if error:
+            self.refused(error)
+        else:
+            go(found)
 
     def _progress(self, fraction, message: str = "") -> None:
         f = min(max(float(fraction or 0.0), 0.0), 1.0)
@@ -111,6 +163,10 @@ class RunPage:
         self.log.add(msg, tag)
 
     def stop_run(self) -> None:
+        if self._looking is not None:              # (nothing has started: ended here, whatever the drive does)
+            self._looking = None
+            self._stopped()                        # type: ignore[attr-defined]
+            return
         if self.running and not self.q.stopping:
             self.q.stop()
             self.run_bar.stop.setEnabled(False)
@@ -168,6 +224,19 @@ class RunPage:
         """What stops a run, or files that cannot be used, said in the result bar and not in a box to close."""
         first, rest = run_texts.problem_parts(text)
         self.action_bar.result.say(first, rest, state="warn")
+
+    def start_run(self, job: Callable[[], None]) -> None:
+        """The run's work on a helper thread that answers Stop from its start: one pressed before its first message
+        left the page at Stopping... until the job next had something to say (STOP-8)."""
+        from rstools import cancel
+        from tpt_qt import workers
+        q = self.q
+
+        def work() -> None:
+            cancel.reports_to(q)
+            cancel.check()
+            job()
+        workers.start(work)
 
     def _finish(self, how: str = "done") -> None:
         """The page after a run: 'done', 'stopped' or 'failed', said in the status line (with the time it took)."""

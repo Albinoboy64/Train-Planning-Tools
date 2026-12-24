@@ -112,6 +112,7 @@ class FileBox(QWidget):
     `submitted` (a page runs its task with it: enter_runs)."""
 
     changed = Signal(str)
+    again = Signal()                   # Browse picked the file the box holds already (so `changed` says nothing)
     dropped = Signal(list)
     submitted = Signal()
 
@@ -240,6 +241,8 @@ class FileBox(QWidget):
         if self.multi:
             have = [p.strip() for p in self.text().split(";") if p.strip()]
             self.set_text("; ".join(have + [p for p in paths if p not in have]))
+        elif paths[0] == self.edit.text():
+            self.again.emit()
         else:
             self.set_text(paths[0])
 
@@ -2124,6 +2127,9 @@ class OutputCard(QGroupBox):
         self.name = QLineEdit()
         self.name.setAccessibleName("Output name")
         self.form.add_row("Output name", self.name, optional=True, key="name")
+        self.name_note = self.form.add_note()        # (the name used when the one typed cannot be: UXS-19)
+        self.name_note.setMinimumWidth(1)            # (a long name of one word must not widen the page)
+        self.name.textChanged.connect(self._say_name)
         self.formats: Optional[Pills] = None
         if formats:
             self.formats = Pills(formats, exclusive=True, label="Save as")
@@ -2153,6 +2159,11 @@ class OutputCard(QGroupBox):
         """Where the run saves: this card's folder, else the default ('' for Downloads, as fsutil.output_folder
         reads it)."""
         return self.folder_text() or self.default_folder
+
+    def _say_name(self, text: str) -> None:
+        from rstools.naming import name_change
+        changed = name_change(text)
+        self.name_note.setText(f"Will be saved as {changed}" if changed else "")
 
     def name_used(self) -> None:
         """A run saved with the typed name: the box is emptied so the name lasts one run (the hint shows again)."""

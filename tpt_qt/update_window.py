@@ -9,6 +9,7 @@ import os
 import threading
 from typing import Callable, Optional
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton, QTextBrowser,
                                QVBoxLayout)
 
@@ -18,7 +19,8 @@ from tpt_qt import APP_TITLE, __version__, theme, workers
 
 TITLE = f"{APP_TITLE} - Check for updates"
 _DOWNLOADING = threading.Event()     # a download is running (in any update window: one closed while it downloads
-#                                      leaves its download going, and a new window must not start a second)
+#                                      ends at its next piece, and a new window must not start a second before then)
+STOPPED = f"The update's download was stopped. You still have version {__version__}."
 
 
 def _token(window) -> str:
@@ -119,10 +121,14 @@ class UpdateWindow(QDialog):
         workers.start(work, "tpt-update-check")
 
     def _closed(self) -> None:
-        """Closed: the window is freed (Help > Check for updates... makes a new one), unless its download is still
-        going: then it still gets 'downloaded' or 'error', and is freed once that has been dealt with."""
+        """Closed: the window is freed (Help > Check for updates... makes a new one). A download still going is
+        cancelled, as Cancel download does (it went on unseen, then asked to install), the main window's status line
+        says so, and this window is freed once it has ended."""
         self.closed_ = True
-        if not self.downloading:
+        if self.downloading:
+            self.cancel()
+            self.window_.show_status(STOPPED)
+        else:
             self.deleteLater()
 
     def _then_free(self, handler: Callable[..., None]) -> Callable[..., None]:
@@ -148,13 +154,25 @@ class UpdateWindow(QDialog):
             self.install_button.setEnabled(not _DOWNLOADING.is_set())
             if self.install_button.isEnabled():
                 self.install_button.setFocus()
-            if _DOWNLOADING.is_set() and not self.downloading:
-                self.sub.setText("The new version is already being downloaded.")
+            if _DOWNLOADING.is_set() and not self.downloading:       # (the one a closed window was fetching)
+                self.sub.setText("The download you stopped is still ending. This takes a few seconds.")
+                self._when_free(rel)
         else:
             self.head.setText("You have the latest version")
             self.sub.setText(f"You have version {__version__}; the newest release is {rel.version}."
                              if updater.is_newer(__version__, rel.version) else
                              f"Version {__version__} is the newest release.")
+
+    def _when_free(self, rel: "updater.Release") -> None:
+        """The download can be started once the one a closed window was fetching has ended."""
+        def look() -> None:
+            if self.closed_ or self.release is not rel:
+                return
+            if _DOWNLOADING.is_set():
+                self._when_free(rel)
+            else:
+                self.found(rel)
+        QTimer.singleShot(300, self, look)
 
     def failed(self, text: str) -> None:
         self.bar.setRange(0, 1000)
@@ -310,11 +328,12 @@ def startup_check(window) -> None:
 
 def tidy_at_start(window) -> None:
     """Remove the temporary files of a save or download stopped by closing the app (in Downloads, the output folder,
-    the settings folder and Live's folders, where a timetable half fetched can be hundreds of MB) and what an update
-    left behind, and refresh Windows' icons after an update; in the background."""
+    the settings folder and Live's folders, where a timetable half fetched can be hundreds of MB), the working folders
+    left in Windows' temporary folder by a task ended half way (rstools.fsutil.remove_stale_folders) and what an
+    update left behind, and refresh Windows' icons after an update; in the background."""
     from cwn_compare.options import Options
     from rstools import errorlog
-    from rstools.fsutil import downloads_dir, remove_stale_temps
+    from rstools.fsutil import downloads_dir, remove_stale_folders, remove_stale_temps
     stamp = os.path.join(os.path.dirname(Options.settings_path()), "installed.txt")
     folders = [downloads_dir()] + [getattr(window.opts, name, "") or "" for name in ("output_root", "output_dir")]
 
@@ -325,6 +344,7 @@ def tidy_at_start(window) -> None:
             from rstools.livefeed import download
             remove_stale_temps(*[f for f in folders if f], settings_dir(), download.store_dir(),
                                dataupdates.pending_dir())
+            remove_stale_folders()
         except Exception:
             errorlog.write(errorlog.format_exc())
         updater.after_start(stamp)

@@ -237,6 +237,120 @@ def test_a_folder_dropped_from_a_network_drive_is_listed_on_a_helper_thread(wind
     assert page.s4_boxes["xml"].text() == str(folder / "plan.xml")
 
 
+def _tasks(page):
+    """Every task on a page's list (its boxes' choices)."""
+    return [m for m in (page.task_box.itemData(n, Qt.ItemDataRole.UserRole) for n in range(page.task_box.count())) if m]
+
+
+@pytest.mark.parametrize("tool", ["stock", "stats", "timing", "live"])
+def test_run_looks_at_files_on_a_network_drive_on_a_helper_thread(window, qtbot, monkeypatch, tmp_path, far, tool):
+    """Each file of a task was looked for on the window's thread as Run was pressed (audit 5.0.35, Low): on a server
+    that did not answer, the window stood still for seconds. Every task with sample files, its files counted as on a
+    network drive."""
+    from rstools import samplefill
+    folder, looked = far
+    monkeypatch.setattr("rstools.branding.settings_dir", lambda: str(tmp_path / "data"))
+    monkeypatch.setattr(samplefill, "folder", lambda: str(folder))
+    monkeypatch.setattr(widgets, "sure", lambda *a, **k: True)         # (closing the window with a run going)
+    window.show_tool(tool)
+    page = window.page(tool)
+    jobs, real = [], workers.start
+    tried = 0
+    for mode in _tasks(page):
+        if not samplefill.has(tool, mode):
+            continue
+        page.set_mode(mode)
+        page.clear_inputs()                              # (the samples of the task before)
+        assert page.timetable_line.try_samples(), mode
+        workers.wait()
+        QApplication.processEvents()
+        if tool == "stats":                              # (its fleets come from the print, read in the background)
+            qtbot.waitUntil(lambda: not page._trent_pending(), timeout=10000)
+        if not any(str(folder) in t for t in (page._boxes if tool == "live" else page.box_texts)().values()):
+            continue
+        jobs.clear()
+        monkeypatch.setattr(workers, "start", lambda fn, name="": jobs.append(fn) if jobs else
+                            (jobs.append("look"), real(fn, name))[1])
+        looked.clear()
+        page.run()
+        page.run()                                       # (a second press while it looks starts nothing)
+        assert page.running and jobs == ["look"] and page.status.text() == "Looking for the files on the network " \
+            "drive...", mode
+        qtbot.waitUntil(lambda: page._looking is None, timeout=20000)
+        said = getattr(page, "result_bar", None) or page.action_bar.result
+        assert len(jobs) > 1 and (page.running or page._pairing), (mode, said.accessibleDescription())
+        assert not looked, (mode, looked[:3])
+        monkeypatch.setattr(workers, "start", real)
+        page._pairing = False
+        page._stopped()
+        tried += 1
+    assert tried >= 3
+
+
+def _held(monkeypatch, folder):
+    """A network drive that does not answer until `let` is set."""
+    let, asked = threading.Event(), threading.Event()
+    real = os.path.isfile
+
+    def slow(p):
+        if str(p).startswith(str(folder)):
+            asked.set()
+            let.wait(20)
+        return real(p)
+    monkeypatch.setattr(os.path, "isfile", slow)
+    return let, asked
+
+
+@pytest.mark.parametrize("tool", ["stock", "stats", "timing", "live"])
+def test_stop_ends_a_run_that_is_still_looking_on_a_network_drive(window, qtbot, monkeypatch, far, tool):
+    folder, _looked = far
+    window.show_tool(tool)
+    page = window.page(tool)
+    page.set_mode({"stock": "compare", "stats": "plans", "timing": "crosscheck", "live": "cwn"}[tool])
+    boxes = [page.orig, page.upd] if tool == "stock" else [b for b in page.findChildren(widgets.FileBox)
+                                                           if b.isVisibleTo(page)]
+    let, asked = _held(monkeypatch, folder)
+    for n, box in enumerate(boxes):
+        box.edit.blockSignals(True)                     # (nothing reads them but the run)
+        box.set_text(str(folder / f"{n}.xls"))
+        box.edit.blockSignals(False)
+    went = []
+    monkeypatch.setattr(page, "_start", lambda *a: went.append(a))
+    page.run()
+    assert page.running and asked.wait(5) and page.run_bar.stop.isEnabled() and not page.run_bar.run.isEnabled()
+    page.stop_run()
+    assert not page.running and page.run_bar.run.isEnabled() and page.status.text().startswith("Stopped")
+    let.set()
+    workers.wait()
+    QApplication.processEvents()
+    assert not went and not page.running                 # (what it found is not acted on)
+    page.run()                                           # (and the next run starts as usual)
+    qtbot.waitUntil(lambda: bool(went), timeout=5000)
+    assert not page.running and len(went) == 1
+
+
+def test_the_window_closes_while_a_run_looks_on_a_network_drive(window, monkeypatch, far):
+    from PySide6.QtWidgets import QMessageBox
+    folder, _looked = far
+    page = window.page("stock")
+    let, asked = _held(monkeypatch, folder)
+    for box in (page.orig, page.upd):
+        box.edit.blockSignals(True)
+        box.set_text(str(folder / "a.xlsx"))
+        box.edit.blockSignals(False)
+    went = []
+    monkeypatch.setattr(page, "_start", lambda *a: went.append(a))
+    monkeypatch.setattr(widgets, "sure", lambda *a, **k: True)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+    page.run()
+    assert asked.wait(5) and window.running()
+    assert window.close() and not page.running
+    let.set()
+    workers.wait()
+    QApplication.processEvents()
+    assert not went
+
+
 # ------------------------------------------------------------------------------------- lighter first use
 def _modules_after(code: str) -> str:
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=120,

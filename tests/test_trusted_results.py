@@ -506,3 +506,106 @@ def test_a_place_with_no_name_in_the_xml_goes_by_the_apps_name():
     xml = SimpleNamespace(locations={"BRGHTN": "Brighton"})
     assert engine._names_of(xml, ["BRGHTN", "HOVE"], {"HOVE": "Hove", "BRGHTN": "x"}) == {
         "BRGHTN": "Brighton", "HOVE": "Hove"}
+
+
+def test_stop7_a_stopped_batch_clears_its_helpers_temporary_files(tmp_path, monkeypatch):
+    """The batch did not say which folder it saves to, so the '~tpt....tmp' files of the helpers it ended stayed."""
+    import contextlib
+
+    from cwn_compare import batch
+    from cwn_compare.options import Options
+    from rstools import pools
+    folders = []
+
+    @contextlib.contextmanager
+    def seen(pool, folder=""):
+        folders.append(folder)
+        yield pool
+    monkeypatch.setattr(pools, "stoppable", seen)
+
+    class Pool:
+        def submit(self, *_a):
+            raise RuntimeError("enough")
+    with pytest.raises(RuntimeError):
+        batch._pool_loop(Pool(), [Options(output_dir=str(tmp_path))], [("a", "b")], None, None, None, set())
+    assert folders == [str(tmp_path)]
+
+
+def test_new4_a_callers_temporary_file_is_not_named_as_saved(tmp_path, monkeypatch):
+    """A workbook written into a temporary file of its caller's was counted as an output, so a stopped run named it."""
+    from rstools import cancel, fsutil
+    noted = []
+    monkeypatch.setattr(cancel, "saved", noted.append)
+    for name in ("~tpt00aa11bb22cc.tmp", "made.xlsx"):
+        src = tmp_path / "src"
+        src.write_text("x")
+        fsutil.move_new(str(src), str(tmp_path / name))
+    assert [os.path.basename(p) for p in noted] == ["made.xlsx"]
+
+
+def _berthing(tmp_path, monkeypatch, how):
+    import test_berthing as B
+    from rstools.berthing import engine
+    old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
+    if how == "compare":
+        B.make_chart(old, rdh_name="Hove Yard Sdg")
+        B.make_chart(new, rdh_name="Hove Yard Sdg")
+        wb = openpyxl.load_workbook(new)
+        wb["Brighton"]["D2"] = "4 387 0510"
+        wb.save(new)
+        return lambda out: engine.compare_charts(old, new, "FFC000", out)
+    for name, kw in (("plan.xml", {}), ("plan2.xml", {"arrive": "02:10:00"})):
+        (tmp_path / name).write_text(B.xml(*B.base_plan(**kw)))
+    B.make_chart(old)
+    chart = engine.generate([str(tmp_path / "plan.xml")], old, str(tmp_path)).chart
+    return lambda out: engine.add_round(chart, [str(tmp_path / "plan.xml")], [str(tmp_path / "plan2.xml")], "92D050",
+                                        out, "", "Proof 3")
+
+
+def _section4(tmp_path, _monkeypatch, _how):
+    import test_timetable as T
+    from rstools.timetable.engine import run
+    f = T.write_rule_docs(str(tmp_path))
+    return lambda out: run("s4docs", [f["s4_old"]], [f["s4_new"]], out, highlight_pdfs=True)
+
+
+def _crowding(tmp_path, _monkeypatch, _how):
+    import test_crowding as C
+    from rstools import crowdreport
+    q = C._query(tmp_path)
+    return lambda out: crowdreport.run(q, out, "c", where=str(tmp_path / "data"))
+
+
+def _robustness(tmp_path, _monkeypatch, _how):
+    import test_robust as R
+    from rstools import robustreport
+    R.write_plan(str(tmp_path))
+    (tmp_path / "records").mkdir()
+    return lambda out: robustreport.run(R._query(tmp_path, "turnarounds"), out, "r")
+
+
+@pytest.mark.parametrize("make, how, files", [(_berthing, "compare", 2), (_berthing, "round", 2), (_section4, "", 3),
+                                              (_crowding, "", 2), (_robustness, "", 2)])
+def test_stop6_a_run_stopped_after_its_first_file_still_makes_the_rest(make, how, files, tmp_path, monkeypatch):
+    """Stop pressed once the first file was saved left a chart without its change report, a comparison without its
+    marked PDFs and a report without its workbook."""
+    from rstools import cancel
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    job = make(tmp_path, monkeypatch, how)
+    out = tmp_path / "out"
+    out.mkdir()
+    q = cancel.StopQueue()
+    real, done = cancel.saved, []
+
+    def saved(path):
+        real(path)
+        q.stop()
+    monkeypatch.setattr(cancel, "saved", saved)
+
+    def work():
+        cancel.reports_to(q)
+        done.append(job(str(out)))
+    t = threading.Thread(target=work)
+    t.start()
+    t.join(120)
+    assert len(os.listdir(out)) == files, os.listdir(out)

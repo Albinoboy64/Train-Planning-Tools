@@ -13,8 +13,10 @@ from shared_fixtures import ROOT, read_repo as _read
 # ------------------------------------------------------------------ LOW-130 (TEST-47): fleet.csv left alone
 def test_fleet_csv_not_rewritten_and_keeps_columns(tmp_path, monkeypatch):
     """An unchanged copy of the built-in fleet table is not saved again on every first load (the default's own
-    "Unknown" no longer counts as a cell to fill), and a user's extra column survives an upgrade."""
+    "Unknown" no longer counts as a cell to fill), nor is one with a built-in class the user removed, which stays
+    removed (5.0.36); a class new in a version still arrives, and the user's extra column survives that."""
     import csv
+    import json
     from rstools.statspack import fleet
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     path = tmp_path / "TrainPlanningTools" / "fleet.csv"
@@ -35,15 +37,22 @@ def test_fleet_csv_not_rewritten_and_keeps_columns(tmp_path, monkeypatch):
     hdr = [*rows[0].keys(), "My notes"]
     for r in rows:
         r["My notes"] = "mine" if r["Class Name"] == "377/4" else ""
-    del rows[-1]                                             # a missing class makes the upgrade write the file
+    gone = rows.pop()["Class Name"]                          # a built-in class the user removes
     with open(path, "w", encoding="utf-8-sig", newline="") as fh:
         w = csv.DictWriter(fh, hdr)
         w.writeheader()
         w.writerows(rows)
+    os.utime(path, (1_000_000, 1_000_000))
+    load()
+    assert os.path.getmtime(path) == 1_000_000               # (not put back, and the file not written again)
+    seen = path.with_name("fleet_seen.json")                 # the same class as one new in this version: not given yet
+    given = json.loads(seen.read_text(encoding="utf-8"))
+    given["rows"].remove(gone)
+    seen.write_text(json.dumps(given), encoding="utf-8")
     load()
     with open(path, encoding="utf-8-sig", newline="") as fh:
         after = list(csv.DictReader(fh))
-    assert len(after) == len(rows) + 1
+    assert [r["Class Name"] for r in after] == [*(r["Class Name"] for r in rows), gone]
     assert next(r for r in after if r["Class Name"] == "377/4")["My notes"] == "mine"
 
 

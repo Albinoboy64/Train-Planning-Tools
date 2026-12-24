@@ -27,7 +27,7 @@ from rstools.run_texts import SETTINGS_GROUPS, SETTINGS_PAGES, settings_saving
 from rstools.table_rows import shown_heading
 from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.widgets import (ACCOUNTS_PAGE, FittedColumns, Form, JobControls, LabelColumn, Pills, SteadyScroll,
-                            WebLink, ask_save, card, sure, note, search_box, set_enabled, typing_in)
+                            WebLink, ask_save, card, sure, note, search_box, set_enabled, set_warn, typing_in)
 
 START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
              "Send to > Desktop (create shortcut)")
@@ -164,6 +164,7 @@ class GeneralPage(QWidget):
         out_form = Form(outputs, labels)
         from tpt_qt.widgets import FileBox, open_folder
         self._root_asking, self._root_refused = False, "?"        # (the folder said No to; "?": none)
+        self._backup_asking, self._backup_refused = False, "?"
         self.output_root = FileBox("Save outputs to", self._recent_folders,
                                    open_folder("Choose the folder to save outputs to"))
         self.output_root.set_text(window.opts.output_root)
@@ -216,8 +217,7 @@ class GeneralPage(QWidget):
         self.backup_folder.set_text(self.window_.opts.backup_folder)
         self.backup_folder.edit.setPlaceholderText("No backups")
         self.backup_folder.edit.editingFinished.connect(self._apply_backup)
-        self.backup_folder.changed.connect(lambda _t: None if typing_in(self.backup_folder.edit)
-                                           else self._apply_backup())
+        self.backup_folder.changed.connect(self._backup_typed)
         form.add_row("Back up daily to", self.backup_folder, key="backup_folder")
         form.add_note("Once a day while the app is open, your settings and lists, the signalling Live trains has "
                       "learned and the running record are copied to this folder (for example one in OneDrive), and "
@@ -278,16 +278,29 @@ class GeneralPage(QWidget):
             set_warn(self.backup_note, False)
             self.backup_note.setText("Backing up...")
 
+    def _backup_typed(self, text: str) -> None:
+        """A folder chosen with Browse... applies at once, a typed one when the box is left (or Enter)."""
+        if text.strip() != self._backup_refused:
+            self._backup_refused = "?"
+        if not typing_in(self.backup_folder.edit):
+            self._apply_backup()
+
     def _apply_backup(self) -> bool:
         from tpt_qt.widgets import set_warn
         folder = self.backup_folder.text()
         if folder == (self.window_.opts.backup_folder or "").strip():
+            self._backup_refused = "?"
             return True
-        if folder and not os.path.isdir(folder):
-            set_warn(self.backup_note, True)
-            from rstools.fsutil import no_folder
-            self.backup_note.setText(no_folder(folder, "no backups"))
+        if self._backup_asking or folder == self._backup_refused:   # (as _apply_root: asked once for each folder)
             return False
+        if folder and not os.path.isdir(folder):
+            problem = self._make_backup_folder(folder)
+            if problem:
+                self._backup_refused = folder
+                set_warn(self.backup_note, True)
+                self.backup_note.setText(problem)
+                return False
+        self._backup_refused = "?"
         set_warn(self.backup_note, False)
         if not self.window_.set_option("backup_folder", folder):
             set_warn(self.backup_note, True)
@@ -302,6 +315,21 @@ class GeneralPage(QWidget):
         if watch is not None and folder:
             self._backing_up(watch)                       # (the first is made at once, so it is seen to work)
         return True
+
+    def _make_backup_folder(self, folder: str) -> str:
+        """A backup folder that is not there yet is offered to be made, as an output folder is ('' once it is there,
+        else what the note says)."""
+        from rstools.fsutil import check_output_folder, make_output_folder, no_folder
+        blank = "no backups"
+        verdict, message = check_output_folder(folder, blank)
+        if verdict == "ask":
+            self._backup_asking = True
+            try:
+                if QMessageBox.question(self, TITLE, message) == QMessageBox.StandardButton.Yes:
+                    return make_output_folder(folder, blank).replace(f":\n{folder}\n\n", ". ")
+            finally:
+                self._backup_asking = False
+        return no_folder(folder, blank)
 
     def restore_backup(self) -> None:
         from tpt_qt.backup_ui import restore_dialog
@@ -1453,6 +1481,7 @@ class BerthingPage(QWidget):
         self.load(sets.rows(self._shown))
         self.dirty = False
         self.info.setText(sets.describe(self._shown))
+        set_warn(self.info, sets.unreadable(self._shown))
 
     def _files(self) -> tuple:
         """The files the rows come from, as they are now: the operator's set and, for SNGX, the berth list."""

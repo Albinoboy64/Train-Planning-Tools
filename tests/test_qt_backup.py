@@ -201,3 +201,30 @@ def test_undo_the_last_restore_asks_first(window, monkeypatch):
     assert backup_ui.undo_dialog(window) == 1 and done == [1] and window.save_settings is False
     assert asked[0].startswith("Undo the restore of 16/12/2026?")
     assert asked[-1].startswith("The restore is undone: 1 file")
+
+
+def test_a_backup_folder_that_is_not_there_is_offered_to_be_made(window, qtbot, tmp_path, monkeypatch):
+    """Back up daily to refused a folder not there yet, where Save outputs to offers to make it."""
+    from tpt_qt.settings_window import open_settings
+    page = open_settings(window, "General").pages["General"]
+    asked, answer = [], [QMessageBox.StandardButton.No]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2]) or answer[0]))
+    folder = tmp_path / "Back ups" / "TPT"
+    page.backup_folder.set_text(str(folder))
+    page._apply_backup()
+    assert asked == [f"The folder {folder} could not be found.\n\nCreate it?"]          # (asked once)
+    assert not folder.exists() and window.opts.backup_folder == ""
+    assert page.backup_note.text() == (f"The folder {folder} could not be found. Choose another, or leave the box "
+                                       "empty for no backups.")
+    answer[0] = QMessageBox.StandardButton.Yes
+    page.backup_folder.set_text("")
+    page.backup_folder.set_text(str(folder))
+    assert len(asked) == 2 and folder.is_dir() and window.opts.backup_folder == str(folder)
+    qtbot.waitUntil(lambda: len(backup.backups(str(folder))) == 1, timeout=10000)
+    a_file = tmp_path / "x.txt"
+    a_file.write_text("x", encoding="utf-8")
+    page.backup_folder.set_text(str(a_file / "in it"))
+    assert page.backup_note.text() == ("The folder could not be made. The drive or folder it goes in could not be "
+                                       "found. Choose another folder, or leave the box empty for no backups.")
+    window.backup_watch.stop()
+    workers.wait()

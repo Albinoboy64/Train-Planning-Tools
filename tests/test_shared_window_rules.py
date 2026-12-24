@@ -270,6 +270,11 @@ def test_a_settings_list_refuses_rows_that_make_no_sense():
     row = {"Type": "Corridor", "Name": "A to B", "Route stations": "A; B"}
     assert list_pages.problems(spec, cols, [row, {**row, "Type": "Service group"}]) == []
     assert list_pages.problems(spec, cols, [{**row, "Route stations": ""}]) == ["Row 1: Route stations is blank."]
+    # (a row of any other type was saved, then passed over by every capacity report without a word)
+    assert list_pages.problems(spec, cols, [{**row, "Type": "corridor"}, {**row, "Type": "Coridor", "Name": "C"}]) == [
+        "Row 2, Type: 'Coridor' is not one the app knows. Use Service group or Corridor."]
+    from rstools import remembered
+    assert "berthing rule files" in remembered.question()
     from rstools.berthing import sets
     assert sets.problems([{"Sheet": "A", "Berth": "1"}, {}, {"Sheet": "A"}, {"Berth": "2", "Capacity": "4"}]) == [
         "Row 3: Berth is blank.", "Row 4: Sheet is blank."]
@@ -333,6 +338,20 @@ def test_the_map_play_clock_moves_the_day_by_the_time_passed():
     assert playclock.step_to([10, 20, 30], 20, 1) == 30 and playclock.step_to([10, 20, 30], 20, -1) == 10
     assert playclock.step_to([10], 10, 1) is None
     assert playclock.clamp(-5) == 0 and playclock.clamp(10 ** 6) == playclock.DAY_END
+
+
+def test_play_goes_on_into_the_next_day_with_trains():
+    """UXM-16: play stopped at the day's end."""
+    from rstools.trackmap.playclock import DAY_END, next_day, turns
+    day, week = 86400, [0, 1, 2, 3, 4]
+    assert [next_day(d, range(7)) for d in (0, 6)] == [1, 0]                 # (Sunday runs on to Monday)
+    assert next_day(4, week) == 0 and next_day(2, [2]) is None and next_day(2, []) is None
+    assert turns(day - 10, 30, 0, week) == (1, 20) and turns(day - 40, 30, 0, week) is None
+    assert turns(day + 3600, 30, 0, week) is None                            # (played from after midnight ...)
+    assert turns(DAY_END - 10, 30, 0, week) == (1, 6 * 3600 + 20)            # (... on at 06:00 of the next day)
+    assert turns(day - 10, 30, 4, week) is None                              # (no weekend: Friday's last trains are
+    assert turns(DAY_END - 10, 30, 4, week) == (0, 0)                        # run out, then Monday starts)
+    assert turns(DAY_END - 10, 30, 2, [2]) is None
 
 
 def test_a_time_typed_on_the_map_is_read_or_refused():
@@ -431,7 +450,7 @@ def test_stats_pack_notes_names_and_checks():
     assert choices.check(state, None) == "Choose the Attune XML."
     units = dict(state, mode="units", files=dict(state["files"], trent_a="missing.docx"))
     assert choices.check(units, None).startswith("missing.docx could not be found. ")
-    assert choices.missing_days_text(["Sat: not in the XML"]).startswith("Some ticked days are not in the files")
+    assert choices.missing_days_text(["Not in the XML: Sat."]).startswith("Some ticked days are not in the files")
     assert choices.fmt_hint("pdf") == choices.DOC_HINT and choices.fmt_hint("xlsx") == ""
 
 

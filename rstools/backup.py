@@ -265,6 +265,20 @@ def _restore_parts(got: Contents, parts: Sequence[str], data_dir: str, done: "Re
                     done.added.append(name)
                 if part == "Learned signalling":
                     learning_restored = True
+            if part == "Settings and lists":
+                _forget_seen(got.parts.get(part, []), data_dir, done)
+
+
+def _forget_seen(names: Sequence[str], data_dir: str, done: "Restored") -> None:
+    """A list from a backup an earlier version made has no note of the built-in rows it was given (NAME_seen.json):
+    this PC's own is taken out of use with it, so the rows added since are added to that list too."""
+    from rstools.seenrows import ENDING
+    for name in names:
+        seen = name[:-len(".csv")] + ENDING
+        here = os.path.join(data_dir, seen)
+        if name.endswith(".csv") and "/" not in name and seen not in names and os.path.isfile(here):
+            os.replace(here, here + KEPT)
+            done.replaced.append(seen)
 
 
 # ------------------------------------------------------------------------------------------------- undoing a restore

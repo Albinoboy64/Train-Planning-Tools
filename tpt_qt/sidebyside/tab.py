@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any, Dict, List, Optional, Sequence, Set
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
@@ -67,6 +67,7 @@ NO_SELECTION = "Select a train in the list first."
 # the widest of every task's, so switching task never moves a box (widgets.LabelColumn)
 WIDEST = {key: max((lab for spec in FILES.values() for k, lab, _e, _m in spec if k == key), key=len)
           for key in ALL_BOXES}
+SMALL_CARD = 3 * LABEL_MOST       # px inside the Files card: narrower, the boxes need the room those labels held
 
 
 
@@ -657,6 +658,10 @@ class SideTab(RunPage, QWidget):
         # boxes' Browse... buttons went off its edge)
         across = min(self.files_card.width(), self.page_scroll.width() - 2 * theme.PAGE_PAD)
         inside = across - 2 * theme.CARD_PAD - gap * 2
+        shown_on = self if inside < SMALL_CARD else None       # (a small window: only the labels this task shows)
+        if shown_on is not None or self.label_column.shown_on is not None:
+            self.label_column.shown_on = shown_on
+            self.label_column.refit()
         self.label_column.fit(LABEL_MOST, inside, self.days.days.sizeHint().width())
         room = inside - self.label_column.width
         self._place_options(room < wide)
@@ -1040,11 +1045,33 @@ class SideTab(RunPage, QWidget):
             return
         mode = self.mode()
         self._share_others()                             # (typed in the box and not yet in the shared list)
-        files, problem = choices.files_for_run(mode, self._boxes())
-        running = None
-        if not problem and mode in choices.QUERY_MODES:      # (Timing Tools' choices and the HSP key)
-            running, problem = self._running_query(mode)
+        boxes = self._boxes()
+        texts = [str(v) for v in boxes.values()]
+        query: Tuple[Dict[str, Any], str] = ({}, "")
+        if mode in choices.QUERY_MODES:                  # (Timing Tools' choices and the HSP key)
+            query = self._running_state(mode)
+            texts += [v for v in query[0].values() if isinstance(v, str)]
+
+        def check() -> Tuple[Dict[str, List[str]], str, str, Any, Dict[str, watch.Stamp]]:
+            """The files, what stops the run and its box, the running query, and each file as it is now."""
+            files, problem = choices.files_for_run(mode, boxes)
+            running = None
+            if not problem and mode in choices.QUERY_MODES:
+                running, problem = choices.running_query(*query, mode)
+            if problem:
+                return files, problem, choices.problem_box(mode, boxes), None, {}
+            return files, "", "", running, {p: watch.stamp(p) for ps in files.values() for p in ps}
+        self.look_first(texts, check, lambda found: self._start(mode, kind, *found))
+
+    def _start(self, mode: str, kind: str, files: Dict[str, List[str]], problem: str, key: str, running: Any,
+               stamps: Dict[str, watch.Stamp]) -> None:
+        """The run itself, once its checks are done (run): what they found."""
+        if mode != self.mode():                          # (another task chosen while a network drive was looked at)
+            self._again = ""
+            self.status.setText(READY)
+            return
         if problem:
+            self._again = ""
             if kind == choices.COMPARED:                # said on the page, the cursor put in the box at fault
                 from rstools.run_texts import NOT_RUN, problem_parts, settings_page_in
                 self._clear()                               # (the list was another run's)
@@ -1053,7 +1080,6 @@ class SideTab(RunPage, QWidget):
                 page = settings_page_in(problem)                 # (the HSP key: Settings > Accounts and keys)
                 acts = [("Open Settings...", lambda: open_settings_at(self, page))] if page else []
                 self.result_bar.say(first, rest, state="warn", actions=acts)
-                key = choices.problem_box(mode, self._boxes())
                 if key in self.boxes:
                     self.boxes[key].edit.setFocus()
             return
@@ -1066,7 +1092,6 @@ class SideTab(RunPage, QWidget):
                        else "Checking..." if not choices.layout(mode).paired else "Comparing...")
         self.run_bar.bar.setValue(50)                  # (a comparison does not know its length: _step moves it on)
         days = self._days()
-        stamps = {p: watch.stamp(p) for ps in files.values() for p in ps}
         seats = pack = None
         if mode in STATS_MODES:                       # the Stats Pack tab's choices (built for it if need be)
             from rstools.statspack import choices as sp
@@ -1096,15 +1121,15 @@ class SideTab(RunPage, QWidget):
                     return
                 msg = str(exc) if isinstance(exc, user_errors()) else errorlog.describe(exc)
                 q.put(("error", msg, kind == choices.REFRESHED, stamps))
-        workers.start(work)
+        self.start_run(work)
 
-    def _running_query(self, mode: str = "running"):
-        """(the running or delay check's query, '') from Timing Tools' choices (its page built if need be) and the
-        HSP key, else (None, what to fix)."""
+    def _running_state(self, mode: str) -> Tuple[Dict[str, Any], str]:
+        """What a live task's query is made of (choices.running_query): Timing Tools' choices (its page built if need
+        be) and the HSP key."""
         from rstools.livefeed import account
         if mode == "places":            # (Stock Tools' task since 5.0.8: its choices, the page built if need be)
-            return choices.running_query(self.window_.page("stock").places_state(), account.hsp_key(), mode)
-        return choices.running_query(self.window_.page("timing")._state(), account.hsp_key(), mode)
+            return self.window_.page("stock").places_state(), account.hsp_key()
+        return self.window_.page("timing")._state(), account.hsp_key()
 
     def _next_day_from(self) -> str:
         """Stock Tools' 'Next-day workings from' as it is shown now (else as saved): 'attune' or 'berths'."""

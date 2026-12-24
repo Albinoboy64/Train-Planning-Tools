@@ -1166,7 +1166,7 @@ def test_the_update_window_tries_again_and_cancels_a_download(window, qtbot, mon
 
 def test_one_update_download_at_a_time_even_from_a_new_window(window, qtbot, monkeypatch, tmp_path):
     """H7: an update window closed while it downloaded left the download going, and a new window started a second
-    one into the same file."""
+    one into the same file. The new window waits for the first to end, then offers its button."""
     import threading
 
     from rstools import updater
@@ -1186,12 +1186,14 @@ def test_one_update_download_at_a_time_even_from_a_new_window(window, qtbot, mon
     qtbot.waitUntil(lambda: bool(calls), timeout=5000)
     first.close()
     second = update_window.UpdateWindow(window, rel)
-    assert not second.install_button.isEnabled() and "already being downloaded" in second.sub.text()
+    assert not second.install_button.isEnabled() and second.sub.text().startswith("The download you stopped is still")
     second.download()
     go.set()
     from tpt_qt import workers
     workers.wait()
     assert len(calls) == 1
+    qtbot.waitUntil(second.install_button.isEnabled, timeout=5000)
+    assert "still ending" not in second.sub.text()
     second.close()
 
 
@@ -1501,7 +1503,9 @@ def _gone(win) -> bool:
 def test_audit4_a_closed_update_window_is_freed_after_its_download_and_opens_again(window, qtbot, monkeypatch,
                                                                                      tmp_path):
     """Audit 4: a closed update window stayed alive, hidden, until the app ended (another each time). Now it is freed
-    when closed, or once a download it started has ended (it still says where the new version was saved)."""
+    when closed, or once a download it started has ended. That download is cancelled (audit 5.0.35, Low: it went on
+    unseen, and "Install version 99.0.0 now?" then came up over whatever the planner was doing): what it brought is
+    removed, nothing is asked or opened, and the main window's status line says so."""
     import threading
 
     from rstools import updater
@@ -1512,12 +1516,15 @@ def test_audit4_a_closed_update_window_is_freed_after_its_download_and_opens_aga
 
     def download(r, target, token, progress):
         go.wait(10)
+        with open(target, "wb") as fh:                               # (the last of it, as the window closed)
+            fh.write(b"zip")
         return target
     monkeypatch.setattr(updater, "download", download)
     monkeypatch.setattr(updater, "download_target", lambda r: str(tmp_path / "new.zip"))
     monkeypatch.setattr(updater, "can_replace_in_place", lambda: False)
-    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: said.append(a[2])))
-    monkeypatch.setattr(winhost, "open_path", lambda path: None)
+    for name in ("information", "question"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: said.append(a[2])))
+    monkeypatch.setattr(winhost, "open_path", said.append)
     first = update_window.check_now(window, rel)
     first.close()
     assert _gone(first)
@@ -1530,7 +1537,8 @@ def test_audit4_a_closed_update_window_is_freed_after_its_download_and_opens_aga
     finally:
         go.set()
     qtbot.waitUntil(lambda: _gone(win), timeout=10000)
-    assert said and "new.zip" in said[0]
+    assert not said and not (tmp_path / "new.zip").exists()
+    assert window.statusBar().currentMessage() == update_window.STOPPED
 
 
 def test_audit4_a_closed_data_updates_window_is_freed_after_its_check(window, qtbot, monkeypatch):
@@ -1686,9 +1694,22 @@ def test_overhaul_a_data_updates_failure_is_said_in_its_own_words(window, qtbot,
     def check(email, password, stop=lambda: False, progress=lambda text: None):
         raise download.GiveUp(download.UNREACHABLE)
     win = _data_window_with(window, monkeypatch, check)
+    # (none of the domain errors' 360 modules is loaded for it, and a list that cannot be loaded loses no message: the
+    # helper thread then ended without a word, and the window was left at Checking... This test failed so once)
+    from rstools import errors
+    monkeypatch.setattr(errors, "user_errors", lambda: pytest.fail("not needed for this one"))
     win.check_button.click()
     qtbot.waitUntil(lambda: win.sub.text() == download.UNREACHABLE, timeout=5000)
     assert logged == []
+
+    def broken():
+        raise ImportError("a module of the list")
+    monkeypatch.setattr(errors, "user_errors", broken)
+    monkeypatch.setattr(errorlog, "note_once", lambda where, exc: logged.append(where))
+    monkeypatch.setattr("rstools.dataupdates.check", lambda *a, **k: 1 / 0)
+    win.check_button.click()
+    qtbot.waitUntil(lambda: win.check_button.isEnabled(), timeout=5000)
+    assert "division by zero" in win.sub.text() and logged[0] == "The list of the app's own errors"
     win.close()
 
 
@@ -1742,4 +1763,79 @@ def test_the_crew_rules_page_reads_a_compendium(window, qtbot, monkeypatch, tmp_
     assert page.status.text().startswith("3 relief points from 1 turn;") and page.points_button.isEnabled()
     row = list(compendium.LISTS).index("relief_points")
     assert page.table.item(row, 1).text() == "3"
+    monkeypatch.setattr("rstools.crew.reliefs.found_share", lambda versions, calls: (1, 100))
+    page.work_out([str(tmp_path / "tlgn.docx")], [str(tmp_path / "plan.xml")])       # another operator's XML
+    qtbot.waitUntil(lambda: "was not linked" in page.status.text(), timeout=20000)
+    assert ("tlgn.docx was not linked: the XML has only 1 of its 100 train times, so choose the XML of its own trains. "
+            "The relief points list has") in page.status.text()
+    win.close()
+
+
+def test_the_locations_on_a_chart_can_be_searched(window, qtbot):
+    """Locations on this chart... lists every location of the XML with no way to find one but scrolling."""
+    from PySide6.QtTest import QTest
+    from rstools.berthing import auto
+    from tpt_qt.stock.locations import NO_MATCH, LocationsDialog
+    rows: list = []
+    dlg = LocationsDialog(window, "TLGN", rows, None)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    assert not dlg.search.isEnabled()                              # (nothing to search yet)
+    for name in ("Brighton", "Lewes", "Hove sidings"):
+        assert auto.add_typed(dlg.rows, name)
+    dlg._draw()
+
+    def shown():
+        return [dlg.list.item(n).text().strip() for n in range(dlg.list.count()) if not dlg.list.item(n).isHidden()]
+    everything = shown()
+    assert dlg.search.isEnabled() and len(everything) == 4         # (one heading and three locations)
+    QTest.keyClicks(dlg.search, "SID hov")
+    assert shown() == [everything[0], "Hove sidings (added)"]
+    QTest.keyClick(dlg.search, Qt.Key.Key_Return)
+    assert dlg.isVisible() and dlg.result_ is None                 # (Enter does not press OK)
+    item = next(dlg.list.item(n) for n in range(dlg.list.count()) if "Hove" in dlg.list.item(n).text())
+    item.setCheckState(Qt.CheckState.Unchecked)
+    dlg.search.setText("nowhere")
+    assert shown() == [] and dlg.status.text() == NO_MATCH
+    dlg.search.clear()
+    assert shown() == everything and dlg.status.text() == ""
+    assert [r.ticked for r in dlg.rows] == [True, True, False]
+    dlg.search.setText("lewes")
+    QTest.keyClicks(dlg.typed, "Seaford")
+    QTest.keyClick(dlg.typed, Qt.Key.Key_Return)
+    assert dlg.search.text() == "" and "Seaford (added)" in shown()     # (the one added is always seen)
+
+
+def test_the_locations_dialogs_boxes_can_outlive_its_attributes(window, qtbot):
+    """The filter on its two boxes read self.typed for every event, those of the dialog being made and destroyed
+    too: the error (no attribute 'typed') then failed whichever test ran next, 54 of them in one run."""
+    from PySide6.QtCore import QEvent
+    from tpt_qt.stock.locations import LocationsDialog
+    dlg = LocationsDialog(window, "TLGN", [], None)
+    dlg.show()
+    qtbot.waitExposed(dlg)
+    boxes = [dlg.typed, dlg.search]
+    dlg.__dict__.clear()                                       # (as Python leaves it while Qt still sends events)
+    with qtbot.captureExceptions() as raised:
+        for box in boxes:
+            box.hide()
+        dlg.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert raised == []
+
+
+def test_settings_says_in_amber_that_saved_berthing_locations_cannot_be_read(qtbot, window):
+    from rstools.berthing import sets
+    from tpt_qt.settings_window import open_settings
+    os.makedirs(os.path.dirname(sets.path("SNGX")), exist_ok=True)
+    with open(sets.path("SNGX"), "w", encoding="utf-8") as fh:
+        fh.write("{ not json")
+    win = open_settings(window, "Berthing locations")
+    qtbot.waitExposed(win)
+    page = win.pages["Berthing locations"]
+    assert page.info.text().startswith("Your saved SNGX locations could not be read")
+    assert page.info.property("role") == "warn" and page.table.rowCount() == len(sets.rows("SNGX", builtin=True))
+    page.dirty = True
+    assert page.save()                                              # (saved again: read as any other set)
+    assert page.info.property("role") == "note" and page.info.text().startswith("Your SNGX locations")
     win.close()

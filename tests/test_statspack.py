@@ -16,9 +16,9 @@ from xml.sax.saxutils import escape
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rstools.statspack.compare import compare_pack_files, read_pack
-from rstools.statspack.engine import (PackOptions, PlanInputs, compare_plans, build_pack,
+from rstools.statspack.engine import (LoadedPlan, PackOptions, PlanInputs, compare_plans, build_pack,
                                       StatsPackError, day_availability, load_plan, write_pack)
-from rstools.statspack.trent import TrentFormatError, parse_vehicle_layout
+from rstools.statspack.trent import TrentData, TrentFormatError, parse_vehicle_layout
 
 HEADER = "     {dep} {num:<4}{days:<7}LTP    FROM - 13/12/2026   UNTIL - 15/05/2027" + " " * 32 + "FLEET   :{fleet}"
 COLS = "              AP  DP Arr    Dep                    Route                                         Mileage"
@@ -214,7 +214,15 @@ def test_xml_reader_edge_cases():
 def test_merged_and_split_week():
     with tempfile.TemporaryDirectory() as d:
         plan = setup_plan(d)
-        assert day_availability(plan, [0, 1, 2]) == ["Wednesday (WO) is not in the TRENT print or the XML."]
+        assert day_availability(plan, [0, 1, 2]) == ["Not in the TRENT print or the XML: Wed."]
+        # (5.0.36, UXT-6: a line a day, ten of them for two plans)
+        assert day_availability(plan, range(7)) == ["Not in the TRENT print or the XML: Wed to Sun."]
+        assert day_availability(plan, [0, 2, 3]) == ["Not in the TRENT print or the XML: Wed and Thu."]
+        assert day_availability(plan, [2, 4, 6]) == ["Not in the TRENT print or the XML: Wed, Fri and Sun."]
+        monday = LoadedPlan(TrentData("a.docx", [t for t in plan.trent.diagrams if 1 not in t.days], []),
+                            plan.attune, [])
+        assert day_availability(monday, range(4)) == ["Not in the TRENT print: Tue.",
+                                                      "Not in the TRENT print or the XML: Wed and Thu."]
         o = opts(d, [0, 1], output_name="wk")
         per_day, _w = build_pack(plan, o, "test")
         merged = write_pack(per_day, o, plan, "test")
@@ -1738,7 +1746,7 @@ def test_a_day_only_one_plan_has_is_said_not_dropped_quietly():
         told = []
         _outs, warnings, _summary = run_task("plans", files, opts(d, [0, 1]), missing=told.extend)
         assert "Tuesday is only in the original plan's TRENT print, so it is not compared." in warnings
-        assert any("Tuesday" in m for m in told)
+        assert told == ["Updated plan: not in the TRENT print: Tue."]
 
 
 def test_period_and_time_words():
@@ -1891,3 +1899,64 @@ def test_audit5_mileage_by_date_counts_only_the_diagrams_of_the_fleets_chosen():
             got[name] = [r for r in openpyxl.load_workbook(files[0])["Mileage by Date"].iter_rows(
                 min_row=4, values_only=True) if hasattr(r[0], "date")][0][2]
         assert got == {"all": 2, "one": 1}
+
+
+def _without(path, column, value):
+    """The row for `value` taken out of a settings list, as Settings saves it."""
+    from rstools import csvfile
+    names, rows = csvfile.read(path)
+    left = [r for r in rows if r[column] != value]
+    assert len(left) == len(rows) - 1
+    Path(path).write_text(csvfile.text(names, left), encoding="utf-8-sig", newline="")
+    return left
+
+
+def _has(path, column, value):
+    from rstools import csvfile
+    return value in [r[column] for r in csvfile.read(path)[1]]
+
+
+def test_a_built_in_row_the_user_removes_stays_removed(tmp_path, monkeypatch):
+    """A fleet or depot row removed in Settings came back at the next start (and a removed depot still counted). A
+    list kept by an earlier version is given what it lacks once, as before; a row a new version brings still arrives;
+    Back to built-in brings them all back."""
+    from rstools.fsutil import copy_default
+    from rstools.statspack import fleet as F, units as U
+    monkeypatch.setattr(F, "user_fleet_path", lambda: str(tmp_path / "fleet.csv"))
+    monkeypatch.setattr(U, "user_fleet_path", lambda: str(tmp_path / "fleet.csv"))
+
+    def start_fleet():
+        F._CHECKED.clear()
+        return F.ensure_user_copy()
+    for start, column, gone, built_in in ((start_fleet, "Class Name", "387/3", F.DEFAULT_CSV),
+                                          (U.ensure_user_depots, "TIPLOC", "HRNSYMD", U.DEFAULT_DEPOTS)):
+        path = start()
+        assert os.path.dirname(path) == str(tmp_path)
+        seen = Path(os.path.splitext(path)[0] + "_seen.json")
+        _without(path, column, gone)
+        start()
+        start()
+        assert not _has(path, column, gone)
+        # a list with no note of its rows (an earlier version's): all of them are there after the first start
+        seen.unlink()
+        start()
+        assert _has(path, column, gone)
+        # a class or depot new in this version: not one the list has been given yet
+        _without(path, column, gone)
+        noted = json.loads(seen.read_text(encoding="utf-8"))
+        noted["rows"].remove(gone)
+        seen.write_text(json.dumps(noted), encoding="utf-8")
+        start()
+        assert _has(path, column, gone)
+        _without(path, column, gone)
+        assert copy_default(built_in, path)                      # (Back to built-in writes the app's own list)
+        start()
+        assert _has(path, column, gone)
+        # a list with its rows all gone is the built-in one again, not an empty one
+        Path(path).write_text(Path(path).read_text(encoding="utf-8-sig").splitlines()[0] + "\n", encoding="utf-8")
+        start()
+        assert _has(path, column, gone)
+    names = {"HRNSYMD": "Hornsey E.M.U.D."}
+    assert U.Depots.load(names).depot_of("HRNSYMD") == "Hornsey"
+    _without(str(tmp_path / "depots.csv"), "TIPLOC", "HRNSYMD")
+    assert U.Depots.load(names).depot_of("HRNSYMD") == "" and U.Depots.load(names).depot_of("LOVRSWS") == "Lovers Walk"

@@ -340,3 +340,18 @@ def test_a_split_cwn_keeps_the_covers_links_and_drops_the_trains(tmp_path, each)
                      for m in re.findall(rb'<hyperlink [^>]*ref="([A-Z]+[0-9]+)"', z.read(n))]
         assert links and set(links) == {b"A1"}, links
         assert openpyxl.load_workbook(out)["Cover"]["A1"].hyperlink is not None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' network paths")
+def test_a_network_file_chosen_again_is_looked_for_at_once(monkeypatch):
+    """NEW-7: a file put back on the network drive was said to be missing for 30 seconds, chosen again or not."""
+    from rstools import fsutil
+    here = {"there": False}
+    monkeypatch.setattr(fsutil.os.path, "isfile", lambda _p: here["there"])
+    monkeypatch.setattr(fsutil, "_ASKED", {})
+    path = r"\\server\plans\May.xml"
+    assert not fsutil.there(path, wait=5)
+    here["there"] = True
+    assert not fsutil.there(path, wait=5)                         # (the app's own looks: not every few moments)
+    fsutil.look_again(path)
+    assert fsutil.there(path, wait=5)

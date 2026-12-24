@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import os
 from dataclasses import dataclass
-from typing import Dict, List, Sequence
+from typing import Dict, List, Mapping, Sequence
 
 Rows = List[Dict[str, str]]
 
@@ -46,10 +46,12 @@ def _number_problem(value: str, whole: bool) -> str:
     return "is not a whole number" if whole and not n.is_integer() else ""
 
 
-def problems(columns: Sequence[Column], rows: Rows, keys: Sequence[str] = ()) -> List[str]:
+def problems(columns: Sequence[Column], rows: Rows, keys: Sequence[str] = (),
+             choices: Mapping[str, Sequence[str]] = {}) -> List[str]:
     """What stops the rows being saved (row numbers from 1, as the table shows them; a blank row is not saved, so it
     is passed over): a number column holding something else, a blank cell in a column that is needed, and two rows for
-    the same thing (`keys`: the columns that say what a row is for)."""
+    the same thing (`keys`: the columns that say what a row is for), and a word a column does not take (`choices`:
+    the words each such column takes, in any letter case)."""
     out = []
     seen: Dict[tuple, List[int]] = {}
     for i, r in enumerate(rows, start=1):
@@ -60,6 +62,9 @@ def problems(columns: Sequence[Column], rows: Rows, keys: Sequence[str] = ()) ->
             v = values[c.name]
             if c.needed and not v:
                 out.append(f"Row {i}: {c.name} is blank.")
+            takes = choices.get(c.name, ())
+            if v and takes and v.casefold() not in {t.casefold() for t in takes}:
+                out.append(f"Row {i}, {c.name}: '{v}' is not one the app knows. Use {' or '.join(takes)}.")
             wrong = _number_problem(v, c.whole) if c.number and v else ""
             if wrong:
                 out.append(f"Row {i}, {c.name}: '{v}' {wrong}.")

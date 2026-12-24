@@ -5,7 +5,7 @@ made, not shown, so the tests can read them. The unit diagram and crew turns are
 in a small window."""
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from typing import Optional, Sequence, Tuple
 
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu, QTableWidget, QTableWidgetItem, QWidget
@@ -121,12 +121,12 @@ class _Jobs(QObject):
                     self.q.put(("table", task_title, title or
                                 f"The Attune XML gives {t.headcode} no unit diagram.", M.DIAGRAM_HEADS, rows))
                     return
-                work_rows = _crew_work(sets_prints, t.xml)
+                work_rows, read = _crew_work(sets_prints, t.xml)
                 rows = M.crew_rows(work_rows, t.headcode, [t.day] if t.day is not None else [])
                 from rstools.naming import plural
                 said = (f"{plural(len(rows), 'crew turn')} {'works' if len(rows) == 1 else 'work'} {t.headcode}."
                         if rows else f"No crew turn in the crew prints works {t.headcode}.")
-                self.q.put(("table", task_title, said, M.CREW_HEADS, rows))
+                self.q.put(("table", task_title, f"{said} {read}".strip(), M.CREW_HEADS, rows))
             except Exception as exc:          # said in the window, and in the error log
                 from rstools import errorlog
                 self.q.put(("table", task_title, f"The {what} could not be read: {errorlog.describe(exc)}", (), []))
@@ -153,13 +153,15 @@ def _set_prints(window) -> list:
         return []
 
 
-def _crew_work(prints: Sequence[str], xml: str) -> list:
-    """The crew work rows: the set's crew prints, else those read under Settings > Crew rules."""
+def _crew_work(prints: Sequence[str], xml: str) -> Tuple[list, str]:
+    """The crew work rows: the set's crew prints, with what of them was not linked to the XML ('' when all
+    was), else those read under Settings > Crew rules."""
     if prints:
         from rstools.crew import reliefs
-        return reliefs.read_prints(list(prints), [xml] if xml else [])[1]
+        _rows, work, _turns, said = reliefs.read_prints(list(prints), [xml] if xml else [])
+        return work, reliefs.not_linked(said)
     from rstools.berthing.splitcrew import load_crew
-    return load_crew().work
+    return load_crew().work, ""
 
 
 class TableWindow(QDialog):

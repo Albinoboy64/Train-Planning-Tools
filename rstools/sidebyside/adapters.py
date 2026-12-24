@@ -590,7 +590,7 @@ def changes_sheet(report: str, xml: str, vpt: str, previous: Sequence[str], log:
         if r.before:
             rows.append(SideRow(["Against the previous plan", "", r.before], ISSUE if r.as_before else SAME))
         e = next((x for x in r.entries if x.kind != "Cancelled"), r.entries[0])
-        t = tovr.find_train(now, e.tid, tovr.daycodes.days_of_code(r.days) or e.dayset, e.time) \
+        t = tovr.find_train(now, e.tid, tovr.days_of(r.days) or e.dayset, e.time) \
             if e.kind != "Cancelled" else None
         was = tovr.find_train(old, e.tid, set(t.days) if t is not None else e.dayset,
                               tovr._first(t) if t is not None else e.time) if old.plans else None

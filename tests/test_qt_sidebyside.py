@@ -497,3 +497,25 @@ def test_overhaul_a_stops_menu_on_the_route_pane_is_made_by_a_function(tab, qtbo
     actions[0].trigger()
     assert pane.t == p.first
     tab.route_tick.setChecked(False)
+
+
+def test_a_small_window_gives_the_boxes_the_room_other_tasks_labels_held(tab, qtbot):
+    """The label column was as wide as the longest label of any task, 250 of the card's 617 px in the smallest window
+    beside labels half as long. In a small window only the task's own labels count; in a larger one it stays the
+    same for every task, so the boxes do not move."""
+    win = tab.window_
+    win.resize(1, 1)
+    qtbot.waitUntil(lambda: win.width() < 900, timeout=5000)
+    tab.set_mode("cwn")
+    small = tab.label_column.width
+    widest = max(lab.sizeHint().width() for lab in tab.labels.values() if lab.isVisibleTo(tab))
+    assert small <= widest + 4
+    for mode in ("prints", "changesum", "cwn"):                 # (each task's labels whole)
+        tab.set_mode(mode)
+        assert all(lab.width() >= min(lab.sizeHint().width(), tab.label_column.width) - 1
+                   for lab in tab.labels.values() if lab.isVisibleTo(tab)), mode
+    win.resize(1500, 900)
+    qtbot.waitUntil(lambda: tab.label_column.shown_on is None, timeout=5000)
+    wide = tab.label_column.width
+    tab.set_mode("changesum")
+    assert tab.label_column.width == wide > small

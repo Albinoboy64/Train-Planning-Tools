@@ -63,9 +63,9 @@ def _retired(tip: str, depot: str) -> bool:
 
 def upgrade_user_depots(path: str) -> bool:
     """Bring a user's depot list made from an earlier built-in list up to date: rows still as the old list had
-    them take the built-in values, and built-in locations missing from it are added. Rows the user changed are
-    kept. Written atomically; True if the file was rewritten."""
-    from rstools import limits
+    them take the built-in values, and built-in locations missing from it are added, except those the user removed
+    (rstools.seenrows). Rows the user changed are kept. Written atomically; True if the file was rewritten."""
+    from rstools import limits, seenrows
     from rstools.fsutil import atomic_path
     try:
         limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "depot list")
@@ -99,11 +99,13 @@ def upgrade_user_depots(path: str) -> bool:
         kept = [r for r in moved if r["TIPLOC"].upper() not in listed]    # could not be written there: kept here
         out += [{"TIPLOC": r["TIPLOC"], "Depot": "", "Operator": r["Operator"]} for r in kept]
     have = {r.get("TIPLOC", "").strip().upper() for r in out}
+    seen = seenrows.read(path) if have - {""} else set()        # (an empty list: every row is added)
     for tip, r in builtin.items():
-        if tip not in have:
+        if tip not in have and tip not in seen:
             out.append(dict(r))
             changed = True
     if not changed:
+        seenrows.note(path, builtin)
         return False
     fields = names + [n for n in dnames if n not in names]
     try:
@@ -111,7 +113,20 @@ def upgrade_user_depots(path: str) -> bool:
             fh.write(text(fields, out))
     except OSError:
         return False
+    seenrows.note(path, builtin)
     return True
+
+
+def _removed_depots(path: str) -> Set[str]:
+    """The built-in locations the user has removed from their depot list (none while it is empty or cannot be read:
+    the built-in list is used then)."""
+    from rstools import seenrows
+    try:
+        names, rows = _read_depot_rows(path)
+    except OSError:
+        return set()
+    have = {r.get("TIPLOC", "").strip().upper() for r in rows} - {""}
+    return seenrows.read(path) - have if have and "Depot" in names else set()
 
 
 def ensure_user_depots() -> str:
@@ -121,6 +136,10 @@ def ensure_user_depots() -> str:
         from rstools.fsutil import copy_default
         if not copy_default(DEFAULT_DEPOTS, path):
             return DEFAULT_DEPOTS
+        from rstools import seenrows
+        with contextlib.suppress(OSError):
+            seenrows.note(path, [r["TIPLOC"].strip().upper() for r in _read_depot_rows(DEFAULT_DEPOTS)[1]
+                                 if r.get("TIPLOC", "").strip()])
     else:
         upgrade_user_depots(path)
     return path
@@ -140,7 +159,8 @@ class Depots:
     def load(cls, names: Dict[str, str], path: Optional[str] = None) -> "Depots":
         table: Dict[str, str] = {}
         from rstools import csvfile
-        for p in (DEFAULT_DEPOTS, path or ensure_user_depots()):
+        own = path or ensure_user_depots()
+        for p in (DEFAULT_DEPOTS, own):
             try:
                 _headings, rows = csvfile.read(p, what="depot list")
             except OSError:                   # missing, locked or far too large: the other list and the name rules
@@ -149,6 +169,8 @@ class Depots:
                 tip, dep = rec.get("TIPLOC", "").upper(), rec.get("Depot", "")
                 if tip and not (p != DEFAULT_DEPOTS and _retired(tip, dep)):
                     table[tip] = dep
+        for tip in _removed_depots(own):          # (not a depot any more, whatever its name says)
+            table[tip] = ""
         from .stabling import keys as stabling_keys
         # sidings and yards (Settings > Stabling locations) are never a depot, whatever the name says; a location
         # listed as a depot stays one. The stabling list is the one beside the depot list (the same data folder)

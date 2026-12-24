@@ -3,8 +3,8 @@ and the built-in one, and which columns hold numbers. The window's list editors
 (tpt_qt.settings_window) read them from here."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Callable, List, Sequence
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Sequence
 
 from rstools import table_rows
 from rstools.table_rows import Column, Rows, header
@@ -19,7 +19,11 @@ class ListPage:
     keys: Sequence[str] = ()                   # what a row is for: never blank, and one row for each
     needed: Sequence[str] = ()                 # other columns a row is of no use without
     decimals: Sequence[str] = ()               # the number columns that may have decimals
+    choices: Dict[str, Sequence[str]] = field(default_factory=dict)      # a column that takes only these words
     stays_empty: bool = False                  # saved with no rows it stays so (else the built-in list is used)
+
+
+STAYS_REMOVED = "A built-in row you remove stays removed."
 
 
 def page(name: str) -> ListPage:
@@ -28,7 +32,8 @@ def page(name: str) -> ListPage:
         from rstools.statspack import fleet
         return ListPage("Each unit type: its operator, seats, units and length. Used by the stats pack, unit reports, "
                         "capacity reports, berthing charts and station working books. GTR Brand (Southern, Gatwick "
-                        "Express, Thameslink or Great Northern) colours its trains on the track map and route pane.",
+                        "Express, Thameslink or Great Northern) colours its trains on the track map and route pane. "
+                        + STAYS_REMOVED,
                         fleet.ensure_user_copy, fleet.DEFAULT_CSV,
                         [c for c in fleet.COLUMNS if c not in fleet.TEXT_COLUMNS], keys=["Class Name"],
                         decimals=["Unit Length (metres)"])
@@ -37,7 +42,7 @@ def page(name: str) -> ListPage:
         return ListPage("The depots (TIPLOC, the depot each belongs to and its operator), for unit reports and charts. "
                         "The TIPLOC column holds the location as the XML gives it: a TIPLOC, or a name such as Hornsey "
                         "E.M.U.D. where the XML has no TIPLOC. Sidings, yards and stations where units stable are "
-                        "under Stabling locations.", units.ensure_user_depots, units.DEFAULT_DEPOTS,
+                        "under Stabling locations. " + STAYS_REMOVED, units.ensure_user_depots, units.DEFAULT_DEPOTS,
                         keys=["TIPLOC"])
     if name == "Stabling locations":
         from rstools.statspack import stabling
@@ -59,7 +64,7 @@ def page(name: str) -> ListPage:
                     "train must also call at or pass, and the fleets or headcodes it is limited to.",
                     seats.ensure_user_groups, seats.DEFAULT_GROUPS, ["Minimum route stations"],
                     keys=["Type", "Name"],
-                    needed=["Route stations"], stays_empty=True)
+                    needed=["Route stations"], choices={"Type": seats.KINDS}, stays_empty=True)
 
 
 LIST_PAGES = ("Fleet data", "Depots", "Stabling locations", "Corridors", "Track map names")
@@ -76,7 +81,7 @@ def columns_of(spec: ListPage, user_path: str) -> List[Column]:
 
 def problems(spec: ListPage, cols: Sequence[Column], rows: Rows) -> List[str]:
     """What stops a page's rows being saved (rstools.table_rows.problems)."""
-    return table_rows.problems(cols, rows, spec.keys)
+    return table_rows.problems(cols, rows, spec.keys, spec.choices)
 
 
 def empty_question(name: str) -> str:

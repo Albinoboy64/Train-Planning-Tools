@@ -124,7 +124,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'errors in red.'),
             '• Details: Ctrl+D, or the Details button, shows all a run said. It opens by itself after a warning.',
             ('• Stopping a run: press Stop beside the progress bar (or Esc) to stop a long run at its next step. '
-             'Files it had already finished are kept (the result says which); the one it was making is not saved.'),
+             'Files it had already finished are kept (the result says which); the one it was making is not saved. A '
+             'comparison or check that makes a report as well finishes the report once its first file is saved. A run '
+             'with files on a network drive first looks for them there, and Stop ends that at once.'),
             ('After a task Side by side also has (every comparison and most checks), Browse side by side under the '
              'result shows the same task there with the same files in the same boxes, ready for F5.'),
         ]),
@@ -137,7 +139,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Save progress..., and the error log's Export... start there too."),
             ('• Output names: a name typed in an Output name box is used for one run. It is cleared after a run '
              'that saved, so the next run is not saved under the same name by mistake; a run that fails keeps it. '
-             'Left blank, each tool gives its output a name from its files.'),
+             'Left blank, each tool gives its output a name from its files. When a typed name cannot be used as it '
+             'is, a line under the box says the name the file will have, and why.'),
             ('• Open: after a run, Open opens the output (or outputs). Its arrow has Open output, Open report '
              '(where the tool makes one), Open folder and the tick Open outputs when finished, the same setting as '
              'Settings > General > Open outputs when finished.'),
@@ -252,7 +255,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "from it; a box you have filled is left alone. Fill from the set again puts the set's files in every "
              "box, replacing what is there. The line also lists the set's date split parts."),
             ('Try it with sample files, at the end of the line, puts made-up sample files (the ones Help > Check '
-             "this PC... uses) in the task's boxes, so you can see what a task does before choosing your own."),
+             "this PC... uses) in the task's boxes, so you can see what a task does before choosing your own. In the "
+             'Stats Pack only the days those files have are ticked; your own days come back with your own files.'),
         ]),
         ('The menu for any train', [
             ("Right-click a train in Side by side's list, or a train on the track map's network, for one menu: Show "
@@ -359,7 +363,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Show previous value / note. Untick to only highlight the new data. No previous values, '
              'struck-through rows or notes are added. The Highlight only button unticks this for every type.'),
             ('• Notes explaining a change (e.g. Amended: previously formed from 1W08BT) go in a Change notes column '
-             'just to the right of the CWN, on the row of the change they explain.'),
+             'just to the right of the CWN, on the row of the change they explain. Where the CWN has a column of its '
+             'own there, such as Remarks, it is kept and Change notes is the next free column.'),
             ('• Only cells that hold text are coloured. A new or re-inserted train is not coloured across its empty '
              'cells.'),
             '• Include in report. Untick to strip that change type out of the report entirely.',
@@ -442,6 +447,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Give an earlier CWN made in TRENT to use its place names, its tabs and their order, and the route '
              'lines it wrote, (via ...) and (Reverses at ...): a train takes the lines of a train on the same '
              'route, and only otherwise its reversals. Without one, each place a train starts or ends gets a tab.'),
+            ("• A week outside the timetable's dates, or days it has no trains on, makes no CWN: the run says so."),
             ('• Not made yet: the AM column, berth positions on a road ((2) after a next working), joined portions '
              'in FROM, and the activity notes (CET REQUIRED...).'),
         ]),
@@ -469,7 +475,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'later CWNs. Each date-split part after that week is built from the XML for one week (as Create a CWN '
              'from an Attune XML makes it, with names and route lines learned from this CWN) and compared with the '
              'first week built the same way, so only what the XML changes shows; the changes are laid onto the '
-             "CWN's own rows. Give the VPT too for reversals, attaching and detaching."),
+             "CWN's own rows. Give the VPT too for reversals, attaching and detaching. Short weeks are left out, and "
+             'the run says which.'),
             ('• Every change: a train that changes only where the CWN does not show (other calls, lines, '
              'allowances, activities, timing load...), with Mark changes the CWN does not show ticked, has its '
              "headcode highlighted and a note saying what changed, from each period's VPT (one for each CWN, the "
@@ -669,7 +676,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '(diagram-days by unit type, where diagrams stable overnight and their activities, against the main '
              "part, only what changes); Calendar (every date of the timetable in its part's colour, a row for each "
              'week, with a key); Service groups (for each part and group, the trains added, removed, retimed, with '
-             'another formation or changed in other ways).'),
+             'another formation or changed in other ways). With no date splits in the XML there is nothing to put on '
+             'these tabs, and the run says so.'),
         ]),
         ('Merge check', [
             ('On Stock Tools, choose Check unit diagrams and trains for possible merges under Make and arrange '
@@ -979,7 +987,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Locations on the chart', [
             ('• Locations on this chart...: untick a sheet to leave it off the chart, or press Find berthing '
              'locations in the XML to list every place units berth overnight, with how many stays, and tick one to '
-             'add it (a TLGN chart lists them all ticked, depots unticked). A location can also be typed by name or '
+             'add it (a TLGN chart lists them all ticked, depots unticked). The search box finds one in a long list. '
+             'A location can also be typed by name or '
              'TIPLOC. An added location gets its own sheet, laid out from the XML like a TLGN sheet, with a TIPLOC '
              'line at the top so later rounds of changes find it again. The choice is kept for each of SNGX and '
              'TLGN; the line under the button says how many are left out and added.'),
@@ -1165,7 +1174,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'form is shown, not filled or listed, as the unit that comes in is not known).'),
             ('Type the nights (04/06/2027 to 17/06/2027) and choose the sheets: one for each location across every '
              'night, one for each location and week (Friday night to Saturday morning, as the standard chart), or '
-             'both. If the nights run past the dates the XMLs cover, the app says which and asks for the XMLs that '
+             "both. A week's sheet has the notes typed in its own day columns, and those that go across the whole box. "
+             'If the nights run past the dates the XMLs cover, the app says which and asks for the XMLs that '
              'cover them.'),
             ("Missing activities, berthing rules, other operators' trains and the front page work as on the "
              'standard chart: each night is checked with the diagrams of the dates around it, so a fault on one '
@@ -1236,7 +1246,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Choosing the chart sets the Highlight colour to the first one the chart does not use yet (Light green '
              'on a chart with no round), which you can change. Each tab of a chart split by date is remade for its '
              'own dates, and one is added when a change makes some dates differ that shared a tab; a dated chart '
-             "keeps its nights. Each berth's box keeps the size the chart was made with."),
+             "keeps its nights. Each berth's box keeps the size the chart was made with, and a tab stays red while a "
+             'unit on it still needs checking (berthing rules are only checked when a chart is made, so make a new '
+             'one to check them again).'),
+            ("• A new date split in the updated XML: when it cuts one of the chart's own parts in two and the "
+             'berthing changes, the later dates get a tab of their own, with only their changes marked, and the '
+             'earlier tab, its name and its Runs line are put right (Hove Yard 16.09-11.12 becomes Hove Yard '
+             '16.09-15.10). A split that changes nothing the chart shows adds nothing. A split whose date has moved, '
+             'or that has gone, is not followed: the tabs keep their dates and a warning says to make a new chart.'),
             ('• Cells a unit has left: when a round or a comparison takes a unit out of a cell, the empty cell is '
              'filled in the colour too, with a note saying what was there (Vacated: was 4 387 02+02, its units and '
              "the train it came in on), and the chart's Notes list each one. Later rounds keep it, in its own "
@@ -1248,14 +1265,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Compare two berthing charts', [
             ('• Compare two berthing charts: every unit or time in the newer chart that differs from the older one '
              'is highlighted, with a change report. Spacing slips ((4 387) 00 45), the old L marker and 12700 / 12 '
-             '700 are not differences.'),
+             "700 are not differences. The compared chart keeps the newer chart's box sizes."),
         ]),
         ('Berthing locations and the berth list', [
             ('Berthing locations (Settings > Berthing locations, or Berthing locations... in Stock Tools) are the '
              'sheets and berths each chart starts from, shown as rows of Sheet / Berth / Capacity / TIPLOC / Codes. '
              "SNGX starts from the app's built-in layout; change rows and Save to keep your own (Back to built-in "
              'returns to the built-in one). The charts show the berths in the order of the rows: Insert row adds one '
-             'above the row selected, and Move up and Move down move the rows selected.'),
+             'above the row selected, and Move up and Move down move the rows selected. If your saved locations '
+             'cannot be read, the page and each chart made say so, and the built-in ones are used until you restore '
+             'yours from a backup or save them again.'),
             ('TLGN has no built-in set: press Make from XML..., choose a TLGN Attune XML, and every place TLGN '
              'units berth overnight (not depots) is listed with a berth for each platform or road used, the '
              "locations of one station or siding together on one sheet (a Location each, as on SNGX's charts); add "
@@ -1301,6 +1320,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'their own. Each is kept beside the others, and reading one again replaces only its own walks. Where '
              'two give the same walk, the one read last is used (of files read together, the walking times file). '
              'Rows you add yourself, with nothing under Source, are kept and used first.'),
+            ('• Where a compendium allows a time for walks it does not list, that is kept as a row of its own, Any '
+             'walk within a place not listed. Relief points and walking uses it between two platforms of a station the '
+             'compendium names, where there is no listed walk and no estimate from the map.'),
         ]),
         ('Read crew prints', [
             ("• Read crew prints... reads TRENT's crew diagram prints saved as Word (SNGX drivers and on-board "
@@ -1309,6 +1331,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Rows you add to the list yourself are kept when it is worked out again. It also keeps each turn's "
              "trains worked (Crew work), and those it only prepares, which the date splits report's crew tabs use. "
              'Reading one kind of print (SNGX or TLGN) replaces only what was read from that kind before.'),
+            ("• Choose the XML of the prints' own trains. A print with fewer than 1 in 10 of its train times in the "
+             'XML is read but not linked, so its places have no TIPLOC, and the result says so. It also names any '
+             'place left without a TIPLOC because the XML has hardly any of its trains.'),
+            ('• Where a turn gives a choice of work (Either, Or), Choice in the Crew work list says which part each '
+             'train is in, such as 1 A or 1 B. Trains in different parts are not counted as a connection.'),
             ('• Dropping them: crew prints and crew diagram compendiums dropped anywhere on the app open Settings > '
              'Crew rules and are read there. The prints ask whether to link them to an Attune XML.'),
         ]),
@@ -1397,7 +1424,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'two timetable summaries, or the unit or capacity reports of two plans, Browse side by side under the '
              'result shows the same task there with the same files in the same boxes, ready for F5.'),
             ('If a ticked day is not in the TRENT print or the XML, the run goes on without asking: afterwards the '
-             'result bar and Details list the days missing from each file. Days missing from the TRENT print are '
+             'result bar and Details list the days missing from each plan. Days missing from the TRENT print are '
              'left out; for days missing from the XML, calling points and times come from the TRENT print only. '
              'Problems reading either file (wrong TRENT layout, damaged XML, a file open elsewhere) are shown as a '
              'message, and anything unusual is listed as a warning in Details.'),
@@ -1589,7 +1616,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Lovers Walk, Selhurst, St Leonards and Stewarts Lane; TLGN: Hornsey, Three Bridges with its Down '
              'Thameslink and Tilgate sidings, Bedford Cauldwell and Cricklewood), grouped by depot (so every road '
              'at Selhurst counts as Selhurst). Any other location named T&RSMD, TMD, EMUD, Depot, Shed or Traincare '
-             'counts as a depot too. Add a TIPLOC with its depot name to make a location a depot.'),
+             'counts as a depot too. Add a TIPLOC with its depot name to make a location a depot. A built-in row '
+             'you remove stays removed, and that location no longer counts as a depot; Back to built-in brings the '
+             'whole list back.'),
             ('Stabling locations (Settings > Stabling locations) are the sidings, yards and stations where units '
              'stable overnight that are not depots: Littlehampton and Streatham Hill, for example, though their '
              'names say Shed. A location listed here never counts as a depot. When a unit report or berthing chart '
@@ -1672,7 +1701,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'automatically (the old copy is kept as groups.csv.old). Each row has:'),
             'Column – Meaning',
             ('Type – Corridor (a Service group row with a name such as Gatwick Express adds your own service group '
-             'to the Service group drop-down)'),
+             'to the Service group drop-down); Save refuses any other word'),
             'Name – As shown in the drop-down',
             ('Route stations – Stations (names as in Attune, or TIPLOCs) separated by ;, in route order; other '
              'spellings of one station are joined with |, e.g. London Blackfriars|Blackfriars. A train is on the '
@@ -1730,7 +1759,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'data (or Fleet data... in Stats Pack; your copy is fleet.csv in the settings folder); changes are '
              'used from the next run. New classes and columns from later versions are added to your copy '
              'automatically, and blank cells are filled from the built-in table, without changing anything you have '
-             'entered.'),
+             'entered. A built-in class you remove stays removed; Back to built-in brings the whole table back.'),
             ('The built-in table has no unit length for 379/0 or 717/0 (they are not in the TRACS-RS pack it comes '
              'from), so their formation lengths show as ? until you add them in Settings > Fleet data. The 379/0 '
              'seats are 20 First Class and 189 Standard Class (fixed seats; its 10 tip-up seats are not counted), '
@@ -2055,7 +2084,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and the remarks.'),
             ("• Notes are compared too: each route's NOTES and Timetable Construction Notes, and other text outside "
              'the possession tables (such as the track patrolling plans), route by route and sentence by sentence, '
-             'so an edited note shows as changed rather than as one removed and one added. Notes are read from the '
+             'so an edited note shows as changed rather than as one removed and one added. Text struck through (what '
+             'an issue has changed or taken out) is left out, in the notes as in the tables. Notes are read from the '
              'PDFs; a rule set saved in the app holds the possession rows only, so a comparison from saved rule '
              'sets does not include notes (the report says so).'),
             ('• Header details are not compared. The running header and footer (version, date, page numbers, next '
@@ -2249,9 +2279,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'you to fill in.'),
             ('• Output: an Excel workbook with SX, Sat and Sun tabs, one row a train: TID, Days run, Time, From, '
              'To, Alteration and Other information (blank for the reasons, which the report does not give, unless '
-             'you type your own words for it). Places are shortened as the planners write them (Victoria, Lovers '
-             "Walk, Hove Yd, E Grinstead). Tick Add an Operator column (it needs the XML) for each row's operator "
-             'in a column after Other information.'),
+             'you type your own words for it). A train goes on the tab of every day type it runs on (Daily on all '
+             'three); one whose days cannot be read goes on the SX tab, and Details names it. Places are shortened '
+             'as the planners write them (Victoria, Lovers Walk, Hove Yd, E Grinstead). Tick Add an Operator column '
+             "(it needs the XML) for each row's operator in a column after Other information."),
             ("• Operators to show: with the plan's Attune XML, each train's operator (Southern, Gatwick Express, "
              "Thameslink, Great Northern) is found from the units that work it: the unit type, the diagram's depot "
              'and class 9 headcodes, as on the track map. Untick an operator to leave its rows off the sheet. A '
@@ -2329,8 +2360,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'train by train.'),
             ('• Other checks in Details: a train in the report twice word for word (a page printed twice) is on the '
              'sheet once; an amended train the report gives no detail for reads Amended – no detail in the report; '
-             'changes listed under an added or cancelled train, and a kind of entry this version does not know, are '
-             'listed for you to look at.'),
+             'changes listed under an added or cancelled train, a kind of entry this version does not know, and a new '
+             "start time that cannot be read (Alteration then has the report's own line) are listed for you to look "
+             'at.'),
         ]),
         ('Summarise the changes between two timetables', [
             ('• What it does: compares two timetables and writes a Word document that groups the changes by what '
@@ -2779,7 +2811,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'after midnight) and press Enter, or press Play (Space) at the speed chosen beside it: Real time (a '
              'second of the day each second, from the time shown) or 1, 5 or 15 minutes a second. Choosing another '
              "speed while it plays carries on at that speed. The day before's trains still running after midnight "
-             'are shown too.'),
+             'are shown too, on the track diagrams and the network, and a unit on one is drawn at its berth only once '
+             'it has arrived.'),
+            ('• At midnight Play goes on into the next day the XML has trains on (Sunday runs on to Monday), and '
+             "waits a moment while that day's trains are read. Days with no trains between are left out: the last "
+             'trains run to 06:00 the next morning first. With one day only, or two versions of a train compared, '
+             'Play stops at the end, and pressing it again starts the day again.'),
             ('• Trains between stations (Show menu, on by default) draws every train running over the page on its '
              'way between stations, on the drawn tracks and through the points and crossovers, placed by the times '
              'between its timing points. Trains glide (drawn about 30 times a second in Real time and 60 at the '
@@ -2813,7 +2850,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "All map text brings back the drawing's own text; Signals, points and crossings marks, zoomed in, each "
              'one the page names on its track (hover one for its number and line), and on the network the signals, '
              "points and level crossings among the railway's details; The page as drawn, under the map lays the PDF "
-             'page itself under the map. The choices are remembered.'),
+             'page itself under the map. The choices are remembered. A choice that cannot be drawn now is grey, and '
+             'pointing at it says what it needs, such as the Attune XML.'),
             ("• Operator colours draws each unit in its GTR operator's colour (Southern green, Gatwick Express red, "
              'Thameslink pink, Great Northern dark blue), with its headcode in that colour; a unit longer than its '
              'platform or road then has a red edge. The operator comes from the unit type (700 Thameslink, 717 '
@@ -2989,10 +3027,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'track diagram page. It covers the whole railway of Great Britain and opens before an Attune XML is '
              'chosen (the railway alone, or the real trains with Live trains on). Zoomed in it draws every track, '
              'platform, signal and crossing; zoomed out the same tracks, with tracks side by side drawn as one line.'),
-            ("Stations are at their real places (the Department for Transport's NaPTAN data) and the lines follow "
-             "the real railway (Network Rail's track model, the tracks the trains follow), each drawn as wide as it "
-             'is busy. Lines out of use, heritage lines joined to the railway and track owned mostly by others (a '
-             'port, a depot owner) are drawn faint; lines lifted, now tram lines or in France are left out. Help > '
+            ("Stations are at their real places (the Department for Transport's NaPTAN data), and a depot or siding "
+             "past the last station where Network Rail's list of timing points has it (to about 100 m). The lines "
+             "follow the real railway (Network Rail's track model, the tracks the trains follow), each drawn as wide "
+             'as it is busy. Lines out of use, heritage lines joined to the railway and track owned mostly by others '
+             '(a port, a depot owner) are drawn faint; lines lifted, now tram lines or in France are left out. Help > '
              'About says how new each kind of map data is.'),
             ("• Under it is a background map (Ordnance Survey's: coast, towns, lakes, rivers, motorways, main roads "
              "and place names) in the theme's colours. Untick Show > Background map (coast, towns, rivers, roads, "
@@ -3155,8 +3194,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'where its timetable and lateness put it, at about the pace it has kept over the last 20 seconds, '
              'never faster than the line speed and braking in good time for the signal ahead. Those places are '
              'estimates, so a train can be drawn a little ahead of or behind where it really is.'),
-            ('• Trains are markers pointing the way they go: green on time, amber up to 5 minutes late, red later, '
-             "blue early (Show > Colour the trains by operator (not lateness) for the operators' colours); the key "
+            ('• Trains are markers pointing the way they go: blue on time, amber up to 5 minutes late, red later, '
+             "pale blue early. On a track diagram the edge of the headcode's box has the colour. Show > Colour the "
+             "trains by operator (not lateness) gives the operators' colours instead; the key "
              'under the map says which is which. They grow as you zoom in, and Show > Larger trains makes them '
              "bigger still. A train's card and panel say what Network Rail's timetable books it as (its class and "
              'the speed it is timed at); the open feeds do not say which units work it.'),
@@ -3224,7 +3264,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'folder and grows each time Live trains is on, so a busy area shows after an hour or two and a quiet '
              'one may take days. A meaning that stops fitting (after resignalling, say) is learned again.'),
             ("• Recordings: while Live trains is on, the train describer's messages are recorded on this PC (one "
-             'file a day, kept for 8 weeks, about 2.7 GB).'),
+             'file a day, kept for 8 weeks, about 2.7 GB). With two copies of the app open, the first to turn Live '
+             'trains on records, and the other takes over when it is turned off there.'),
         ]),
         ('Signalling tables and what is shared', [
             ("• Signalling tables: for some areas Network Rail's own definitions of each bit are known (the Open "
@@ -3306,7 +3347,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'them), the signalling Live trains has learned and the running record are copied there as one zip; the '
              "last 7 are kept. Passwords, keys and the file exchange's set-up are never copied, nor the raw train "
              'movements Live trains keeps, nor copies of your input files.'),
-            ('The first is made as soon as the folder is chosen, and Back up now makes one at any time. The page '
+            ('A folder that is not there yet is made when you say so. The first backup is made as soon as the folder '
+             'is chosen, and Back up now makes one at any time. The page '
              'says when the last one was made; a backup that fails is said there, in a band across the main window '
              'and in the error log.'),
             ('Restore from a backup... brings back all or chosen parts, on this PC or your other one (which also '
@@ -3397,7 +3439,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'it. The app closes and opens again on the new version. The check at start-up can be turned off in '
              'Settings > Updates.'),
             ('• What is kept: your settings, lists and saved settings are never touched. If anything goes wrong, '
-             'the version you had is kept as it was. An update can be stopped while it downloads, and tried again.'),
+             'the version you had is kept as it was. Cancel download, or closing that window, stops an update while '
+             'it downloads; it can be tried again at any time.'),
             ('• A copy on a shared drive: this is never updated in place, as others may be using it. The update is '
              'saved to your Downloads folder, for whoever looks after that copy to put in place when nobody has the '
              'app open.'),

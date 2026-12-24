@@ -1941,9 +1941,26 @@ class StockTab(RunPage, QWidget):
             return
         o = self.collect()                       # (saved as it is: the page's own folder, blank or not)
         r = stock_state.run_options(o)           # (run with the folder used: the page's own, else Settings')
+        files = stock_checks.berthing_files(o, self._berth_paths(o.mode)) if o.mode in BERTH_MODES else []
+        merge = stock_checks.merge_files(o) if o.mode == "station" else []
+        ticked = [int(k) for k in self.days.chosen()]
+
+        def check() -> Tuple[str, list, str]:
+            """What stops the run, a station book's stations, and which of them its files do not have."""
+            if o.mode == "station":
+                problem, entries = stock_checks.station_book(o)
+                return problem, entries, "" if problem else stock_checks.stations_known(o, entries, merge)
+            look = {"batch": stock_checks.batch, "reorder": stock_checks.reorder}.get(o.mode, stock_checks.compare)
+            return (stock_checks.berthing(o, files) if o.mode in BERTH_MODES else look(o)), [], ""
+        self.look_first([o.original, o.updated, *files, *merge], check,
+                        lambda found: self._start(o, r, files, merge, ticked, *found))
+
+    def _start(self, o: Options, r: Options, files: List[str], merge: List[str], ticked: List[int], problem: str,
+               entries: list, unknown: str) -> None:
+        """The run itself, once its checks are done (run): `problem` and `unknown` are what they found."""
+        if self._warn(problem) or not self._folder_ready(r.output_dir):
+            return
         if o.mode == "batch":
-            if self._warn(stock_checks.batch(o)) or not self._folder_ready(r.output_dir):
-                return
             self._pairing = True                         # (a second Run meanwhile would start twice)
             self._batch_saved = o
             set_enabled(self.run_bar.run, False, "Pairing the CWNs in the two folders...")
@@ -1951,17 +1968,11 @@ class StockTab(RunPage, QWidget):
             workers.start(lambda: stock_jobs.batch_pairs(r, self.q))
             return
         if o.mode == "reorder":
-            if self._warn(stock_checks.reorder(o)) or not self._folder_ready(r.output_dir):
-                return
             self.window_.add_recent("util", o.original)
             self._begin(o, "Putting day variants in order...", lambda: stock_jobs.reorder(r, self.q))
             return
         if o.mode == "station":
-            problem, entries = stock_checks.station_book(o)
-            if self._warn(problem) or not self._folder_ready(r.output_dir):
-                return
-            merge = stock_checks.merge_files(o)
-            if self._warn(stock_checks.stations_known(o, entries, merge)):
+            if self._warn(unknown):
                 return
             others = stock_state.shown_operators(self._book_ops, self.book_hidden_ops) if merge else None
             self.window_.add_recent("util", o.original)
@@ -1971,17 +1982,11 @@ class StockTab(RunPage, QWidget):
                         lambda: stock_jobs.station_books(r, entries, merge, others, self.q))
             return
         if o.mode in BERTH_MODES:
-            files = stock_checks.berthing_files(o, self._berth_paths(o.mode))
-            if self._warn(stock_checks.berthing(o, files)) or not self._folder_ready(r.output_dir):
-                return
             for path, (_l, kind) in zip(files, BERTH_MODES[o.mode][1]):
                 for one in (p.strip() for p in path.split(";") if p.strip()):
                     self.window_.add_recent(f"berth_{kind}", one)
             self._begin(o, stock_state.berth_status(o.mode), lambda: stock_jobs.berthing(o.mode, files, r, self.q))
             return
-        if self._warn(stock_checks.compare(o)) or not self._folder_ready(r.output_dir):
-            return
-        ticked = [int(k) for k in self.days.chosen()]
         if self._warn(stock_checks.compare_options(o, sorted(self.available_days), ticked)):
             return
         self.window_.add_recent("cwn", o.original, o.updated)
@@ -1998,7 +2003,7 @@ class StockTab(RunPage, QWidget):
         self._ran = (self.mode(), self.box_texts())         # (for Side by side's button: the files this run used)
         self._result({})
         self.begin_run(status)
-        workers.start(job)
+        self.start_run(job)
 
     def _result(self, files: dict) -> None:
         """What the last run made ({'cwn': output, 'report': its report, 'folder': where a batch saved}), for the

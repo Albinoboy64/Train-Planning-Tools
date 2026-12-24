@@ -10,7 +10,9 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QListWid
 
 from rstools.berthing import auto
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import JobControls, dialog_buttons, dialog_layout, note
+from tpt_qt.widgets import JobControls, dialog_buttons, dialog_layout, note, search_box
+
+NO_MATCH = "No location matches the search."
 
 
 class LocationsDialog(QDialog):
@@ -27,9 +29,12 @@ class LocationsDialog(QDialog):
         text = QLabel(auto.intro(operator))
         text.setWordWrap(True)
         lay.addWidget(text)
+        self.search = search_box("Search the locations", "Search the locations")
+        self.search.textChanged.connect(lambda _t: self._filter())
+        lay.addWidget(self.search)
         self.list = QListWidget()
         self.list.setAccessibleName("Locations")
-        self.list.setMinimumSize(520, 320)
+        self.list.setMinimumSize(520, 280)        # (with the search box, as tall as before it)
         self.list.itemChanged.connect(self._ticked)
         lay.addWidget(self.list, 1)
         tools = QHBoxLayout()
@@ -47,7 +52,8 @@ class LocationsDialog(QDialog):
         add.addWidget(QLabel("Add a location (name or TIPLOC):"))
         self.typed = QLineEdit()
         self.typed.setAccessibleName("Add a location")
-        self.typed.installEventFilter(self)          # (Enter adds the location and leaves the dialog open)
+        for box in (self.typed, self.search):        # (Enter adds the location, and never presses OK)
+            box.installEventFilter(self)
         add_button = QPushButton("Add")
         add_button.clicked.connect(self._add)
         add.addWidget(self.typed, 1)
@@ -67,14 +73,17 @@ class LocationsDialog(QDialog):
         self._draw()
 
     def eventFilter(self, watched, event) -> bool:
-        """Enter in "Add a location" adds it and is kept there: else the dialog would also press OK and close."""
+        """Enter in "Add a location" adds it and is kept there, and in the search it does nothing: else the dialog
+        would also press OK and close."""
         from PySide6.QtCore import QEvent
-        if watched is self.typed and event.type() == QEvent.Type.KeyPress \
-                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+        # (the kind of event first: others arrive while the dialog is made and as it is destroyed, when its
+        # attributes are not there to be read)
+        if event.type() != QEvent.Type.KeyPress or event.key() not in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            return False
+        if watched is self.typed:
             self._add()
-            event.accept()
-            return True
-        return super().eventFilter(watched, event)
+        event.accept()
+        return True
 
     def _draw(self) -> None:
         self.list.blockSignals(True)
@@ -99,6 +108,31 @@ class LocationsDialog(QDialog):
                 item.setData(Qt.ItemDataRole.UserRole, self.rows.index(r))
                 self.list.addItem(item)
         self.list.blockSignals(False)
+        self._filter()
+
+    def _filter(self) -> None:
+        """Only the locations with every word searched for (any letter case), under their headings; what is ticked
+        stays ticked."""
+        words = self.search.text().casefold().split()
+        self.search.setEnabled(bool(self.rows))
+        head: Optional[QListWidgetItem] = None
+        found = False
+        for item in [self.list.item(n) for n in range(self.list.count())]:
+            i = item.data(Qt.ItemDataRole.UserRole)
+            if not isinstance(i, int):                       # (a heading: shown with the first of its locations)
+                item.setHidden(bool(words))
+                head = item
+                continue
+            shown = all(w in self.rows[i].text.casefold() for w in words)
+            item.setHidden(not shown)
+            if shown:
+                found = True
+                if head is not None:
+                    head.setHidden(False)
+        if words and self.rows:
+            self.status.setText("" if found else NO_MATCH)
+        elif self.status.text() == NO_MATCH:
+            self.status.setText("")
 
     def _ticked(self, item: QListWidgetItem) -> None:
         i = item.data(Qt.ItemDataRole.UserRole)
@@ -126,6 +160,7 @@ class LocationsDialog(QDialog):
             QMessageBox.warning(self, APP_TITLE, error)
             return
         self.rows = auto.merge_places(self.rows, found, self.operator, auto.from_xml(self.operator))
+        self.search.clear()                                  # (what was found is never hidden by the search)
         self.status.setText(auto.found_text(found))
         self._draw()
         if self.operator == "SNGX":
@@ -134,6 +169,7 @@ class LocationsDialog(QDialog):
     def _add(self) -> None:
         if auto.add_typed(self.rows, self.typed.text()):
             self.typed.clear()
+            self.search.clear()                              # (nor is the location added)
             self._draw()
 
     def _reset(self) -> None:
