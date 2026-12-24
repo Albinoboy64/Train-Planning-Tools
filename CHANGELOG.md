@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.39** - The rest of the audit's open items
+* **CIF files:** an STP train replaces the LTP one with the same dates and days whichever comes first in the file. It was dropped when it came second.
+* **Track map:** other operators' trains from Network Rail's timetable stay on the map after midnight (on today's map). They left it at 00:00.
+* **Network view:** Stewarts Lane Berthing Sidings, and other sidings Network Rail's list of timing points leaves out, are drawn where its track model has them, not at a guessed place.
+* **Berthing chart:** a missing activity or broken rule on a departure no unit is linked into is listed in the *Notes* too, as the STP macro does, and marked where the chart has its berth.
+* **Crew prints:** a line that prepares or mobilises a train someone else brings in is listed as preparation. Read the prints again to see them.
+* **Shared signalling:** the weekly job that learns it starts at its times, however late GitHub begins it.
+
 **5.0.38** - One more en dash
 * **Capacity reports and summaries:** service group 9C reads *Rainham (Kent) – West Hampstead Thameslink*.
 

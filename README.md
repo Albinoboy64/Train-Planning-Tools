@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.43** - Live trains: the least TLS version said by the app itself
+* **Live trains:** a secured connection to the feed says itself that it takes nothing below TLS 1.2, as Python already did.
+
 **5.0.42** - The STP macros with files on a shared drive
 * **Compare two CWNs:** the earlier CWN is copied to this PC before it is opened, as the newer one and an XML already were.
 * **Last run**, on the *Trial* sheet, times the copying from and to a shared drive on its own, so a slow drive shows. Make the macro workbook again to have this.
@@ -144,14 +147,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **The other buttons:** the XML is read once and let go of early, and lists are sorted and written in blocks, so each is quicker and Excel seldom says *Not responding*.
 * **Help > Check this PC...:** it could say Excel would not open a good file. It now starts Excel in a way Excel accepts, and so does making the macro workbook.
 * **A run that stops:** the message says which step it stopped at and why, with what to do when Excel is out of memory. The status bar shows each step with a count, and *Last run* on the *Trial* sheet keeps each step's time.
-
-**5.0.39** - The rest of the audit's open items
-* **CIF files:** an STP train replaces the LTP one with the same dates and days whichever comes first in the file. It was dropped when it came second.
-* **Track map:** other operators' trains from Network Rail's timetable stay on the map after midnight (on today's map). They left it at 00:00.
-* **Network view:** Stewarts Lane Berthing Sidings, and other sidings Network Rail's list of timing points leaves out, are drawn where its track model has them, not at a guessed place.
-* **Berthing chart:** a missing activity or broken rule on a departure no unit is linked into is listed in the *Notes* too, as the STP macro does, and marked where the chart has its berth.
-* **Crew prints:** a line that prepares or mobilises a train someone else brings in is listed as preparation. Read the prints again to see them.
-* **Shared signalling:** the weekly job that learns it starts at its times, however late GitHub begins it.
 
 ## Command line (optional)
 
