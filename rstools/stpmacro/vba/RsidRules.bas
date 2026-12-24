@@ -52,11 +52,10 @@ Public Sub CheckRsids()
     Progress "checking " & FileNameOf(path)
     made = RsidCheck(path, "", "")
     RunDone "Check RSIDs"
-    MsgBox made, vbInformation, "Check RSIDs"
+    Tell made, "Check RSIDs"
     Exit Sub
 Stopped:                                             ' (never left with Excel's calculation off)
-    RunDone "Check RSIDs"
-    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Check RSIDs"
+    Halted "Check RSIDs", Err.Description
 End Sub
 
 Public Function RsidCheck(path As String, earlier As String, outPath As String) As String
@@ -77,7 +76,7 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     ReDim iKind(0 To 0)
     ReDim iTrain(0 To 0)
     ReDim iText(0 To 0)
-    Progress "reading the list"
+    Progress "reading the trains"
     said = ReadTrains(path, 0)
     If said = "" And nT = 0 Then said = "No trains were found in '" & FileNameOf(path) & "'."
     If said = "" And earlier <> "" Then said = ReadTrains(earlier, 1)
@@ -101,7 +100,7 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
 Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    RsidCheck = "The RSIDs could not be checked: " & Err.Description
+    RsidCheck = CouldNot("The RSIDs could not be checked", Err.Description)
 End Function
 
 Public Function RsidsLastFindings() As String
@@ -115,7 +114,7 @@ Private Function ReadTrains(path As String, setNo As Long) As String
     Dim low As String
     low = LCase$(path)
     If Len(Dir$(path)) = 0 Then
-        ReadTrains = "This file could not be found:" & vbLf & path
+        ReadTrains = NoFile(path)
     ElseIf Right$(low, 4) = ".vpt" Then
         ReadTrains = ReadVpt(path, setNo)
     ElseIf Right$(low, 4) = ".csv" Or Right$(low, 5) = ".xlsx" Or Right$(low, 5) = ".xlsm" Then

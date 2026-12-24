@@ -35,11 +35,10 @@ Public Sub CheckPlatformWorkings()
     Progress "checking " & FileNameOf(path)
     made = CheckWorkings(path, "")
     RunDone "Check platform workings"
-    MsgBox made, vbInformation, "Check platform workings"
+    Tell made, "Check platform workings"
     Exit Sub
 Stopped:                                             ' (never left with Excel's calculation off)
-    RunDone "Check platform workings"
-    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Check platform workings"
+    Halted "Check platform workings", Err.Description
 End Sub
 
 Public Function CheckWorkings(path As String, outPath As String) As String
@@ -110,8 +109,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
                 Minutes(Val(CStr(DataValue("setting", "default_margin", "", 3, 3)))) & " was used."
     End If
     If nLocked > 0 Then
-        notes = notes & vbLf & "Not marked, as " & IIf(nLocked = 1, "it is", "they are") & " protected with a " & _
-                "password: " & locked & " (the Platform Checks sheet lists every finding)."
+        notes = notes & vbLf & LockedSaid("The", locked, "marked") & " The Platform Checks sheet lists every finding."
     End If
     CheckWorkings = "Checked " & Plural(tabs, "day tab") & " of the " & station & " workings: " & summary & "." & _
                     notes & vbLf & "Saved: " & saved
@@ -119,7 +117,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
 Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    CheckWorkings = "The platform workings could not be checked: " & Err.Description
+    CheckWorkings = CouldNot("The platform workings could not be checked", Err.Description)
     CloseQuietly wb
 End Function
 

@@ -74,7 +74,7 @@ Public Sub ChooseFile()
                                           "Choose the VPT or RSID list")
     Else
         got = Application.GetOpenFilename("Excel workbooks (*.xlsx;*.xlsm;*.xls),*.xlsx;*.xlsm;*.xls", , _
-                                          "Choose the file")
+                                          "Choose the file: " & ThisWorkbook.Worksheets(FRONT_SHEET).Cells(r, 1).Value)
     End If
     If VarType(got) = vbString Then ThisWorkbook.Worksheets(FRONT_SHEET).Cells(r, 2).Value = got
     ThisWorkbook.Saved = True                        ' (the shared copy is not offered for saving with one planner's files)

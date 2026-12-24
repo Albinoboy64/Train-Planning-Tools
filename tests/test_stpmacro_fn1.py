@@ -117,3 +117,54 @@ def test_stage14_the_macro_marks_the_changes_the_app_marks(tmp_path, monkeypatch
     pairs = _cwn_pairs(str(files)) + _workings_pairs(str(files))
     got = macro_check_fn1.check_pairs(pairs, str(tmp_path / "run"))
     assert {os.path.basename(p[0]): d for p, d in zip(pairs, got) if d} == {}
+
+
+@NEEDS_LIBREOFFICE
+def test_phase7_the_macros_notes_go_beside_the_planners_own_column(tmp_path, monkeypatch):
+    """(5.0.36, CWN-8 in the macro) Change notes were written over a Remarks column right of the CWN. They go in the
+    next free column, as the app's do. And what cannot be compared is said in the app's words, with what to do."""
+    import openpyxl
+
+    import macro_check
+    import macro_check_fn1
+    import test_compare as C
+    from cwn_compare import __version__
+    from rstools import stpmacro
+    own_folders(monkeypatch, tmp_path)
+    old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
+    btn, vic = C._upd_rows()
+    C.make(old, C.BTN_ORIG, C.VIC_ORIG)
+    C.make(new, btn, vic)
+    wb = openpyxl.load_workbook(new)
+    ws = wb["BTN"]
+    from cwn_compare.model import parse_sheet
+    head = parse_sheet(ws).header_row
+    ws.cell(head, 16, "Remarks")
+    ws.cell(head + 1, 16, "Agreed with NR")
+    wb.save(new)
+    made = str(tmp_path / "copy.xlsx")
+    said = macro_check.run_vba(stpmacro.modules(), [
+        ("Front", "SetUp", [__version__, stpmacro.write_data(str(tmp_path))]),
+        ("Differences", "CompareWith", [new, old, made]), ("Differences", "DifferencesLastMarks", []),
+        ("Differences", "CompareWith", [new, new, made]),
+        ("Differences", "CompareWith", [new, str(tmp_path / "gone.xlsx"), made]),
+        ("Differences", "CompareWith", [new, old, made]),
+        ("Common", "CouldNot", ["The RSIDs could not be checked", "Disk full"]),
+        ("Common", "LockedSaid", ["The", "MO, TO", "marked"]),
+        ("Common", "LockedSaid", ["The chart's", "Hove", "marked"])], str(tmp_path), convert=[made])
+    notes = {tuple(x.split("\t")[1:4:2]) for x in said[2].splitlines() if x.startswith("note\t")}
+    assert notes == {("BTN", "17")}
+    rows = [r for ws in openpyxl.load_workbook(made).worksheets
+            for r in ws.iter_rows(min_col=16, max_col=17, values_only=True) if any(r)]
+    assert ("Remarks", "Change notes") in rows and any(r[0] == "Agreed with NR" for r in rows)
+    assert said[3] == ("The two files are the same file, so there is nothing to compare. Choose another file to "
+                       "compare with.")
+    assert said[4] == ("gone.xlsx could not be found. Check it has not been moved or renamed, then choose it again.\n"
+                       + str(tmp_path / "gone.xlsx"))
+    assert said[5].startswith("copy.xlsx is there already, so nothing was saved. Move or rename it, then press")
+    assert said[6] == ("The RSIDs could not be checked: Disk full.\nYour own files are as they were. Close any other "
+                       "workbooks, then press the button again.")
+    do = "Remove the password in Excel (Review > Unprotect Sheet), then press the button again."
+    assert said[7:] == [f"The MO, TO tabs are protected with a password, so they were not marked. {do}",
+                        f"The chart's Hove tab is protected with a password, so it was not marked. {do}"]
+    assert macro_check_fn1.check(new, old, str(tmp_path / "both")) == []

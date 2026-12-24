@@ -207,8 +207,8 @@ def test_stage14_the_macro_marks_each_train_on_the_cwn_and_saves_new_files(macro
 
 def test_stage14_an_xml_without_unit_diagrams_is_refused_in_the_apps_words(macro):
     said = macro.bare[:1]
-    assert said == ["'bare.xml' has no unit diagrams, so it cannot show where units berth. Export the XML with its "
-                    "unit diagrams."]
+    assert said == ["'bare.xml' has no unit diagrams, which this task needs. Export the XML from Attune with its unit "
+                    "diagrams."]
 
 
 def test_stage14_the_macro_checks_the_nights_where_the_chart_says_cet_is_done(files, macro):

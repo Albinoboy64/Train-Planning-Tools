@@ -80,18 +80,17 @@ Public Sub FindMissing()
     For i = 7 To 10 Step 3                           ' the CWN and the chart, when chosen, must still be there
         p = FrontPath(i)
         If p <> "" And Not Exists(p) Then
-            MsgBox "This file could not be found:" & vbLf & p, vbExclamation, "Find missing activities"
+            Tell NoFile(p), "Find missing activities"
             Exit Sub
         End If
     Next i
     Progress "finding missing activities in " & FileNameOf(xmlPath)
     said = MissingFor(xmlPath, FrontPath(10), FrontPath(7), "")
     RunDone "Find missing activities"
-    MsgBox said, vbInformation, "Find missing activities"
+    Tell said, "Find missing activities"
     Exit Sub
 Stopped:                                             ' (never left with Excel's calculation off)
-    RunDone "Find missing activities"
-    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Find missing activities"
+    Halted "Find missing activities", Err.Description
 End Sub
 
 Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As String, outFolder As String) As String
@@ -127,27 +126,29 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     Application.ScreenUpdating = False
     Progress "saving the list"
     listed = msWriteList(xmlPath, outFolder)
-    Progress "marking the CWN"
-    If cwnPath <> "" Then marked = msMarkCwn(cwnPath, outFolder)
-    Progress "marking the chart"
-    If chartPath <> "" Then charted = msMarkChart(chartPath, outFolder)
+    If cwnPath <> "" Then
+        Progress "marking the CWN"
+        marked = msMarkCwn(cwnPath, outFolder)
+    End If
+    If chartPath <> "" Then
+        Progress "marking the berthing chart"
+        charted = msMarkChart(chartPath, outFolder)
+    End If
     Application.ScreenUpdating = True
     said = msSummary()
     If said = "" Then said = "No activities are missing from the diagrams."
     If msNightsProblem <> "" Then said = said & vbLf & "The overnight checks at the berth could not be made: " & _
                                          msNightsProblem
     said = said & vbLf & "Saved: " & listed
-    If marked <> "" Then said = said & vbLf & "Saved, CWN marked: " & marked
-    If charted <> "" Then said = said & vbLf & "Saved, chart marked: " & charted
-    If msLocked <> "" Then said = said & vbLf & "Note: " & IIf(InStr(msLocked, ",") > 0, _
-        "these tabs are protected with a password, so they were", "this tab is protected with a password, so it was") & _
-        " not marked: " & msLocked & "."
+    If marked <> "" Then said = said & vbLf & "Saved, the marked CWN: " & marked
+    If charted <> "" Then said = said & vbLf & "Saved, the marked berthing chart: " & charted
+    If msLocked <> "" Then said = said & vbLf & LockedSaid("The", msLocked, "marked")
     MissingFor = said
     Exit Function
 Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    MissingFor = "The missing activities could not be found: " & Err.Description
+    MissingFor = CouldNot("The missing activities could not be found", Err.Description)
     If listed <> "" Then MissingFor = MissingFor & vbLf & "Saved before it stopped: " & listed   ' (each file
     If marked <> "" Then MissingFor = MissingFor & vbLf & "Saved before it stopped: " & marked   '  finished)
     XmlForget
@@ -251,8 +252,7 @@ End Function
 
 Private Function msReadXml(path As String) As String
     ' Read the XML; '' when it can be used, else why not (the app's words).
-    Dim doc As Object, problem As String, name As String
-    name = Mid$(path, InStrRev(path, Application.PathSeparator) + 1)
+    Dim doc As Object, problem As String
     Set doc = XmlShared(path, problem)                ' (read once: the overnight checks use it again)
     If doc Is Nothing Then
         msReadXml = problem
@@ -272,13 +272,11 @@ Private Function msReadXml(path As String) As String
     If doc.documentElement.baseName = "diagramExchange" Then haveMeta = True
     msCollect doc.documentElement
     If Not haveMeta Then
-        msReadXml = "'" & name & "' is not an Attune diagram XML."
+        msReadXml = NotAttune(path)
     ElseIf nDg = 0 Then
-        msReadXml = "'" & name & "' has no unit diagrams, so it cannot show where units berth. Export the XML with " & _
-                    "its unit diagrams."
+        msReadXml = NoDiagrams(path)
     ElseIf nTrains = 0 Then
-        msReadXml = "'" & name & "' has no trains, so the platforms units berth at cannot be found. Export the XML " & _
-                    "with its trains as well as its unit diagrams."
+        msReadXml = NoTrains(path)
     End If
 End Function
 

@@ -72,11 +72,10 @@ Public Sub CheckChart()
     Progress "checking " & FileNameOf(chart)
     said = ChartIssuesFor(chart, xmlPath, "")
     RunDone "Check the berthing chart"
-    MsgBox said, vbInformation, "Check the berthing chart"
+    Tell said, "Check the berthing chart"
     Exit Sub
 Stopped:                                             ' (never left with Excel's calculation off)
-    RunDone "Check the berthing chart"
-    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Check the berthing chart"
+    Halted "Check the berthing chart", Err.Description
 End Sub
 
 Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath As String) As String
@@ -116,15 +115,14 @@ Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath A
     wb.Close False
     Application.ScreenUpdating = True
     ChartIssuesFor = ciSummary
-    If ciLocked <> "" Then ChartIssuesFor = ChartIssuesFor & vbLf & "Note: the chart's " & ciLocked & _
-        IIf(InStr(ciLocked, ",") > 0, " tabs are", " tab is") & " protected with a password, so " & _
-        IIf(InStr(ciLocked, ",") > 0, "they were", "it was") & " not marked."
+    If ciLocked <> "" Then ChartIssuesFor = ChartIssuesFor & vbLf & _
+        LockedSaid("The chart's", ciLocked, "marked")
     ChartIssuesFor = ChartIssuesFor & vbLf & "Saved: " & saved
     Exit Function
 Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    ChartIssuesFor = "The berthing chart could not be checked: " & Err.Description
+    ChartIssuesFor = CouldNot("The berthing chart could not be checked", Err.Description)
     XmlForget
     CloseQuietly wb
 End Function
@@ -266,11 +264,11 @@ Private Function CiReadXml(ByVal path As String) As Boolean
     Set d = XmlShared(path, ciError)
     If d Is Nothing Then Exit Function
     If d.documentElement Is Nothing Then
-        ciError = "The STP XML is not an Attune diagram XML."
+        ciError = NotAttune(path)
         Exit Function
     End If
     If d.documentElement.baseName <> "diagramExchange" Then
-        ciError = "The STP XML is not an Attune diagram XML."
+        ciError = NotAttune(path)
         Exit Function
     End If
     For Each n In d.selectNodes("//*[local-name()='location']")
@@ -286,13 +284,11 @@ Private Function CiReadXml(ByVal path As String) As Boolean
         CiReadDiagram n
     Next n
     If ciNDiags = 0 Then
-        ciError = "The STP XML has no unit diagrams, so it cannot show where units berth. Export the XML with " & _
-                  "its unit diagrams."
+        ciError = NoDiagrams(path)
         Exit Function
     End If
     If ciCnt(ciTrains) = 0 Then
-        ciError = "The STP XML has no trains, so the platforms units berth at cannot be found. Export the XML " & _
-                  "with its trains as well as its unit diagrams."
+        ciError = NoTrains(path)
         Exit Function
     End If
     CiReadXml = True
@@ -1534,14 +1530,18 @@ Private Function CiRowList() As Variant
 End Function
 
 Private Function CiNorm(ByVal text As String) As String
-    ' mapping.norm: sheet names and berth labels compared loosely (case, spaces, '_' and '.' do not matter).
+    ' mapping.norm: sheet names and berth labels compared loosely (case, spaces, '_' and '.' do not matter, nor
+    ' the space in 'Plat 1').
     Dim t As String
     t = LCase$(Replace(Replace(text, "_", " "), ".", " "))
     t = Replace(Replace(Replace(t, vbTab, " "), vbCr, " "), vbLf, " ")
     Do While InStr(t, "  ") > 0
         t = Replace(t, "  ", " ")
     Loop
-    CiNorm = Trim$(t)
+    t = Trim$(t)
+    If t Like "plat#*" Then t = "plat " & Mid$(t, 5)
+    If t Like "platform#*" Then t = "platform " & Mid$(t, 9)
+    CiNorm = t
 End Function
 
 Private Sub CiMarkBerths(ByVal wb As Workbook, ByVal rows As Variant)

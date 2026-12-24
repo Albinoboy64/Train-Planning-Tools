@@ -57,18 +57,17 @@ Public Sub AddBerthingInfo()
     If path = "" Then Exit Sub
     xmlPath = FrontPath(9)
     If xmlPath <> "" And Not Exists(xmlPath) Then
-        MsgBox "This file could not be found:" & vbLf & xmlPath, vbExclamation, "Add berthing to platform workings"
+        Tell NoFile(xmlPath), "Add berthing to platform workings"
         Exit Sub
     End If
     Progress "adding berthing to " & FileNameOf(path)
     said = BerthingFor(path, xmlPath, "")
     RunDone "Add berthing to platform workings"
     If logCount > 0 Then said = said & vbLf & vbLf & Checks()
-    MsgBox said, vbInformation, "Add berthing to platform workings"
+    Tell said, "Add berthing to platform workings"
     Exit Sub
 Stopped:                                             ' (never left with Excel's calculation off)
-    RunDone "Add berthing to platform workings"
-    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Add berthing to platform workings"
+    Halted "Add berthing to platform workings", Err.Description
 End Sub
 
 Private Function Checks() As String
@@ -78,9 +77,9 @@ Private Function Checks() As String
     lines = Split(logText, vbLf)
     For i = 0 To logCount - 1
         If i >= 8 Or Len(out) + Len(lines(i)) > 600 Then
-            out = out & vbLf & "... and " & Plural(logCount - i, "more line")
+            out = out & vbLf & "(" & Plural(logCount - i, "more line")
             If checksSheet <> "" Then out = out & ": every line is on the " & checksSheet & " sheet of the saved copy"
-            out = out & "."
+            out = out & ".)"
             Exit For
         End If
         out = out & IIf(out = "", "", vbLf) & lines(i)
@@ -339,7 +338,7 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     End If
     Progress "working out the berths"
     BuildSections sections
-    Progress "writing the sections"
+    Progress "writing the berthing arrangements"
     For i = 0 To nTabs - 1
         d = tabOrder(i)
         If Writable(wb.Worksheets(tabName(d))) Then
@@ -365,16 +364,14 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
         BerthingFor = BerthingFor & "."
     End If
     If nLocked > 0 Then
-        BerthingFor = BerthingFor & vbLf & "Not changed, as " & IIf(nLocked = 1, "it is", "they are") & _
-                      " protected with a password: " & locked & ". Remove the password in Excel " & _
-                      "(Review > Unprotect Sheet), then run it again."
+        BerthingFor = BerthingFor & vbLf & LockedSaid("The", locked, "changed")
     End If
     BerthingFor = BerthingFor & vbLf & "Saved: " & saved
     Exit Function
 Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    BerthingFor = "The berthing arrangements could not be added: " & Err.Description
+    BerthingFor = CouldNot("The berthing arrangements could not be added", Err.Description)
     XmlForget
     CloseQuietly wb
 End Function
@@ -1565,11 +1562,11 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
     Set doc = XmlLoad(xmlPath, problem)
     If doc Is Nothing Then Exit Function
     If LocalName(doc.DocumentElement) <> "diagramExchange" Then
-        problem = "'" & shown & "' is not an Attune diagram XML."
+        problem = NotAttune(xmlPath)
         Exit Function
     End If
     If doc.DocumentElement.Attributes.Length = 0 Then   ' (the app takes the plan's details from these)
-        problem = "'" & shown & "' is not an Attune diagram XML."
+        problem = NotAttune(xmlPath)
         Exit Function
     End If
     trains = MapNew()
@@ -1581,13 +1578,11 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
         ReadDiagram el, diagrams
     Next el
     If diagrams.Count = 0 Then
-        problem = "'" & shown & "' has no unit diagrams, so it cannot show where units berth. Export the XML with " & _
-                  "its unit diagrams."
+        problem = NoDiagrams(xmlPath)
         Exit Function
     End If
     If MapCount(trains) = 0 Then
-        problem = "'" & shown & "' has no trains, so the platforms units berth at cannot be found. Export the XML " & _
-                  "with its trains as well as its unit diagrams."
+        problem = NoTrains(xmlPath)
         Exit Function
     End If
     best = MapNew()                                      ' day|diagram -> the version that runs (on_day)

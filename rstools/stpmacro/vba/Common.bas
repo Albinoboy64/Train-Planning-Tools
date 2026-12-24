@@ -344,8 +344,8 @@ End Function
 Public Sub SaveNew(ByVal wb As Workbook, ByVal p As String)
     ' Save `wb` as a new .xlsx at `p`, never over a file: one that took the name since NewPath chose it stops the
     ' run (fsutil.move_new's rule). Excel's own replace question is kept quiet only once the name is known free.
-    If Exists(p) Then Err.Raise vbObjectError + 513, "SaveNew", "Another file took the name " & FileNameOf(p) & _
-        " while the copy was being made, so it was not saved. Run it again."
+    If Exists(p) Then Err.Raise vbObjectError + 513, "SaveNew", "another file took the name " & FileNameOf(p) & _
+        " while the copy was being made, so it was not saved."
     On Error Resume Next
     If pgHeld Then Application.Calculation = pgCalc  ' (Excel keeps the setting in the file: the copy is saved with
     On Error GoTo 0                                  '  the planner's own, its formulas worked out)
@@ -532,12 +532,51 @@ Public Function ChosenFile(row As Long, what As String, title As String) As Stri
     Dim p As String
     p = FrontPath(row)
     If p = "" Then
-        MsgBox "Choose " & what & " on the " & FRONT_SHEET & " sheet first.", vbExclamation, title
+        Tell "Choose " & what & " on the " & FRONT_SHEET & " sheet, then press the button again.", title
     ElseIf Len(Dir$(p)) = 0 Then
-        MsgBox "This file could not be found:" & vbLf & p, vbExclamation, title
+        Tell NoFile(p), title
     Else
         ChosenFile = p
     End If
+End Function
+
+Public Sub Tell(ByVal said As String, ByVal title As String)
+    ' A run's result, or why there is none, in a message box: with an exclamation mark where nothing was saved or
+    ' something needs looking at.
+    Dim look As Boolean
+    look = (InStr(said, "Saved") = 0 Or InStr(said, "could not ") > 0 Or InStr(said, "with a password") > 0)
+    MsgBox said, IIf(look, vbExclamation, vbInformation), title
+End Sub
+
+Public Sub Halted(ByVal title As String, ByVal why As String)
+    ' A button's run stopped by an error nothing else caught. (`why` is handed over as the error is caught: RunDone's
+    ' own On Error lines empty Err.)
+    RunDone title
+    Tell title & " stopped before it finished: " & CouldNot("", why), title
+End Sub
+
+Public Function CouldNot(ByVal what As String, ByVal why As String) As String
+    ' What could not be done, why, and what to do: 'The RSIDs could not be checked: disk full. Your own files...'
+    why = Trim$(why)
+    If why = "" Then why = "Excel gave no reason"
+    If Right$(why, 1) <> "." Then why = why & "."
+    CouldNot = IIf(what = "", "", what & ": ") & why & vbLf & _
+               "Your own files are as they were. Close any other workbooks, then press the button again."
+End Function
+
+Public Function NoFile(ByVal p As String) As String
+    ' A file that is not there, in the app's words (fsutil.no_file).
+    NoFile = FileNameOf(p) & " could not be found. Check it has not been moved or renamed, then choose it again." & _
+             vbLf & p
+End Function
+
+Public Function LockedSaid(ByVal whose As String, ByVal tabs As String, ByVal done As String) As String
+    ' 'The MO, TO tabs are protected with a password, so they were not marked.', and what to do. `tabs`: ', ' between.
+    Dim many As Boolean
+    many = (InStr(tabs, ", ") > 0)
+    LockedSaid = whose & " " & tabs & IIf(many, " tabs are", " tab is") & " protected with a password, so " & _
+                 IIf(many, "they were", "it was") & " not " & done & ". Remove the password in Excel (Review > " & _
+                 "Unprotect Sheet), then press the button again."
 End Function
 
 Public Function OpenAlready(path As String) As String
@@ -547,8 +586,12 @@ Public Function OpenAlready(path As String) As String
     nm = LCase$(Mid$(path, InStrRev(path, Application.PathSeparator) + 1))
     On Error Resume Next
     For Each wb In Application.Workbooks
-        If LCase$(wb.FullName) = LCase$(path) Or LCase$(wb.Name) = nm Then
-            OpenAlready = "Close " & wb.Name & " in Excel first, then try again."
+        If LCase$(wb.FullName) = LCase$(path) Then
+            OpenAlready = wb.Name & " is open in Excel. Close it, then press the button again."
+            Exit For
+        ElseIf LCase$(wb.Name) = nm Then
+            OpenAlready = "Another file named " & wb.Name & " is open in Excel, which opens only one of a name at a " & _
+                          "time. Close it, then press the button again."
             Exit For
         End If
     Next wb

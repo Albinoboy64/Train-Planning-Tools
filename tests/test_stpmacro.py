@@ -333,3 +333,43 @@ def test_the_data_sheet_s_index_finds_what_a_search_of_every_row_finds(tmp_path,
     os.makedirs(tmp_path / "run")
     got = macro_check.run_vba(stpmacro.modules(), calls, str(tmp_path / "run"))[1:]
     assert [str(g) for g in got] == want
+
+
+def _said_by_the_macros():
+    """Each module's lines of code, its comments left out."""
+    for path in stpmacro.modules():
+        with open(path, encoding="ascii") as fh:
+            yield os.path.basename(path), [x for x in fh.read().splitlines() if not x.lstrip().startswith("'")]
+
+
+def test_phase7_the_macros_speak_in_the_apps_words():
+    """(5.0.36) One wording for each situation, from Common.bas and XmlRead.bas, and the app's own for a missing file
+    and an XML it cannot use."""
+    from rstools.fsutil import no_file
+    texts = {name: "\n".join(lines) for name, lines in _said_by_the_macros()}
+    every = "\n".join(texts.values())
+    for was in ("This file could not be found", "The macro stopped", "in Excel first", "sheet first", "Not marked, as",
+                "Not changed, as", "the first file", "files selected", "cannot show where units berth",
+                "The STP XML is", "Take the password off"):
+        assert was not in every, was
+    assert every.count("MsgBox ") == 2                                       # (Common's Tell, and the trial's)
+    joined = re.sub(r'" & _\s+"', "", every)
+    assert no_file("x.xlsx").split("\n")[0].removeprefix("x.xlsx") in joined
+    import inspect
+
+    from rstools.berthing import xmlread
+    app = re.sub(r'"\s+f?"', "", inspect.getsource(xmlread))
+    for words in re.findall(r"No(?:Diagrams|Trains) = \"'\" & FileNameOf\(path\) & \"'([^\"]+)\"", joined):
+        assert words in app, words
+
+
+def test_phase7_why_a_macro_stopped_is_kept_for_its_message():
+    """RunDone's own On Error lines empty Err, so 'The macro stopped: ' was followed by nothing. Each button hands the
+    reason over before the run is ended."""
+    buttons = 0
+    for name, lines in _said_by_the_macros():
+        for i, line in enumerate(lines):
+            if line.startswith("Stopped:"):
+                buttons += 1
+                assert re.fullmatch(r'    Halted "[^"]+", Err\.Description', lines[i + 1]), (name, lines[i + 1])
+    assert buttons == 6

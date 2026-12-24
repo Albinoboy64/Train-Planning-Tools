@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -76,7 +77,8 @@ def _app_marks(path: str, colour: str = "FFFF00") -> Set[Tuple[str, ...]]:
             continue
         if ws.sheet_properties.tabColor is not None and ws.sheet_properties.tabColor.rgb:
             marks.add(("tab", ws.title, "0", "0", str(ws.sheet_properties.tabColor.rgb)[-6:].upper()))
-        notes_col = max(sh.cols.values()) + 1
+        notes_col = next((c.column for c in ws[sh.header_row][max(sh.cols.values()):] if c.value == "Change notes"),
+                         max(sh.cols.values()) + 1)
         for row in ws.iter_rows(min_row=sh.header_row + 1, max_col=notes_col):
             for c in row:
                 fill = c.fill.fgColor.rgb if c.fill and c.fill.fill_type == "solid" else None
@@ -109,7 +111,7 @@ def _compare(new: str, old: str, folder: str, said: Sequence[object], marks: boo
     from cwn_compare import engine
     from cwn_compare.options import Options
     diffs: List[str] = []
-    if not str(said[0] or "").split("\n")[0].endswith("."):
+    if not re.match(r"\d+ changes? found on ", str(said[0] or "")):       # (else it says why it could not compare them)
         diffs.append(f"macro: {said[0]!r}")
     mine = [tuple(x.split("\t")) for x in str(said[1] or "").split("\n") if x]
     theirs = _app_changes(new, old)

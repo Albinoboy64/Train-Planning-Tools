@@ -37,7 +37,7 @@ Public Function XmlLoad(path As String, problem As String) As Object
     If Err.Number <> 0 Then
         Err.Clear
         On Error GoTo 0
-        problem = "'" & shown & "' could not be opened."
+        problem = NoFile(path)
         Exit Function
     End If
     On Error GoTo 0
@@ -67,6 +67,21 @@ Public Function XmlLoad(path As String, problem As String) As Object
         Exit Function
     End If
     Set XmlLoad = d
+End Function
+
+Public Function NotAttune(ByVal path As String) As String
+    ' (these three in the app's words: rstools/berthing/xmlread.py)
+    NotAttune = "'" & FileNameOf(path) & "' is not an Attune diagram XML."
+End Function
+
+Public Function NoDiagrams(ByVal path As String) As String
+    NoDiagrams = "'" & FileNameOf(path) & "' has no unit diagrams, which this task needs. Export the XML from " & _
+                 "Attune with its unit diagrams."
+End Function
+
+Public Function NoTrains(ByVal path As String) As String
+    NoTrains = "'" & FileNameOf(path) & "' has no trains, which this task needs. Export the XML from Attune with " & _
+               "its trains as well as its unit diagrams."
 End Function
 
 Private Function Excel64() As Boolean

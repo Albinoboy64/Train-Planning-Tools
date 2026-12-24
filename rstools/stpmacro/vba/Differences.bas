@@ -54,15 +54,15 @@ Public Sub CompareFiles()
     Next i
     RunDone "Compare two CWNs or platform workings"
     If said = "" Then
-        MsgBox "Choose a CWN and the CWN to compare it with, or platform workings and the workings to compare " & _
-               "them with, on the " & FRONT_SHEET & " sheet first.", vbExclamation, "Compare two CWNs or platform workings"
+        Tell "Choose two files to compare on the " & FRONT_SHEET & " sheet, then press the button again: a CWN " & _
+             "and the CWN to compare with, or platform workings and the platform workings to compare with.", _
+             "Compare two CWNs or platform workings"
     Else
-        MsgBox said, vbInformation, "Compare two CWNs or platform workings"
+        Tell said, "Compare two CWNs or platform workings"
     End If
     Exit Sub
 Stopped:                                             ' (never left with Excel's calculation off)
-    RunDone "Compare two CWNs or platform workings"
-    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Compare two CWNs or platform workings"
+    Halted "Compare two CWNs or platform workings", Err.Description
 End Sub
 
 Public Function CompareWith(newPath As String, oldPath As String, outPath As String) As String
@@ -72,7 +72,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     Dim coverO As Long, coverN As Long, tabs As Long, colour As String, hintO As String, hintN As String
     Dim stepAt As String, work As String, problem As String, isSaved As Boolean
     On Error GoTo Failed
-    stepAt = "start"
+    stepAt = "checking the files"
     Set dfReport = Nothing
     DfMapReset
     dfNChg = 0
@@ -83,25 +83,27 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     dfLocked = ""
     dfRecord = (outPath <> "")                       ' (the marks are listed only for packaging/macro_check_fn1.py)
     If newPath = "" Or oldPath = "" Then
-        CompareWith = "Choose both files."
+        CompareWith = "Choose both files, then press the button again."
         Exit Function
     End If
     If Not Exists(newPath) Then
-        CompareWith = "This file could not be found:" & vbLf & newPath
+        CompareWith = NoFile(newPath)
         Exit Function
     End If
     If Not Exists(oldPath) Then
-        CompareWith = "This file could not be found:" & vbLf & oldPath
+        CompareWith = NoFile(oldPath)
         Exit Function
     End If
     If LCase$(newPath) = LCase$(oldPath) Then
-        CompareWith = "The two files selected are the same file."
+        CompareWith = "The two files are the same file, so there is nothing to compare. Choose another file to " & _
+                      "compare with."
         Exit Function
     End If
     saved = outPath
     If saved = "" Then saved = DfOutStem(newPath, oldPath) & ".xlsx"
     If Exists(saved) Then
-        CompareWith = "This file is there already, so nothing was saved:" & vbLf & saved
+        CompareWith = FileNameOf(saved) & " is there already, so nothing was saved. Move or rename it, then press " & _
+                      "the button again." & vbLf & saved
         Exit Function
     End If
     report = Left$(saved, Len(saved) - 5) & " " & ChrW(8211) & " Change Report.xlsx"
@@ -109,14 +111,14 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     If CompareWith = "" Then CompareWith = OpenAlready(newPath)
     If CompareWith <> "" Then Exit Function
     Application.ScreenUpdating = False
-    stepAt = "reading the first file"
-    Progress "reading the first file"
+    stepAt = "reading the original file"
+    Progress "reading the original file"
     Set wbOld = OpenInput(oldPath, True)
     If DfIsComparison(wbOld) Then
         CloseQuietly wbOld
         Application.ScreenUpdating = True
         CompareWith = "'" & FileNameOf(oldPath) & "' is a comparison Train Planning Tools made, not a CWN or " & _
-                      "platform workings. Choose the file it was made from as the one to compare with."
+                      "platform workings. Choose the file it was made from as the file to compare with."
         Exit Function
     End If
     mOld = DfReadModel(wbOld, hintO)
@@ -130,9 +132,9 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     DfFormulasToValues wbNew
     mNew = DfReadModel(wbNew, hintN)
     If DfCount(mOld) = 0 Or DfCount(mNew) = 0 Then
-        If DfCount(mOld) = 0 Then problem = "the first file" Else problem = "the updated file"
+        If DfCount(mOld) = 0 Then problem = FileNameOf(oldPath) Else problem = FileNameOf(newPath)
         CompareWith = "No CWN or platform workings location tabs (with an ID / TIME heading row) were found in " & _
-                      problem & "."
+                      problem & ". Check it is the right file, then press the button again."
         CloseQuietly wbNew
         CloseQuietly wbOld
         DfDropWork work
@@ -167,8 +169,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     CompareWith = Plural(dfNChg, "change") & " found on " & Plural(tabs, "tab") & "." & vbLf & "Saved: " & saved
     If report <> "" Then CompareWith = CompareWith & vbLf & "Report: " & report
     If dfLocked <> "" Then
-        CompareWith = CompareWith & vbLf & "Not marked, as they are protected with a password: " & dfLocked & _
-                      ". Take the password off those tabs, then compare again to mark them."
+        CompareWith = CompareWith & vbLf & LockedSaid("The", dfLocked, "marked")
     End If
     Exit Function
 Failed:
@@ -186,11 +187,9 @@ Tidy:
     Err.Clear
     On Error GoTo 0
     If isSaved Then
-        CompareWith = "Saved: " & saved & vbLf & "The change report could not be written: " & problem
-        If stepAt <> "writing the change report" Then CompareWith = "Saved: " & saved & vbLf & _
-            "The change report was not written, as Excel stopped after saving: " & problem
+        CompareWith = "Saved: " & saved & vbLf & CouldNot("The change report could not be written", problem)
     Else
-        CompareWith = "The files could not be compared (" & stepAt & "): " & problem
+        CompareWith = CouldNot("The files could not be compared (stopped while " & stepAt & ")", problem)
     End If
 End Function
 
@@ -1783,10 +1782,31 @@ Private Sub DfWriteCells(ws As Worksheet, ByVal cells As Long, ByVal olds As Lon
     Next k
 End Sub
 
+Private Function DfNotesCol(ws As Worksheet, sh As Variant) As Long
+    ' The change notes' column: the first one right of the table with nothing of the planner's in it (a Remarks column
+    ' is stepped over), or the one an earlier comparison's change notes are in.
+    Dim v As Variant, i As Long, head As Long, last As Long, most As Long, taken As Boolean
+    head = sh(DT_HEAD)
+    last = LastRow(ws)
+    If last <= head Then last = head + 1                 ' (two cells at least, so the values come as a list)
+    most = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+    DfNotesCol = sh(DT_MAX) + 1
+    Do While DfNotesCol <= most
+        If DfText(ws.Cells(head, DfNotesCol).Value) = "Change notes" Then Exit Function
+        v = ws.Range(ws.Cells(head, DfNotesCol), ws.Cells(last, DfNotesCol)).Value
+        taken = False
+        For i = LBound(v, 1) To UBound(v, 1)
+            If DfText(v(i, LBound(v, 2))) <> "" Then taken = True: Exit For
+        Next i
+        If Not taken Then Exit Function
+        DfNotesCol = DfNotesCol + 1
+    Loop
+End Function
+
 Private Sub DfWriteNotes(ws As Worksheet, sh As Variant, ByVal notes As Long, ByVal colour As String)
     ' The change notes in a column just right of the CWN, beside the change they explain (writer._write_notes).
     Dim col As Long, k As Variant
-    col = sh(DT_MAX) + 1
+    col = DfNotesCol(ws, sh)
     ws.Cells(sh(DT_HEAD), col).Value = "Change notes"
     On Error Resume Next
     ws.Cells(sh(DT_HEAD), col).Font.Bold = ws.Cells(sh(DT_HEAD), sh(DT_MAX)).Font.Bold
@@ -1917,11 +1937,12 @@ End Sub
 
 Private Sub DfScanFills(ws As Worksheet, sh As Variant, ByVal inserts As Long, ByVal colour As String)
     ' The cells filled in the highlight colour, for DifferencesLastMarks (as the check reads the app's copy).
-    Dim r As Long, c As Long, last As Long, want As Long
+    Dim r As Long, c As Long, last As Long, want As Long, most As Long
     want = HexColour(colour)
     last = LastRow(ws)
+    most = DfNotesCol(ws, sh)
     For r = sh(DT_HEAD) + 1 To last
-        For c = 1 To sh(DT_MAX) + 1
+        For c = 1 To most
             ' (by colour alone: LibreOffice gives every cell's pattern as none)
             If ws.Cells(r, c).Interior.Color = want Then DfMark "fill", ws.Name, r, c, ""
         Next c
