@@ -168,6 +168,7 @@ def _runs() -> List[Run]:
                           "tpr"] + o, "TPR check"),
         Run("associations", ["associations", "--base", "{assoc_base}", "--xml", "{xml_new}", "--vpt", "{vpt_new}",
                              "--name", "assoc"] + o, "associations check"),
+        Run("rsid-check", ["rsid-check", "{vpt_new}", "--name", "rsids"] + o, "RSID check"),
         # delays (Live records only: HSP needs the owner's key)
         Run("delays", ["delays", "{xml_old}", "--trains", "1, 2", "--dates", "{live_dates}", "--source", "live",
                        "--records", "{live_records}", "--name", "delays"] + o, "delay check from Live records"),

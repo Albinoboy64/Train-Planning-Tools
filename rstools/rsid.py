@@ -1417,6 +1417,14 @@ def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue],
     save(wb, path, "RSID Issues")
 
 
+def nothing_checked(trains: Sequence[Train]) -> List[str]:
+    """The warning when no train in the file is one to check (GTR's, or of a brand not known), once _brands has
+    given each its brand."""
+    if any(t.plan != "C" and t.passenger and t.brand in KNOWN for t in trains):
+        return []
+    return ["Warning: Nothing was checked: there is no GTR passenger train in the file."]
+
+
 def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Log = lambda m: None,
         progress: Progress = lambda f, m: None, where: Optional[str] = None) -> Done:
     """Check the RSIDs of a VPT export or RSID list (with an earlier timetable's, if given) and save the workbook
@@ -1431,11 +1439,10 @@ def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Lo
         raise RsidError(f"No trains were found in '{os.path.basename(path)}'."
                         + (" " + why[0].removeprefix("Warning: ") if why else ""))
     before = read(earlier) if earlier else []
-    nothing = [] if any(t.plan != "C" and t.passenger and t.brand in KNOWN for t in trains) else [
-        "Warning: Nothing was checked: there is no GTR passenger train in the file."]
-    warnings: List[str] = nothing + unread_words(trains) + unread_words(before, " in the earlier timetable")
-    unknown, other = _brands(trains)
+    unknown, other = _brands(trains)            # (before nothing_checked: other operators' trains are known by them)
     _brands(before)
+    warnings: List[str] = (nothing_checked(trains) + unread_words(trains)
+                           + unread_words(before, " in the earlier timetable"))
     if unknown:
         warnings.append(f"Warning: {plural(unknown, 'train')} had a service code the app does not know, so "
                         "their brand was not known: their RSIDs are checked against every GTR range.")

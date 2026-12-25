@@ -35,9 +35,8 @@ def app_issues(path: str, earlier: str = "") -> Tuple[str, List[Tuple[str, ...]]
     rsid._brands(before)
     issues = rsid.check(trains, before, rsid.Context(rsid.groups(), rsid.Places()))
     warned = [w.removeprefix("Warning: ") for w in
-              rsid.unread_words(trains) + rsid.unread_words(before, " in the earlier timetable")]
-    if not any(t.plan != "C" and t.passenger and t.brand in rsid.KNOWN for t in trains):
-        warned.insert(0, "Nothing was checked: there is no GTR passenger train in the file.")
+              rsid.nothing_checked(trains) + rsid.unread_words(trains)
+              + rsid.unread_words(before, " in the earlier timetable")]
     return rsid.summary(trains, issues), [(i.level, i.kind, i.train.train, rsid.days_words(i.train.days),
                                            i.train.code(), i.text) for i in issues], warned
 

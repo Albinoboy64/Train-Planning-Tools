@@ -463,6 +463,16 @@ def test_audit5_a_suggested_rsid_is_one_journeys_on_every_day_and_no_other_train
     assert got["1C12BS"] == first and got["1A02BS"] not in ("", first)
 
 
+def test_a_file_with_only_other_operators_trains_says_nothing_was_checked(tmp_path):
+    """(5.0.45) It was worked out before the trains had their brands, so it was never said for such a file."""
+    other = [row("", "1A02BS", "SX", "06:00", service="24462000"), row("", "5D10BS", "SX", "16:00", cat="EE")]
+    nothing = "Warning: Nothing was checked: there is no GTR passenger train in the file."
+    done = rsid.run(write_csv(tmp_path / "other.csv", other), out_dir=str(tmp_path))
+    assert done.warnings == [nothing] and done.issues == []
+    done = rsid.run(write_csv(tmp_path / "one.csv", [*other, WORLD[0]]), out_dir=str(tmp_path))
+    assert nothing not in done.warnings
+
+
 def test_audit5_rows_with_dates_or_days_that_cannot_be_read_are_said(tmp_path):
     """STK-13: they were dropped and nothing said so, and the file passed."""
     rows = [row("SN020200", "1A02BS", "SX", "06:00"), dict(row("SN020400", "1A04BS", "SX", "06:30"), From="week 1"),

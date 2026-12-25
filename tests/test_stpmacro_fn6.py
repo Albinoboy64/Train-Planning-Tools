@@ -157,6 +157,9 @@ def test_audit5_the_macro_says_which_rows_it_could_not_read(files):
     empty = T.write_csv(files / "ecs.csv", [T.row("", "5A02BS", "SX", "08:00", cat="EE")])
     assert F.app_issues(empty)[2] == ["Nothing was checked: there is no GTR passenger train in the file."]
     assert F.check_file(empty, str(files / "out2")) == []
+    others = T.write_csv(files / "others.csv", [T.row("", "1A02BS", "SX", "08:00", service="24462000")])
+    assert F.app_issues(others)[2] == ["Nothing was checked: there is no GTR passenger train in the file."]
+    assert F.check_file(others, str(files / "out3")) == []
 
 
 def test_audit5_every_macro_function_gives_its_own_result():
