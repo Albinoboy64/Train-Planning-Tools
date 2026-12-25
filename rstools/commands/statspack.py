@@ -83,8 +83,9 @@ def _statspack_parser():
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx",
                     help="save outputs as Excel (default), PDF or Word")
     ap.add_argument("--unit-reports", default="",
-                    help="instead of a stats pack: unit reports, any of washes,cets,depots,captive,fuel,allowances,ran "
-                         "(allowances: attach, detach and change-ends times; ran: the diagrams run, with --consists)")
+                    help="instead of a stats pack: unit reports, any of washes,cets,depots,captive,fuel,"
+                         "allowances,prep,ran (allowances: attach, detach and change-ends times; prep: the crew "
+                         "turns' prep and dispose times; ran: the diagrams run, with --consists)")
     ap.add_argument("--per-day", action="store_true",
                     help="unit and capacity reports: each day on its own (default: whole week); same as "
                          "--unit-period days")

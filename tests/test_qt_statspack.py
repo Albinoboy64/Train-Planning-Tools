@@ -475,3 +475,22 @@ def test_the_allowances_tick_is_off_until_chosen(tab):
     assert tab._state()["unit_reports"]["allowances"] is False
     tick.setChecked(True)
     assert tab._state()["unit_reports"]["allowances"] is True
+
+
+def test_the_prep_tick_is_off_and_waits_for_the_compendium_and_the_crew_prints(tab, monkeypatch):
+    """Prep and dispose times (5.0.53): greyed, with the reason, until both have been read."""
+    from rstools.crew import compendium
+    lists = {k: [] for k in compendium.LISTS}
+    monkeypatch.setattr(compendium, "load", lambda *a, **k: lists)
+    tab.set_mode("units")
+    tick = tab.unit_ticks["prep"]
+    tab._allowances_usable()
+    assert not tick.isEnabled() and "crew prints" in tick.toolTip()
+    lists["prep"] = [{"Traction": "377", "Cars": "4", "PP": "15"}]
+    tab._allowances_usable()
+    assert not tick.isEnabled()
+    lists["crew_turns"] = [{"Work": "{}"}]
+    tab._allowances_usable()
+    assert tick.isEnabled() and not tick.isChecked() and tab._state()["unit_reports"]["prep"] is False
+    tick.setChecked(True)
+    assert tab._state()["unit_reports"]["prep"] is True

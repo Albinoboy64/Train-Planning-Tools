@@ -1,5 +1,6 @@
 """TRENT crew diagram prints saved as Word: made-up prints in the two layouts (SNGX drivers and on-board staff,
 TLGN drivers), with the line-by-line shifts of the real ones (no real print is used)."""
+import datetime
 import os
 import sys
 import zipfile
@@ -995,3 +996,89 @@ def test_a_turns_own_journey_between_its_trains(tmp_path):
     assert travel.journey(turn(*first, *last), 0, 1) is None
     early = [("PASS", "Dale", None, "08:50", "2Y20"), ("", "Moor", "09:50", None, "")]
     assert travel.journey(turn(*first, *early, *last), 0, 1) is None              # it leaves before the crew is there
+
+
+# ------------------------------------------------------------------------------- prep and dispose times (5.0.53)
+PREP_LISTS = {"prep": [{"Traction": "377", "Cars": "4", "PP": "15", "PB": "", "B": "6"},
+                       {"Traction": "377", "Cars": "8", "PP": "18", "PB": "20", "B": "9"}]}
+
+
+def _turn(number, steps, on="09.00", breaks=(), days="SX", start=None, end=None):
+    """A crew turns list row: steps as (place, activity, arrival, departure, train); a time in brackets is for
+    information."""
+    from rstools.crew.reliefs import list_date
+    from rstools.crew.turnsplits import work_of
+    secs = lambda t: prints.time_of(t).secs
+    v = prints.Version("LTP", "BTD", number, "1", "DVR", days, start, end, secs(on), secs("18.00"), 480, 100.0,
+                       [prints.Step(p, a, "377", prints.time_of(x) if x else None, prints.time_of(d) if d else None, t)
+                        for p, a, x, d, t in steps],
+                       [prints.Break("PNB", secs(a), secs(b)) for a, b in breaks])
+    return {"Plan": v.plan, "Depot": v.depot, "Turn": v.turn, "Days": v.days, "From": list_date(start),
+            "To": list_date(end), "Work": work_of(v)}
+
+
+def _preps(tmp_path, turns, lists=PREP_LISTS, days=range(7), cars=lambda f: 4):
+    from rstools import stationbook
+    from rstools.statspack import preps
+    plan = stationbook.read_plan(allowance_xml(tmp_path / "p.xml"))
+    got = preps.check(plan, {**lists, "crew_turns": turns}, days, cars)
+    return got, [(s.turn, s.what, s.train, s.cars, s.after, s.secs // 60, s.allowed, s.days) for s in got.short]
+
+
+def test_prep_and_dispose_times_shorter_than_the_compendium_allows(tmp_path):
+    """The time from the crew's last work to the prepared train's departure, by the train's cars in the XML (1A01 is
+    one 4-car unit, 1A02 two); a disposal is the train the crew brought in, to its next departure."""
+    week = (0, 1, 2, 3, 4)
+    got, short = _preps(tmp_path, [
+        _turn("1", [("Vic (C)", "PP", "", "10.00", "1A01")], on="09.46"),                       # 14 of 15 minutes
+        _turn("2", [("Vic (C)", "PPTC", "", "10.00", "1A01")], on="09.45"),                     # just enough
+        _turn("3", [("Vic (C)", "", "", "10.00", "1A01"), ("Brighton", "TC", "11.00", "", ""),
+                    ("Brighton", "PB", "", "11.03", "1A02")]),                                  # 3 of 20, for 8 cars
+        _turn("4", [("Vic (C)", "", "", "10.00", "1A01"), ("Brighton", "B", "11.00", "", ""),
+                    ("Brighton", "PASS", "", "11.05", "2X99")]),                                # 5 of 6
+        _turn("5", [("Vic (C)", "PP", "", "10.00", "1A01")], breaks=[("09.10", "09.50")])])
+    assert short == [("1", "Prep", "1A01", 4, "Signs on", 14, 15, week),
+                     ("3", "Prep", "1A02", 8, "1A01", 3, 20, week), ("4", "Dispose", "1A01", 4, "2X99", 5, 6, week),
+                     ("5", "Prep", "1A01", 4, "Break ends", 10, 15, week)]
+    assert (got.turns, got.preps, got.disposals, got.others, got.unknown) == (5, 4, 1, 0, 0)
+
+
+def test_preps_that_cannot_be_checked_are_counted_and_never_listed(tmp_path):
+    late = datetime.date(2028, 1, 1)
+    got, short = _preps(tmp_path, [
+        _turn("1", [("Vic (C)", "PPTC", "", "(09.05)", "1A01")]),                               # another crew's train
+        _turn("2", [("Vic (C)", "PP", "", "09.05", "9Z99")]),                                   # not in the XML
+        _turn("3", [("Vic (C)", "PB", "", "10.00", "1A01")], on="09.59"),                       # PB: 20 for 8 cars...
+        _turn("4", [("Vic (C)", "PP", "", "10.00", "1A01")], on="09.59", start=late, end=late),  # other dates
+        _turn("5", [("Vic (C)", "PC", "", "10.00", "1A01")], on="09.59"),                       # not a prep
+        {"Depot": "BTD", "Turn": "6", "Days": "SX"}])                                           # read before 4.57.0
+    assert [s[0] for s in short] == ["3"] and short[0][6] == 20                    # ... the next formation it gives
+    assert (got.turns, got.preps, got.others, got.unknown) == (4, 1, 1, 1)
+    one = [_turn("1", [("Vic (C)", "PP", "", "10.00", "1A01")], on="09.59")]
+    assert not _preps(tmp_path, one, days=[5, 6])[1] and _preps(tmp_path, one, days=[0])[1][0][7] == (0,)
+    assert _preps(tmp_path, one, cars=lambda f: None)[0].unknown == 1
+    assert not _preps(tmp_path, one, lists={"prep": []})[1]
+
+
+def test_the_prep_report_is_a_tab_of_its_own_and_says_what_was_checked(tmp_path, monkeypatch):
+    from types import SimpleNamespace as N
+
+    from rstools.crew import compendium as C
+    from rstools.statspack import engine
+    xml = allowance_xml(tmp_path / "p.xml")
+    turns = [_turn("1", [("Vic (C)", "PP", "", "10.00", "1A01")], on="09.46"),
+             _turn("2", [("Vic (C)", "PPTC", "", "(10.00)", "1A01")])]
+    lists = {**{k: [] for k in C.LISTS}, **PREP_LISTS, "crew_turns": turns}
+    monkeypatch.setattr(C, "load", lambda *a, **k: lists)
+    table = {"377/4": N(cars=4)}
+    said: list = []
+    report, = engine._preps(N(attune=N(path=xml)), range(5), table, lambda d: True, said)
+    assert report.name == "Prep and Dispose" and len(report.rows) == 1 and len(report.rows[0]) == len(report.headers)
+    assert report.rows[0][:9] == ["MO, TO, WO, ThO, FO", "BTD", "1", "DVR", "Prep", "1A01", "Vic (C)", "4 cars, 377",
+                                  "Signs on"] and report.rows[0][11:] == [14.0, 15]
+    assert said[0].startswith("1 prep or disposal has less time than the compendium allows") and (
+        "1 prep and 0 disposals checked in 2 crew turn versions" in said[1]
+        and "another crew was not checked" in said[1])
+    lists["crew_turns"] = []
+    assert engine._preps(N(attune=N(path=xml)), range(5), table, lambda d: True, said) == []
+    assert "crew prints" in said[-1]

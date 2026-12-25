@@ -1385,6 +1385,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             '• Attach, detach and change-ends check: the allowances (Stats Pack, unit reports).',
             ('• Date splits report and changes for crew: the crew turns, crew rules, route knowledge and turn '
              'splits tabs.'),
+            '• Prep and dispose times: the allowances and the crew turns (Stats Pack, unit reports).',
             "• Side by side and the track map: Show its crew turns on a train's right-click menu.",
             ('• Crowding and robustness checks: the attach allowances, the walks between platforms, and the crew '
              'reliefs a delay is carried through.'),
@@ -1560,7 +1561,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'with a total for each day and for all the days) or Whole timetable (only the totals by fleet, all the '
              'ticked days together).'),
             ('• The reports: Washes, CETs, Depot returns / swaps, Captive units, Fuel check (171s), Diagrams run '
-             '(PTAC archive), and Attach, detach and change-ends times. Each has a section below.'),
+             '(PTAC archive), Attach, detach and change-ends times, and Prep and dispose times. Each has a section '
+             'below.'),
             ('• Possible Washes, CETs, Fuel (whole-week reports): a stop at a location where the TRENT print does '
              'that activity (FUEL: diesel units only), at least as long as the shortest stop where it is done there '
              '(20 / 30 / 30 minutes for a WASH / CET / FUEL where that is not known), at which the unit does not do '
@@ -1627,8 +1629,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Attune XML's unit diagrams with less time than the compendium allows: the time from the train in "
              'arriving to the train out leaving, against the allowance for the traction (passenger or empty for '
              "attach and detach; for the train's cars for change ends). A change of ends is a turnaround where the "
-             "train out's next stop is the train in's last. Prep and dispose are in the crew prints, not the unit "
-             'diagrams, so they are not checked here.'),
+             "train out's next stop is the train in's last. Prep and dispose times are in the crew prints and have a "
+             'report of their own, below.'),
+        ]),
+        ('Prep and dispose times', [
+            ('Prep and dispose times (tick, off until chosen): the Prep and Dispose tab lists each crew turn with less '
+             'time to prepare or dispose a train than the crew diagram compendium allows for its traction and cars. '
+             'It needs the compendium and the crew prints read under Settings > Crew rules, and the Attune XML, which '
+             "gives each train's cars."),
+            ("• Prep: the time from the crew's last work before it (an arrival, the end of a break, or signing on) to "
+             "the train leaving. Dispose: the time from the train arriving to the crew's next train. The walk between "
+             'is in both, so a turn listed is short whatever the walk; one not listed can still be tight.'),
+            ('• Not checked, and counted on the Notes tab: a train prepared for another crew (the print gives no time '
+             'for the work), and a train the XML does not have or the compendium gives no time for. Trains the depot '
+             'staff prepare have no prep in the crew prints.'),
         ]),
         ('How units are followed', [
             ("How units are followed: each diagram's WASH / CET / FUEL lines and start and end locations come from "

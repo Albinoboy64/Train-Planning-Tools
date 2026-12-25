@@ -59,7 +59,9 @@ def test_a_delay_check_saved_beside_the_running_checks_choices_stays_as_it_was()
 
 def test_a_5_0_47_stats_pack_file_loads_with_nothing_lost():
     kept = stats.settings_of(stats.normalise(STATSPACK), {})
-    assert {k: kept[k] for k in STATSPACK} == STATSPACK
+    new = {"prep": False}                                          # (a unit report added since, off until ticked)
+    then = {**STATSPACK, "unit_reports": {**STATSPACK["unit_reports"], **new}}
+    assert {k: kept[k] for k in STATSPACK} == then
 
 
 def test_saved_settings_for_the_train_list_check_open_the_merged_task():

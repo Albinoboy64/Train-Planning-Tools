@@ -113,7 +113,7 @@ TrainPlanningTools-cli statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
 ```
 
 ```
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel,allowances [--possible every|over|off] [--wash-carry] [--depot-acts]
+TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel,allowances,prep [--possible every|over|off] [--wash-carry] [--depot-acts]
 ```
 
 ```

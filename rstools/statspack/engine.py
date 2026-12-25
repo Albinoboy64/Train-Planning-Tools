@@ -440,6 +440,8 @@ def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], 
         reports += fuel_reports(units, diesel, days, possible)
     if "allowances" in which:
         reports += _allowances(plan, days, table, wanted, warnings)
+    if "prep" in which:
+        reports += _preps(plan, days, table, wanted, warnings)
     ran_notes: List[str] = []
     if "ran" in which and consists is not None:
         from .units import day_diagrams
@@ -497,6 +499,54 @@ def _allowances(plan: LoadedPlan, days: Sequence[int], table, wanted, warnings: 
                     "Minutes", "Allowed"], rows or [["None identified"] + [""] * 10], ["body"] * max(1, len(rows)),
                    "From the Attune XML's unit diagrams. Change ends: the train out's next stop is the train in's "
                    "last; its allowance is for the train's cars.")]
+
+
+def _preps(plan: LoadedPlan, days: Sequence[int], table, wanted, warnings: List[str]) -> list:
+    """The Prep and Dispose tab: the crew turns' prep and dispose times shorter than the compendium's allowances
+    (rstools.statspack.preps)."""
+    from rstools import stationbook
+    from rstools.crew import compendium
+
+    from . import preps
+    from .units import Report
+    from .units_report import _at
+    lists = compendium.load(warn=warnings.append)
+    xml = getattr(plan.attune, "path", "") or ""
+    if not preps.known(lists):
+        warnings.append("Note: prep and dispose times were not checked: they need a crew diagram compendium and the "
+                        "crew prints, read under Settings > Crew rules.")
+        return []
+    if not xml:
+        warnings.append("Note: prep and dispose times were not checked: the Attune XML gives each train's cars, and "
+                        "none was chosen.")
+        return []
+    got = preps.check(stationbook.read_plan(xml), lists, days, lambda f: table.get(f).cars if table.get(f) else None,
+                      lambda key, fleet: wanted(SimpleNamespace(key=key, fleet=fleet)))
+    rows: List[list]
+    rows = [[", ".join(DAYS[d] for d in s.days), s.depot, s.turn, s.grade, s.what, s.train, s.place,
+             f"{s.cars} cars, {s.traction}", s.after, _at(s.start // 60), _at(s.until // 60), round(s.secs / 60, 1),
+             s.allowed] for s in got.short]
+    if rows:
+        warnings.append(f"{plural(len(rows), 'prep or disposal', 'preps or disposals')} "
+                        f"{agree(len(rows), 'has', 'have')} less time than the compendium allows: see the Prep and "
+                        "Dispose tab.")
+    said = [f"Prep and dispose: {plural(got.preps, 'prep')} and {plural(got.disposals, 'disposal')} checked "
+            f"in {plural(got.turns, 'crew turn version')} from the crew prints read under Settings > Crew rules."]
+    if got.others:
+        said.append(f"{plural(got.others, 'prep')} for another crew {agree(got.others, 'was', 'were')} not checked: "
+                    "the print does not say when the work is done.")
+    if got.unknown:
+        said.append(f"{plural(got.unknown, 'prep or disposal', 'preps or disposals')} "
+                    f"{agree(got.unknown, 'was', 'were')} not checked: the train is not in the XML (another "
+                    "operator's, say), or the compendium has no time for its units.")
+    warnings.append(" ".join(said))
+    return [Report("Prep and Dispose", "Prep and dispose times shorter than the compendium allows",
+                   ["Days", "Depot", "Turn", "Grade", "Activity", "Train", "Location", "Formation", "From or to",
+                    "From", "Until", "Minutes", "Allowed"], rows or [["None identified"] + [""] * 12],
+                   ["body"] * max(1, len(rows)),
+                   "Prep: from the crew's last work (or signing on, or the end of a break) to the train leaving. "
+                   "Dispose: from the train arriving to the crew's next train. The walk is in both, so a turn listed "
+                   "is short whatever the walk.")]
 
 
 def _plan_dates(plan: LoadedPlan):

@@ -136,6 +136,11 @@ def _runs() -> List[Run]:
                              "washes,cets,depots,captive,fuel", "--name", "units"] + o, "unit reports",
             ["crew-rules"]),
         # station book
+        Run("unit-prep", ["statspack", "--xml", "{xml_new}", "--trent", "{trent_new}", "--unit-reports",
+                          "allowances,prep", "--name", "units"] + o,
+            "unit reports from the crew rules", ["crew-rules"]),
+        Run("crew-check", ["crew-check", "--xml", "{xml_new}", "--prints", "{crew_prints/*.docx}", "--name",
+                           "crewcheck"] + o, "crew prints against the timetable"),
         Run("stationbook", ["stationbook", "--xml", "{xml_full}", "--station", "Brighton", "--book-operator", "SNGX",
                             "--name", "swb"] + o, "station book"),
         Run("stationbook-on", ["stationbook", "--xml", "{xml_full}", "--station", "Brighton", "--book-operator",

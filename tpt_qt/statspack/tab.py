@@ -211,6 +211,10 @@ class StatsTab(RunPage, QWidget):
         allow_tick.setToolTip(choices.ALLOWANCES_TIP)
         self.unit_ticks["allowances"] = allow_tick
         ticks.addWidget(allow_tick, 2, 0)
+        prep_tick = QCheckBox(choices.UNIT_REPORTS["prep"])
+        prep_tick.setToolTip(choices.PREP_TIP)
+        self.unit_ticks["prep"] = prep_tick
+        ticks.addWidget(prep_tick, 2, 1)
         ul.addLayout(ticks)
         ul.addWidget(subheading("Period"))
         self.unit_period_group = QButtonGroup(self)
@@ -1037,13 +1041,17 @@ class StatsTab(RunPage, QWidget):
             self._even_buttons()                     # (a theme or text size change)
 
     def _allowances_usable(self) -> None:
-        """The attach, detach and change-ends tick: greyed until a compendium's allowances have been read."""
-        from rstools.statspack.allowances import known
-        tick = self.unit_ticks["allowances"]
-        have = known()
-        set_enabled(tick, have, choices.NO_ALLOWANCES)
-        if not have:
-            tick.setChecked(False)
+        """The attach, detach and change-ends tick, greyed until a compendium's allowances have been read, and the prep
+        and dispose tick, until the crew prints have been as well."""
+        from rstools.crew import compendium
+        from rstools.statspack import allowances, preps
+        lists = compendium.load()
+        for key, have, why in (("allowances", allowances.known(lists), choices.NO_ALLOWANCES),
+                               ("prep", preps.known(lists), choices.NO_PREPS)):
+            tick = self.unit_ticks[key]
+            set_enabled(tick, have, why)
+            if not have:
+                tick.setChecked(False)
 
     def refresh_lists(self) -> None:
         """The fleets and the corridors again from Settings (Fleet data, Corridors), as they are now; nothing is
