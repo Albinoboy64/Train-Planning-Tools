@@ -424,13 +424,13 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
 def _train_rows(cols: Iterable[str], o, n, mine: Sequence) -> List[SideRow]:
     """One train at one location in two CWNs (`o` or `n` None when one has not got it): its columns, then its other
     units, notes and next-day workings, marked as its changes `mine` (compare_models) judged them."""
-    from cwn_compare.compare import DIAGRAM, unit_key
+    from cwn_compare.compare import unit_key
     from cwn_compare.model import FIELD_LABELS
     other_changed = any(c.target != "main" for c in mine)
     fields_changed = {c.field for c in mine if c.target == "main"}
-    if n is not None and n.units and any(c.category == DIAGRAM and c.target_key == unit_key(n, n.units[0])
-                                         for c in mine):       # (the first unit's is on the main row)
-        fields_changed.add("diag")
+    if n is not None and n.units:                       # (the first unit is on the main row, with no row of its own)
+        first = unit_key(n, n.units[0])
+        fields_changed |= {c.field for c in mine if c.target == "unit" and c.target_key == first}
     rows: List[SideRow] = []
     for f in cols:
         a = o.raw.get(f, "") if o else ""

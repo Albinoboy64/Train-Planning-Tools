@@ -728,3 +728,38 @@ def test_audit5_fuzz_a_progress_file_nested_too_deeply_is_refused_plainly(tmp_pa
     with pytest.raises(ValueError) as got:
         P.load(str(path))
     assert str(got.value) == "The progress file could not be read. Choose a progress file saved by Side by side."
+
+
+def _marked_rows(tmp_path, change, **kw):
+    """The rows Side by side marks on 1A01BT (two coupled units) and 2U08BT (one unit) after `change(rows)`."""
+    import test_compare as t
+    from rstools.sidebyside.adapters import compute
+    a, b = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+    t.make(a, t.BTN_ORIG, t.VIC_ORIG)
+    rows = [list(r) for r in t.BTN_ORIG]
+    change(rows)
+    t.make(b, rows, t.VIC_ORIG)
+    items = {i.label: i for i in compute("cwn", {"a": [a], "b": [b]}, **kw).items}
+    assert items["1N04CT"].state == "same"
+    return {k: [r.cells for r in items[k].rows if r.state == "changed"] for k in ("1A01BT", "2U08BT")}
+
+
+def test_the_first_units_changes_are_marked_on_the_main_row(tmp_path):
+    """5.0.55: a change to the first (or only) unit is on the train's main row, where only the unit diagram's was
+    marked: the train was listed as changed with nothing coloured."""
+    def stock(rows):
+        rows[0][5] = "(700/0"                      # the first of 1A01BT's two units
+        rows[5][5] = "377/4"                       # 2U08BT's only unit
+    assert _marked_rows(tmp_path, stock) == {"1A01BT": [["Unit / stock", "(377/4", "(700/0"]],
+                                             "2U08BT": [["Unit / stock", "387/3", "377/4"]]}
+
+    def berths(rows):
+        rows[0][7] = "BTN"
+        rows[5][6] = "LVR"
+    assert _marked_rows(tmp_path, berths) == {"1A01BT": [["PM berth", "XBI", "BTN"]],
+                                              "2U08BT": [["AM berth", "", "LVR"]]}
+
+    def second(rows):
+        rows[1][5] = "(700/0"                      # the other unit has a row of its own, as before
+    got = _marked_rows(tmp_path, second)
+    assert [c[0] for c in got["1A01BT"]] == ["Unit"] and "700/0" in got["1A01BT"][0][2] and not got["2U08BT"]
