@@ -163,9 +163,8 @@ class MainWindow(QMainWindow):
         self.show_tool(self.first_tool(), remember=False)
 
     def first_tool(self) -> str:
-        """The tool the window opens on: the one shown when the app last closed (opts.last_tool; Options.load
-        reads it from last_tab in settings from before 4.37); Timetables, with its Start here card, in a new copy
-        (nothing run or remembered yet); else Stock Tools."""
+        """The tool the window opens on: the one shown when the app last closed (opts.last_tool);
+        Timetables, with its Start here card, in a new copy (nothing run or remembered yet); else Stock Tools."""
         last = getattr(self.opts, "last_tool", "") or ""
         if last in self.page_of:
             return last
@@ -290,7 +289,6 @@ class MainWindow(QMainWindow):
         self.page(key)
         if remember and self.opts.last_tool != key:
             self.opts.last_tool = key
-            self.opts.last_tab = 9 if key == "trackmap" else 0      # (what a copy from before 4.37 reads)
             self.save_app_settings()
         self.buttons[key].setChecked(True)
         self.pages.setCurrentIndex(self.page_of[key])
@@ -442,14 +440,6 @@ class MainWindow(QMainWindow):
             self.shortcuts.append(sc)
 
     # ------------------------------------------------------------------------------------------------ actions
-    def check_map_speed(self) -> None:
-        """Check map speed (the track map's Reports menu): on the track map, with what it shows
-        (tpt_qt/trackmap/speedcheck.py)."""
-        self.show_tool("trackmap")
-        page = self.page("trackmap")
-        if hasattr(page, "speed_check"):
-            page.speed_check()
-
     def send_to_other_pc(self) -> None:
         """Recent outputs > Send to my other PC... (the file exchange, tpt_qt/exchange_ui.py)."""
         from tpt_qt.exchange_ui import choose_and_send
@@ -479,7 +469,6 @@ class MainWindow(QMainWindow):
             "data_updates": self.open_data_updates,
             "error_log": self.open_error_log,
             "licences": lambda: dialogs.licences(self),
-            "map_speed": self.check_map_speed,
             "check_pc": self.check_pc,
             "exchange_send": self.send_to_other_pc,
             "about": lambda: dialogs.about(self),
@@ -968,7 +957,6 @@ class MainWindow(QMainWindow):
         pools.stop_all()                             # (helper processes still reading end with the window)
         self.opts.window_state = self.place()
         self.opts.last_tool = self.current_tool()
-        self.opts.last_tab = 9 if self.opts.last_tool == "trackmap" else 0
         self.save_app_settings()
         self.host.detach()
         super().closeEvent(event)

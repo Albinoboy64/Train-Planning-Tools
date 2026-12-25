@@ -146,7 +146,6 @@ def test_the_maps_other_operators_files_are_the_shared_list(page, qtbot, world, 
     for p in (xml, vpt, book):
         p.write_text("x")
     opts = page.window_.opts
-    opts.trackmap_others = []
     read = []
     monkeypatch.setattr(page, "_read_others", lambda: read.append(list(page._others)))
     opts.other_files = [str(book)]
@@ -162,7 +161,6 @@ def test_the_maps_other_operators_files_are_the_shared_list(page, qtbot, world, 
     assert opts.other_files == [str(book), str(xml), str(vpt)] and seen == ["other_files"]
     page._set_others([])                                           # Remove all: another tool's file stays
     assert opts.other_files == [str(book)] and page._others == []
-    assert opts.trackmap_others == []                              # (the old list is no longer written)
     opts.other_files = [str(vpt)]
     page.hide()
     page.show()                                                    # (shown again: follows the list as it is now)

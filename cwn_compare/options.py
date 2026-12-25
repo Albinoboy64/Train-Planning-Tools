@@ -128,9 +128,8 @@ class Options:
     live_check_header: bool = True   # Side by side: header differences (days, IDs, class...) are checked
     live_check_timing: bool = True   # Side by side: timing differences are checked
     live_passenger_only: bool = False    # Side by side: passing / one-sided intermediate times hidden
-    live_window: str = ""            # Side by side's own window: its last size and place, 'WxH+X+Y'
     live_window_on_top: bool = False     # Side by side's own window: kept above other windows
-    live_window_state: str = ""      # ... its size and place as Qt saves them (live_window: read once, if this is not)
+    live_window_state: str = ""      # ... its size and place as Qt saves them
     live_widths: Dict[str, List[int]] = field(default_factory=dict)  # Side by side: detail column widths set by hand
     live_changed_only: bool = False  # Side by side details: only the rows that differ
     live_mode: str = ""              # Side by side: the task last used ('' = the first)
@@ -149,8 +148,6 @@ class Options:
     trackmap_xml: str = ""           # Track map view: the Attune XML last shown
     trackmap_place: str = ""         # ... the station or siding
     trackmap_show: Dict[str, bool] = field(default_factory=dict)     # ... what is written beside each train
-    trackmap_others: List[str] = field(default_factory=list)         # ... its other operators' files before 4.37
-    #                                          (read once into other_files by load())
     trackmap_others_national: bool = False   # ... other operators from Network Rail's timetable (kept by Live)
     #                                          when no files are added
     trackmap_vpt: str = ""           # ... a VPT of the same timetable, for its trains' running lines (optional)
@@ -176,7 +173,6 @@ class Options:
     days: List[int] = field(default_factory=list)   # CWN days to check and output (empty = every day)
     window_state: str = ""           # the window's last size, place and maximised state (Qt's saveGeometry, base64)
     settings_size: str = ""          # Settings' last size when changed by hand, '1100x700' ('' = its usual one)
-    last_tab: int = 0                # tool shown at start: 9 the track map, anything else Stock Tools (before 4.37)
     last_tool: str = ""              # the tool shown when the app last closed, shown again at start ('' = Stock)
     timetable_set: str = ""          # the timetable set chosen on the tool pages' Timetable line ('' none)
     other_files: List[str] = field(default_factory=list)   # other operators' files (XML, VPT, prints), one set for
@@ -293,24 +289,6 @@ class Options:
             for k, v in d.items():         # ignore unknown keys and values of the wrong type
                 if k != "categories" and hasattr(o, k) and isinstance(v, type(getattr(defaults, k))):
                     setattr(o, k, v)
-            if "book_group" not in d and isinstance(d.get("book_operator"), str):     # settings before 3.38
-                from rstools.stationbook import book_operator_of
-                o.book_group = book_operator_of(d["book_operator"]) or "TLGN"
-            if "output_root" not in d and o.output_dir.strip():      # settings before 4.37: Stock Tools' folder
-                o.output_root, o.output_dir = o.output_dir, ""       # was the one the other tools borrowed
-            if "other_files" not in d:                               # ... and each tool kept its own other files
-                from rstools.fsutil import split_paths
-                o.other_files = [p for p in d.get("trackmap_others") or [] if isinstance(p, str)]
-                o.other_files += split_paths(o.book_merge) if isinstance(o.book_merge, str) else []
-                from cwn_compare.stock_specs import OTHER_ROW            # ... and the berthing tasks' own boxes
-                kept = d.get("berth_files")
-                kept = kept if isinstance(kept, dict) else {}
-                for mode, at in OTHER_ROW.items():
-                    row = kept.get(mode)
-                    if isinstance(row, list) and len(row) > at and isinstance(row[at], str):
-                        o.other_files += split_paths(row[at])
-            if "last_tool" not in d and o.last_tab == 9:
-                o.last_tool = "trackmap"
             o.clean(d.get("categories"))
             o._kept_copies()
         except (OSError, ValueError, TypeError, AttributeError):

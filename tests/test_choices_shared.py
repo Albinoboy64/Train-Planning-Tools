@@ -197,9 +197,9 @@ def test_the_app_opens_on_the_tool_used_last_and_builds_only_that_page(qtbot):
     qtbot.addWidget(w)
     assert w.current_tool() == "timing" and list(w.made) == ["timing"]
     w.show_tool("live")
-    assert w.opts.last_tool == "live" and w.opts.last_tab == 0
+    assert w.opts.last_tool == "live"
     w.show_tool("trackmap")
-    assert w.opts.last_tool == "trackmap" and w.opts.last_tab == 9
+    assert w.opts.last_tool == "trackmap"
     unknown = shell.MainWindow(Options(last_tool="gone"), save_settings=False)
     qtbot.addWidget(unknown)
     assert unknown.current_tool() == "stock"

@@ -1610,10 +1610,10 @@ def test_audit4_knowledgebase_placeholders_use_the_right_possessive(window, qtbo
 
 def test_audit4_the_app_opens_on_the_tool_last_used(window):
     """Audit 4 kept only the track map; since 4.37 (the owner's choice 16) the app opens on whichever tool was shown
-    last (opts.last_tool), and last_tab still says 9 or 0 for a copy from before."""
+    last (opts.last_tool)."""
     window.show_tool("timing")
     window.close()
-    assert window.opts.last_tool == "timing" and window.opts.last_tab == 0
+    assert window.opts.last_tool == "timing"
 
 
 def test_audit4_enter_in_add_a_location_adds_it_and_keeps_the_dialog_open(window, qtbot):

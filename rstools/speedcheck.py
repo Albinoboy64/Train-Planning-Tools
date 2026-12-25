@@ -1,6 +1,7 @@
-"""The map speed check (Help > Check map speed...): what this PC is, how the map's frames came while it played,
-was dragged and zoomed, and a plain report a planner can send on. The window measures (tpt_qt/trackmap/speedcheck.py);
-the figures, the advice and the report's words are worked out here."""
+"""The map speed check (the track map's Reports > Check map speed): what this PC is, how the map's frames came
+while it played, was dragged and zoomed, and a plain report a planner can send on.
+The window measures (tpt_qt/trackmap/speedcheck.py); the figures, the advice and the report's words are
+worked out here."""
 from __future__ import annotations
 
 import ctypes

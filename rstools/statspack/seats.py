@@ -33,9 +33,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_GROUPS = os.path.join(HERE, "groups_default.csv")
 KINDS = ("Service group", "Corridor")
 JOURNEY = "Station to station"
-# the built-in lists of earlier versions: a user copy still identical to one of them is brought up to date
-_OLD_DEFAULTS = {"92aca267c11cc13e",             # 3.6.0 - 3.7.0
-                 "619079e8b9dcef30"}             # 3.8.0 - 3.9.x (before the TLGN corridors)
 DAY_SECONDS = 86400
 
 
@@ -50,29 +47,9 @@ def user_groups_path() -> str:
     return os.path.join(os.path.dirname(user_fleet_path()), "groups.csv")
 
 
-def _digest(text: str) -> str:
-    import hashlib
-    norm = "\n".join(line.rstrip() for line in text.lstrip("\ufeff").replace("\r\n", "\n").split("\n")).strip()
-    return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
-
-
 def ensure_user_groups() -> str:
-    """The editable corridor list (created from the built-in one on first use, and replaced by the new
-    built-in list when it was never edited)."""
+    """The editable corridor list (created from the built-in one on first use)."""
     path = user_groups_path()
-    if os.path.exists(path):
-        try:
-            with open(path, encoding="utf-8-sig") as fh:
-                stale = _digest(fh.read()) in _OLD_DEFAULTS
-        except (OSError, UnicodeDecodeError):
-            stale = False
-        if stale:
-            try:
-                from rstools.fsutil import unique_stem
-                folder, name = os.path.split(path)
-                os.replace(path, os.path.join(folder, unique_stem(folder, name, (".old",)) + ".old"))
-            except OSError:                    # an earlier backup is kept: a new one gets ' (2)'
-                pass
     if not os.path.exists(path):
         from rstools.fsutil import copy_default
         if not copy_default(DEFAULT_GROUPS, path):

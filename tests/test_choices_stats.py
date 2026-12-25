@@ -34,19 +34,15 @@ def test_the_two_compare_tasks_are_named_as_side_by_side_names_them():
     assert not hasattr(choices, "TWO_PLANS")             # (the tick is gone)
 
 
-def test_saved_settings_with_the_old_tick_open_the_compare_task():
+def test_saved_settings_open_the_compare_task():
     for report in ("units", "seats"):
-        st = choices.normalise({"mode": report, "two_plans": True})
-        assert st["mode"] == f"{report}_compare" and "two_plans" not in st
-        assert choices.normalise({"mode": report, "two_plans": False})["mode"] == report
         assert choices.normalise({"mode": report})["mode"] == report
-    assert choices.normalise({"mode": "create", "two_plans": True})["mode"] == "create"   # (other tasks: no tick)
     saved = choices.saved_state(choices.normalise({"mode": "units_compare"}))
     assert saved["mode"] == "units_compare" and "two_plans" not in saved
     assert "two_plans" not in choices.settings_of(choices.defaults(), {})
-    old = {"mode": "units", "two_plans": True, "files": {"xml_a": "a.xml", "trent_a": "a.docx", "xml_b": "b.xml",
-                                                          "trent_b": "b.docx", "pack_a": "p.xlsx"}}
-    assert choices.files_in_state(old) == ["a.xml", "a.docx", "b.xml", "b.docx"]     # (Saved settings' file list)
+    kept = {"mode": "units_compare", "files": {"xml_a": "a.xml", "trent_a": "a.docx", "xml_b": "b.xml",
+                                                "trent_b": "b.docx", "pack_a": "p.xlsx"}}
+    assert choices.files_in_state(kept) == ["a.xml", "a.docx", "b.xml", "b.docx"]     # (Saved settings' file list)
 
 
 def test_a_compare_task_runs_the_report_of_two_plans():
@@ -228,7 +224,7 @@ def test_the_page_shows_the_compare_tasks_and_no_tick(page):
     assert page.in_form.label("xml_a").text() == "Original Attune XML:"
     page.set_mode("seats_compare")
     assert page.seats_box.isVisibleTo(page) and page.loadings.isVisibleTo(page)
-    page.set_state({"mode": "units", "two_plans": True})  # a saved setting with the old tick
+    page.set_state({"mode": "units_compare"})             # a saved setting
     assert page.mode() == "units_compare" and page.get_state()["mode"] == "units_compare"
     assert page.wash_carry.text() == "Carry wash gaps over into the next week"
 

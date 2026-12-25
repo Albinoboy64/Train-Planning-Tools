@@ -1859,10 +1859,7 @@ class SideTab(RunPage, QWidget):
         win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         win.setCentralWidget(self.results)
         self.results.setVisible(True)
-        desk = QGuiApplication.primaryScreen().virtualGeometry()
         screen = QGuiApplication.primaryScreen().availableGeometry()
-        monitors = [(g.left(), g.top(), g.right() + 1, g.bottom() + 1)
-                    for g in (s.availableGeometry() for s in QGuiApplication.screens())]
         from PySide6.QtCore import QByteArray
         state = self.window_.opts.live_window_state
         restored = False
@@ -1872,13 +1869,8 @@ class SideTab(RunPage, QWidget):
                     s.availableGeometry().intersects(win.frameGeometry()) for s in QGuiApplication.screens())
             except (ValueError, UnicodeEncodeError):
                 restored = False
-        if not restored:                              # (the place an earlier version kept, read once; else a size)
-            place = routeview.parse_geometry(routeview.fit_geometry(
-                self.window_.opts.live_window, (desk.x(), desk.y(), desk.width(), desk.height()),
-                (screen.width(), screen.height()), monitors))
-            if place:
-                w, h, x, y = place
-                win.setGeometry(x, y, w, h)
+        if not restored:
+            win.setGeometry(*routeview.first_place((screen.width(), screen.height())))
         self.window_out = win
         self.out_note.setVisible(True)
         self.pop_button.setText("Bring back")

@@ -1,6 +1,6 @@
-"""The map speed check's measuring (Help > Check map speed...): the map shown plays, is moved across and zoomed
-in and out, a few seconds each, while every frame's time and the window's own beat are noted; then the view and play
-are put back as they were. The figures and the report are rstools.speedcheck's."""
+"""The map speed check's measuring (the track map's Reports > Check map speed): the map shown plays, is moved
+across and zoomed in and out, a few seconds each, while every frame's time and the window's own beat are noted;
+then the view and play are put back as they were. The figures and the report are rstools.speedcheck's."""
 from __future__ import annotations
 
 import math

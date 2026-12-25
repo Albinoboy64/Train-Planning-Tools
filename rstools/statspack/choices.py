@@ -69,8 +69,8 @@ FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT unit prints:")]
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")]}
 # (the merge check, with its VPT box, moved to Stock Tools in 5.0.8)
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
-# the tasks that compare a report of two plans, and the report each one makes for both (before 4.37 a tick on the
-# report's own task, 'two_plans'; the command line still runs them as the report with --old-xml / --old-trent)
+# the tasks that compare a report of two plans, and the report each one makes for both (the command line runs them
+# as the report with --old-xml / --old-trent)
 REPORT_OF = {"units_compare": "units", "seats_compare": "seats"}
 MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month"), ("rail_period", "One rail period"),
                    ("custom", "From"))
@@ -139,11 +139,6 @@ def settings_path() -> str:
 def report_of(mode: str) -> str:
     """The report a task makes ('units' for Compare the unit reports of two plans), or the task itself."""
     return REPORT_OF.get(mode, mode)
-
-
-def compare_mode(mode: str, two_plans: bool) -> str:
-    """The task to show for a report with the old 'Compare two plans' tick (saved settings, Side by side)."""
-    return f"{mode}_compare" if two_plans and mode in REPORT_OF.values() else mode
 
 
 def files_for(mode: str) -> List[Tuple[str, str]]:
@@ -345,7 +340,7 @@ def drop_plan(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Optio
         mode = "packs"
     elif len(by_kind["xml"]) > 1:
         mode = ("summaries" if mode in ("summary", "summaries") and not by_kind["trent"] else
-                compare_mode(report_of(mode), True) if report_of(mode) in REPORT_OF.values() else "plans")
+                next((m for m, report in REPORT_OF.items() if report == report_of(mode)), "plans"))
     elif mode == "packs" and (by_kind["xml"] or by_kind["trent"]):
         mode = "create"                                # plan files dropped while comparing packs
     taken = extras_for(mode)
@@ -598,7 +593,7 @@ def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     out = defaults() if base is None else {**base, "seats": dict(base["seats"]), "mileage": dict(base["mileage"])}
     if not isinstance(s, dict):
         return out
-    mode = compare_mode(str(s.get("mode") or ""), s.get("two_plans") is True)     # (the tick before 4.37: a task)
+    mode = str(s.get("mode") or "")
     if mode in MODES:
         out["mode"] = mode
     if s.get("output") in OUTPUTS:
@@ -620,7 +615,7 @@ def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     given_fleets = s.get("fleets") or {}
     out["fleets"] = {str(f): bool(on) for f, on in given_fleets.items()} if isinstance(given_fleets, dict) else {}
     period = s.get("unit_period")
-    out["unit_period"] = period if period in dict(UNIT_PERIODS) else ("week" if s.get("unit_week", True) else "days")
+    out["unit_period"] = period if period in dict(UNIT_PERIODS) else "week"
     possible = s.get("unit_possible")
     out["unit_possible"] = possible if possible in dict(UNIT_POSSIBLE) else "every"
     out["wash_carry"] = s.get("wash_carry") is True
@@ -716,7 +711,7 @@ def mileage_state(state: Dict[str, Any]) -> Dict[str, str]:
 
 
 def files_in_state(s: Dict[str, Any]) -> List[str]:
-    mode = compare_mode(str(s.get("mode") or ""), bool(s.get("two_plans")))     # (the tick before 4.37: a task)
+    mode = str(s.get("mode") or "")
     keys = [k for k, _l in (files_for(mode) if mode in FILES else [])]
     return [v for k, v in (s.get("files") or {}).items() if k in keys and v]
 

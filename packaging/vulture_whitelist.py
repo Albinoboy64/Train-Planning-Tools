@@ -85,7 +85,6 @@ PAUSED  # variable: rstools/taskbar.py
 sents  # variable: rstools/timetable/tprcompare.py
 STOCK_TASKS  # variable: cwn_compare/stock_specs.py
 STYLE_RULES  # variable: rstools/trackmap/pdfmap.py
-trackmap_others  # variable: cwn_compare/options.py
 TRACKMAP_VIEWS  # variable: rstools/guide.py
 UNLINKED  # variable: rstools/sidebyside/crosslinks.py
 _.write_row  # method: rstools/xlrows.py (openpyxl calls it)
