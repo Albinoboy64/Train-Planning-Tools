@@ -14,6 +14,8 @@ import os
 import time
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
+from rstools.timetable.reference import is_list
+
 VERSION = 1
 KEEP_DAYS = 365                     # a progress file saved automatically and untouched for this long is removed
 
@@ -26,13 +28,10 @@ def fingerprint(item) -> str:
     return "v2:" + hashlib.sha1(repr(cells).encode("utf-8", "replace"), usedforsecurity=False).hexdigest()[:16]
 
 
-def _legacy_fingerprint(item) -> str:
-    """The fingerprint saved before 3.38.6 (everything shown, marks included), still accepted when loading."""
-    return hashlib.sha1(repr(item.signature()).encode("utf-8", "replace"), usedforsecurity=False).hexdigest()[:16]
-
-
 def comparison_id(mode: str, files: Dict[str, List[str]]) -> str:
     """The same comparison (mode and files, in any letter case) always gets the same id."""
+    if mode == "print_tt" and is_list(files.get("a") or []):
+        mode = "list_tt"                        # (a task of its own up to 5.0.47: its progress is found again)
     parts = [mode] + [f"{k}=" + "|".join(os.path.normcase(os.path.abspath(p)) for p in files[k])
                       for k in sorted(files)]
     return hashlib.sha1("\n".join(parts).encode("utf-8", "replace"), usedforsecurity=False).hexdigest()[:20]
@@ -57,9 +56,8 @@ def reconcile(confirmed: Dict[str, str], items: Iterable) -> Tuple[Dict[str, str
         if it is None:
             kept[key] = fp
             continue
-        now = fingerprint(it)
-        if fp == now or (not fp.startswith("v2:") and fp == _legacy_fingerprint(it)):
-            kept[key] = now                 # an older save's fingerprint is moved to the new kind
+        if fp == fingerprint(it):
+            kept[key] = fp
         else:
             changed.add(key)
     return kept, changed

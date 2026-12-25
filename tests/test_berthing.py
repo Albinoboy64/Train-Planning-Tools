@@ -736,13 +736,13 @@ def test_find_places_and_the_choose_locations_ticks(data):
 def test_command_line_operator_and_locations(data, capsys):
     import TrainPlanningTools as cli
     (data / "tl.xml").write_text(tlgn_xml())
-    cli.main(["berthing", "--xml", str(data / "tl.xml"), "--operator", "tlgn", "--leave-out", "STPX", "--out",
+    cli.main(["berthing", "--xml", str(data / "tl.xml"), "--chart-operator", "tlgn", "--leave-out", "STPX", "--out",
               str(data), "--name", "cli_tl"])
     assert openpyxl.load_workbook(str(data / "cli_tl.xlsx")).sheetnames == ["Cover", "Bedford", "Notes"]
-    cli.main(["berthing", "--blank", "--operator", "TLGN", "--add", "Brighton", "--timetable", "May 2027", "--out",
-              str(data), "--name", "cli_blank"])
+    cli.main(["berthing", "--blank", "--chart-operator", "TLGN", "--add", "Brighton", "--timetable", "May 2027",
+              "--out", str(data), "--name", "cli_blank"])
     assert openpyxl.load_workbook(str(data / "cli_blank.xlsx")).sheetnames == ["Cover", "Brighton", "Notes"]
-    for bad in (["--compare", "a", "b", "--add", "X"], ["--xml", "a", "--layout", "b", "--operator", "TLGN"],
+    for bad in (["--compare", "a", "b", "--add", "X"], ["--xml", "a", "--layout", "b", "--chart-operator", "TLGN"],
                 ["--blank", "--xml", "a", "--timetable", "May 2027"], ["--blank", "--counts"],
                 ["--xml", "a", "--timetable", "May 2027"], ["--blank", "--from", "2027-05-16"], []):
         with pytest.raises(SystemExit):

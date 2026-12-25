@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools.naming import file_label, plural
+from rstools.timetable import reference
 
 from .model import CHANGED, DIFF_STATES, SAME, marked
 from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, OTHERS, PASSENGER_MODES, STATS_MODES, UNPAIRED_MODES,
@@ -71,6 +72,8 @@ def place_files(mode: str, paths: Sequence[str], boxes: Dict[str, str], key: Opt
         box, label, exts, many = target
         found = [p for p in paths if p.lower().endswith(exts)]
         if found:
+            if mode == "print_tt" and box == "a":       # (prints join prints; a train list is on its own)
+                return Placed(files={box: _join("", reference.added(_split(boxes.get(box, "")), found))})
             kept = "" if trent_box(mode, box) else boxes.get(box, "")
             return Placed(files={box: _join(kept, found) if many else found[0]},
                           status=f"The {file_label(label)} box takes one file, so the first was used."
@@ -79,8 +82,12 @@ def place_files(mode: str, paths: Sequence[str], boxes: Dict[str, str], key: Opt
     from rstools.dropping import Slot, route_drop
 
     takes = {k: DROP_EXTS.get((mode, k), exts) for k, _l, exts, _m in spec}   # (a box may take a kind only by hand)
-    slots = [Slot(boxes.get(k, ""), lambda p, e=takes[k]: p.lower().endswith(e), multi=many, key=k)  # type: ignore[misc]
-             for k, _l, _e, many in spec]
+    several = {k: many for k, _l, _e, many in spec}
+    if mode == "print_tt":                 # (prints given: the workbook is the timetable; else a list, then it)
+        lists = not any(p.lower().endswith(reference.PRINT_EXTS) for p in [*paths, *_split(boxes.get("a", ""))])
+        takes["a"], several["a"] = reference.LIST_EXTS if lists else reference.PRINT_EXTS, not lists
+    slots = [Slot(boxes.get(k, ""), lambda p, e=takes[k]: p.lower().endswith(e), multi=several[k], key=k)  # type: ignore[misc]
+             for k, *_r in spec]
     _placed, left = route_drop(paths, slots, join=lambda fs: _join("", fs))
     status = (f"{plural(len(left), 'file')} did not fit a box for this task and "
               + ("was" if len(left) == 1 else "were") + " left out.") if left else ""
@@ -111,6 +118,8 @@ def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]
         out[key] = paths
     if not out:                                         # (a task whose every box is optional still needs one)
         return {}, f"Choose the {file_label(FILES[mode][0][1])}."
+    if mode == "print_tt" and reference.problem(out["a"]):
+        return {}, reference.ONE_KIND
     # (the shared other operators' files may hold one of the task's own, as on the tool pages, which take it too)
     problem = same_file_problem({k: v for k, v in out.items() if k != others_box(mode)})
     return ({}, problem) if problem else (out, "")
@@ -552,8 +561,7 @@ def count_text(shown: int, total: int, listed: int) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------ words
-TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints", "lists", "running",
-               "delays")   # trains
+TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "prints", "lists", "running", "delays")   # trains
 
 
 def items_word(mode: str) -> str:

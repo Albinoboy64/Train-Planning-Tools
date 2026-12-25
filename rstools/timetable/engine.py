@@ -1,11 +1,11 @@
 """Run a timetable comparison: read the inputs (in parallel where it pays), compare, save.
 
-Seven comparisons (``MODES``) share one entry point:
+Six comparisons (``MODES``) share one entry point:
 
 * ``timetables`` - GTR timetable check workbook against the Network Rail timetable (the reference),
   written into the approved 'Consolidated TT Comparison' template;
-* ``print_tt`` / ``list_tt`` - Attune train prints / an Attune train list as the reference, against a
-  timetable (GTR or Network Rail), by the same rules and into the same template;
+* ``print_tt`` - Attune train prints or an Attune train list as the reference (their file type says which), against
+  a timetable (GTR or Network Rail), by the same rules and into the same template;
 * ``prints``     - two sets of train prints (PDF / Word);
 * ``lists``      - two Attune train list exports (Excel / CSV);
 * ``s4docs``     - two sets of Network Rail Section 4 PDFs (times, dates, locations and notes);
@@ -24,7 +24,7 @@ from rstools.docexport import ext_for
 from rstools.isolate import end_with_app
 from rstools.naming import clip, compare_name, nonzero, plural
 
-MODES = ("timetables", "print_tt", "list_tt", "prints", "lists", "s4docs", "tprs")
+MODES = ("timetables", "print_tt", "prints", "lists", "s4docs", "tprs")
 OUTPUT_NAMES = {"prints": "Train Print Comparison", "lists": "Train List Comparison", "s4docs": "Section 4 Comparison",
                 "tprs": "TPR Comparison"}       # the end of each comparison's output name
 PARALLEL_BYTES = 4 * 1024 * 1024        # below this, starting helper processes costs more than it saves
@@ -151,7 +151,7 @@ def _read_jobs(jobs: Sequence[tuple], each: Optional[Callable[[int], None]] = No
 def default_name(mode: str, first: Sequence[str], second: Sequence[str]) -> str:
     """Default output name. The timetable comparison's name comes from the NR timetable identifier,
     known once it has been read, so it is filled in when the run starts."""
-    if mode in ("timetables", "print_tt", "list_tt"):
+    if mode in ("timetables", "print_tt"):
         return ""
     a, b = (first[0] if first else ""), (second[0] if second else "")
     if mode == "tprcheck":
@@ -181,15 +181,15 @@ def compare_files(mode: str, first: Sequence[str], second: Sequence[str],
                   progress: Optional[Callable[[float, str], None]] = None,
                   log: Optional[Callable[[str], None]] = None, passenger_only: bool = False):
     """Read and compare (no output written). Returns the comparison object: a timetable Comparison for
-    'timetables' / 'print_tt' / 'list_tt', a PrintComparison for 'prints', a ListComparison for 'lists'.
+    'timetables' / 'print_tt', a PrintComparison for 'prints', a ListComparison for 'lists'.
     Used by the comparison runs and by Side by side, so both always agree."""
     p = progress or (lambda _f, _m: None)
     lg = log or (lambda _m: None)
     first, second = _check(first, second)
     if mode == "timetables":
         return _cmp_timetables(first[0], second[0], p, lg)
-    if mode in ("print_tt", "list_tt"):
-        return _cmp_base(mode, first, second[0], p, lg)
+    if mode == "print_tt":
+        return _cmp_base(first, second[0], p, lg)
     if mode == "prints":
         return _cmp_prints(first, second, p, lg, passenger_only)
     if mode == "lists":
@@ -458,13 +458,17 @@ def read_attune_print(path: str) -> list:
     return parse_attune(pages, os.path.basename(path))
 
 
-def _cmp_base(mode, base_paths, tt_path, p, lg):
+def _cmp_base(base_paths, tt_path, p, lg):
     from rstools.naming import short_label
     from .base import build_base, learn_tiplocs, trains_from_list, trains_from_prints
     from .compare import compare_timetables
     from .parse import read_timetable
+    from .reference import is_list, problem
     from .trainlist import describe, read_train_list
-    prints = mode == "print_tt"
+    wrong = problem(base_paths)
+    if wrong:
+        raise TimetableRunError(wrong)
+    prints = not is_list(base_paths)
     p(0.05, "Reading the files...")
     lg(f"Reading {plural(len(base_paths), 'base file')} and {os.path.basename(tt_path)}")
     reader = read_attune_print if prints else read_train_list

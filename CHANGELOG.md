@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.44** - The STP macros brought up to the app's rules, and checked in Excel itself
+* **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed.
+* **Compare two CWNs:** trains after midnight shown *+1*, trains with no day code that are split by days, an original with no LOC column and a key to the day codes on the cover are compared as the app compares them. Two real CWNs that differed from the app's report in 1,372 places now match it. It says first when the two have no tab or no train in common, and refuses a CWN with platform workings.
+* **Add berthing:** units into a siding after midnight are taken in the right order, *05.05* and *05+05* are one time, and a road put in by guess is amber with a note, as in the app.
+* **Check RSIDs:** a list saved in Excel lost its departure times, so some checks were wrong or missing. Rows with dates or days it cannot read are counted and named, and more ways of writing a date are read.
+* **Find missing activities** parts location names Attune ran together, and **Check platform workings** says when no train had a platform and times to check.
+* **Status bar:** while a file is opened or saved it says that Excel may show *Not responding* and is still working.
+
 **5.0.43** - Live trains: the least TLS version said by the app itself
 * **Live trains:** a secured connection to the feed says itself that it takes nothing below TLS 1.2, as Python already did.
 

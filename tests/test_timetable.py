@@ -453,7 +453,7 @@ def test_list_against_timetable():
         env = os.environ.get("LOCALAPPDATA")
         os.environ["LOCALAPPDATA"] = d
         try:
-            res = run("list_tt", [lst], [tt], d)
+            res = run("print_tt", [lst], [tt], d)
         finally:
             if env is None:
                 del os.environ["LOCALAPPDATA"]
@@ -1468,11 +1468,7 @@ def test_section4_subcommand_flag_checks(tmp_path):
     assert not [n for n in os.listdir(d) if n.startswith("bad")]               # nothing was written
 
 
-def test_section4_subcommand_runs_and_matches_timetable_s4_check(tmp_path):
-    import contextlib
-    import io
-    import openpyxl
-    import TrainPlanningTools as cli
+def test_section4_subcommand_runs(tmp_path):
     d = str(tmp_path)
     f = write_rule_docs(d)
     xml = os.path.join(d, "plan.xml")
@@ -1482,37 +1478,35 @@ def test_section4_subcommand_runs_and_matches_timetable_s4_check(tmp_path):
                          "--out", d, "--name", "sub"])
     assert code == 0 and "Saved:" in out, out
     assert os.path.isfile(os.path.join(d, "sub.xlsx"))
-    with contextlib.redirect_stdout(io.StringIO()):
-        cli.timetable_cli(["--s4-check", xml, "--s4", f["s4_old"], "--vpt", os.path.join(d, "v1.vpt"),
-                           "--out", d, "--name", "old"])
-
-    def sheets(p):
-        wb = openpyxl.load_workbook(p)
-        # (the Made line has the minute, which may turn between the two runs)
-        return {ws.title: [r for r in ws.iter_rows(values_only=True) if not str(r[0]).startswith("Made")][2:]
-                for ws in wb}
-    assert sheets(os.path.join(d, "sub.xlsx")) == sheets(os.path.join(d, "old.xlsx"))
     code, out = _s4_cli(["--xml", xml, "--pdf", f["s4_old"], "--out", d, "--name", "sub", "--format", "docx"])
     assert code == 0 and os.path.isfile(os.path.join(d, "sub.docx")), out
 
 
-def test_timetable_s4_check_refuses_a_bad_vpt_like_section4(tmp_path):
-    """`timetable --s4-check` refuses a file that is not a VPT up front as a usage error (exit code 2), as the
-    section4 subcommand does: one validator for both (LOW-81, LOW-90)."""
-    import contextlib
-    import io
-    import TrainPlanningTools as cli
+def test_section4_refuses_a_bad_vpt(tmp_path):
+    """A file that is not a VPT is refused up front as a usage error (exit code 2; LOW-81)."""
     xml = str(tmp_path / "plan.xml")
     write_s4_xml(xml)
     notvpt = tmp_path / "x.vpt"
     notvpt.write_text("not a vpt")
-    out, code = io.StringIO(), None
-    with contextlib.redirect_stderr(out):
-        try:
-            cli.timetable_cli(["--s4-check", xml, "--vpt", str(notvpt), "--out", str(tmp_path)])
-        except SystemExit as exc:
-            code = exc.code
-    assert code == 2 and "error:" in out.getvalue() and "not Attune VPT exports" in out.getvalue()
+    code, out = _s4_cli(["--xml", xml, "--vpt", str(notvpt), "--out", str(tmp_path)])
+    assert code == 2 and "not Attune VPT exports" in out
+
+
+def test_the_reference_is_prints_or_one_list(tmp_path):
+    """5.0.48: one task for both kinds of reference; prints and a list together, or two lists, are refused."""
+    from rstools.timetable import reference
+    from rstools.timetable.engine import TimetableRunError, run
+    for name in ("a.pdf", "l.xlsx", "l2.csv", "tt.xlsx"):
+        (tmp_path / name).write_text("x")
+    here = [str(tmp_path / n) for n in ("a.pdf", "l.xlsx", "l2.csv", "tt.xlsx")]
+    for refs in (here[:2], here[1:3]):
+        assert reference.problem(refs) == reference.ONE_KIND
+        with pytest.raises(TimetableRunError, match="either train prints or one Attune train list"):
+            run("print_tt", refs, [here[3]], str(tmp_path))
+    assert reference.problem(here[:1] * 2) == "" == reference.problem(here[1:2])
+    assert reference.added(["a.pdf"], ["b.docx", "a.pdf"]) == ["a.pdf", "b.docx"]     # prints join prints
+    assert reference.added(["a.pdf"], ["l.xlsx"]) == ["l.xlsx"]                        # a list is on its own
+    assert reference.added(["l.xlsx"], ["b.pdf"]) == ["b.pdf"]
 
 
 def test_section4_check_takes_an_f3_print_for_another_operator(tmp_path):
@@ -1530,9 +1524,9 @@ def test_section4_check_takes_an_f3_print_for_another_operator(tmp_path):
     t = plan.trains["1H05BS"][0]
     assert [c.loc for c in t.calls][:2] == ["BTN", "KEYMERJ"] and not t.calls[1].stops      # a pass
     assert t.calls[2].arr == 5 * 3600 + 52 * 60 + 30 and t.calls[2].dep_pub == 5 * 3600 + 53 * 60
-    code, text = _s4_cli(["--xml", xml, "--pdf", f["s4_old"], "--other", txt, "--out", d])
+    code, text = _s4_cli(["--xml", xml, "--pdf", f["s4_old"], "--other-vpt", txt, "--out", d])
     assert code == 2 and "F3 prints" in text
-    code, text = _s4_cli(["--xml", xml, "--pdf", f["s4_old"], "--other", f3, "--out", d, "--name", "f3"])
+    code, text = _s4_cli(["--xml", xml, "--pdf", f["s4_old"], "--other-vpt", f3, "--out", d, "--name", "f3"])
     assert code in (0, None) and os.path.isfile(os.path.join(d, "f3.xlsx")), text
 
 

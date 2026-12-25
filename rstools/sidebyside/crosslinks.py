@@ -46,7 +46,6 @@ LINKS: Tuple[Link, ...] = (
     Link("sp_merges", "stock", "merges", (("xa", "berth:0"), ("tb", "berth:1"), ("xb", "berth:2"))),
     Link("timetables", "timing", "timetables", _TWO),
     Link("print_tt", "timing", "print_tt", _TWO),
-    Link("list_tt", "timing", "list_tt", _TWO),
     Link("running", "timing", "running", ()),        # (no files: Side by side uses Timing Tools' own choices)
     Link("delays", "timing", "delays", ()),          # (the same)
     Link("changecheck", "timing", "changecheck", ()),    # (the same)

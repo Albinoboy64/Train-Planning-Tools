@@ -128,14 +128,6 @@ def test_live_confirmation_survives_a_view_option_change():
     assert P.reconcile(confirmed, [fixed]) == ({}, {"k"})
 
 
-def test_live_confirmation_saved_before_3_38_6_still_accepted():
-    from rstools.sidebyside import progress as P
-    from rstools.sidebyside.model import SideItem, SideRow
-    it = SideItem("k", "G", "1A01", "same", "No change", [SideRow(["Time", "0600", "0600"])])
-    kept, changed = P.reconcile({"k": P._legacy_fingerprint(it)}, [it])
-    assert kept == {"k": P.fingerprint(it)} and not changed
-
-
 @pytest.mark.parametrize("cmd,args,message", [
     ("statspack", ["--xml", "missing.xml", "--unit-reports", "washes,nonsense"], "unknown unit report 'nonsense'"),
     ("statspack", ["--xml", "missing.xml", "--unit-reports", ","], "needs at least one report"),
@@ -153,7 +145,7 @@ def test_live_confirmation_saved_before_3_38_6_still_accepted():
     ("statspack", ["--xml", "missing.xml", "--capacity-group", "1F", "--between", "07:00-07:00", "--at", "X"],
      "the two times are the same"),
     ("stationbook", ["--xml", "missing.xml", "--station", "Alpha", "--sheets", "SX,XX"], "--sheets: unknown XX"),
-    ("timetable", ["--gtr", "a.xlsx", "--nr", "b.xlsx", "--check", "c.xlsx"], "--check is used with --base-prints"),
+    ("timetable", ["--gtr", "a.xlsx", "--nr", "b.xlsx", "--check", "c.xlsx"], "--check is used with --reference"),
     ("timetable", ["--prints", "a.pdf", "--vs", "b.pdf", "--nr", "c.xlsx"], "--nr is used with --gtr"),
     ("timetable", ["--gtr", "a.xlsx", "--nr", "b.xlsx", "--vs", "c.pdf"], "--vs is used with --prints or --lists"),
     ("", ["--original-folder", "a", "--updated", "b", "--name", "x"], "--name cannot be used with --original-folder"),

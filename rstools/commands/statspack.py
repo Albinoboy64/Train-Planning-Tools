@@ -105,9 +105,9 @@ def _statspack_parser():
 
 def _statspack_report_options(ap) -> None:
     """The options of the capacity report, the mileage over a period and the timetable summary."""
-    ap.add_argument("--capacity-group", "--seats-group", dest="seats_group", default="",
+    ap.add_argument("--capacity-group", dest="seats_group", default="",
                     help="capacity report for a service group, e.g. 1F")
-    ap.add_argument("--capacity-corridor", "--seats-corridor", dest="seats_corridor", default="",
+    ap.add_argument("--capacity-corridor", dest="seats_corridor", default="",
                     help="capacity report for this corridor (name as in the list)")
     ap.add_argument("--loadings", nargs="+", default=[], metavar="FILE",
                     help="capacity report: GTR's passenger loading files (from the Rail Data Marketplace): each "
@@ -119,9 +119,9 @@ def _statspack_report_options(ap) -> None:
     ap.add_argument("--no-standing", action="store_true", help="capacity report: leave out standing room")
     ap.add_argument("--corridor-direction", choices=["forward", "reverse", "both"], default="both",
                     help="corridor: forward (first to last station in the list), reverse, or both (default)")
-    ap.add_argument("--capacity-from", "--seats-from", dest="seats_from", default="",
+    ap.add_argument("--capacity-from", dest="seats_from", default="",
                     help="capacity report from this station (with --capacity-to)")
-    ap.add_argument("--capacity-to", "--seats-to", dest="seats_to", default="",
+    ap.add_argument("--capacity-to", dest="seats_to", default="",
                     help="capacity report to this station (with --capacity-from)")
     ap.add_argument("--between", default="", help="capacity report: only trains between two times, e.g. 07:00-10:00")
     ap.add_argument("--at", default="", help="capacity report: the station for --between, e.g. 'London Victoria'")

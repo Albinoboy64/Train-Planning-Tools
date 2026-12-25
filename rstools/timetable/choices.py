@@ -14,11 +14,12 @@ from rstools.run_texts import to_heed, warned
 from rstools.fsutil import given_twice, no_file, split_paths
 from rstools.naming import agree, file_label, nonzero, plural
 from rstools.filetypes import dialog_filter
+from rstools.retired import task_now
+from rstools.timetable import reference
 
 MODE_TEXT = {
     "timetables": ("Check the GTR timetable against Network Rail", "Check against Network Rail"),
-    "print_tt": ("Check a timetable against train prints", "Check against train prints"),
-    "list_tt": ("Check a timetable against an Attune train list", "Check against train list"),
+    "print_tt": ("Check a timetable against train prints or an Attune train list", "Check timetable"),
     "prints": ("Compare two sets of train prints or VPT exports", "Compare train prints"),
     "lists": ("Compare two Attune train lists", "Compare train lists"),
     "s4docs": ("Compare two sets of Section 4 documents", "Compare Section 4 documents"),
@@ -27,20 +28,21 @@ MODE_TEXT = {
 }
 SIDES = {
     "timetables": ("GTR timetable:", "Network Rail timetable:"),
-    "print_tt": ("Train prints (reference):", "Timetable to check:"),
-    "list_tt": ("Attune train list (reference):", "Timetable to check:"),
+    "print_tt": ("Train prints or Attune train list (reference):", "Timetable to check:"),
     "prints": ("Original train prints or VPT:", "Updated train prints or VPT:"),
     "lists": ("Original Attune train list:", "Updated Attune train list:"),
     "s4docs": ("Original Section 4 PDFs:", "Updated Section 4 PDFs:"),
     "tprs": ("Original TPR PDFs:", "Updated TPR PDFs:"),
     "tprcheck": ("Attune XML:", "Route TPR PDFs:"),
 }
-XL, PR, LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
+XL, PR, LI = (".xlsx", ".xlsm"), reference.PRINT_EXTS, reference.LIST_EXTS
+PL = PR + LI                                           # a reference: train prints or an Attune train list
 PV = PR + (".vpt",)                                    # two sets of train prints: or Attune VPT exports
 FILETYPES = {PV: dialog_filter("prints", "vpt", name="Train prints and VPT exports"),     # (rstools.filetypes)
-             XL: dialog_filter("workbook"), PR: dialog_filter("prints"), LI: dialog_filter("train_list"),
+             PL: dialog_filter("prints", "train_list", name="Train prints and train lists"),
+             XL: dialog_filter("workbook"), LI: dialog_filter("train_list"),
              (".pdf",): dialog_filter("pdf"), (".xml",): dialog_filter("xml")}
-EXTS = {"timetables": (XL, XL), "print_tt": (PR, XL), "list_tt": (LI, XL), "prints": (PV, PV),
+EXTS = {"timetables": (XL, XL), "print_tt": (PL, XL), "prints": (PV, PV),
         "lists": (LI, LI), "s4docs": ((".pdf",), (".pdf",)), "tprs": ((".pdf",), (".pdf",)),
         "tprcheck": ((".xml",), (".pdf",))}
 MULTI = {"print_tt": (True, False), "prints": (True, True), "s4docs": (True, True),     # boxes that take several
@@ -287,7 +289,6 @@ TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT (.vp
              "same plan and the tracker to add to (.xlsx). Drop the previous plan's files on their own box.")
 TASK_GROUPS = [          # the Task list: each group in the order the work goes (regrouped 18 Dec 2026)
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
-                          ("list_tt", MODE_TEXT["list_tt"][0]),
                           (ASSOC, "Check associations and RSIDs against the tracker"),
                           (RSID, "Check every passenger train's RSID")]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
@@ -373,9 +374,8 @@ def layout(mode: str, last_cmp: str) -> Look:
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
                 WORK: "Measure work", RSID: "Check RSIDs"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
-                cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES,
-                                                                                          CHECK, CROWDING, ROBUST,
-                                                                                          WORK, RSID),
+                cmp not in ("print_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK,
+                                                                  CROWDING, ROBUST, WORK, RSID),
                 run_text)
 
 
@@ -463,7 +463,7 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         return default_stem(as_xml.strip()) if as_xml.strip() else "[XML name] – Associations and RSIDs"
     if mode == "timetables":
         return "[NR timetable] Consolidated Timetable Comparison"
-    if mode in ("print_tt", "list_tt"):
+    if mode == "print_tt":
         return "[reference] vs [timetable] Consolidated Timetable Comparison"
     from .engine import OUTPUT_NAMES, default_name
     got = default_name(mode, split_paths(a), split_paths(b))
@@ -798,7 +798,12 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
     if key and cur:                 # dropped on a box that takes these files: they go there (added to its own where
         side = 0 if key == "a" else 1                   # it takes several, as every such box but a TRENT print's)
         good = [p for p in paths if p.lower().endswith(EXTS[cur][side])]
+        if cur == "print_tt" and side == 0 and all(p in sheets and sniff_timetable(p) for p in good):
+            good = []                                   # (a timetable dropped on the reference: it is the one to check)
         if good and len(good) == len(paths):
+            if cur == "print_tt" and side == 0:
+                return Placed(mode=cur, files={key: SEP.join(reference.added(split_paths(boxes.get(key, "")), good))},
+                              status=ONE_FILE if len(good) > 1 and reference.is_list(good) else "")
             many = MULTI.get(cur, (False, False))[side]
             return Placed(mode=cur, files={key: join(boxes.get(key, ""), good) if many else good[0]},
                           status=ONE_FILE if not many and len(good) > 1 else "")
@@ -810,16 +815,17 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
     tts = sorted((p for p in sheets if kinds[p]), key=lambda p: kinds[p] != "gtr")      # GTR first
     lists = [p for p in sheets if not kinds[p]]
     if prints and (tts or cur == "print_tt"):
-        out = {"a": join("" if tts else kept(boxes, "print_tt").get("a", ""), prints)}
+        there = [] if tts else split_paths(kept(boxes, "print_tt").get("a", ""))
+        out = {"a": SEP.join(reference.added(there, prints))}
         if tts:
             out["b"] = tts[0]
         return Placed(mode="print_tt", files=out)
     if prints:
         return Placed(mode="prints", files=_older_newer(prints, kept(boxes, "prints"), key))
     if tts and lists:
-        return Placed(mode="list_tt", files={"a": lists[0], "b": tts[0]})
+        return Placed(mode="print_tt", files={"a": lists[0], "b": tts[0]})
     if tts:
-        if cur in ("print_tt", "list_tt") and len(tts) == 1:
+        if cur == "print_tt" and len(tts) == 1:
             return Placed(mode=cur, files={"b": tts[0]})
         out = {}
         gtr = [p for p in tts if kinds[p] == "gtr"]
@@ -829,7 +835,7 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
         if nr:
             out["b"] = nr[0]
         return Placed(mode="timetables", files=out)
-    if cur == "list_tt" and len(lists) == 1:
+    if cur == "print_tt" and len(lists) == 1:
         return Placed(mode=cur, files={"a": lists[0]})
     if len(lists) >= 2:
         older, newer = sorted(lists[:2], key=os.path.getmtime)
@@ -874,8 +880,8 @@ def from_settings(s: Any) -> Dict[str, Any]:
     out = defaults()
     if not isinstance(s, dict):
         return out
-    if s.get("mode") in MODES_ALL:
-        out["mode"] = s["mode"]
+    if task_now("timing", s.get("mode")) in MODES_ALL:
+        out["mode"] = task_now("timing", s["mode"])
     if s.get("fmt") in dict(FORMATS):
         out["fmt"] = s["fmt"]
     for key in ("output_dir", "last_dir"):
@@ -954,8 +960,8 @@ def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(base)
     if not isinstance(s, dict):
         return out
-    if s.get("mode") in MODES_ALL:
-        out["mode"] = s["mode"]
+    if task_now("timing", s.get("mode")) in MODES_ALL:
+        out["mode"] = task_now("timing", s["mode"])
     for key in FILE_KEYS + ("output_dir", "output_name"):
         out[key] = s.get(key, "") if isinstance(s.get(key), str) else ""
     if s.get("fmt") in dict(FORMATS):
@@ -1076,6 +1082,8 @@ def check_compare(mode: str, a: str, b: str) -> str:
                 return no_file(p)
             if not p.lower().endswith(EXTS[mode][side]):
                 return f"The {what} should be a {' / '.join(EXTS[mode][side])} file:\n{p}"
+    if mode == "print_tt" and reference.problem(sides["a"]):
+        return reference.ONE_KIND
     if len(unique(sides["a"] + sides["b"])) < len(unique(sides["a"])) + len(unique(sides["b"])):
         return "The same file is chosen in both boxes. Choose two different files."
     return ""

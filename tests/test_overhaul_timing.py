@@ -237,8 +237,7 @@ def test_the_page_words_follow_the_rules(tab):
     """docs-followups.md and words.md: '(reference)' not ' - reference', the TPRs group heading, the day merge run
     button, no hyphen used as a dash, no '(s)', no contractions; tooltips end with a full stop; the subtitle is one
     line."""
-    assert choices.SIDES["print_tt"][0] == "Train prints (reference):"
-    assert choices.SIDES["list_tt"][0] == "Attune train list (reference):"
+    assert choices.SIDES["print_tt"][0] == "Train prints or Attune train list (reference):"
     assert "Section 4 and Timetable Planning Rules (TPRs)" in [g for g, _t in choices.TASK_GROUPS]
     words = [choices.ONE_FILE, choices.RUN_NOTE, choices.RUN_TIP, choices.RUN_TOCS_TIP, choices.TOVR_NOTE,
              choices.TOVR_ABOUT, choices.rule_set_text("")]

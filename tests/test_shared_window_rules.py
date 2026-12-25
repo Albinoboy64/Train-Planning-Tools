@@ -727,8 +727,8 @@ def test_live_view_menu_xml_choice_and_window_place(tmp_path):
     assert routeview.route_xml({"xa": "a.xml", "xb": "b.xml"}, str(xml), "") == "b.xml"
     assert routeview.route_xml({}, str(xml), "") == str(xml) and routeview.route_xml({}, "", "") == ""
     assert routeview.lookup_problem("Notes", "", "x.xml").startswith("'Notes' is not a train")
-    assert routeview.fit_geometry("800x600+100+100", (0, 0, 1920, 1080), (1920, 1080)) == "800x600+100+100"
-    assert routeview.fit_geometry("800x600+5000+100", (0, 0, 1920, 1080), (1920, 1080)) == "1500x920+210+53"
+    assert routeview.first_place((1920, 1080)) == (210, 53, 1500, 920)
+    assert routeview.first_place((1024, 768)) == (20, 26, 984, 688)          # (a small screen: made to fit it)
 
 
 # -------------------------------------------------------------------------------------- the audit's findings (3.42.160)
@@ -744,7 +744,7 @@ def test_a_dropped_print_or_list_goes_in_the_box_the_task_switch_leaves_empty(tm
     lst = tmp_path / "list.csv"
     lst.write_text("not a timetable\n")
     placed = choices.place_files([str(lst)], "print_tt", {"a": "print.pdf", "b": "tt.xlsx"})
-    assert placed.mode == "lists" and placed.files == {"a": str(lst)}         # the print let go, the timetable kept
+    assert placed.mode == "print_tt" and placed.files == {"a": str(lst)}      # a reference too: the print let go
     assert choices.kept({"a": "p.pdf", "b": "t.xlsx"}, "lists") == {"a": "", "b": "t.xlsx"}
 
 

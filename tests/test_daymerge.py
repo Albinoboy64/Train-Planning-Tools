@@ -180,9 +180,6 @@ def test_the_command_line(tmp_path, capsys):
     with pytest.raises(SystemExit) as caught:
         cli.main(["merge-check", str(tmp_path / "daymerge.xml"), "--vpt", str(tmp_path / "daymerge.xml")])
     assert caught.value.code == 2 and "--vpt takes .vpt files" in capsys.readouterr().err
-    with pytest.raises(SystemExit) as caught:
-        cli.main(["day-merge", "--xml", str(tmp_path / "daymerge.xml")])
-    assert caught.value.code == 2 and "run merge-check" in capsys.readouterr().err
 
 
 def test_a_vpt_dropped_on_the_merge_check_goes_to_its_vpt_box(tmp_path):

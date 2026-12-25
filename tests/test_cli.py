@@ -72,15 +72,15 @@ def test_statspack_unit_reports_may_compare_with_a_trent_print_alone(monkeypatch
     (["statspack", "--xml", "a.xml"], "--trent (the TRENT unit print) is needed"),
     (["berthing", "--compare", "a.xlsx", "b.xlsx", "--colour", "Plaid"], "is not a colour"),
     (["berthing", "--chart", "c.xlsx", "--original", "a.xml"], "--chart needs --original XML and --updated XML"),
-    (["timetable", "--s4-check", "missing.xml"], "could not be found"),
+    (["section4", "--xml", "missing.xml"], "could not be found"),
     (["--original-folder", "nowhere", "--updated", "nowhere either"], "The folder nowhere could not be found"),
     (["--original", "a.xlsx", "--updated", "b.xlsx", "--acw"], "unrecognized arguments: --acw"),    # in full
     (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--capacity-gr", "1A"], "unrecognized arguments"),
     (["workings-berthing", "--workings", "w.xlsx", "--xml"], "expected at least one argument"),
     (["associations", "--base", "t.xlsx", "--xml", "p.xml"], "the following arguments are required: --vpt"),
     (["associations", "--base", "missing.xlsx", "--xml", "p.xml", "--vpt", "p.vpt"], "could not be found"),
-    (["tovr", "--vpt", "p.vpt"], "the following arguments are required: --report"),
-    (["tovr", "--report", "missing.pdf"], "could not be found"),
+    (["changes-sheet", "--vpt", "p.vpt"], "the following arguments are required: --report"),
+    (["changes-sheet", "--report", "missing.pdf"], "could not be found"),
     (["nonsense"], "unknown command"),
     (["--original", "a.xlsx", "--updated", "b.xlsx", "--no-report", "--report-format", "pdf"],
      "leave it out with --no-report"),
@@ -93,15 +93,13 @@ def test_option_mistakes_are_usage_errors(argv, says, no_reads):
     assert code == 2 and says in err and "Error:" not in out, (code, out, err)
 
 
-def test_section4_documents_must_be_pdfs_in_both_forms(tmp_path, no_reads):
-    """LOW-90: `timetable --s4-check` checks its files as `section4` does (it accepted a Word file as --s4)."""
+def test_section4_documents_must_be_pdfs(tmp_path, no_reads):
+    """LOW-90: a Word file given as a Section 4 document is a usage error."""
     xml, doc = tmp_path / "plan.xml", tmp_path / "s4.docx"
     xml.write_text("<x/>")
     doc.write_text("not a PDF")
-    for argv in (["timetable", "--s4-check", str(xml), "--s4", str(doc)], ["section4", "--xml", str(xml), "--pdf",
-                                                                           str(doc)]):
-        code, _out, err = _run(argv + ["--out", str(tmp_path)])
-        assert code == 2 and "takes Section 4 PDF files" in err, (argv, err)
+    code, _out, err = _run(["section4", "--xml", str(xml), "--pdf", str(doc), "--out", str(tmp_path)])
+    assert code == 2 and "takes Section 4 PDF files" in err, err
 
 
 def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
@@ -143,7 +141,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["other-trains", "--file", "f.xlsx", "--others", "o.cif"],
     ["associations", "--base", "t.xlsx", "--xml", "p.xml", "--vpt", "p.vpt"],
     ["live-learn", "--work-out"],
-    ["tovr", "--report", "c.pdf"],
+    ["changes-sheet", "--report", "c.pdf"],
     ["running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000", "--dates", "2026-11-02:2026-11-06"],
     ["delays", "a.xml", "--trains", "1F", "--dates", "2026-11-02:2026-11-06"],
     ["trains-at", "a.xml", "--places", "Brighton", "--dates", "2026-11-02"],
@@ -165,7 +163,7 @@ def test_every_command_with_files_takes_out():
                       "change-summary", "crew-changes", "crew-reliefs", "crew-cancellations",
                       "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
-                                              "associations", "live-learn", "running", "delays", "tovr", "check-pc",
+                                              "associations", "live-learn", "running", "delays", "check-pc",
                                               "trains-at", "stp-macro", "timetable-work", "rsid-check",
                                               "workings-check", "changes-sheet"}
 
@@ -229,7 +227,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
 @pytest.mark.parametrize("argv", [["--help"], ["statspack", "--help"], ["timetable", "--help"],
                                   ["stationbook", "--help"], ["berthing", "--help"], ["reorder", "--help"],
                                   ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
-                                  ["associations", "--help"], ["live-learn", "--help"], ["tovr", "--help"],
+                                  ["associations", "--help"], ["live-learn", "--help"],
                                   ["changes-sheet", "--help"], ["merge-check", "--help"],
                                   ["change-summary", "--help"], ["change-check", "--help"],
                                   ["crowding", "--help"], ["robustness", "--help"],
@@ -251,33 +249,44 @@ def test_statspack_output_choices_match_the_engine():
 
 
 # --------------------------------------------------------------------------- #
-# IMP-24: the other names of options that differ between commands
+# 5.0.48: retired names of commands and options (the owner's choice, 25 Dec 2026)
 # --------------------------------------------------------------------------- #
-def test_other_names_of_the_operator_and_others_options(monkeypatch, tmp_path):
-    seen: dict = {}
-    monkeypatch.setattr("rstools.stationbook.make_book",
-                        lambda *a, **k: seen.setdefault("book", []).append((a[4], k["merge_xml"])) or ("p", [], "s"))
-    for flag in ("--operator", "--title-operator"):
-        for others in ("--merge", "--merge-xml", "--others"):
-            assert _run(["stationbook", "--xml", "a.xml", "--station", "Alpha", flag, "GTR(TLGN)", others, "o.xml",
-                         "--out", str(tmp_path)])[0] is None
-    assert seen["book"] == [("GTR(TLGN)", ["o.xml"])] * 6
+@pytest.mark.parametrize("argv, gone", [
+    (["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx", "--s4-check", "a.xml"], "--s4-check"),
+    (["section4", "--xml", "a.xml", "--other", "x.vpt"], "--other"),
+    (["section4", "--xml", "a.xml", "--others", "x.vpt"], "--others"),
+    (["stationbook", "--xml", "a.xml", "--station", "Alpha", "--operator", "GTR(TLGN)"], "--operator"),
+    (["stationbook", "--xml", "a.xml", "--station", "Alpha", "--merge-xml", "o.xml"], "--merge-xml"),
+    (["stationbook", "--xml", "a.xml", "--station", "Alpha", "--others", "o.xml"], "--others"),
+    (["berthing", "--xml", "a.xml", "--operator", "tlgn"], "--operator"),
+    (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--seats-group", "1W"], "--seats-group"),
+])
+def test_retired_option_names_are_refused(argv, gone, no_reads):
+    """Refused by name, never taken as part of another option."""
+    code, _out, err = _run(argv)
+    assert code == 2 and gone in err, err
 
-    class Res:
-        summary, warnings, chart, report = "", [], "c.xlsx", ""
-    monkeypatch.setattr("rstools.berthing.engine.generate",
-                        lambda *a, **k: seen.setdefault("chart", []).append(k["operator"]) or Res())
-    for flag in ("--operator", "--chart-operator"):
-        assert _run(["berthing", "--xml", "a.xml", flag, "tlgn", "--out", str(tmp_path)])[0] is None
-    assert seen["chart"] == ["TLGN", "TLGN"]
 
-    monkeypatch.setattr("rstools.commands.timetable._check_s4_files", lambda *a: None)
-    monkeypatch.setattr("rstools.commands.timetable._run_section4",
-                        lambda a: seen.setdefault("s4", []).append(a.other_vpt))
-    for cmd in (["section4", "--xml", "a.xml"], ["timetable", "--s4-check", "a.xml"]):
-        for flag in ("--other-vpt", "--other", "--others"):
-            assert _run(cmd + [flag, "x.vpt", "--out", str(tmp_path)])[0] is None
-    assert seen["s4"] == [["x.vpt"]] * 6
+def test_the_retired_commands_are_unknown(no_reads):
+    for name in ("tovr", "day-merge"):
+        code, _out, err = _run([name, "--report", "c.pdf"])
+        assert code == 2 and "unknown command" in err, err
+
+
+@pytest.mark.parametrize("old, files", [("--base-prints", ["a.pdf", "b.pdf"]), ("--base-list", ["l.xlsx"])])
+def test_the_old_reference_options_still_work_and_say_so(old, files, monkeypatch, tmp_path):
+    """--base-prints and --base-list became --reference in 5.0.48: the old names run the same check."""
+    from types import SimpleNamespace
+    seen = []
+    monkeypatch.setattr("rstools.timetable.engine.run", lambda *a, **k: seen.append(a[:3]) or SimpleNamespace(
+        lines=[], summary="", path="x.xlsx"))
+    for flag in (old, "--reference"):
+        code, out, err = _run(["timetable", flag, *files, "--check", "tt.xlsx", "--out", str(tmp_path)])
+        assert code in (None, 0), err
+        note = f"Note: {old} is now --reference. The old name still works for now."
+        assert (note in err) == (flag == old) and "Note:" not in out
+    assert seen == [("print_tt", files, ["tt.xlsx"])] * 2
+    assert old not in _run(["timetable", "--help"])[1]
 
 
 def test_reorder_summary_counts_the_merged_variants(monkeypatch, tmp_path):
@@ -291,14 +300,14 @@ def test_reorder_summary_counts_the_merged_variants(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("argv, says", [
-    (["timetable", "--s4-check", "plan.xml", "--tpr-pdf", "tpr.pdf"], "--tpr-pdf is used with --tpr-check"),
+    (["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx", "--tpr-pdf", "tpr.pdf"], "--tpr-pdf is used with --tpr-check"),
     (["statspack", "--xml", "a.xml", "--timetable-summary", "--output", "totals"],
      "--output cannot be used with --timetable-summary"),
     (["statspack", "--xml", "a.xml", "--timetable-summary", "--possible", "over", "--wash-carry"],
      "--possible, --wash-carry cannot be used with --timetable-summary"),
 ])
 def test_flags_another_task_would_ignore_are_refused_first(argv, says, no_reads):
-    """--tpr-pdf is never dropped by --s4-check, and a timetable summary refuses the stats pack's own flags."""
+    """--tpr-pdf is never dropped by another comparison, and a timetable summary refuses the stats pack's own flags."""
     code, out, err = _run(argv)
     assert code == 2 and says in err and "Error:" not in out, (code, out, err)
 

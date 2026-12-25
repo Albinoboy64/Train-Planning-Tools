@@ -129,6 +129,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.48** - One task checks a timetable against train prints or a train list
+* **Timing Tools and Side by side:** *Check a timetable against train prints* and *Check a timetable against an Attune train list* are now one task. Put either in the reference box and the files say which it is. Saved settings and the task last used open the new one with the same files and choices, and Side by side's checking progress is kept.
+* **Command line:** `timetable --reference` takes either kind. `--base-prints` and `--base-list` still work and say which option to use.
+* **Older names gone:** `tovr` (use `changes-sheet`), `day-merge` (use `merge-check`), `timetable --s4-check` (use `section4`), and the second names of options: `--seats-group`, `--seats-corridor`, `--seats-from` and `--seats-to` (`--capacity-...`), `--operator` (`--chart-operator` for a berthing chart, `--title-operator` for a station working book), `--merge-xml` and `--others` (`--merge`) for a station working book, and `--other` and `--others` (`--other-vpt`) for the Section 4 check.
+* **For developers:** code that read settings from before 4.37 and Network Rail's 2023 track model is gone. No output has changed.
+
 **5.0.47** - The CWN comparison no longer stops at a merged cell
 * **CWN comparison:** where a change falls inside a merged cell, the merged cell is coloured and the change is in the change report. The comparison stopped with an error before.
 * **Closing the app:** a map window closed as the app ends is put away before the rest is tidied. Without this the project's own tests ended with a Windows crash after finishing; the app itself has no such crash on record.
@@ -141,14 +147,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **CWNs by period** takes about 35% less time, and the **CWN comparison** about 30% less.
 * **Create a CWN** takes about 65% less time, or 40% less when it learns from an earlier CWN.
 * The app now writes the rows of these workbooks itself. The workbooks have not changed.
-
-**5.0.44** - The STP macros brought up to the app's rules, and checked in Excel itself
-* **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed.
-* **Compare two CWNs:** trains after midnight shown *+1*, trains with no day code that are split by days, an original with no LOC column and a key to the day codes on the cover are compared as the app compares them. Two real CWNs that differed from the app's report in 1,372 places now match it. It says first when the two have no tab or no train in common, and refuses a CWN with platform workings.
-* **Add berthing:** units into a siding after midnight are taken in the right order, *05.05* and *05+05* are one time, and a road put in by guess is amber with a note, as in the app.
-* **Check RSIDs:** a list saved in Excel lost its departure times, so some checks were wrong or missing. Rows with dates or days it cannot read are counted and named, and more ways of writing a date are read.
-* **Find missing activities** parts location names Attune ran together, and **Check platform workings** says when no train had a platform and times to check.
-* **Status bar:** while a file is opened or saved it says that Excel may show *Not responding* and is still working.
 
 ## Command line (optional)
 

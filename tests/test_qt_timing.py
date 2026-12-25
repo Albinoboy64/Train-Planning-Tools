@@ -224,7 +224,7 @@ def test_every_comparison_gives_the_same_files_as_its_engine(tab, qtbot, tmp_pat
     docs = tt.write_rule_docs(d)
     xml = os.path.join(d, "s4plan.xml")
     tt.write_s4_xml(xml)
-    runs = [("print_tt", [pdf], [tt_wrong], {}), ("list_tt", [lst], [tt_wrong], {}), ("lists", [l1], [l2], {}),
+    runs = [("print_tt", [pdf], [tt_wrong], {}), ("print_tt", [lst], [tt_wrong], {}), ("lists", [l1], [l2], {}),
             ("s4docs", [docs["s4_old"]], [docs["s4_new"]], {"highlight_pdfs": True}),
             ("tprs", [docs["tpr_old"]], [docs["tpr_new"]], {"highlight_pdfs": True}),
             ("tprcheck", [xml], [docs["tpr_new"]], {})]

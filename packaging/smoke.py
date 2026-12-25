@@ -206,7 +206,7 @@ RUNS: Tuple[Run, ...] = (
         'exe did not produce a train print comparison',
     ),
     Run(
-        ['timetable', '--base-prints', 'smoke\\attune.pdf', '--check', 'smoke\\tt_check.xlsx', '--out', 'smoke',
+        ['timetable', '--reference', 'smoke\\attune.pdf', '--check', 'smoke\\tt_check.xlsx', '--out', 'smoke',
          '--name', 'print_tt'],
         ['smoke\\print_tt.xlsx'],
         'exe did not produce a print-against-timetable comparison',
@@ -241,13 +241,13 @@ RUNS: Tuple[Run, ...] = (
         'exe did not check an XML against the TPRs',
     ),
     Run(
-        ['timetable', '--s4-check', 'smoke\\s4plan.xml', '--s4', 'smoke\\s4_old.pdf', '--out', 'smoke', '--name',
+        ['section4', '--xml', 'smoke\\s4plan.xml', '--pdf', 'smoke\\s4_old.pdf', '--out', 'smoke', '--name',
          's4check'],
         ['smoke\\s4check.xlsx'],
         'exe did not run the Section 4 check',
     ),
     Run(
-        ['timetable', '--s4-check', 'smoke\\s4plan.xml', '--s4', 'smoke\\s4_old.pdf', '--vpt', 'smoke\\v1.vpt',
+        ['section4', '--xml', 'smoke\\s4plan.xml', '--pdf', 'smoke\\s4_old.pdf', '--vpt', 'smoke\\v1.vpt',
          '--other-vpt', 'smoke\\v2.vpt', '--out', 'smoke', '--name', 's4check_vpt'],
         ['smoke\\s4check_vpt.xlsx'],
         'exe did not run the Section 4 check with VPTs',
@@ -259,7 +259,7 @@ RUNS: Tuple[Run, ...] = (
         'exe did not run the section4 subcommand',
     ),
     Run(
-        ['stationbook', '--xml', 'smoke\\late.xml', '--station', 'Alpha', '--merge-xml', 'smoke\\other.xml', '--out',
+        ['stationbook', '--xml', 'smoke\\late.xml', '--station', 'Alpha', '--merge', 'smoke\\other.xml', '--out',
          'smoke', '--name', 'swb_merged'],
         ['smoke\\swb_merged.xlsx'],
         'exe did not make a station book with another operator merged in',
@@ -271,7 +271,7 @@ RUNS: Tuple[Run, ...] = (
         'exe did not make an SNGX station book with an F3 print merged in',
     ),
     Run(
-        ['timetable', '--s4-check', 'smoke\\s4plan.xml', '--s4', 'smoke\\s4_old.pdf', '--other', 'smoke\\attune.pdf',
+        ['section4', '--xml', 'smoke\\s4plan.xml', '--pdf', 'smoke\\s4_old.pdf', '--other-vpt', 'smoke\\attune.pdf',
          '--out', 'smoke', '--name', 's4check_f3'],
         ['smoke\\s4check_f3.xlsx'],
         'exe did not run the Section 4 check with an F3 print for another operator',
@@ -356,7 +356,7 @@ RUNS: Tuple[Run, ...] = (
         'exe did not make a blank SNGX berthing chart',
     ),
     Run(
-        ['berthing', '--blank', '--operator', 'TLGN', '--add', 'Brighton', '--timetable', 'May 2027', '--out',
+        ['berthing', '--blank', '--chart-operator', 'TLGN', '--add', 'Brighton', '--timetable', 'May 2027', '--out',
          'smoke', '--name', 'berth_blank_tlgn'],
         ['smoke\\berth_blank_tlgn.xlsx'],
         'exe did not make a blank TLGN berthing chart',
@@ -382,7 +382,7 @@ RUNS: Tuple[Run, ...] = (
         'compare two train lists',
     ),
     Run(
-        ['timetable', '--base-list', 'smoke\\l1.csv', '--check', 'smoke\\tt_check.xlsx', '--out', 'smoke', '--name',
+        ['timetable', '--reference', 'smoke\\l1.csv', '--check', 'smoke\\tt_check.xlsx', '--out', 'smoke', '--name',
          'base_list'],
         ['smoke\\base_list.xlsx'],
         'check a timetable against a train list',
@@ -482,7 +482,7 @@ RUNS: Tuple[Run, ...] = (
         'add berthing arrangements with siding roads from an XML',
     ),
     Run(
-        ['berthing', '--xml', 'smoke\\tlgn.xml', '--operator', 'TLGN', '--issue', 'Final', '--out', 'smoke',
+        ['berthing', '--xml', 'smoke\\tlgn.xml', '--chart-operator', 'TLGN', '--issue', 'Final', '--out', 'smoke',
          '--name', 'berth_tlgn'],
         ['smoke\\berth_tlgn.xlsx'],
         'make a TLGN berthing chart',

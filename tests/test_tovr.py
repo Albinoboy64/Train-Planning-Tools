@@ -228,12 +228,12 @@ def make_smoke(folder):
 def test_the_command_line_makes_the_changes_sheet(tmp_path, capsys):
     import TrainPlanningTools as cli
     make_smoke(str(tmp_path))
-    cli.main(["tovr", "--report", str(tmp_path / "changes.pdf"), "--vpt", str(tmp_path / "changes.vpt"),
+    cli.main(["changes-sheet", "--report", str(tmp_path / "changes.pdf"), "--vpt", str(tmp_path / "changes.vpt"),
               "--out", str(tmp_path), "--name", "tovr"])
     out = capsys.readouterr().out
     assert (tmp_path / "tovr.xlsx").is_file() and "rows on the changes sheet" in out and "Warning: 5D40XX" in out
     with pytest.raises(SystemExit) as caught:
-        cli.main(["tovr", "--report", str(tmp_path / "changes.vpt")])
+        cli.main(["changes-sheet", "--report", str(tmp_path / "changes.vpt")])
     assert caught.value.code == 2 and "--report takes .pdf files" in capsys.readouterr().err
 
 
@@ -388,7 +388,7 @@ def test_the_command_line_adds_to_a_tracker_and_merges(tmp_path, capsys):
     import TrainPlanningTools as cli
     make_smoke(str(tmp_path))
     tracker = _tracker(tmp_path / "t.xlsx")
-    cli.main(["tovr", "--report", str(tmp_path / "changes.pdf"), "--tracker", tracker, "--merge-hours",
+    cli.main(["changes-sheet", "--report", str(tmp_path / "changes.pdf"), "--tracker", tracker, "--merge-hours",
               "--out", str(tmp_path), "--name", "added"])
     assert (tmp_path / "added.xlsx").is_file() and "added to the tracker" in capsys.readouterr().out
 

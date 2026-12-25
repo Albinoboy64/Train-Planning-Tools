@@ -264,7 +264,7 @@ def test_a_workbook_with_a_notes_sheet_is_not_a_network_rail_timetable(tmp_path)
 
 def test_timetable_engine_docstring_counts_its_modes():
     from rstools.timetable import engine
-    assert len(engine.MODES) == 7 and "Seven comparisons" in engine.__doc__
+    assert len(engine.MODES) == 6 and "Six comparisons" in engine.__doc__
 
 
 def test_pdf_text_outside_the_bmp_is_joined(monkeypatch):

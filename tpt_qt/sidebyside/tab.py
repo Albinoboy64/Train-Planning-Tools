@@ -26,6 +26,7 @@ from rstools.sidebyside.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marke
 from rstools.sidebyside.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, NAME, OTHERS, OTHERS_TIP, POLL_MS, READY,
                                 SEP, STATS_MODES, TITLE, type_words)
 from rstools.naming import file_label
+from rstools.retired import task_now
 from tpt_qt import workers
 from tpt_qt import theme
 from tpt_qt.runpage import RunPage
@@ -172,8 +173,8 @@ class SideTab(RunPage, QWidget):
         self._following = False          # the Other operators box being set from the shared list (opts.other_files)
         self._build()
         self.route_tick.setChecked(bool(window.opts.live_route))       # (as it was left)
-        mode = window.opts.live_mode if window.opts.live_mode in {m for _g, ms in MODE_GROUPS for m, _l in ms} \
-            else "cwn"
+        last = task_now("live", window.opts.live_mode)
+        mode = last if last in {m for _g, ms in MODE_GROUPS for m, _l in ms} else "cwn"
         self.task_box.show_mode(mode)
         self._mode_changed()
         self._bring_back_last()
@@ -995,8 +996,9 @@ class SideTab(RunPage, QWidget):
 
     def set_state(self, s: dict) -> None:
         modes = {m for _g, ms in MODE_GROUPS for m, _l in ms}
-        if s.get("mode") in modes:
-            self.set_mode(s["mode"])
+        mode = task_now("live", s.get("mode"))
+        if mode in modes:
+            self.set_mode(mode)
         files, opts = choices.from_state(s, self.pax.isChecked())
         others = choices.others_box(self.mode())
         for k, v in files.items():

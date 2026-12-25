@@ -46,7 +46,6 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
     "timing": {
         "timetables": {"a": ["gtr.xlsx"], "b": ["nr.xlsx"]},
         "print_tt": {"a": ["attune.pdf"], "b": ["tt_check.xlsx"]},
-        "list_tt": {"a": ["l1.csv"], "b": ["tt_check.xlsx"]},
         "prints": {"a": ["p1.pdf"], "b": ["p2.docx"]},
         "lists": {"a": ["l1.csv"], "b": ["l2.csv"]},
         "s4docs": {"a": ["s4_old.pdf"], "b": ["s4_new.pdf"]},

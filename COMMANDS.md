@@ -102,7 +102,7 @@ TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --capacity-gro
                [--consists passenger-consist-20261203.log.gz ...]
 ```
 
-`--loadings`: adds GTR's counted loads, internal use only. `--consists`: adds the formations run, from the PTAC archive. Capacity reports; the older `--seats-group` / `--seats-corridor` / `--seats-from` / `--seats-to` still work.
+`--loadings`: adds GTR's counted loads, internal use only. `--consists`: adds the formations run, from the PTAC archive. Capacity reports.
 
 ```
 TrainPlanningTools-cli statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
@@ -160,12 +160,10 @@ TrainPlanningTools-cli timetable --lists OLD.xlsx --vs NEW.xlsx
 ```
 
 ```
-TrainPlanningTools-cli timetable --base-prints PRINT.pdf [PRINT2.pdf ...] --check TIMETABLE.xlsx
+TrainPlanningTools-cli timetable --reference PRINT.pdf [PRINT2.pdf ...]|ATTUNE_LIST.xlsx --check TIMETABLE.xlsx
 ```
 
-```
-TrainPlanningTools-cli timetable --base-list ATTUNE_LIST.xlsx --check TIMETABLE.xlsx
-```
+The reference is train prints or one Attune train list. `--base-prints` and `--base-list`, its names up to 5.0.47, still work for now and say so.
 
 ```
 TrainPlanningTools-cli timetable --prints OLD.pdf --vs NEW.pdf --passenger-only
@@ -190,12 +188,6 @@ TrainPlanningTools-cli timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]
 
 TPR headways and BPLAN running times.
 
-```
-TrainPlanningTools-cli timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...]
-```
-
-The same, older form.
-
 ## section4
 
 ```
@@ -203,7 +195,7 @@ TrainPlanningTools-cli section4 --xml PLAN.xml [--pdf SECTION4.pdf ...] [--vpt O
                [--out FOLDER] [--name NAME] [--format xlsx|pdf|docx]
 ```
 
-Section 4 check. `--other` and `--others` are other names for `--other-vpt`.
+Section 4 check.
 
 ## stationbook
 
@@ -214,7 +206,7 @@ TrainPlanningTools-cli stationbook --xml PLAN.xml --station "London Kings Cross"
                [--cell-notes units trains]
 ```
 
-`--cell-notes`: a hover note on each train: its unit diagrams and units, and the train each works next. `--merge-xml` and `--others` are other names for `--merge`; `--operator` for `--title-operator`.
+`--cell-notes`: a hover note on each train: its unit diagrams and units, and the train each works next.
 
 ```
 TrainPlanningTools-cli stationbook --xml PLAN.xml --station "Cambridge; London Bridge [10-15]"
@@ -226,7 +218,7 @@ A book each, on several cores.
 
 ```
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [--counts] [--summary] [--no-notes] [--issue "Proof 2"]
-               [--chart-operator SNGX|TLGN (--operator is the older name)] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
+               [--chart-operator SNGX|TLGN] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
                [--name NAME] [--out FOLDER] [--maint]
                [--next-day attune|berths] [--split-dates [--mark-splits [--mark-all-splits]]] [--mark-activities]
                [--mark-rules [--rules TPR.pdf RULEBOOK.docx ...]] [--short-weeks] [--each-split]
@@ -303,7 +295,7 @@ Associations, RSIDs and split dwells against the tracker; the output is the next
 TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--xml PLAN.xml [--operators Southern,Thameslink] [--operator-column]] [--trains LIST.xlsx] [--previous OLD.xml [OLD.vpt ...]] [--tracker TRACKER.xlsx] [--merge-hours] [--other TEXT] [--out FOLDER] [--name NAME]
 ```
 
-A changes sheet, once the TOVR sheet, from Attune's changes report printed to PDF; tovr still works as the command's name; the VPT of the same plan adds detail and checks every train in it has an entry; `--xml` finds each train's operator from its units and `--operators` keeps those operators' rows only; `--operator-column` adds an Operator column; `--previous` takes the plan Network Rail already have (Attune XML, VPT, train prints or CIF) and lists trains changed back to it; `--trains` checks a list of the trains meant to change (.xlsx, .xlsm, .csv, .txt or a .vpt of them) for a row on the sheet and, with `--xml` or `--vpt`, a place in Attune; `--tracker` adds the rows to a copy of an existing tracker, keeping all it has; `--merge-hours` puts trains with the same change at a standard interval on one row; `--other` puts your own words in every row's Other information.
+A changes sheet, once the TOVR sheet, from Attune's changes report printed to PDF; the VPT of the same plan adds detail and checks every train in it has an entry; `--xml` finds each train's operator from its units and `--operators` keeps those operators' rows only; `--operator-column` adds an Operator column; `--previous` takes the plan Network Rail already have (Attune XML, VPT, train prints or CIF) and lists trains changed back to it; `--trains` checks a list of the trains meant to change (.xlsx, .xlsm, .csv, .txt or a .vpt of them) for a row on the sheet and, with `--xml` or `--vpt`, a place in Attune; `--tracker` adds the rows to a copy of an existing tracker, keeping all it has; `--merge-hours` puts trains with the same change at a standard interval on one row; `--other` puts your own words in every row's Other information.
 
 ## running
 

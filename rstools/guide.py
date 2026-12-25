@@ -1752,8 +1752,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'capacity reports of two plans (Compare capacity reports) under Task, in the Reports group, and choose '
              'the original and updated Attune XML and TRENT unit prints. The options are those of the report itself '
              '(which reports and the period; the trains and seats for capacity). Two XMLs dropped while a unit or '
-             'capacity report is chosen open its compare task, and saved settings made with the old Compare two '
-             'plans tick open it too. The report is made for both plans and saved as one comparison:'),
+             'capacity report is chosen open its compare task. The report is made for both plans and saved as one '
+             'comparison:'),
             ('• Comparison Summary: for each report, how many rows are in both plans, how many changed, and how '
              'many are only in one of them.'),
             ('• Summary tabs (Capacity Summary, Capacity by Hour, Washes and CETs by Fleet, Depot Moves by Day, '
@@ -1839,14 +1839,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Audit Totals (NR timing cells in scope = compared + not compared; never "Complete" while any cell is '
              'not compared). Empty sheets say None identified.'),
         ]),
-        ('Check a timetable against train prints', [
+        ('Check a timetable against train prints or a train list', [
+            ('• Reference: train prints or an Attune train list go in the same box, and the files say which: any '
+             'number of Attune Single Train Report prints (PDF or Word), or one train list (Excel or CSV).'),
             ('• Half minutes: a timetable that shows half minutes (0634½, 0634H or 30 seconds in an Excel time) is '
              'a working timetable, so prints and lists are compared with it to the half minute using their working '
              'times (passing times included). Times are rounded to whole minutes only when one side is a public '
              'timetable (Network Rail / passenger) without half minutes: then the half-minute side is rounded the '
              'public way (departures down, arrivals up), and the Notes say so.'),
-            ('• Check a timetable against train prints: the reference is one or more Attune Single Train Report '
-             "prints (PDF or Word). Each train's public arrival and departure times are checked against the "
+            ("• With train prints: each train's public arrival and departure times are checked against the "
              'timetable (GTR or Network Rail layout), using exactly the same matching rules, confidence levels and '
              'output as timetable against timetable. Passing points, working-only stops (signals, sidings) and '
              'empty-stock trains have no public times and are not compared (they are listed in Audit Totals). Only '
@@ -1862,18 +1863,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "report's notes, says how many and gives the days of each for the first five."),
             ('• Output: [reference] vs [timetable] Consolidated Timetable Comparison.xlsx, with the headings naming '
              'the sides (e.g. Print headcode / GTR headcode).'),
-        ]),
-        ('Check a timetable against an Attune train list', [
-            ('• Check a timetable against an Attune train list: the reference is an Attune train list (heading row '
-             'found automatically; columns such as TrainID / SignalID, Days Pattern, Origin Loc, Origin Time, '
+            ('• With an Attune train list: the heading row is found automatically (columns such as '
+             'TrainID / SignalID, Days Pattern, Origin Loc, Origin Time, '
              "Destination Loc, Destination Time). A list only has each train's origin departure and destination "
              'arrival, so only those two times are checked. Use train prints to check every stop. Working half '
              'minutes become public times (departures round down, arrivals round up). Empty-stock and other '
              'non-passenger trains (headcode class 0, 3-8, or an Attune category starting with E) are left out. '
              'Location codes (TIPLOCs) are turned into station names from a built-in list plus every code seen in '
              'train prints read on your PC.'),
-            ('Half minutes, the sections each train goes into and the output are as for train prints: see Check a '
-             'timetable against train prints.'),
         ]),
         ('Check associations and RSIDs against the tracker', [
             ('• What it checks: the en-route passenger attaches and detaches TPS keeps as associations (JJ / VV): '
@@ -3776,8 +3773,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "summary": "Timetable summary", "summaries": "Timetable summary"}),
         ("Timing Tools", "Timing Tools", {
             "timetables": "Check the GTR timetable against Network Rail",
-            "print_tt": "Check a timetable against train prints",
-            "list_tt": "Check a timetable against an Attune train list",
+            "print_tt": "Check a timetable against train prints or a train list",
             "associations": "Check associations and RSIDs against the tracker",
             "rsids": "Check every passenger train's RSID",
             "prints": "Compare two sets of train prints or VPT exports", "lists": "Compare two Attune train lists",
@@ -3792,7 +3788,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "work": "Measure the work of each timetable change"}),
         ("Side by side", "Side by side", {
             **dict.fromkeys(("cwn", "cwn_round", "sp_merges", "sp_plans", "sp_packs", "units", "capacity",
-                             "sp_summaries", "timetables", "print_tt", "list_tt", "associations", "prints", "lists",
+                             "sp_summaries", "timetables", "print_tt", "associations", "prints", "lists",
                              "tprcheck", "s4docs", "tprs"), "Compare side by side"),     # (one section for them all)
             "berth_next": "Next-day diagram numbers", "date_check": "Date splits",
             "berthing": "Berthing charts and the Section 4 check",

@@ -225,8 +225,8 @@
     only; trains and diagrams compare as `rstools/timetable/daymerge` compares them (`signature`, `differs`,
     `groups_of` for the near misses, `read_vpt` for a VPT's details, `code_free` for day codes in notes). Timing
     Tools' own day merge task was retired in stage 1 of the plan to 5.0 (the owner: no weekend merges; its VPT
-    details and near misses moved into the merge check); `day-merge` on the command line says so. A crew turn
-    version's work: `rstools.crew.reliefs.turn_print` (the `crew_turns` list).
+    details and near misses moved into the merge check). A crew turn version's work:
+    `rstools.crew.reliefs.turn_print` (the `crew_turns` list).
   - Crew turn versions compared (stage 13b, 4.58.0; the date splits report's *Crew turn splits* tab, with its
     crew tabs; in the merge check in 4.57.0 only, the owner moved it): `rstools/crew/turnsplits.py`. The
     `crew_turns` list keeps each version's work as JSON (`Work`, `work_of`, `version_of`); rows read before 4.57.0
@@ -273,6 +273,11 @@
   settings, its key in Saved settings and menus are still `live`, so nobody's settings are lost): expose any new comparison
   mode in `rstools/sidebyside/adapters.py` and `tpt_qt/sidebyside/tab.py`, using the same underlying matching engine as the
   reports, and give it a guide section and a `("Side by side", mode)` entry in `guide.TASK_SECTIONS`.
+- **A task taken into another is carried over quietly** (5.0.48, the owner's choice of 25 Dec 2026): `rstools/retired.py`
+  maps the old task's key to the one that does its work now, for saved settings and the task last used; its old
+  command line still works for now and says on stderr which one to use (`timetable --base-prints`). A second name of
+  an option is taken out instead. `tests/test_carry_over.py` loads the files 5.0.47 wrote
+  (`tests/settings_5_0_47.py`): a setting may go only when that test says so.
 - **One output folder:** every save (tool runs, the track map's reports and exports, Side by side's export and
   progress, the error log's export) starts from `opts.save_folder(own)`: the page's own folder, else Settings >
   General's `output_root` (blank = Downloads, through `fsutil.output_folder`). Never a second default folder.
@@ -422,8 +427,7 @@ them in new text; `CHANGELOG.md` has the detail.
   ways; 9999 none), the share a third party owns (drawn faint from `tracks.THIRD_PARTY_FAINT`, 50%) and its mileage
   (the graph's `info`, one row an edge). It prints the commands to run after it, in order; change the track model's line in
   `rstools/network/datadates.py` only if its date is not the extract's (Help > About reads that from the tracks).
-  Check the result with the real plans before shipping it. The older `python -m rstools.network.tracks|mileage|infra
-  network-model.gpkg` builders still read the 2023 GeoPackage.
+  Check the result with the real plans before shipping it.
 - The map data watcher (stage 7): `.github/workflows/data-watch-weekly.yml` runs `python packaging/data_watch.py
   check --write --issues` every Monday: NaPTAN's stations fetched and, when changed, offered as a pull request (made
   with GitHub's own token, so it builds nothing: push it on a `claude/` branch to release it); one *Map data to

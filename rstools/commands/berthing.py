@@ -66,10 +66,10 @@ def _berthing_parser():
                     help="add a front page: each siding location's units leaving, arriving and stabled every day, "
                          "sidings over capacity and units of each type against the diagrams (Excel formulas that "
                          "follow changes to the chart)")
-    ap.add_argument("--chart-operator", "--operator", dest="operator", default="SNGX", type=str.upper,
+    ap.add_argument("--chart-operator", dest="operator", default="SNGX", type=str.upper,
                     choices=["SNGX", "TLGN"],
                     help="with --xml or --blank: whose chart, SNGX (the built-in layout, default) or TLGN (a sheet for "
-                         "every place TLGN units berth overnight, made from the XML); --operator is the older name")
+                         "every place TLGN units berth overnight, made from the XML)")
     ap.add_argument("--leave-out", nargs="+", default=[], metavar="LOCATION",
                     help="with --xml: sheets to leave off the chart (sheet names or TIPLOCs)")
     ap.add_argument("--add", nargs="+", default=[], metavar="LOCATION",
@@ -178,7 +178,7 @@ def _berthing_blank(ap, a, blank_only) -> None:
         ap.error(f"{', '.join(extra)} cannot be used with --blank" + (" and --xml (the XML gives the "
                                                                        "timetable and dates)" if a.xml else ""))
     if a.layout and a.operator != "SNGX":
-        ap.error(f"--layout cannot be used with --operator {a.operator}")
+        ap.error(f"--layout cannot be used with --chart-operator {a.operator}")
     if bool(a.date_from) != bool(a.date_to):
         ap.error("--from and --to go together")
     from rstools.berthing import engine
@@ -203,7 +203,7 @@ def _berthing_checks(ap, a, blank_only):
     used_blank = [flag for flag, value in blank_only if value]
     if used_blank:
         ap.error(f"{', '.join(used_blank)} can only be used with --blank")
-    chart_only = [("--operator", a.operator != "SNGX"), ("--leave-out", a.leave_out), ("--add", a.add),
+    chart_only = [("--chart-operator", a.operator != "SNGX"), ("--leave-out", a.leave_out), ("--add", a.add),
                   ("--mark-activities", a.mark_activities), ("--mark-splits", a.mark_splits),
                   ("--mark-all-splits", a.mark_all_splits), ("--mark-rules", a.mark_rules), ("--rules", a.rules)]
     ignored = {"--compare": [("--layout", a.layout), ("--issue", a.issue), ("--original", a.original),
@@ -223,12 +223,12 @@ def _berthing_checks(ap, a, blank_only):
     if extra:
         ap.error(f"{', '.join(extra)} cannot be used with {used}")
     if a.xml and a.layout and a.operator != "SNGX":
-        ap.error(f"--layout cannot be used with --operator {a.operator} (its chart is laid out from the XML)")
+        ap.error(f"--layout cannot be used with --chart-operator {a.operator} (its chart is laid out from the XML)")
     if a.next_list:
         chart_flags = [flag for flag, value in [("--layout", a.layout), ("--issue", a.issue), ("--counts", a.counts),
                                                 ("--summary", a.summary), ("--others", a.others),
                                                 ("--leave-out", a.leave_out), ("--add", a.add),
-                                                ("--no-notes", a.no_notes), ("--operator", a.operator != "SNGX"),
+                                                ("--no-notes", a.no_notes), ("--chart-operator", a.operator != "SNGX"),
                                                 ("--mark-activities", a.mark_activities),
                                                 ("--mark-splits", a.mark_splits),
                                                 ("--mark-all-splits", a.mark_all_splits),
@@ -246,7 +246,7 @@ def _berthing_checks(ap, a, blank_only):
     if a.calendar and not a.split_dates:
         ap.error("--calendar needs --split-dates")
     if a.operators and not a.next_list:
-        ap.error("--operators needs --next-list (a chart is one operator's: --operator)")
+        ap.error("--operators needs --next-list (a chart is one operator's: --chart-operator)")
     ops = _operators(ap, a.operators)
     if a.xml and a.only_changed and not a.mark_splits:
         ap.error("--only-changed with --xml needs --mark-splits (a new chart has no other highlights)")

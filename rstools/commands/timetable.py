@@ -1,5 +1,5 @@
-"""The Timing Tools commands: timetable, section4, associations, changes-sheet, timetable-work, timetable-set and
-the retired day-merge."""
+"""The Timing Tools commands: timetable, section4, associations, changes-sheet, timetable-work and
+timetable-set."""
 
 import argparse
 import os
@@ -9,6 +9,8 @@ from rstools.run_texts import warned
 from rstools.commands.base import _fail, _local_out, _operators, _parser
 from rstools.naming import plural
 
+RETIRED_REFERENCES = ("--base-prints", "--base-list")     # timetable --reference, up to 5.0.47
+
 
 def timetable_cli(argv):
     ap = _parser(prog="TrainPlanningTools timetable", description="Timing Tools")
@@ -17,24 +19,18 @@ def timetable_cli(argv):
     g.add_argument("--prints", nargs="+", help="original train prints (PDF or Word) or Attune VPT exports "
                                                "(compared with --vs)")
     g.add_argument("--lists", help="original Attune train list export (compared with --vs)")
-    g.add_argument("--base-prints", nargs="+", help="Attune Single Train Report prints as the reference "
-                                                   "(checked against --check)")
-    g.add_argument("--base-list", help="Attune train list as the reference (checked against --check)")
+    g.add_argument("--reference", nargs="+", metavar="FILE",
+                   help="Attune Single Train Report prints, or one Attune train list, as the reference for the "
+                        "timetable in --check")
+    for old in RETIRED_REFERENCES:            # (their names up to 5.0.47: they still work and say so)
+        g.add_argument(old, nargs="+", help=argparse.SUPPRESS)
     g.add_argument("--tpr", nargs="+", help="original Timetable Planning Rules PDFs (compared with --vs-tpr)")
     g.add_argument("--tpr-check", metavar="XML", help="check an Attune XML against the Timetable Planning Rules "
                                                       "(headways, and BPLAN's running times) in --tpr-pdf")
-    g.add_argument("--s4-check", metavar="XML", help="Section 4 check: the Attune XML to check against the Section 4 "
-                                                     "PDFs in --s4 (or the rule set in use)")
     ap.add_argument("--check", help="timetable workbook (GTR or Network Rail layout) to check")
     ap.add_argument("--nr", help="Network Rail timetable workbook (the reference)")
     ap.add_argument("--vs", nargs="+", help="updated train prints or train list")
-    ap.add_argument("--vpt", metavar="VPT", help="with --s4-check: a VPT of the same plan, whose running lines "
-                                                 "settle clashes where only some lines are blocked")
-    ap.add_argument("--other-vpt", "--other", "--others", nargs="+", default=[], metavar="FILE", dest="other_vpt",
-                    help="with --s4-check: other operators' VPTs (preferred) or Attune Single Train Report (F3) "
-                         "prints (.pdf / .docx), whose trains are checked too")
-    ap.add_argument("--s4", nargs="+", default=[], help="Section 4 PDFs: for --s4-check, or the original set "
-                                                        "compared with --vs-s4")
+    ap.add_argument("--s4", nargs="+", default=[], help="original Section 4 PDFs, compared with --vs-s4")
     ap.add_argument("--vs-s4", nargs="+", default=[], help="updated Section 4 PDFs, compared with --s4")
     ap.add_argument("--vs-tpr", nargs="+", default=[], help="updated TPR PDFs, compared with --tpr")
     ap.add_argument("--tpr-pdf", nargs="+", default=[], help="route TPR PDFs for --tpr-check")
@@ -48,8 +44,8 @@ def timetable_cli(argv):
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx", help="output format")
     argv = list(argv)
     flags = {x.split("=", 1)[0] for x in argv if x.startswith("--")}      # '--s4 A.pdf' or '--s4=A.pdf'
-    if "--s4" in flags and "--vs-s4" in flags and not flags & {"--gtr", "--prints", "--lists", "--base-prints",
-                                                               "--base-list", "--tpr", "--s4-check"}:
+    if "--s4" in flags and "--vs-s4" in flags and not flags & {"--gtr", "--prints", "--lists", "--reference", "--tpr",
+                                                               *RETIRED_REFERENCES}:
         argv.append("--s4-compare")               # --s4 OLD --vs-s4 NEW: the Section 4 comparison
     g.add_argument("--s4-compare", action="store_true", help=argparse.SUPPRESS)
     a = _local_out(ap, ap.parse_args(argv))
@@ -57,16 +53,19 @@ def timetable_cli(argv):
         ap.error("--vs-s4 needs --s4 (the original Section 4 PDFs) and no other comparison")
     if a.vs_tpr and not a.tpr:
         ap.error("--vs-tpr is used with --tpr")
-    if (a.vpt or a.other_vpt) and not a.s4_check:
-        ap.error("--vpt and --other-vpt are used with --s4-check")
-    if a.s4 and not (a.s4_check or a.s4_compare):
-        ap.error("--s4 is used with --s4-check or --vs-s4")
+    if a.s4 and not a.s4_compare:
+        ap.error("--s4 is used with --vs-s4 (the Section 4 check of an XML is the section4 command)")
     if a.highlight_pdfs and not (a.s4_compare or a.tpr):
         ap.error("--highlight-pdfs is used with --s4 / --vs-s4 or --tpr / --vs-tpr")
     if a.passenger_only and not a.prints:
         ap.error("--passenger-only is used with --prints")
-    if a.check and not (a.base_prints or a.base_list):
-        ap.error("--check is used with --base-prints or --base-list")
+    for old in RETIRED_REFERENCES:
+        given = getattr(a, old[2:].replace("-", "_"))
+        if given:
+            a.reference = given
+            print(f"Note: {old} is now --reference. The old name still works for now.", file=sys.stderr)
+    if a.check and not a.reference:
+        ap.error("--check is used with --reference")
     if a.nr and not a.gtr:
         ap.error("--nr is used with --gtr")
     if a.vs and not (a.prints or a.lists):
@@ -75,10 +74,6 @@ def timetable_cli(argv):
         ap.error("--tpr-pdf is used with --tpr-check")
     if a.tpr_check and not a.tpr_pdf:
         ap.error("--tpr-check needs the route TPR PDFs after --tpr-pdf")
-    if a.s4_check:
-        _check_s4_files(ap, a.s4_check, a.s4, a.vpt, a.other_vpt, "--s4")
-        _run_section4(a)
-        return
     if a.tpr_check:
         mode, first, second = "tprcheck", [a.tpr_check], a.tpr_pdf
     elif a.s4_compare:
@@ -87,14 +82,13 @@ def timetable_cli(argv):
         mode, first, second = "tprs", a.tpr, a.vs_tpr
     elif a.gtr:
         mode, first, second = "timetables", [a.gtr], [a.nr] if a.nr else []
-    elif a.base_prints or a.base_list:
-        mode = "print_tt" if a.base_prints else "list_tt"
-        first, second = (a.base_prints or [a.base_list]), [a.check] if a.check else []
+    elif a.reference:
+        mode, first, second = "print_tt", a.reference, [a.check] if a.check else []
     else:
         mode, first, second = ("prints", a.prints, a.vs or []) if a.prints else ("lists", [a.lists], a.vs or [])
     if not second:
-        ap.error("--nr is needed with --gtr, --vs with --prints / --lists, --check with --base-prints / "
-                 "--base-list, and --vs-tpr with --tpr")
+        ap.error("--nr is needed with --gtr, --vs with --prints / --lists, --check with "
+                 "--reference, and --vs-tpr with --tpr")
     if mode == "lists" and len(second) > 1:      # one train list on each side: a second one was dropped silently
         ap.error("--lists compares one train list with one other: give a single file after --vs")
     from rstools.fsutil import output_folder
@@ -110,7 +104,7 @@ def timetable_cli(argv):
 
 
 def section4_cli(argv):
-    """`section4`: the Section 4 possession check of an Attune XML (the same check as `timetable --s4-check`)."""
+    """`section4`: the Section 4 possession check of an Attune XML."""
     ap = _parser(prog="TrainPlanningTools section4",
                                  description="Section 4 check: every train in a Section 4 possession window, with "
                                              "the clashes, the trains the remarks exempt and those not checked")
@@ -119,15 +113,14 @@ def section4_cli(argv):
                     help="Network Rail Section 4 PDFs (default: the Section 4 rule set in use)")
     ap.add_argument("--vpt", metavar="VPT", help="a VPT of the same plan, whose running lines settle clashes "
                                                  "where only some lines are blocked")
-    ap.add_argument("--other-vpt", "--other", "--others", nargs="+", default=[], metavar="FILE", dest="other_vpt",
+    ap.add_argument("--other-vpt", nargs="+", default=[], metavar="FILE",
                     help="other operators' VPTs (preferred) or Attune Single Train Report (F3) prints "
                          "(.pdf / .docx), whose trains are checked too")
     ap.add_argument("--name", default="", help="output name (default chosen from the XML)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx", help="output format")
     a = _local_out(ap, ap.parse_args(argv))
-    _check_s4_files(ap, a.xml, a.pdf, a.vpt, a.other_vpt, "--pdf")
-    a.s4_check, a.s4 = a.xml, a.pdf
+    _check_s4_files(ap, a.xml, a.pdf, a.vpt, a.other_vpt)
     _run_section4(a)
 
 
@@ -141,16 +134,15 @@ def _other_ok(path: str) -> bool:
     return os.path.isfile(path) and (is_vpt(path) or path.lower().endswith(OTHER_PRINTS))
 
 
-def _check_s4_files(ap, xml: str, pdfs, vpt, others, pdf_flag: str):
-    """The Section 4 check's files, for `section4` and `timetable --s4-check` alike, checked before any is read:
-    each must exist, the Section 4 documents must be PDFs, --vpt a VPT export and --other-vpt VPTs or F3 prints.
-    A problem is a usage error (exit code 2)."""
+def _check_s4_files(ap, xml: str, pdfs, vpt, others):
+    """The Section 4 check's files, checked before any is read: each must exist, the Section 4 documents must be
+    PDFs, --vpt a VPT export and --other-vpt VPTs or F3 prints. A problem is a usage error (exit code 2)."""
     missing = [p for p in [xml, *pdfs, *([vpt] if vpt else []), *others] if not os.path.isfile(p)]
     if missing:
         ap.error("these files could not be found: " + ", ".join(missing))
     not_pdf = [p for p in pdfs if not p.lower().endswith(".pdf")]
     if not_pdf:
-        ap.error(f"{pdf_flag} takes Section 4 PDF files: " + ", ".join(not_pdf))
+        ap.error("--pdf takes Section 4 PDF files: " + ", ".join(not_pdf))
     from rstools.timetable.vpt import is_vpt
     bad = [p for p in ([vpt] if vpt else []) if not is_vpt(p)] + [p for p in others if not _other_ok(p)]
     if bad:
@@ -158,12 +150,11 @@ def _check_s4_files(ap, xml: str, pdfs, vpt, others, pdf_flag: str):
 
 
 def _section4_cli(a):
-    """Run the Section 4 check for `section4` and `timetable --s4-check` and print its summary. Both callers
-    have already checked the files; the check's own errors (Section4Error, TimetableRunError) are raised for the
-    command to report (_run_section4)."""
+    """Run the Section 4 check and print its summary. Its files have been checked already; the check's own errors
+    (Section4Error, TimetableRunError) are raised for the command to report (_run_section4)."""
     from rstools.fsutil import output_folder
     from rstools.timetable.section4 import run_check
-    path, res, st, _start = run_check(a.s4_check, a.s4, output_folder(a.out), a.name, a.format, log=print,
+    path, res, st, _start = run_check(a.xml, a.pdf, output_folder(a.out), a.name, a.format, log=print,
                                       vpt=a.vpt or "", others=a.other_vpt)
     for w in st.warnings + res.warnings:
         print(warned(w))
@@ -271,13 +262,6 @@ def changes_sheet_cli(argv):
     except TovrError as exc:
         _fail(exc)
     print(res.summary)
-
-
-def day_merge_cli(argv):
-    """The day merge check, retired: its VPT details and near misses are part of merge-check (weekdays only)."""
-    print("day-merge has been retired: run merge-check PLAN.xml --vpt PLAN.vpt instead (weekday versions only).",
-          file=sys.stderr)
-    sys.exit(2)
 
 
 def timetable_work_cli(argv):

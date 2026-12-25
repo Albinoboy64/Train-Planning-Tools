@@ -44,7 +44,7 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
     TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
     TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
-    TrainPlanningTools-cli berthing --blank [--operator TLGN] [--xml LTP.xml] [--leave-out ...] [--add ...]
+    TrainPlanningTools-cli berthing --blank [--chart-operator TLGN] [--xml LTP.xml] [--leave-out ...] [--add ...]
     TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx [--days MO,TO]
                                      [--output totals_days|totals|days]
     TrainPlanningTools-cli statspack --trent "LTP_VL29.docx;STP_VL29.docx" --unit-reports washes,depots,captive
@@ -58,10 +58,7 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli timetable --prints OLD.pdf [OLD2.pdf ...] --vs NEW.pdf [NEW2.docx ...] [--passenger-only]
     TrainPlanningTools-cli timetable --prints OLD.vpt --vs NEW.vpt          (Attune VPT exports, or a VPT with prints)
     TrainPlanningTools-cli timetable --lists OLD.xlsx --vs NEW.xlsx
-    TrainPlanningTools-cli timetable --base-prints PRINT.pdf [...] --check TIMETABLE.xlsx
-    TrainPlanningTools-cli timetable --base-list ATTUNE_LIST.xlsx --check TIMETABLE.xlsx
-    TrainPlanningTools-cli timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...] [--vpt OURS.vpt]
-                                     [--other-vpt OTHER.vpt ...]
+    TrainPlanningTools-cli timetable --reference PRINT.pdf [...]|ATTUNE_LIST.xlsx --check TIMETABLE.xlsx
     TrainPlanningTools-cli section4 --xml PLAN.xml [--pdf SECTION4.pdf ...] [--vpt OURS.vpt]
                                     [--other-vpt OTHER.vpt ...] [--out DIR] [--name NAME] [--format xlsx|pdf|docx]
     TrainPlanningTools-cli timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...] [--highlight-pdfs]
@@ -76,7 +73,6 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx]
                            [--xml PLAN.xml [--operators Southern,Thameslink] [--operator-column]]
                            [--trains LIST.xlsx] [--previous OLD.xml OLD.vpt ...] [--merge-hours] [--other TEXT]
-                           (tovr still works as its name)
     TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
     TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX]
@@ -126,7 +122,7 @@ from rstools.commands.live import delays_cli, live_learn_cli, running_cli  # noq
 from rstools.commands.stationbook import stationbook_cli  # noqa: E402
 from rstools.commands.statspack import merge_check_cli, rsid_check_cli, statspack_cli  # noqa: E402
 from rstools.commands.system import check_pc_cli, exchange_cli, stp_macro_cli  # noqa: E402
-from rstools.commands.timetable import (associations_cli, changes_sheet_cli, day_merge_cli,  # noqa: E402
+from rstools.commands.timetable import (associations_cli, changes_sheet_cli,  # noqa: E402
                                         section4_cli, timetable_cli, timetable_set_cli, timetable_work_cli)
 from rstools.naming import plural      # noqa: E402
 
@@ -198,8 +194,6 @@ def _runners() -> dict:
             "workings-berthing": workings_berthing_cli, "workings-check": workings_check_cli,
             "other-trains": other_trains_cli,
             "associations": associations_cli, "changes-sheet": changes_sheet_cli,
-            "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
-            "day-merge": day_merge_cli,                            # (retired: it says so)
             "running": running_cli, "delays": delays_cli, "trains-at": trains_at_cli,
             "live-learn": live_learn_cli,
             "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,

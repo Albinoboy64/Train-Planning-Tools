@@ -69,8 +69,8 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                   ("tb", "VPT (optional):", (".vpt",), False),
                   ("xb", "Attune XML after the merges (optional):", (".xml",), False)],
     "timetables": [("a", "GTR timetable:", _XL, False), ("b", "Network Rail timetable:", _XL, False)],
-    "print_tt": [("a", "Train prints (reference):", _PR, True), ("b", "Timetable to check:", _XL, False)],
-    "list_tt": [("a", "Attune train list (reference):", _LI, False), ("b", "Timetable to check:", _XL, False)],
+    "print_tt": [("a", "Train prints or Attune train list (reference):", _PR + _LI, True),
+                 ("b", "Timetable to check:", _XL, False)],
     "prints": [("a", "Original train prints or VPT:", _PV, True), ("b", "Updated train prints or VPT:", _PV, True)],
     "lists": [("a", "Original Attune train list:", _LI, False), ("b", "Updated Attune train list:", _LI, False)],
     "s4docs": [("a", "Original Section 4 PDFs:", (".pdf",), True),
@@ -115,8 +115,8 @@ OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # b
             ("units", "xa"), ("units", "xb"), ("berth_round", "tb"), ("berth_next", "xb"), ("date_check", "xb"),
             ("changes", "xa"), ("changes", "xb"), ("changes", "tb"), ("sp_merges", "xb"),
             ("sp_merges", "tb")}
-PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints")  # "passenger times only"
-CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
+PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "prints")  # "passenger times only"
+CHECK_MODES = ("timetables", "print_tt", "prints")      # where header / timing differences can be switched
 # a check of one set of files (or one query): nothing paired
 UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "changes", "berth_next", "date_check", "sp_merges",
                   "running", "delays", "changesum", "changecheck", "crowding", "robustness", "places")

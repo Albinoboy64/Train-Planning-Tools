@@ -17,14 +17,14 @@ def stationbook_cli(argv):
     ap.add_argument("--book-operator", default="TLGN", type=str.upper, choices=("TLGN", "SNGX", "GTR"),
                     help="whose trains the book has (by unit diagram depot) and its title: TLGN, SNGX or GTR "
                          "(all GTR trains). Default TLGN")
-    ap.add_argument("--title-operator", "--operator", dest="operator", default="",
-                    help="title text instead of the book operator's, e.g. GTR(TLGN) (--operator is the older name)")
+    ap.add_argument("--title-operator", dest="operator", default="",
+                    help="title text instead of the book operator's, e.g. GTR(TLGN)")
     ap.add_argument("--timetable", default="", help="for the title, e.g. Dec23 (default: from the XML)")
     ap.add_argument("--services", default="", help="for the title (default: from --book-operator, e.g. "
                                                    "'Thameslink and Great Northern services only')")
     ap.add_argument("--label", default="", help="sheet name before SX / SO / Su (default: station (operator))")
     ap.add_argument("--sheets", default="SX,SO,Su", help="day sheets, any of SX,SO,Su (or MO, TO ... for one day)")
-    ap.add_argument("--merge", "--merge-xml", "--others", nargs="+", default=[], metavar="FILE",
+    ap.add_argument("--merge", nargs="+", default=[], metavar="FILE",
                     help="other operators' files whose trains are merged into the book: Attune XML (preferred, "
                          "gives the stock), VPT, Network Rail CIF or Attune Single Train Report (F3) print "
                          "(.pdf / .docx)")
