@@ -247,7 +247,7 @@ def read(q: "Query", key: str, progress: Callable[[float, str], None] = lambda f
     """Ask HSP for the trains between the two stations and each run's details (`folder`: where HSP's answers are
     kept, as delays.hsp_days). HspError in plain words."""
     from . import hsp
-    from .delays import HSP, SETTLED_DAYS, Day, Found, Service as Train, Version, _Cache, _hsp_day, cache_dir
+    from .delays import HSP, Day, Found, Service as Train, Version, _Cache, _hsp_day, cache_dir
     from rstools.clock import cif_secs
     s = q.stations
     assert s is not None
@@ -267,12 +267,9 @@ def read(q: "Query", key: str, progress: Callable[[float, str], None] = lambda f
     todo = [r for r in rids if r not in runs]
     got = hsp.all_details(key, todo, lambda n, of: progress(0.2 + 0.7 * n / of, f"Reading run {n:,} of {of:,}..."),
                           opener, stop) if todo else hsp.Details([], [])
-    today = _dt.date.today()
     for run in got.runs:
         runs[run.rid] = run
-        when = _rid_date(run.rid, q.d1)
-        if (today - when).days > SETTLED_DAYS:               # (HSP fills in a day over the days after it)
-            cache.keep(run, when)
+        cache.keep(run, _rid_date(run.rid, q.d1))
     cache.save_or_say(log)
     names = station_names()
     here = {s.frm: s.frm, s.to: s.to}

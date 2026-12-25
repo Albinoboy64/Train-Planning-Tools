@@ -59,6 +59,7 @@ SETTLED_DAYS, EMPTY_DAYS = 3, 14    # days after which HSP's answer is kept for 
 
 
 class DelayError(Exception):
+KEPT_EARLY = _dt.date(2026, 12, 12)     # runs from here on, kept before 5.0.53, may have been kept too soon
     pass
 
 
@@ -455,7 +456,11 @@ def cache_dir() -> str:
 
 class _Cache:
     """HSP's answers kept on this PC (the settings folder's hsp-cache), so a check asks only for days not asked
-    before: each serviceMetrics query's trains, and each run by its RID (a month's runs to a file)."""
+    before: each serviceMetrics query's trains, and each run by its RID (a month's runs to a file).
+
+    HSP fills in a day over the days after it, so a run is kept only once its day has settled (SETTLED_DAYS), and is
+    marked so. Copies before 5.0.53 kept a run as soon as it was asked for: one of theirs dated KEPT_EARLY or later
+    (the first copy that kept runs is of 15 Dec 2026) has no mark, and is asked for once more."""
 
     def __init__(self, folder: Optional[str]) -> None:
         self.folder = folder
@@ -483,14 +488,19 @@ class _Cache:
         """A run kept (hsp.Run), or None."""
         from . import hsp
         kept = self.month(date.strftime("%Y-%m")).get(rid)
-        return hsp.Run(rid, date, kept.get("toc", ""), [hsp.Call(*c) for c in kept.get("calls", [])]) if kept else None
+        if not kept or date >= KEPT_EARLY and not kept.get("settled"):
+            return None
+        return hsp.Run(rid, date, kept.get("toc", ""), [hsp.Call(*c) for c in kept.get("calls", [])])
 
     def keep(self, run: Any, date: _dt.date) -> None:
         ym = date.strftime("%Y-%m")
-        self.month(ym)[run.rid] = {"toc": run.toc,
+        self.month(ym)[run.rid] = {"toc": run.toc, "settled": True,
                                    "calls": [[c.crs, c.pta, c.ptd, c.ata, c.atd, c.reason] for c in run.calls]}
         self.dirty.add(f"runs-{ym}.json.gz")
 
+        """Keep a run's details for good, if its day has settled."""
+        if (_dt.date.today() - date).days <= SETTLED_DAYS:
+            return
     def save_or_say(self, log: Log) -> None:
         try:
             self.save()
@@ -600,7 +610,7 @@ def hsp_days(key: str, versions: Sequence[Version], dates: Sequence[_dt.date],
                 for rid in rid_list:
                     if str(rid)[:8] == d.strftime("%Y%m%d"):
                         rids[str(rid)] = (d, v)
-    todo = [r for r, (d, _v) in rids.items() if r not in cache.month(d.strftime("%Y-%m"))]
+    todo = [r for r, (d, _v) in rids.items() if cache.run(r, d) is None]
     runs: Dict[str, Any] = {}
     unread = 0
     if todo:

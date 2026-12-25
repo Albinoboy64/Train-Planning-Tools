@@ -287,6 +287,57 @@ def test_a_second_check_asks_hsp_for_nothing(tmp_path):
     assert asked == [] and again.between.through == first.between.through
 
 
+def _btn_vic(dates):
+    """The delay check's own reading of a made-up 1F23 BTN-VIC on the dates (delays.hsp_days), from the XML's side."""
+    from test_delay_check import call, plan, train
+    p = plan([train("1F23BS", [call("BRGHTN", dep="0700", dep_pub="0700"), call("VICTRIC", arr="0800", arr_pub="0800")],
+                    days=range(7), start="2020-01-01", end="2099-12-31")])
+    return delays.choose(p, delays.parse_picks("1F23")), dates
+
+
+@pytest.mark.parametrize("ago, times", [(1, 2), (3, 2), (4, 1), (40, 1)])
+def test_a_runs_details_are_kept_once_its_day_has_settled(tmp_path, monkeypatch, ago, times):
+    """5.0.53: the delay check with an XML kept a run's details as soon as it asked for them, so a day HSP had not
+    finished filling in stayed as it was for good."""
+    day = dt.date.today() - dt.timedelta(ago)
+    rid = f"{day:%Y%m%d}0001"
+    late, asked = iter(("0805", "0809")), []
+
+    def details(_key, rids, *_a, **_k):
+        asked.append(list(rids))
+        return hsp.Details([hsp.Run(rid, day, "SN", [hsp.Call("BTN", "", "0700", "", "0700", ""),
+                                                     hsp.Call("VIC", "0800", "", next(late), "", "")])], [])
+    monkeypatch.setattr(hsp, "services", lambda *a, **k: [hsp.Service("BTN", "VIC", "0700", "0800", "SN", (rid,))])
+    monkeypatch.setattr(hsp, "all_details", details)
+    versions, dates = _btn_vic([day])
+    for _again in range(2):
+        days, _notes = delays.hsp_days("k", versions, dates, folder=str(tmp_path))
+    assert len(asked) == times
+    assert days[0].points[-1].late == (300 if times == 1 else 540)
+
+
+def test_a_run_an_older_copy_kept_too_soon_is_asked_for_once_more(tmp_path, monkeypatch):
+    """Copies before 5.0.53 left no mark: theirs are read again only from the first dates they could have kept too
+    early, and the older ones still save the asking."""
+    calls = [["BTN", "", "0700", "", "0700", ""]]
+    old, new = delays.KEPT_EARLY - dt.timedelta(1), delays.KEPT_EARLY
+    cache = delays._Cache(str(tmp_path))
+    for d in (old, new):
+        cache.month("2026-12")[f"{d:%Y%m%d}0001"] = {"toc": "SN", "calls": calls}
+    assert cache.run(f"{old:%Y%m%d}0001", old) is not None and cache.run(f"{new:%Y%m%d}0001", new) is None
+    run = hsp.Run(f"{new:%Y%m%d}0001", new, "SN", [hsp.Call(*calls[0])])
+
+    class Later(dt.date):
+        @classmethod
+        def today(cls):
+            return cls(2027, 1, 20)
+    monkeypatch.setattr(delays._dt, "date", Later)
+    cache.keep(run, new)
+    cache.save()
+    monkeypatch.undo()
+    assert delays._Cache(str(tmp_path)).run(run.rid, new) is not None
+
+
 def test_only_the_calls_between_the_two_stations_count():
     found = stations.read(query("GTW", "VIC"), "k", opener=fake([]), folder=None)
     assert {p.loc for d in found.days for p in d.points} == {"GTW", "VIC"}      # (one run never reached Gatwick)
