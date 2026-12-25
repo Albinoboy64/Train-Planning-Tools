@@ -54,6 +54,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "associations": {"as_base": ["assoc_base.xlsx"], "as_xml": ["assoc.xml"], "as_vpt": ["assoc.vpt"]},
         "tovr": {"tv_report": ["changes.pdf"], "tv_vpt": ["changes.vpt"], "tv_trains": ["changes.vpt"]},
         "changesum": {"cs_old": ["cs/old.xml"], "cs_new": ["cs/new.xml"]},
+        "crewcheck": {"ck_xml": ["robust/new.xml"], "ck_prints": ["crew-relief.docx"]},
         "work": {"wk_xml": ["work/May 26.xml", "work/Dec 26.xml", "work/May 27.xml"]},
         "rsids": {"rs_file": ["rsids.csv"], "rs_earlier": ["rsids_before.csv"]},
         "crowding": {"cr_xml": ["crowd/plan.xml"], "cr_loads": ["crowd/loads.xlsx"]},

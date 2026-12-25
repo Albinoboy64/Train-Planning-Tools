@@ -12,18 +12,19 @@ from rstools.ttset import SetError, TimetableSet
 
 
 NEW = ("rsids", "next-day", "berthing-rules", "activities", "tprs")          # (added in 5.0.51)
+CREW = "Crew print check"                                                   # (5.0.53)
 
 
 def test_each_check_runs_only_when_the_set_has_its_files(monkeypatch):
     monkeypatch.setattr(C, "_crew_read", lambda: False)
-    bare = TimetableSet("May 27", added=["rsids"])
+    bare = TimetableSet("May 27", added=list(C.OFF))
     assert [r is None for _n, _w, r in C.steps(bare, None)] == [True] * len(C.CHECKS)
     full = TimetableSet("May 27", xmls=["a.xml"], vpts=["a.vpt"], section4=["s4.pdf"], trackers=["t.xlsx"],
-                        crew_prints=["c.docx"], added=["rsids"])
+                        crew_prints=["c.docx"], added=list(C.OFF))
     earlier = TimetableSet("Dec 26", xmls=["d.xml"], crew_prints=["d.docx"])
     assert [n for n, _w, r in C.steps(full, earlier) if r is not None] == [
         "Date splits", "Merge check", "Section 4 check", "Associations", "Change summary", "Crew changes",
-        "RSID check", "Next-day workings", "Berthing rules", "Missing activities"]
+        "RSID check", "Next-day workings", "Berthing rules", "Missing activities", CREW]
     assert [n for n, _w, r in C.steps(full, None) if r is None] == ["Change summary", "Crew changes", "TPR check"]
     full.tprs = ["sx.pdf"]
     earlier.crew_prints = []                          # (the new timetable's prints are not the ones wanted)
@@ -114,9 +115,10 @@ def test_only_the_chosen_checks_run_and_need_their_files(monkeypatch):
 
 
 def test_the_rsid_check_runs_only_once_it_is_ticked():
-    """5.0.52, the owner's choice: off for a new set and for one saved before, until it is ticked for the set."""
+    """5.0.52, the owner's choice: off for a new set and for one saved before, until it is ticked for the set. The
+    crew print check (5.0.53) starts off as well: a timetable's crew prints are finished after its trains."""
     tset = TimetableSet("May 27", vpts=["a.vpt"])
-    assert C.chosen(tset) == [k for k in C.KEYS if k != "rsids"]
+    assert C.OFF == ("rsids", "crew-prints") and C.chosen(tset) == [k for k in C.KEYS if k not in C.OFF]
     C.choose(tset, ["merges", "rsids"])
     assert C.chosen(tset) == ["merges", "rsids"] and tset.added == ["rsids"]
     C.choose(tset, ["merges"])

@@ -38,6 +38,7 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli crew-reliefs --xml PLAN.xml [STP.xml] [--days SX] [--least 5] [--operators SNGX,TLGN]
                            (where units stand long enough for a crew change, with the walks)
     TrainPlanningTools-cli crew-cancellations --dates FIRST:LAST [--days SX]
+    TrainPlanningTools-cli crew-check --xml PLAN.xml --prints PRINT.docx [PRINT.docx ...]
                            (trains cancelled for a crew reason, by turn and depot)
     TrainPlanningTools-cli late-running [--dates FIRST:LAST] [--days SX] [--records FOLDER]
                            (late running by location, hour, train, service group and day, from Live records)
@@ -123,7 +124,7 @@ from rstools.commands.berthing import (berthing_cli, date_splits_cli, trains_at_
                                        workings_berthing_cli, workings_check_cli)
 from rstools.commands.changes import (change_check_cli, change_summary_cli, crowding_cli,  # noqa: E402
                                       robustness_cli)
-from rstools.commands.crew import (crew_cancellations_cli, crew_changes_cli, crew_reliefs_cli,  # noqa: E402
+from rstools.commands.crew import (crew_cancellations_cli, crew_changes_cli, crew_check_cli, crew_reliefs_cli,  # noqa: E402
                                    crew_rules_cli)
 from rstools.commands.cwn import (cli, cwn_build_cli, cwn_periods_cli, cwn_split_cli,  # noqa: E402
                                   other_trains_cli, reorder_cli)
@@ -208,7 +209,7 @@ def _runners() -> dict:
             "live-learn": live_learn_cli, "late-running": late_running_cli,
             "map-coverage": map_coverage_cli, "stretch-seats": stretch_seats_cli,
             "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
-            "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
+            "crew-cancellations": crew_cancellations_cli, "crew-check": crew_check_cli, "check-pc": check_pc_cli,
             "timetable-work": timetable_work_cli, "rsid-check": rsid_check_cli,
             "stp-macro": stp_macro_cli,
             "exchange": exchange_cli, "timetable-set": timetable_set_cli,

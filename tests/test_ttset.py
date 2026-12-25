@@ -149,7 +149,7 @@ def test_the_command_makes_shows_checks_and_removes_a_set(tmp_path, monkeypatch)
     code, said = run("save", "May 27", "--checks", "merges", "date-splits")
     assert code is None and T.find(T.load()[0], "May 27").left_out == [
         "section4", "associations", "change-summary", "crew-changes", "rsids", "next-day", "berthing-rules",
-        "activities", "tprs"]
+        "activities", "tprs", "crew-prints"]
     assert "Checks: Date splits, Merge check" in run("show", "May 27")[1]
     assert run("save", "May 27", "--checks", "nothing")[0] == 2
     seen = []

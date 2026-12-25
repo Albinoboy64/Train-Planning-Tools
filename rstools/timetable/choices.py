@@ -61,9 +61,10 @@ WORK = "work"                   # how much work each timetable change was (rstoo
 RSID = "rsids"                  # every passenger train's RSID against the RSID rules (rstools.rsid)
 RELIEFS = "crewreliefs"         # where units stand long enough for a crew change (rstools.crewstands)
 CANCELS = "crewcancels"         # trains cancelled for a crew reason, by turn and depot (rstools.crewcancels)
+CREWCHECK = "crewcheck"         # the crew prints against the timetable (rstools.crewcheck)
 LATE = "laterunning"            # late running from the real times kept on this PC (rstools.livefeed.report)
 SPECIAL = (S4, ASSOC, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS,
-           LATE)   # own boxes
+           CREWCHECK, LATE)   # own boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_STATION_KEYS = ("dl_from", "dl_to", "dl_t1", "dl_t2", "dl_tocs")    # ...and those for two stations, with no XML
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_dwells", "dl_runs", "dl_plats",
@@ -82,10 +83,10 @@ DL_DAILY_TEXT = "Late day after day (trains late at the same place on most days)
 DL_SECTIONS_TEXT = "Section running against the plan (real running times against the planned ones)"
 DL_DWELLS_TEXT = "Dwells (the time stood at each stop, booked and actual)"
 DL_RUNS_TEXT = "Every run (each run's stops, with their booked and actual times)"
-DL_COMPARE_TEXT = "Compare with a second range of dates"
 DL_PLATS_TEXT = "Platforms used against those booked (from Live records)"
 DL_PLATS_TIP = ("How often each booked platform was used, and the trains regularly at another. Live records only: HSP "
                 "gives no platforms.")
+DL_COMPARE_TEXT = "Compare with a second range of dates"
 DL_COMPARE_TIP = "The same trains before and after a change: each measure in both ranges and the change."
 DL_NOTE = ("Matched to the trains of the XML. Saved as Excel: each train's and service group's On Time, Time to 3, "
            "Time to 15, PPM and CaSL, lateness, minutes lost by section and delay reasons.")
@@ -274,6 +275,16 @@ KC_DATES_TIP = "The days to look at, up to today. Days when Live trains was off 
 KC_NOTE = ("Lists the trains cancelled for a crew reason in the running record kept on this PC while Live trains was "
            "on, traced to the turns and depots of the crew prints read under Settings > Crew rules. Saved as Excel.")
 KC_DROP = "This task takes no files: choose the dates and run it."
+CK_BOXES = (("xml", "Attune XML:", (".xml",), _XML_TYPES),
+            ("prints", "Crew prints:", (".docx", ".docm"), dialog_filter("word")))
+CK_MULTI = ("prints",)
+CK_XML_TIP = "The timetable's LTP Attune XML."
+CK_PRINTS_TIP = ("The same timetable's TRENT crew prints (Word). Trains without a turn are looked for only when the "
+                 "drivers' prints are among them.")
+CK_NOTE = ("Lists the trains no driver's turn works, and the trains in the crew prints that are not in the timetable "
+           "or are timed differently there, on the dates both cover. Trains a crew only travels on, prepares or puts "
+           "away are left out. Saved as Excel.")
+CK_DROP = "Drop the timetable's Attune XML (.xml) and its crew prints (.docx)."
 LR_DATES = ("lr_d1", "lr_d2")
 LR_DATES_TIP = "The days to look at: every day kept to start with. Days when Live trains was off are missing."
 LR_NOTE = ("Shows how late trains ran at each location, hour, train, service group and day of the week, from the real "
@@ -329,7 +340,8 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes 
                           (CROWDING, "Check crowding and performance"),
                           (ROBUST, "Check how robust the plan is"),
                           (LATE, "Report late running")]),
-    ("Crew", [(RELIEFS, "List crew reliefs and their walks"), (CANCELS, "List crew cancellations")]),
+    ("Crew", [(CREWCHECK, "Check crew prints against the timetable"),
+              (RELIEFS, "List crew reliefs and their walks"), (CANCELS, "List crew cancellations")]),
     ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report"),
                            (CHANGES, "Summarise the changes between two timetables"),
                            (CHECK, "Check whether timetable changes worked"),
@@ -363,13 +375,15 @@ DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finish
                CHECK: "Change check finished", CROWDING: "Crowding check finished",
                ROBUST: "Robustness check finished", WORK: "Work measured",
                RSID: "RSID check finished", RELIEFS: "Crew reliefs listed",
-               CANCELS: "Crew cancellations listed", LATE: "Late running report created"}
+               CANCELS: "Crew cancellations listed", CREWCHECK: "Crew print check finished",
+               LATE: "Late running report created"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
                  WORK: "Work not measured", RSID: "RSID check failed",
                  RELIEFS: "Crew reliefs not listed", CANCELS: "Crew cancellations not listed",
+                 CREWCHECK: "Crew print check failed",
                  LATE: "Late running report not created"}
 
 
@@ -405,16 +419,17 @@ def layout(mode: str, last_cmp: str) -> Look:
     section = {S4: "s4", ASSOC: "assoc", TOVR: "tovr", DELAYS: "delays",
                CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding",
                ROBUST: "robustness", WORK: "work", RSID: "rsids", RELIEFS: "crewreliefs",
-               CANCELS: "crewcancels", LATE: "laterunning"}.get(mode, "compare")
+               CANCELS: "crewcancels", CREWCHECK: "crewcheck", LATE: "laterunning"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", TOVR: "Create changes sheet",
                 DELAYS: "Check delays", CHANGES: "Summarise changes", CHECK: "Check the changes worked",
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
                 WORK: "Measure work", RSID: "Check RSIDs", RELIEFS: "List crew reliefs",
-                CANCELS: "List cancellations", LATE: "Report late running"}.get(mode, MODE_TEXT[cmp][1])
+                CANCELS: "List cancellations", CREWCHECK: "Check crew prints",
+                LATE: "Report late running"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"), cmp == "tprcheck",
                 cmp not in ("print_tt", "tprcheck"), mode not in (ASSOC, TOVR, DELAYS, CHANGES, CHECK,
                                                                   CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS,
-                                                                  LATE),
+                                                                  CREWCHECK, LATE),
                 run_text)
 
 
@@ -464,6 +479,9 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         from rstools.crewstands import default_name as kr_name
         chosen = split_paths(str((running or {}).get("kr_xml", "") or ""))[:1]
         return kr_name(chosen[0] if chosen else "[XML name]")
+    if mode == CREWCHECK:
+        from rstools.crewcheck import default_name as ck_name
+        return ck_name(str((running or {}).get("ck_xml", "") or "").strip().strip('"') or "[XML name]")
     if mode == LATE:
         from rstools.livefeed.report import STEM
         return STEM
@@ -609,6 +627,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "rsids"
     if mode == ROBUST and paths and not on_s4:
         return "robustness"
+    if mode == CREWCHECK and paths and not on_s4:
+        return "crewcheck"
     if mode in (RELIEFS, CANCELS, LATE) and paths and not on_s4:
         return "crew"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
@@ -748,6 +768,19 @@ def place_work(paths: Sequence[str], box: str = "") -> Placed:
         if fits:
             out[key] = SEP.join(dict.fromkeys(fits))
     return Placed(mode=WORK, files=out) if out else Placed(warning=WK_DROP)
+
+
+def place_crewcheck(paths: Sequence[str], box: str = "") -> Placed:
+    """Files dropped for the crew print check: the XML to its box and Word prints to theirs (on a box, only the files
+    it takes)."""
+    out: Dict[str, str] = {}
+    more = False
+    for key, _text, exts, _ft in CK_BOXES:
+        found = [p for p in dict.fromkeys(paths) if p.lower().endswith(exts) and box in ("", key)]
+        if found:
+            out[key] = SEP.join(found) if key in CK_MULTI else found[0]
+            more = more or key not in CK_MULTI and len(found) > 1
+    return (Placed(mode=CREWCHECK, files=out, warning=ONE_FILE if more else "") if out else Placed(warning=CK_DROP))
 
 
 def place_crowding(paths: Sequence[str], box: str = "") -> Placed:
@@ -925,6 +958,7 @@ def defaults() -> Dict[str, Any]:
             **{f"rs_{k}": "" for k, *_r in RS_BOXES},
             **{f"kr_{k}": "" for k, *_r in KR_BOXES}, "kr_days": "01234", "kr_least": KR_LEAST[2], "kr_ops": "",
             **{k: "" for k in KC_DATES}, "kc_days": "0123456",
+            **{f"ck_{k}": "" for k, *_r in CK_BOXES},
             **{k: "" for k in LR_DATES}, "lr_days": "0123456"}
 
 
@@ -933,7 +967,8 @@ FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as
     f"cs_{k}" for k, *_r in CS_BOXES) + tuple(f"cc_{k}" for k, *_r in CC_BOXES) + tuple(
     f"cr_{k}" for k, *_r in CR_BOXES) + tuple(f"rb_{k}" for k, *_r in RB_BOXES) + tuple(
     f"wk_{k}" for k, *_r in WK_BOXES) + tuple(
-    f"rs_{k}" for k, *_r in RS_BOXES) + tuple(f"kr_{k}" for k, *_r in KR_BOXES)
+    f"rs_{k}" for k, *_r in RS_BOXES) + tuple(f"kr_{k}" for k, *_r in KR_BOXES) + tuple(
+    f"ck_{k}" for k, *_r in CK_BOXES)
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -1152,6 +1187,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in RS_BOXES for p in split_paths(s.get(f"rs_{key}", ""))]
     if s.get("mode") == RELIEFS:
         return [p for key, *_r in KR_BOXES for p in split_paths(s.get(f"kr_{key}", ""))]
+    if s.get("mode") == CREWCHECK:
+        return [p for key, *_r in CK_BOXES for p in split_paths(s.get(f"ck_{key}", ""))]
     if s.get("mode") in (CANCELS, LATE):
         return []
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
@@ -1700,6 +1737,27 @@ def check_reliefs(state: Dict[str, Any]) -> str:
         if not p.lower().endswith(".xml"):
             return f"The {what} should be .xml files:\n{p}"
     return "" if get["weekdays"] else "Choose at least one day."
+
+
+def crewcheck_inputs(state: Dict[str, Any]) -> Dict[str, List[str]]:
+    """The crew print check's files, by box."""
+    return {key: unique(split_paths(str(state.get(f"ck_{key}", "") or ""))) for key, *_r in CK_BOXES}
+
+
+def check_crewcheck(state: Dict[str, Any]) -> str:
+    """What stops the crew print check ('' when it can run)."""
+    files = crewcheck_inputs(state)
+    for key, text, exts, _ft in CK_BOXES:
+        what = file_label(text)
+        if not files[key]:
+            return f"Choose the {what}."
+        for p in files[key]:
+            if not os.path.isfile(p):
+                return no_file(p)
+            if not p.lower().endswith(exts):
+                return (f"The {what} should be {' / '.join(exts)} files:\n{p}" if key in CK_MULTI else
+                        f"The {what} should be a {' / '.join(exts)} file:\n{p}")
+    return "Choose one Attune XML: the timetable's LTP." if len(files["xml"]) > 1 else ""
 
 
 def _typed_dates(state: Dict[str, Any], keys: Sequence[str]) -> Optional[Tuple[_dt.date, _dt.date]]:

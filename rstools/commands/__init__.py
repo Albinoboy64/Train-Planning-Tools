@@ -10,7 +10,7 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "berthing", "workings-berthing", "workings-check", "other-trains",
             "associations", "changes-sheet", "running",
             "delays", "late-running", "trains-at", "map-coverage", "stretch-seats", "live-learn",
-            "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations",
+            "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations", "crew-check",
             "timetable-work", "rsid-check",
             "check-pc", "stp-macro",
             "timetable-set", "exchange", "selftest")

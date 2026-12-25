@@ -150,9 +150,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• What was compared: a workbook that has no summary of its own opens on a Summary sheet saying what '
              'was read, its dates, the choices that change the result and what was found: the changes sheet, the '
              'associations tracker, the Stats Pack (before its Glossary) and the unit reports, the delay, crowding '
-             'and robustness checks, crew changes and crew cancellations. The CWN, train print and berthing '
-             'comparisons, the Section 4 check and the capacity report keep their own summary, and the station '
-             'working book has none.'),
+             'and robustness checks, crew changes, crew cancellations and the crew print check. The CWN, '
+             'train print and berthing comparisons, the Section 4 check and the capacity report keep their own '
+             'summary, and the station working book has none.'),
             ('• When it was made: every Excel report has a Made line with the date, the time and the version of '
              'Train Planning Tools, on its Summary (or its Notes, or at the top of its first sheet). A stats pack has '
              'it on its Glossary, as Created (version). CWNs, station working books and berthing charts have none.'),
@@ -242,6 +242,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• From the VPT: the RSID check, against the earlier timetable's VPT where each set has one. It is off "
              'until you tick it: most trains have no RSID before the December 2027 timetable, and each one without '
              'is listed.'),
+            ("• From the crew prints: the crew print check, which needs the set's own prints. It is off until you tick "
+             "it, as a timetable's crew prints are finished only after its trains."),
             ('• Against the earlier timetable: the change summary and crew changes, with the loadings and crew '
              "prints of the earlier timetable's set (the timetable that ran)."),
             ('Checks – tick the checks Check everything runs for the set; the choice is kept with it. The files the '
@@ -1383,9 +1385,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Berthing rules check: running lines trains may berth on, full berth locations, sidings signed by '
              'association and depots whose staff prep units (Berthing charts).'),
             '• Attach, detach and change-ends check: the allowances (Stats Pack, unit reports).',
+            '• Prep and dispose times: the allowances and the crew turns (Stats Pack, unit reports).',
             ('• Date splits report and changes for crew: the crew turns, crew rules, route knowledge and turn '
              'splits tabs.'),
-            '• Prep and dispose times: the allowances and the crew turns (Stats Pack, unit reports).',
             "• Side by side and the track map: Show its crew turns on a train's right-click menu.",
             ('• Crowding and robustness checks: the attach allowances, the walks between platforms, and the crew '
              'reliefs a delay is carried through.'),
@@ -1410,6 +1412,26 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Settings > Crew rules to list them.'),
             ("The turns are the crew prints read under Settings > Crew rules, so read the earlier timetable's "
              'prints first.'),
+        ]),
+        ('Check crew prints against the timetable', [
+            ("Checks a timetable's TRENT crew prints against its Attune XML, on the dates both cover. The workbook "
+             'lists:'),
+            ("• No Turn: passenger trains no driver's turn works any part of. Empty trains have a tab of their own, as "
+             "a depot's own staff or a shunter may move them."),
+            ("• Timed Differently: where a turn joins or leaves a train at another time than the XML gives, with the "
+             'minutes apart and the turns.'),
+            ('• Not in Timetable: trains in the prints with no train of that headcode in the XML within an hour of the '
+             "turn's time there."),
+            ("• Other Crews' Lines: lines where these drivers work under half the trains (Redhill to Tonbridge, shared "
+             "with another operator's drivers). Their trains without a turn are counted by route, not listed."),
+            ("What is left out: trains a crew only travels on, prepares, couples or puts away; other operators' units; "
+             'trains worked only by MAINT diagrams; and trains before 08:00 on the first date, which the turns of the '
+             'day before may work. The Notes tab counts them.'),
+            ("How to run it: Timing Tools > Crew > Check crew prints against the timetable. Choose the LTP Attune XML "
+             "and its crew prints. Without the drivers' prints only the trains' times are checked, as many trains run "
+             'without a conductor or on-board staff.'),
+            ('An STP turn takes the place of its LTP turn on its dates. A print of another timetable or operator is '
+             'named in the notes and not used.'),
         ]),
         ('Relief points, walks and travel by PASS or taxi', [
             ('• Relief points and walking: where units stand at the relief points long enough for a crew change (a '
@@ -3740,6 +3762,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             'TrainPlanningTools-cli crew-rules --prints "Crew print.docx" --xml "May 27.xml"',
             'TrainPlanningTools-cli crew-changes --old "Dec 26.xml" --new "May 27.xml" --prints "Crew print.docx"',
             'TrainPlanningTools-cli crew-reliefs --xml "May 27.xml" --days SX --least 5',
+            'TrainPlanningTools-cli crew-check --xml "May 27.xml" --prints "Crew print.docx"',
             'TrainPlanningTools-cli crew-cancellations --dates 2026-11-02:2026-11-27 --days SX',
             'TrainPlanningTools-cli timetable-work "Dec 26.xml" "May 27.xml" --prints "Crew print.docx"',
             'TrainPlanningTools-cli rsid-check "May 27.vpt" --earlier "Dec 26.vpt"',
@@ -3780,6 +3803,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "units_compare": "Compare unit or capacity reports", "seats_compare": "Compare unit or capacity reports",
             "summary": "Timetable summary", "summaries": "Timetable summary"}),
         ("Timing Tools", "Crew", {
+            "crewcheck": "Check crew prints against the timetable",
             "crewreliefs": "Relief points, walks and travel by PASS or taxi", "crewcancels": "Crew cancellations"}),
         ("Timing Tools", "Timing Tools", {
             "timetables": "Check the GTR timetable against Network Rail",

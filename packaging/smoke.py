@@ -766,6 +766,12 @@ RUNS: Tuple[Run, ...] = (
         'exe did not save the seats on a stretch',
     ),
     Run(
+        ['crew-check', '--xml', 'smoke\\robust\\new.xml', '--prints', 'smoke\\crew-relief.docx', '--out', 'smoke',
+         '--name', 'crew_check'],
+        ['smoke\\crew_check.xlsx'],
+        'exe did not check the crew prints against the timetable',
+    ),
+    Run(
         ['map-coverage', '--xml', 'smoke\\crowd\\plan.xml', '--out', 'smoke', '--name', 'map_coverage'],
         [],
         'exe did not say that no track map has been added',

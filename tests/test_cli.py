@@ -128,6 +128,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["timetable-work", "a.xml", "b.xml"],
     ["workings-check", "w.xlsx"],
     ["crew-reliefs", "--xml", "a.xml"],
+    ["crew-check", "--xml", "a.xml", "--prints", "p.docx"],
     ["crew-cancellations", "--dates", "2026-12-01:2026-12-14"],
     ["change-check", "--summary", "s.docx", "--old", "a.xml", "--new", "b.xml", "--before", "2026-09-07:2026-11-27",
      "--after", "2027-01-04:2027-03-26"],
@@ -163,7 +164,7 @@ def test_every_command_with_files_takes_out():
     tests/test_exchange.py and tests/test_ttset.py)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules", "exchange", "timetable-set"}
     assert saving <= {"stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "date-splits", "merge-check",
-                      "change-summary", "crew-changes", "crew-reliefs", "crew-cancellations",
+                      "change-summary", "crew-changes", "crew-reliefs", "crew-cancellations", "crew-check",
                       "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "check-pc",

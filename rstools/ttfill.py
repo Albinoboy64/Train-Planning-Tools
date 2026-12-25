@@ -74,6 +74,7 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
         "rb_tprs": (EARLIER, "tprs", True),                   # (the rules of the timetable that ran, as its XML)
         "rs_file": (THIS, "vpts", False), "rs_earlier": (EARLIER, "vpts", False),
         "wk_xml": (BOTH, "xmls+stp", True), "wk_prints": (BOTH, "crew_prints", True),
+        "ck_xml": (THIS, "xmls", False), "ck_prints": (THIS, "crew_prints", True),
         "kr_xml": (THIS, "xmls+stp", True)}},
     "live": {
         "cwn": {"a": (EARLIER, "cwns", False), "b": (THIS, "cwns", False)},

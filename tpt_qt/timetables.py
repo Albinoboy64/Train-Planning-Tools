@@ -23,7 +23,8 @@ from tpt_qt.widgets import (ActionBar, FileBox, Form, LabelColumn, LogView, Open
 ABOUT = ("Choose a period's files once. Every tool fills its boxes from the set chosen at the top of its page; a box "
          "you change applies to that run only.")
 RUN_TEXT = "Check everything for this timetable"         # (all ticked: checkall.run_words)
-OFF_TIP = "Off until you tick it: most trains have no RSID before the December 2027 timetable."
+OFF_TIPS = {"rsids": "Off until you tick it: most trains have no RSID before the December 2027 timetable.",
+            "crew-prints": "Off until you tick it: a timetable's crew prints are finished only after its trains."}
 NO_EARLIER = "None"
 NOT_CHECKED = "Not checked yet."
 NO_SET = "Make a timetable set first: New timetable set..."
@@ -111,7 +112,7 @@ class TimetablesPage(RunPage, QWidget):
             tick.toggled.connect(lambda _on: self._ticked())
             ticks.addWidget(tick, i // 2, i % 2)
             if c.key in checkall.OFF:
-                tick.setToolTip(OFF_TIP)
+                tick.setToolTip(OFF_TIPS[c.key])
             self.ticks[c.key] = tick
         _lay(checks).addLayout(ticks)
         self.needs = note("")

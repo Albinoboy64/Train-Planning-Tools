@@ -448,6 +448,14 @@ TrainPlanningTools-cli crew-cancellations --dates FIRST:LAST [--days SX] [--out 
 
 Trains cancelled for a crew reason in the running record kept while Live was on, traced to the crew prints' turns and depots, by turn, depot, day and hour.
 
+## crew-check
+
+```
+TrainPlanningTools-cli crew-check --xml PLAN.xml --prints PRINT.docx [PRINT.docx ...] [--out FOLDER] [--name NAME]
+```
+
+A timetable's TRENT crew prints against its Attune XML, on the dates both cover: the trains no driver's turn works (empty ones on a tab of their own, and by route on lines mostly worked by other crews), and the trains in the prints that are not in the XML or are timed differently there. Trains without a turn need the drivers' prints.
+
 ## live-learn
 
 ```

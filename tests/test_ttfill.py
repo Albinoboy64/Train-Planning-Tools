@@ -55,7 +55,7 @@ def test_every_task_and_box_named_is_one_the_page_has():
     timing = {f"{p}_{k}" for p, rows in (("s4", tt.S4_BOXES), ("as", tt.ASSOC_BOXES), ("tv", tt.TOVR_BOXES),
                                          ("cs", tt.CS_BOXES), ("cc", tt.CC_BOXES), ("cr", tt.CR_BOXES),
                                          ("rb", tt.RB_BOXES), ("wk", tt.WK_BOXES), ("rs", tt.RS_BOXES),
-                                         ("kr", tt.KR_BOXES))
+                                         ("kr", tt.KR_BOXES), ("ck", tt.CK_BOXES))
               for k, *_r in rows} | {"dl_xml"}
     assert set(F.WANTS["timing"][""]) <= timing
     assert all(m in tt.MODE_TEXT and set(b) <= {"a", "b"} for m, b in F.WANTS["timing"].items() if m)
@@ -75,7 +75,7 @@ def _takes(tool, mode, box):
         return tt.EXTS[mode]["ab".index(box)]
     rows = {"s4": [("xml", "", (".xml",)), ("pdf", "", (".pdf",)), ("vpt", "", (".vpt",))], "as": tt.ASSOC_BOXES,
             "tv": tt.TOVR_BOXES, "cs": tt.CS_BOXES, "cc": tt.CC_BOXES, "cr": tt.CR_BOXES, "rb": tt.RB_BOXES,
-            "wk": tt.WK_BOXES, "rs": tt.RS_BOXES, "kr": tt.KR_BOXES,
+            "wk": tt.WK_BOXES, "rs": tt.RS_BOXES, "kr": tt.KR_BOXES, "ck": tt.CK_BOXES,
             "dl": [("xml", "", (".xml",))]}
     task, _u, key = box.partition("_")
     return next(r[2] for r in rows[task] if r[0] == key)

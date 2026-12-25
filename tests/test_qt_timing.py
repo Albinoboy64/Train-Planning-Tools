@@ -1031,3 +1031,38 @@ def test_the_crew_tasks_choices_are_kept_and_checked():
     assert choices.check_cancels({**choices.defaults(), "kc_days": ""}) == "Choose at least one day."
     assert choices.cleared(kept)["kc_d1"] == ""
     assert choices.settings_of({**choices.defaults(), **kept})["kr_least"] == 12
+
+
+def test_the_crew_print_check_is_the_same_as_the_command_gives(tab, qtbot, monkeypatch, tmp_path):
+    """Check crew prints against the timetable (5.0.53): the page's workbook is crew-check's own, cell for cell; the
+    files go to their boxes, and what is missing is said before anything is read."""
+    import TrainPlanningTools as app
+    import test_robust as tr
+    from test_crew_prints import RELIEF, docx
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    tr.write_plan(str(tmp_path), "new.xml", back_1b01=492, back_1b03=492)
+    plan, prints = str(tmp_path / "new.xml"), docx(tmp_path / "crew.docx", RELIEF)
+    tab.set_mode(choices.CREWCHECK)
+    assert tab.ck_card.isVisibleTo(tab) and not tab.kr_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    tab.run()
+    assert "Choose the Attune XML" in _said(tab) and not tab.running
+    tab._take_found([str(tmp_path / "x.csv")], None)
+    assert _said(tab).startswith(choices.CK_DROP)
+    tab._take_found([prints, plan], None)
+    assert (tab.ck_boxes["xml"].text(), tab.ck_boxes["prints"].text()) == (plan, prints)
+    assert tab.out_name.placeholderText() == "Crew prints against the timetable \u2013 new"
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    app.main(["crew-check", "--xml", plan, "--prints", prints, "--out", direct_out])
+    assert os.listdir(qt_out) == os.listdir(direct_out) == ["Crew prints against the timetable \u2013 new.xlsx"]
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    state = tab.get_state()
+    assert choices.files_in_state(state) == [plan, prints]
+    tab.set_mode("timetables")
+    tab.ck_boxes["xml"].set_text("")
+    tab.set_state(state)
+    assert tab.mode() == choices.CREWCHECK and tab.ck_boxes["xml"].text() == plan
+    assert "one Attune XML" in choices.check_crewcheck({**state, "ck_xml": f"{plan}; {tr.write_plan(str(tmp_path))}"})

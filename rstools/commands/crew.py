@@ -1,4 +1,4 @@
-"""The crew commands: crew-changes, crew-reliefs, crew-cancellations and crew-rules."""
+"""The crew commands: crew-changes, crew-reliefs, crew-cancellations, crew-check and crew-rules."""
 
 import os
 import sys
@@ -97,6 +97,32 @@ def crew_cancellations_cli(argv):
     try:
         res = crewcancels.run(dates, a.out, a.name, weekdays, log=print)
     except crewcancels.CrewCancelsError as exc:
+        _fail(exc)
+    print(res.summary)
+    print(f"Saved {res.path}")
+
+
+def crew_check_cli(argv):
+    ap = _parser(prog="TrainPlanningTools crew-check",
+                 description="Check a timetable's TRENT crew prints against its Attune XML, on the dates both cover, "
+                             "and save a workbook of the trains no driver's turn works, and of the trains in the "
+                             "prints that are not in the XML or are timed differently there")
+    ap.add_argument("--xml", required=True, help="the timetable's LTP Attune XML")
+    ap.add_argument("--prints", nargs="+", required=True, help="its TRENT crew prints (Word); trains without a turn "
+                    "are looked for only when the drivers' prints are among them")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    for paths, exts, what in (([a.xml], (".xml",), "an Attune XML"), (a.prints, (".docx", ".docm"), "a crew print")):
+        for path in paths:
+            if not path.lower().endswith(exts):
+                ap.error(f"{os.path.basename(path)} is not {what} ({' / '.join(exts)})")
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+    from rstools import crewcheck
+    try:
+        res = crewcheck.run(a.xml, a.prints, a.out, a.name, log=print)
+    except crewcheck.CrewCheckError as exc:
         _fail(exc)
     print(res.summary)
     print(f"Saved {res.path}")

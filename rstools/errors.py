@@ -54,6 +54,7 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.crew.prints import PrintError as CrewPrintError
     from rstools.workload import WorkError
     from rstools.crewcancels import CrewCancelsError
+    from rstools.crewcheck import CrewCheckError
     from rstools.crewstands import CrewStandsError
     from rstools.crowding import CrowdingError
     from rstools.robust import RobustError
@@ -77,8 +78,8 @@ def user_errors() -> Tuple[type, ...]:
             UsageError,
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError,
-            CrewChangesError, CrewStandsError, CrewCancelsError, SetError, DatedError, PlaceListError, RsidError,
-            LateRunningError, StretchError, MacroError, WorkError, CompendiumError, CrewPrintError)
+            CrewChangesError, CrewStandsError, CrewCheckError, CrewCancelsError, SetError, DatedError, PlaceListError,
+            RsidError, LateRunningError, StretchError, MacroError, WorkError, CompendiumError, CrewPrintError)
 
 
 def file_and_web_words() -> Tuple[type, ...]:

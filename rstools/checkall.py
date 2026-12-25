@@ -108,11 +108,14 @@ CHECKS: Tuple[Check, ...] = (
     Check("berthing-rules", "Berthing rules", ("xmls",), ("stp_xmls", "tprs")),
     Check("activities", "Missing activities", ("xmls",), ("stp_xmls", "tprs")),
     Check("tprs", "TPR check", ("xmls", "tprs")),
+    Check("crew-prints", "Crew print check", ("xmls", "crew_prints")),
 )
 KEYS = tuple(c.key for c in CHECKS)
 # left out until ticked for a set (5.0.52, the owner's choice): most trains have no RSID until the December 2027
 # timetable, so a list of them would hide the rest
-OFF = ("rsids",)
+# and the crew prints of a timetable are finished only after the timetable itself: until then the crew print check
+# (5.0.53) would list trains whose turns are still to be written
+OFF = ("rsids", "crew-prints")
 
 
 def chosen(s: TimetableSet) -> List[str]:
@@ -297,6 +300,17 @@ def _tprs(s: TimetableSet, _e, folder: str, log: Log) -> Found:
     return Found("; ".join(paths), " ".join(words), look, nothing == len(s.xmls))
 
 
+def _crew_prints(s: TimetableSet, _e, folder: str, log: Log) -> Found:
+    from rstools import crewcheck
+    paths, words, found = [], [], 0
+    for xml in s.xmls:
+        r = crewcheck.run(xml, s.crew_prints, folder, log=log)
+        paths.append(r.path)
+        words.append(r.summary if len(s.xmls) == 1 else f"{os.path.basename(xml)}: {r.summary}")
+        found += r.result.count
+    return Found("; ".join(paths), " ".join(words), f"{plural(found, 'item')} to look at." if found else "")
+
+
 def _crew_read() -> bool:
     """Crew prints read under Settings > Crew rules (the crew changes' turns when the set has none)."""
     from rstools.berthing import splitcrew
@@ -364,6 +378,7 @@ def steps(s: TimetableSet, earlier: Optional[TimetableSet], keys=None) -> List[T
         ("Berthing rules", "an Attune XML", nextday.rules if xml else None),
         ("Missing activities", "an Attune XML", nextday.activities if xml else None),
         ("TPR check", "an Attune XML and the route TPRs", _tprs if xml and s.tprs else None),
+        ("Crew print check", "an Attune XML and its crew prints", _crew_prints if xml and s.crew_prints else None),
     ]
     return [step for c, step in zip(CHECKS, every) if c.key in want]
 

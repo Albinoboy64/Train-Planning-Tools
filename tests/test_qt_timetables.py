@@ -99,13 +99,16 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
     def label(key):
         return rows[key][0].text()
     assert list(page.ticks) == ["date-splits", "merges", "section4", "associations", "change-summary",
-                                "crew-changes", "rsids", "next-day", "berthing-rules", "activities", "tprs"]
-    assert [k for k, t in page.ticks.items() if not t.isChecked()] == ["rsids"]           # (the owner, 5.0.52)
+                                "crew-changes", "rsids", "next-day", "berthing-rules", "activities", "tprs",
+                                "crew-prints"]
+    assert [k for k, t in page.ticks.items() if not t.isChecked()] == ["rsids", "crew-prints"]
+    assert page.ticks["crew-prints"].toolTip() not in ("", page.ticks["rsids"].toolTip())
     assert page.run_bar.run.text() == "Run the 10 ticked checks" and page.ticks["rsids"].toolTip()
     page.ticks["rsids"].setChecked(True)
+    page.ticks["crew-prints"].setChecked(True)
     assert page.run_bar.run.text() == "Check everything for this timetable"
-    assert ttset.find(ttset.load()[0], "May 27").added == ["rsids"]
-    for key in ("rsids", "next-day", "berthing-rules", "activities", "tprs"):        # (5.0.51's: checked below)
+    assert ttset.find(ttset.load()[0], "May 27").added == ["rsids", "crew-prints"]
+    for key in ("rsids", "next-day", "berthing-rules", "activities", "tprs", "crew-prints"):
         page.ticks[key].setChecked(False)
     assert page.run_bar.run.text() == "Run the 6 ticked checks"
     assert (label("xmls"), label("section4"), label("trent"), label("earlier")) == (
@@ -125,7 +128,7 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
     page.ticks["section4"].setChecked(False)
     kept = ttset.find(ttset.load()[0], "May 27")
     assert kept.left_out == ["section4", "associations", "change-summary", "crew-changes", "rsids", "next-day",
-                             "berthing-rules", "activities", "tprs"]
+                             "berthing-rules", "activities", "tprs", "crew-prints"]
     assert page.run_bar.run.text() == "Run the 2 ticked checks"      # (the owner: not 'everything' when it isn't)
     page.ticks["date-splits"].setChecked(False)
     page.ticks["merges"].setChecked(False)
