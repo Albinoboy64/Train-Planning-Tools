@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.41** - CWNs made from the XML in less time
+* **CWNs by period:** laying the XML's date splits onto a CWN takes about 60% less time.
+* **Create a CWN:** it takes about 40% less time, or 25% less when it learns from an earlier CWN. The workbooks themselves have not changed.
+
 **5.0.40** - The STP macro workbook: far less memory, for 32-bit Excel
 * **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed. A workbook made before keeps its old macros.
 * **Find missing activities** and **Check platform workings:** both stopped with a compile error in Excel, in every version so far. They run now.

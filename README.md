@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.45** - CWNs made and compared in less time
+* **CWNs by period** takes about 35% less time, and the **CWN comparison** about 30% less.
+* **Create a CWN** takes about 65% less time, or 40% less when it learns from an earlier CWN.
+* The app now writes the rows of these workbooks itself. The workbooks have not changed.
+
 **5.0.44** - The STP macros brought up to the app's rules, and checked in Excel itself
 * **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed.
 * **Compare two CWNs:** trains after midnight shown *+1*, trains with no day code that are split by days, an original with no LOC column and a key to the day codes on the cover are compared as the app compares them. Two real CWNs that differed from the app's report in 1,372 places now match it. It says first when the two have no tab or no train in common, and refuses a CWN with platform workings.
@@ -143,10 +148,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.42** - The STP macros with files on a shared drive
 * **Compare two CWNs:** the earlier CWN is copied to this PC before it is opened, as the newer one and an XML already were.
 * **Last run**, on the *Trial* sheet, times the copying from and to a shared drive on its own, so a slow drive shows. Make the macro workbook again to have this.
-
-**5.0.41** - CWNs made from the XML in less time
-* **CWNs by period:** laying the XML's date splits onto a CWN takes about 60% less time.
-* **Create a CWN:** it takes about 40% less time, or 25% less when it learns from an earlier CWN. The workbooks themselves have not changed.
 
 ## Command line (optional)
 
