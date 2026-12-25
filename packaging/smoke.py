@@ -130,7 +130,8 @@ FIXTURES: Tuple[str, ...] = (
     ),
     (
         "import test_crew_prints as t; "
-        "t.compendium_docx('smoke/crew.docx', t.BOOK); t.docx('smoke/crew-print.docx', t.SNGX)"
+        "t.compendium_docx('smoke/crew.docx', t.BOOK); t.docx('smoke/crew-print.docx', t.SNGX); "
+        "t.docx('smoke/crew-relief.docx', t.RELIEF)"
     ),
 )
 
@@ -730,10 +731,16 @@ RUNS: Tuple[Run, ...] = (
         'exe did not compare two timetables from the crew side',
     ),
     Run(
+        ['crew-rules', '--prints', 'smoke\\crew-relief.docx', '--xml', 'smoke\\robust\\plan.xml'],
+        ['dist\\TrainPlanningTools\\TrainPlanningTools-data\\crew_rules\\relief_points.csv'],
+        'exe did not work out the relief points from a crew print',
+        after=['dist\\TrainPlanningTools\\TrainPlanningTools-data\\crew_rules\\full_berth.csv'],
+    ),
+    Run(
         ['crew-reliefs', '--xml', 'smoke\\robust\\plan.xml', '--out', 'smoke', '--name', 'crew_reliefs'],
-        [],
-        'exe did not refuse the relief points report with no relief points read',
-        fails=1, says='No relief points have been worked out',
+        ['smoke\\crew_reliefs.xlsx'],
+        'exe did not list the crew reliefs',
+        after=['dist\\TrainPlanningTools\\TrainPlanningTools-data\\crew_rules\\relief_points.csv'],
     ),
     Run(
         ['crew-cancellations', '--dates', '2026-12-14:2026-12-18', '--out', 'smoke', '--name', 'crew_cancels'],

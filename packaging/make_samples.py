@@ -57,7 +57,7 @@ def sample_runs() -> List[Dict[str, Any]]:
             continue
         if not all(o.startswith(SMOKE + "\\") for o in r.outs):          # (saves into the data folder)
             continue
-        if any(a.startswith(("dist\\", "dist/")) for a in r.args):
+        if any(a.startswith(("dist\\", "dist/")) for a in [*r.args, *r.after]):      # (needs the data folder's lists)
             continue
         runs.append(_sample(r, len(runs) + 1))
     # the berthing chart with every option on (not in the smoke list): Excel's open time is taken from it (the

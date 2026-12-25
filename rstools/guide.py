@@ -1823,7 +1823,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Choosing a task and its files', [
             ('Choose the Task at the top. The list is grouped: Timetable checks (associations and RSIDs included), '
              'Train prints and lists, Section 4 and Timetable Planning Rules (TPRs), How the plan ran (delays, '
-             'crowding and robustness), Crew (reliefs and cancellations) and Timetable changes (the changes sheet, the change summary, the '
+             'crowding and robustness), Crew (reliefs and cancellations) and Timetable changes (the changes sheet, '
+             'the change summary, the '
              'change check and the work of each change). Under Input choose its files (or drag and drop them on '
              'that card, or anywhere on the tool: the comparison type and the boxes are picked from the files), '
              'then press its run button (or F5).'),

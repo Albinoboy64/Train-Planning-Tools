@@ -79,6 +79,13 @@ SNGX = SNGX_HEAD + [
     row(17, "Bigcity", "07.10"),
     row(13, "Days", "SO"), row(7, "Routes", "BBR010"),
 ]
+# a turn that brings 1A01 of tests/test_robust.py's plan into Victoria and takes 1B01 out: two relief points
+RELIEF = SNGX_HEAD + [
+    row(9, "LTP  BTN    12"), row(10, "DVR"), row(13, "On", "06.40"),
+    row(13, "Off", "09.20", "377", "", "Brighton", "", "07.00", "1A01"), row(17, "Victoria", "08.00"),
+    row(15, "377", "", "Victoria", "", "08.05", "1B01"), row(17, "Brighton", "09.05"),
+    row(13, "Days", "SX"), row(13, "From", "14/12/2026"), row(13, "To", "13/05/2027"), row(7, "Routes", "BBR010"),
+]
 TLGN_HEAD = ["-" * 60, row(12, "Turn No", "Activity", "Working", "Arr", "Dep", "Train", "Route", "Units", "Refs",
                            "PIDS", "Traction"), "-" * 60]
 TLGN = TLGN_HEAD + [
