@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.50** - Splitting a CWN by date is part of combining the CWNs of timetable periods
+* **Stock Tools:** *Split a CWN by date* is now the *Own tabs* layout of *Combine the CWNs of timetable periods*. Choose the CWN, the Attune XML and the STP XML if there is one. Short weeks, a file for each part, the calendar, marking only the changed words, the highlight colour and your names for the date splits are all there, and the workbook is the same as before.
+* **Carried over:** saved settings and the files last used for *Split a CWN by date* open there with the same choices. The *Merged* and *Separate* layouts give the same workbooks as before.
+* **Command line:** `cwn-periods CWN.xlsx --xml PLAN.xml --layout own` splits a CWN by date. `cwn-split` still works for now and says which command to use.
+
 **5.0.49** - One delay check, with or without an XML, and a shorter Side by side
 * **Timing Tools:** *Check running against the plan* is now part of *Check delays for chosen services*. Set *Trains from* to *Two stations* for every train between two stations, any operator's, with no XML: all it gave, with On Time, Time to 3, Time to 15, PPM and CaSL as well. Saved settings and the task last used open there with the same choices, and HSP's answers are now kept, so the same check again is quick.
 * **Delay check, two new options (off until ticked):** *Dwells* is the time stood at each stop, booked and actual, and *Every run* lists each run's stops with their times. A check without them saves the same report as before.

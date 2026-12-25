@@ -129,6 +129,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.54** - A CWN checked against the XML, a closer CWN from the XML, and unit diagram changes counted
+* **Stock Tools, Checks:** the new task *Check a CWN against the Attune XML* lists where the two differ, by train and by location: trains, times, platforms, units, diagrams, inward and next workings, and CET, wash and fuel. What the XML does not hold (the AM column, the letters TRENT adds to diagram numbers, typed notes) is left out, and the report says so. It is in Side by side too.
+* **Create a CWN from the XML**, and combining CWNs with an XML, now give a berth's position where units leave coupled (*(2)*), the start of a joined portion in FROM (*[Victoria]*), a unit's own inward working where it came another way, CET, wash and fuel under the train, and the notes typed on its diagram.
+* **Comparing two CWNs, a new option (off until ticked):** *Count unit diagram changes* highlights and lists a unit's changed diagram number, as combining periods already can. Side by side follows it.
+* **Command line:** the new command `cwn-check`, and `--count-diagrams` when comparing two CWNs.
+
 **5.0.53** - Crew prints checked against the timetable, platforms used, and prep times
 * **Timing Tools, Crew:** the new task *Check crew prints against the timetable* lists the trains no driver's turn works, the trains in the TRENT crew prints that are not in the Attune XML, and those timed differently there. Empty trains, and lines mostly worked by other crews, have tabs of their own. *Check everything* can run it too, once you tick it.
 * **Delay check, a new option (off until ticked):** *Platforms used against those booked* shows how often each booked platform was used, and the trains regularly at another platform, from Live records.
@@ -152,11 +158,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Check everything** has five more checks: the RSID check, next-day workings, the berthing rules, missing activities and the TPR check. Each runs when the set has its files, and the checklist says why when it cannot. Clear the ones you do not want; the choice is kept with the set. The six checks there before give the same reports.
 * **Timing Tools, Crew:** *List crew reliefs and their walks* and *List crew cancellations* are now in the window, with the same workbooks as the `crew-reliefs` and `crew-cancellations` commands.
 * **Command line:** `timetable-set save` takes `--tpr`, `--platform-workings`, `--berthing-chart` and `--changes-report`.
-
-**5.0.50** - Splitting a CWN by date is part of combining the CWNs of timetable periods
-* **Stock Tools:** *Split a CWN by date* is now the *Own tabs* layout of *Combine the CWNs of timetable periods*. Choose the CWN, the Attune XML and the STP XML if there is one. Short weeks, a file for each part, the calendar, marking only the changed words, the highlight colour and your names for the date splits are all there, and the workbook is the same as before.
-* **Carried over:** saved settings and the files last used for *Split a CWN by date* open there with the same choices. The *Merged* and *Separate* layouts give the same workbooks as before.
-* **Command line:** `cwn-periods CWN.xlsx --xml PLAN.xml --layout own` splits a CWN by date. `cwn-split` still works for now and says which command to use.
 
 ## Command line (optional)
 
