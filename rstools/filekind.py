@@ -6,6 +6,9 @@ CWNs, charts) are left to the page shown, which places them in its own boxes as 
 - a crew diagram compendium (Word, a compendium's headings; or a PDF whose first page names a compendium):
   Settings > Crew rules, Read compendiums...
 - a Section 4 PDF (Engineering Access Statement): Timing Tools, on a page that does not take one.
+
+A route's Timetable Planning Rules PDF is known as well, for the Timetables page's box; dropped anywhere else it stays
+with the page shown.
 """
 from __future__ import annotations
 
@@ -16,11 +19,12 @@ from typing import Dict, List, Sequence
 CREW_PRINT = "crew_print"
 COMPENDIUM = "compendium"
 SECTION4 = "section4"
+TPR = "tpr"
 SECTION4_PAGES = ("timing", "live")         # the pages with a box for a Section 4 PDF
 
 
 def kind(path: str) -> str:
-    """CREW_PRINT, COMPENDIUM or SECTION4 for a file with one home, else '' (the page shown places it)."""
+    """CREW_PRINT, COMPENDIUM, SECTION4 or TPR for a file that says what it is, else '' (the page shown places it)."""
     ext = os.path.splitext(path)[1].lower()
     if ext == ".docx":
         return _word_kind(path)
@@ -28,7 +32,8 @@ def kind(path: str) -> str:
         from rstools.timetable.sniff import is_section4
         if is_section4(path):
             return SECTION4
-        return COMPENDIUM if "compendium" in _first_page(path).lower() else ""
+        text = " ".join(_first_page(path).lower().split())
+        return COMPENDIUM if "compendium" in text else TPR if "timetable planning rules" in text else ""
     return ""
 
 

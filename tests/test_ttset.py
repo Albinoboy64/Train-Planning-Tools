@@ -147,8 +147,9 @@ def test_the_command_makes_shows_checks_and_removes_a_set(tmp_path, monkeypatch)
     assert kept.checked.endswith(": 1 check done, 1 not run for want of files.")
     assert kept.checklist.endswith("Checklist.xlsx") and not T.record_check("Nobody", "x", "y")
     code, said = run("save", "May 27", "--checks", "merges", "date-splits")
-    assert code is None and T.find(T.load()[0], "May 27").left_out == ["section4", "associations", "change-summary",
-                                                                       "crew-changes"]
+    assert code is None and T.find(T.load()[0], "May 27").left_out == [
+        "section4", "associations", "change-summary", "crew-changes", "rsids", "next-day", "berthing-rules",
+        "activities", "tprs"]
     assert "Checks: Date splits, Merge check" in run("show", "May 27")[1]
     assert run("save", "May 27", "--checks", "nothing")[0] == 2
     seen = []
@@ -190,3 +191,47 @@ def test_audit5_a_set_is_said_to_be_made_only_once_it_is_saved(tmp_path, monkeyp
     with pytest.raises(OSError):
         timetable_set_cli(["save", "May 27"])
     assert "Made" not in capsys.readouterr().out
+
+
+# a set as 5.0.50 saved it (its own kinds of file only)
+SET_5_0_50 = {"name": "May 27", "xmls": ["a.xml"], "stp_xmls": ["s.xml"], "vpts": ["a.vpt"], "trent": ["sx.docx"],
+              "crew_prints": ["c.docx"], "compendiums": ["b.docx"], "cwns": ["sx.xlsx"], "loadings": ["l.xlsx"],
+              "section4": ["s4.pdf"], "trackers": ["t.xlsx"], "earlier": "Dec 26", "checked": "24/12/2026 09:00: 6 "
+              "checks done.", "checklist": "Checklist.xlsx", "left_out": ["merges"]}
+
+
+def test_a_set_saved_by_5_0_50_loads_unchanged_and_the_new_kinds_are_kept(tmp_path):
+    """5.0.51 added the route TPRs, platform workings, berthing chart and changes report. 5.0.50 reads only the kinds
+    it knows from a newer file, as this version does, so an unknown kind never stops a set from loading."""
+    import dataclasses
+    import json
+    store = tmp_path / "sets.json"
+    store.write_text(json.dumps({"version": 1, "sets": [SET_5_0_50], "parts": {}}), encoding="utf-8")
+    (tset,), _parts = T.load(str(store))
+    new = {"tprs", "workings", "charts", "changes"}
+    assert {k: v for k, v in dataclasses.asdict(tset).items() if k not in new} == SET_5_0_50
+    assert all(tset.files(k) == [] for k in new)
+    tset.tprs, tset.workings, tset.charts, tset.changes = ["t.pdf"], ["w.xlsx"], ["b.xlsx"], ["c.pdf"]
+    T.save([tset], {}, str(store))
+    assert T.load(str(store))[0] == [tset]
+    kept = json.loads(store.read_text(encoding="utf-8"))
+    assert kept["version"] == 1 and {k: v for k, v in kept["sets"][0].items() if k not in new} == SET_5_0_50
+    kept["sets"][0]["posters"] = ["later.pdf"]                                   # (a kind of some later version)
+    store.write_text(json.dumps(kept), encoding="utf-8")
+    assert T.load(str(store))[0] == [tset]
+
+
+def test_a_dropped_tpr_pdf_goes_to_its_box_and_a_workbook_is_left(tmp_path, monkeypatch):
+    from rstools import filekind
+    monkeypatch.setattr(filekind, "_first_page", lambda p: "2027 Timetable  Planning\nRules, Sussex"
+                        if os.path.basename(p) == "tpr.pdf"
+                        else "Working Timetable")
+    paths = []
+    for name in ("tpr.pdf", "other.pdf", "workings.xlsx"):
+        (tmp_path / name).write_bytes(b"x")
+        paths.append(str(tmp_path / name))
+    placed, left = T.place(paths)
+    assert placed == {"tprs": paths[:1]} and left == paths[1:]
+    assert T.placed_words(placed, left) == (
+        "Added 1 file to Route TPRs. 2 files were left out: drop a workbook on the box it belongs in (CWNs, Loadings, "
+        "Associations tracker, Platform workings or Berthing chart), and a changes report on its own.")

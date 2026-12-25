@@ -305,7 +305,9 @@ def timetable_work_cli(argv):
 
 TT_SET_OPTIONS = (("xmls", "--xml"), ("stp_xmls", "--stp-xml"), ("vpts", "--vpt"), ("trent", "--trent"),
                   ("crew_prints", "--crew-prints"), ("compendiums", "--compendiums"), ("cwns", "--cwn"),
-                  ("loadings", "--loadings"), ("section4", "--section4"), ("trackers", "--tracker"))
+                  ("loadings", "--loadings"), ("section4", "--section4"), ("tprs", "--tpr"),
+                  ("trackers", "--tracker"), ("workings", "--platform-workings"),
+                  ("charts", "--berthing-chart"), ("changes", "--changes-report"))
 
 
 def timetable_set_cli(argv):

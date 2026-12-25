@@ -470,7 +470,7 @@ Stock Tools > Create the STP macro workbook; needs Excel.
 ## timetable-set
 
 ```
-TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--trent ...] [--crew-prints ...] [--cwn ...] [--section4 ...] [--stp-xml ...] [--compendiums ...] [--loadings ...] [--tracker ...] [--earlier SET] [--rename NEW] [--checks CHECK ...] ...
+TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--trent ...] [--crew-prints ...] [--cwn ...] [--section4 ...] [--stp-xml ...] [--compendiums ...] [--loadings ...] [--tracker ...] [--tpr ...] [--platform-workings ...] [--berthing-chart ...] [--changes-report ...] [--earlier SET] [--rename NEW] [--checks CHECK ...] ...
 ```
 
 A period's files chosen once, its date split parts worked out once; `--checks`: the checks Check everything runs for it; `--help` lists every kind.
@@ -479,7 +479,7 @@ A period's files chosen once, its date split parts worked out once; `--checks`: 
 TrainPlanningTools-cli timetable-set list | show NAME | remove NAME | check NAME [--checks CHECK ...] [--out FOLDER]
 ```
 
-Check: every chosen check the set's files allow, into a new folder with one checklist; CHECK is date-splits, merges, section4, associations, change-summary or crew-changes.
+Check: every chosen check the set's files allow, into a new folder with one checklist; CHECK is date-splits, merges, section4, associations, change-summary, crew-changes, rsids, next-day, berthing-rules, activities or tprs.
 
 ## exchange
 

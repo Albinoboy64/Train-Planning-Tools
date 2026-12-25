@@ -11,16 +11,21 @@ from rstools import checkall as C
 from rstools.ttset import SetError, TimetableSet
 
 
+NEW = ("rsids", "next-day", "berthing-rules", "activities", "tprs")          # (added in 5.0.51)
+
+
 def test_each_check_runs_only_when_the_set_has_its_files(monkeypatch):
     monkeypatch.setattr(C, "_crew_read", lambda: False)
     bare = TimetableSet("May 27")
-    assert [r is None for _n, _w, r in C.steps(bare, None)] == [True] * 6
+    assert [r is None for _n, _w, r in C.steps(bare, None)] == [True] * len(C.CHECKS)
     full = TimetableSet("May 27", xmls=["a.xml"], vpts=["a.vpt"], section4=["s4.pdf"], trackers=["t.xlsx"],
                         crew_prints=["c.docx"])
     earlier = TimetableSet("Dec 26", xmls=["d.xml"], crew_prints=["d.docx"])
     assert [n for n, _w, r in C.steps(full, earlier) if r is not None] == [
-        "Date splits", "Merge check", "Section 4 check", "Associations", "Change summary", "Crew changes"]
-    assert [n for n, _w, r in C.steps(full, None) if r is None] == ["Change summary", "Crew changes"]
+        "Date splits", "Merge check", "Section 4 check", "Associations", "Change summary", "Crew changes",
+        "RSID check", "Next-day workings", "Berthing rules", "Missing activities"]
+    assert [n for n, _w, r in C.steps(full, None) if r is None] == ["Change summary", "Crew changes", "TPR check"]
+    full.tprs = ["sx.pdf"]
     earlier.crew_prints = []                          # (the new timetable's prints are not the ones wanted)
     assert [n for n, _w, r in C.steps(full, earlier) if r is None] == ["Crew changes"]
     two = TimetableSet("May 27", xmls=["a.xml", "b.xml"], vpts=["a.vpt"], trackers=["t.xlsx"])
@@ -80,7 +85,7 @@ def test_stop_ends_the_run_before_the_next_check(tmp_path, monkeypatch):
 def test_only_the_chosen_checks_run_and_need_their_files(monkeypatch):
     monkeypatch.setattr(C, "_crew_read", lambda: False)
     full = TimetableSet("May 27", xmls=["a.xml"], vpts=["a.vpt"], section4=["s4.pdf"], trackers=["t.xlsx"],
-                        left_out=["date-splits", "associations"])
+                        left_out=["date-splits", "associations", *NEW])
     assert C.chosen(full) == ["merges", "section4", "change-summary", "crew-changes"]
     assert [n for n, _w, _r in C.steps(full, None)] == ["Merge check", "Section 4 check", "Change summary",
                                                         "Crew changes"]
@@ -152,3 +157,68 @@ def test_audit5_the_earlier_timetables_loadings_and_crew_prints_and_both_stp_xml
         runner(now, before, "out", lambda m: None)
     files = (["d.xml", "ds.xml"], ["m.xml", "ms.xml"])
     assert given == {"summary": (*files, ["d.csv"], None), "crew": (*files, None, ["d.docx"])}
+
+
+def test_the_next_day_list_is_made_once_for_its_three_checks(tmp_path, monkeypatch):
+    """Next-day workings, the berthing rules and the missing activities are sheets of one workbook: one list for
+    whichever are ticked, with every date split part and the set's TPRs, and a checklist line for each."""
+    from rstools.berthing import engine
+    made = []
+
+    def listed(xmls, folder, **kw):
+        made.append((list(xmls), kw["split_dates"], list(kw["rule_files"])))
+        return engine.Result("list.xlsx", "", "5 next-day workings listed.", ["3 broken.", "2 absent."], [], [], False,
+                             "2 absent.", "3 broken.")
+    monkeypatch.setattr(engine, "next_day_list", listed)
+    tset = TimetableSet("May 27", xmls=["a.xml"], stp_xmls=["s.xml"], tprs=["sx.pdf"])
+    logged = []
+    got = C.run(tset, None, str(tmp_path), log=logged.append, keys=["next-day", "berthing-rules", "activities"])
+    assert made == [(["a.xml", "s.xml"], True, ["sx.pdf"])]
+    assert [(o.check, o.state, o.found, o.path, o.look) for o in got.outcomes] == [
+        ("Next-day workings", C.DONE, "5 next-day workings listed.", "list.xlsx", ""),
+        ("Berthing rules", C.DONE, "3 broken.", "list.xlsx", "3 broken."),
+        ("Missing activities", C.DONE, "2 absent.", "list.xlsx", "2 absent.")]
+    assert logged.count("Warning: 3 broken.") == 1
+    monkeypatch.setattr(engine, "next_day_list", lambda *a, **k: engine.Result(
+        "list.xlsx", "", "0 next-day workings listed.", [], [], ["No next-day working was found."]))
+    got = C.run(tset, None, str(tmp_path), keys=["next-day", "berthing-rules", "activities"])
+    assert [(o.state, o.found) for o in got.outcomes] == [
+        (C.NOTHING, "No next-day working was found."), (C.NOTHING, "No next-day working was found."),
+        (C.DONE, "No missing activities.")]
+
+    def broken(*a, **k):
+        made.append(1)
+        raise engine.BerthingError("The XML could not be read.")
+    made.clear()
+    monkeypatch.setattr(engine, "next_day_list", broken)
+    got = C.run(tset, None, str(tmp_path), keys=["next-day", "berthing-rules"])
+    assert [(o.state, o.found) for o in got.outcomes] == [(C.FAILED, "The XML could not be read.")] * 2
+    assert made == [1]                                  # (not tried again for the second check)
+
+
+def test_the_rsid_and_tpr_checks_say_what_they_found_or_that_nothing_was_checked(tmp_path, monkeypatch):
+    from rstools import rsid
+    from rstools.timetable import engine
+    given = []
+
+    def rsids(path, earlier="", folder="", log=None):
+        given.append((path, earlier))
+        nothing = ["Warning: Nothing was checked: there is no GTR passenger train in the file."] * (path == "n.vpt")
+        return rsid.Done("r.xlsx", "5 of 5 passenger trains have an RSID.", nothing, [] if nothing else [object()])
+    monkeypatch.setattr(rsid, "run", rsids)
+    results = [engine.RunResult("t.xlsx", differences=2, summary="2 headways closer than the rules."),
+               engine.RunResult("t.xlsx", look=["Nothing was checked: the XML has no trains."])]
+    monkeypatch.setattr(engine, "run", lambda *a, **k: results.pop(0))
+    tset = TimetableSet("May 27", xmls=["a.xml"], vpts=["a.vpt"], tprs=["sx.pdf"])
+    before = TimetableSet("Dec 26", vpts=["d.vpt"])
+    keys = ["rsids", "tprs"]
+    got = C.run(tset, before, str(tmp_path), keys=keys)
+    assert [(o.check, o.state, o.found, o.look) for o in got.outcomes] == [
+        ("RSID check", C.DONE, "5 of 5 passenger trains have an RSID.", "1 issue to look at."),
+        ("TPR check", C.DONE, "2 headways closer than the rules.", "2 issues to look at.")]
+    tset.vpts = ["n.vpt"]
+    got = C.run(tset, None, str(tmp_path), keys=keys)
+    assert [(o.state, o.found) for o in got.outcomes] == [
+        (C.NOTHING, "Nothing was checked: there is no GTR passenger train in the file."),
+        (C.NOTHING, "Nothing was checked: the XML has no trains.")]
+    assert given == [("a.vpt", "d.vpt"), ("n.vpt", "")]

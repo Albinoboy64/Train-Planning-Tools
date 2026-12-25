@@ -38,6 +38,8 @@ class Result:
     notes: List[str] = field(default_factory=list)      # those of the warnings that only inform: shown as notes
     look: List[str] = field(default_factory=list)       # what to look at first, said by the run and not in its output
     check: bool = False                                 # the summary itself is of things to check (clashes found)
+    activities: str = ""                                # a next-day list's activities missing, in words ('' for none)
+    rules: str = ""                                     # ... and its berthing rules broken
 
 
 LISTED = "each listed below"                          # (below, on the chart's own Notes sheet)
@@ -406,17 +408,17 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     if absent:
         warnings.append("The XML has no diagrams for " + ", ".join(absent) + ", so no next-day working can be "
                         "worked out into or across those days. Use an export covering the whole week.")
-    said = activities.summary(missing)
-    if said:
-        warnings.append(said)
+    absent_acts, broke = activities.summary(missing), ""
+    if absent_acts:
+        warnings.append(absent_acts)
     info = [short_weeks_note(hidden, shown)] if hidden else []
     warnings += info + split_flags(xmls, shown)
     if checker is not None and broken is not None:
         from . import rules
         warnings += checker.warnings
-        said = rules.summary(broken)
-        if said:
-            warnings.append(said)
+        broke = rules.summary(broken)
+        if broke:
+            warnings.append(broke)
     wrong = sum(1 for _l, got in order for d in got.departures if d.status in (unitorder.REVERSED, unitorder.OTHER))
     if wrong:
         warnings.append(f"{plural(wrong, 'train')} {naming.agree(wrong, 'leaves', 'leave')} a berth with "
@@ -424,7 +426,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
                         "order sheet.")
     return Result(path, "", next_day_summary(total, differ, check), warnings, info,
                   [] if total else ["No next-day working was found: no unit in the XML ends a diagram where another "
-                                    "starts."], bool(check))
+                                    "starts."], bool(check), absent_acts, broke)
 
 
 def berths_note(agree: int, differ: int) -> str:

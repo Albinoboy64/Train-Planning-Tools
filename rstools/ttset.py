@@ -1,5 +1,6 @@
 """Timetable sets (stage 11 of the plan to 5.0): a period's files chosen once (Attune XMLs, VPT, TRENT prints, crew
-prints, compendiums, CWNs, loadings, Section 4, the associations tracker) and its date split parts worked out once,
+prints, compendiums, CWNs, loadings, Section 4, the route TPRs, the associations tracker, platform workings, the
+berthing chart, the changes report) and its date split parts worked out once,
 so every tool shows the same parts. A set remembers where its files are; nothing is copied. The sets are kept in the
 data folder's timetable_sets.json, with each set's parts and the file details they were worked out from (path,
 time and size): the parts are worked out again only when an XML changes. Names and colours of the parts are the
@@ -26,7 +27,11 @@ FILES: Tuple[Tuple[str, str], ...] = (
     ("cwns", "CWNs"),
     ("loadings", "Loadings"),
     ("section4", "Section 4"),
+    ("tprs", "Route TPRs"),
     ("trackers", "Associations tracker"),
+    ("workings", "Platform workings"),
+    ("charts", "Berthing chart"),
+    ("changes", "Changes report"),
 )
 
 
@@ -34,7 +39,8 @@ FILES: Tuple[Tuple[str, str], ...] = (
 KINDS: Dict[str, Tuple[str, ...]] = {
     "xmls": ("xml",), "stp_xmls": ("xml",), "vpts": ("vpt",), "trent": ("trent",), "crew_prints": ("crew_print",),
     "compendiums": ("compendium",), "cwns": ("cwn",), "loadings": ("loadings", "train_list"),
-    "section4": ("section4",), "trackers": ("workbook",)}
+    "section4": ("section4",), "tprs": ("tpr",), "trackers": ("workbook",), "workings": ("workbook",),
+    "charts": ("workbook",), "changes": ("pdf",)}
 
 
 def fitting(key: str, paths: Sequence[str]) -> Tuple[List[str], str]:
@@ -75,7 +81,11 @@ class TimetableSet:
     cwns: List[str] = field(default_factory=list)
     loadings: List[str] = field(default_factory=list)
     section4: List[str] = field(default_factory=list)
+    tprs: List[str] = field(default_factory=list)            # (these four since 5.0.51: see `load`)
     trackers: List[str] = field(default_factory=list)
+    workings: List[str] = field(default_factory=list)
+    charts: List[str] = field(default_factory=list)
+    changes: List[str] = field(default_factory=list)
     earlier: str = ""                       # the set it is compared with (a name), '' for none
     checked: str = ""                       # the last Check everything: 'dd/mm/yyyy HH:MM: what it found'
     checklist: str = ""                     # ... and its checklist's path
@@ -106,10 +116,11 @@ class Parts:
 
 def place(paths: Sequence[str]) -> Tuple[Dict[str, List[str]], List[str]]:
     """Files dropped anywhere on the Timetables page: (each box's files by its key, the files with no box of their
-    own). An XML, VPT, Section 4 PDF, compendium, crew print or TRENT print says what it is; a workbook can be a
-    CWN, loadings or a tracker, so it is left for the planner to drop on its box."""
+    own). An XML, VPT, Section 4 PDF, TPR PDF, compendium, crew print or TRENT print says what it is; a workbook can
+    be a CWN, loadings, a tracker, platform workings or a chart, so it is left for the planner to drop on its box."""
     from rstools import filekind
-    homes = {filekind.SECTION4: "section4", filekind.COMPENDIUM: "compendiums", filekind.CREW_PRINT: "crew_prints"}
+    homes = {filekind.SECTION4: "section4", filekind.COMPENDIUM: "compendiums", filekind.CREW_PRINT: "crew_prints",
+             filekind.TPR: "tprs"}
     by_ext = {".xml": "xmls", ".vpt": "vpts"}
     out: Dict[str, List[str]] = {}
     left: List[str] = []
@@ -137,7 +148,8 @@ def placed_words(placed: Dict[str, List[str]], left: Sequence[str], there: int =
         said.append(f"{plural(there, 'file')} {'was' if there == 1 else 'were'} already there.")
     if left:
         said.append(f"{plural(len(left), 'file')} {'was' if len(left) == 1 else 'were'} left out: drop a workbook on "
-                    "the box it belongs in (CWNs, Loadings or Associations tracker).")
+                    "the box it belongs in (CWNs, Loadings, Associations tracker, Platform workings or Berthing "
+                    "chart), and a changes report on its own.")
     return " ".join(said)
 
 
@@ -177,7 +189,9 @@ def _set_of(raw: dict) -> Optional[TimetableSet]:
 
 
 def load(path: str = "") -> Tuple[List[TimetableSet], Dict[str, Parts]]:
-    """(the sets, oldest first; their parts by set name). Nothing when the file is missing or cannot be read."""
+    """(the sets, oldest first; their parts by set name). Nothing when the file is missing or cannot be read. A kind
+    of file the version that wrote it did not have is empty, and one this version does not know is passed over (so
+    5.0.50 opens a file with 5.0.51's kinds, and leaves them out when it next saves the sets)."""
     from rstools.fsutil import read_json
     path = path or store_path()
     if not os.path.isfile(path):

@@ -1,13 +1,14 @@
 """Check everything for a timetable set (stage 11 of the plan to 5.0): one run of every check its files allow, each
-saving its own report as it would on its own, and one checklist workbook with a line for each check: done, nothing
-checked, failed or not run (with what it needs), what it found and the file it saved. A check that fails is noted and
-the others go on; a run that is stopped still writes the checklist of what was done."""
+saving its own report as it would on its own (the next-day workings, berthing rules and missing activities share the
+next-day list's workbook, which has a sheet of each), and one checklist workbook with a line for each check: done,
+nothing checked, failed or not run (with what it needs), what it found and the file it saved. A check that fails is
+noted and the others go on; a run that is stopped still writes the checklist of what was done."""
 from __future__ import annotations
 
 import datetime as _dt
 import os
 from dataclasses import dataclass
-from typing import Callable, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from rstools.naming import plural
 from rstools.ttset import TimetableSet
@@ -102,6 +103,11 @@ CHECKS: Tuple[Check, ...] = (
     Check("associations", "Associations", ("xmls", "vpts", "trackers")),
     Check("change-summary", "Change summary", ("xmls",), ("stp_xmls", "section4"), earlier=True),
     Check("crew-changes", "Crew changes", ("xmls",), ("stp_xmls",), earlier=True),
+    Check("rsids", "RSID check", ("vpts",)),
+    Check("next-day", "Next-day workings", ("xmls",), ("stp_xmls", "tprs")),
+    Check("berthing-rules", "Berthing rules", ("xmls",), ("stp_xmls", "tprs")),
+    Check("activities", "Missing activities", ("xmls",), ("stp_xmls", "tprs")),
+    Check("tprs", "TPR check", ("xmls", "tprs")),
 )
 KEYS = tuple(c.key for c in CHECKS)
 
@@ -207,6 +213,80 @@ def _crew_changes(s: TimetableSet, e: Optional[TimetableSet], folder: str, log: 
     return Found(r.path, r.summary, _warned(r.warnings))
 
 
+def _rsids(s: TimetableSet, e: Optional[TimetableSet], folder: str, log: Log) -> Found:
+    from rstools import rsid
+    before = e.vpts[0] if e is not None and len(e.vpts) == 1 and len(s.vpts) == 1 else ""
+    paths, words, issues, nothing = [], [], 0, 0
+    for vpt in s.vpts:
+        r = rsid.run(vpt, before, folder, log=log)
+        none = next((w for w in r.warnings if w.startswith(rsid.NOTHING)), "").removeprefix("Warning: ")
+        paths.append(r.path)
+        words.append((none or r.summary) if len(s.vpts) == 1 else f"{os.path.basename(vpt)}: {none or r.summary}")
+        issues += len(r.issues)
+        nothing += bool(none)
+    look = f"{plural(issues, 'issue')} to look at." if issues else words[0] if nothing else ""
+    return Found("; ".join(paths), " ".join(words), look, nothing == len(s.vpts))
+
+
+class _NextDay:
+    """The next-day list and the two checks its workbook holds as sheets of their own (the berthing rules and the
+    activities missing): one list made for whichever of the three are ticked, a checklist line for each."""
+
+    def __init__(self) -> None:
+        self.made: Dict[str, Any] = {}              # the folder -> the list made there
+        self.failed: Dict[str, Exception] = {}      # ... or why it could not be (said for each of the three)
+
+    def _list(self, s: TimetableSet, folder: str, log: Log) -> Any:
+        from rstools.berthing import engine
+        from rstools.datesplit import load_names
+        if folder in self.failed:
+            raise self.failed[folder]
+        if folder not in self.made:
+            try:
+                r = engine.next_day_list(s.xmls + s.stp_xmls, folder, split_dates=True, split_names=load_names(),
+                                         log=log, rule_files=s.tprs)
+            except Exception as exc:
+                self.failed[folder] = exc
+                raise
+            for line in engine.log_lines(r):
+                log(line)
+            self.made[folder] = r
+        return self.made[folder]
+
+    def workings(self, s: TimetableSet, _e, folder: str, log: Log) -> Found:
+        from rstools.berthing.engine import to_look_at
+        r = self._list(s, folder, log)
+        if r.look:
+            return Found(r.chart, r.look[0], r.look[0], True)
+        others = [w for w in to_look_at(r) if w not in (r.activities, r.rules)]
+        return Found(r.chart, r.summary, "warnings to look at: see its report." if r.check or others else "")
+
+    def rules(self, s: TimetableSet, _e, folder: str, log: Log) -> Found:
+        r = self._list(s, folder, log)
+        if r.look:                          # (no unit ends a diagram at a berth: none to check)
+            return Found(r.chart, r.look[0], r.look[0], True)
+        return Found(r.chart, r.rules or "No unit breaks a berthing rule.", r.rules)
+
+    def activities(self, s: TimetableSet, _e, folder: str, log: Log) -> Found:
+        r = self._list(s, folder, log)
+        return Found(r.chart, r.activities or "No missing activities.", r.activities)
+
+
+def _tprs(s: TimetableSet, _e, folder: str, log: Log) -> Found:
+    from rstools.timetable.engine import run
+    paths, words, looks, found, nothing = [], [], [], 0, 0
+    for xml in s.xmls:
+        r = run("tprcheck", [xml], s.tprs, folder, log=log)
+        paths.append(r.path)
+        none = "" if r.summary else r.look[0]
+        words.append((none or r.summary) if len(s.xmls) == 1 else f"{os.path.basename(xml)}: {none or r.summary}")
+        looks += r.look
+        found += r.differences
+        nothing += bool(none)
+    look = f"{plural(found, 'issue')} to look at." if found else looks[0] if looks else ""
+    return Found("; ".join(paths), " ".join(words), look, nothing == len(s.xmls))
+
+
 def _crew_read() -> bool:
     """Crew prints read under Settings > Crew rules (the crew changes' turns when the set has none)."""
     from rstools.berthing import splitcrew
@@ -256,6 +336,7 @@ def steps(s: TimetableSet, earlier: Optional[TimetableSet], keys=None) -> List[T
     before = earlier is not None and bool(earlier.xmls)
     one = len(s.xmls) == 1 and len(s.vpts) == 1
     want = set(chosen(s) if keys is None else keys)
+    nextday = _NextDay()
     every = [
         ("Date splits", "an Attune XML", _date_splits if xml else None),
         ("Merge check", "an Attune XML", _merges if xml else None),
@@ -268,6 +349,11 @@ def steps(s: TimetableSet, earlier: Optional[TimetableSet], keys=None) -> List[T
                          "under Settings > Crew rules)",
          _crew_changes if xml and before and earlier is not None
          and (earlier.crew_prints or ("crew-changes" in want and _crew_read())) else None),
+        ("RSID check", "a VPT", _rsids if s.vpts else None),
+        ("Next-day workings", "an Attune XML", nextday.workings if xml else None),
+        ("Berthing rules", "an Attune XML", nextday.rules if xml else None),
+        ("Missing activities", "an Attune XML", nextday.activities if xml else None),
+        ("TPR check", "an Attune XML and the route TPRs", _tprs if xml and s.tprs else None),
     ]
     return [step for c, step in zip(CHECKS, every) if c.key in want]
 

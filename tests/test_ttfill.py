@@ -42,18 +42,85 @@ def test_every_task_and_box_named_is_one_the_page_has():
         for box in boxes:
             if box.startswith("berth:"):
                 label, kind = stock_specs.BERTH_MODES[mode][1][int(box[6:])]
-                want = {"xmls": "xml", "stp_xmls": "xml", "cwns": "xlsx", "vpts": "vpt"}[boxes[box][1]]
-                assert kind == want and ("STP" in label) == (boxes[box][1] == "stp_xmls"), (mode, box, label)
+                want = {"xmls": "xml", "stp_xmls": "xml", "xmls+stp": "xml", "vpts": "vpt"}.get(boxes[box][1], "xlsx")
+                want = "plan" if mode == "places" else want
+                assert kind == want and ("STP" in label) == ("stp" in boxes[box][1]), (
+                    mode, box, label)
             else:
-                assert box in ("original", "updated"), box
+                assert box in ("original", "updated") or (mode, box) == ("station", "util"), box
     for mode, boxes in F.WANTS["stats"].items():
         assert set(boxes) <= {k for k, _l in sp.FILES[mode]}, mode
     for mode, boxes in F.WANTS["live"].items():
         assert set(boxes) <= {k for k, *_r in specs.FILES[mode]}, mode
     timing = {f"{p}_{k}" for p, rows in (("s4", tt.S4_BOXES), ("as", tt.ASSOC_BOXES), ("tv", tt.TOVR_BOXES),
                                          ("cs", tt.CS_BOXES), ("cc", tt.CC_BOXES), ("cr", tt.CR_BOXES),
-                                         ("rb", tt.RB_BOXES)) for k, *_r in rows} | {"dl_xml"}
+                                         ("rb", tt.RB_BOXES), ("wk", tt.WK_BOXES), ("rs", tt.RS_BOXES),
+                                         ("kr", tt.KR_BOXES))
+              for k, *_r in rows} | {"dl_xml"}
     assert set(F.WANTS["timing"][""]) <= timing
-    kinds = {k for k, _l in ttset.FILES} | {"xmls+stp"}
-    assert all(key in kinds and side in (F.THIS, F.EARLIER) for tool in F.WANTS.values() for boxes in tool.values()
-               for side, key, _many in boxes.values())
+    assert all(m in tt.MODE_TEXT and set(b) <= {"a", "b"} for m, b in F.WANTS["timing"].items() if m)
+    kinds = {k for k, _l in ttset.FILES} | set(F.JOINED) | set(F.EITHER)
+    assert all(k in dict(ttset.FILES) for ks in (*F.JOINED.values(), *F.EITHER.values()) for k in ks)
+    assert all(key in kinds and side in (F.THIS, F.EARLIER, F.BOTH) for tool in F.WANTS.values()
+               for boxes in tool.values() for side, key, _many in boxes.values())
+
+
+def _takes(tool, mode, box):
+    """The extensions a page's box takes."""
+    from rstools.sidebyside import specs
+    from rstools.timetable import choices as tt
+    if tool == "live":
+        return next(e for k, _l, e, _m in specs.FILES[mode] if k == box)
+    if tool == "timing" and mode:
+        return tt.EXTS[mode]["ab".index(box)]
+    rows = {"s4": [("xml", "", (".xml",)), ("pdf", "", (".pdf",)), ("vpt", "", (".vpt",))], "as": tt.ASSOC_BOXES,
+            "tv": tt.TOVR_BOXES, "cs": tt.CS_BOXES, "cc": tt.CC_BOXES, "cr": tt.CR_BOXES, "rb": tt.RB_BOXES,
+            "wk": tt.WK_BOXES, "rs": tt.RS_BOXES, "kr": tt.KR_BOXES,
+            "dl": [("xml", "", (".xml",))]}
+    task, _u, key = box.partition("_")
+    return next(r[2] for r in rows[task] if r[0] == key)
+
+
+def test_every_box_filled_takes_the_kind_of_file_it_gets():
+    from rstools.filetypes import exts
+    for tool in ("timing", "live"):
+        for mode, boxes in F.WANTS[tool].items():
+            for box, (_side, key, _many) in boxes.items():
+                kinds = [k for one in F.JOINED.get(key, (key,)) for k in ttset.KINDS[one]]
+                assert set(exts(kinds[0])) & set(_takes(tool, mode, box)), (tool, mode, box)
+
+
+def test_the_tprs_and_the_other_new_kinds_fill_their_boxes():
+    may = ttset.TimetableSet("May 27", xmls=["may.xml"], stp_xmls=["ms.xml"], vpts=["may.vpt"],
+                             tprs=["m1.pdf", "m2.pdf"], workings=["mw.xlsx"], charts=["mc.xlsx"], changes=["ch.pdf"],
+                             section4=["ms4.pdf"],
+                             crew_prints=["mp.docx"])
+    dec = ttset.TimetableSet("Dec 26", xmls=["dec.xml"], stp_xmls=["ds.xml"], vpts=["dec.vpt"], tprs=["d.pdf"],
+                             charts=["dc.xlsx"], section4=["ds4.pdf"], crew_prints=["dp.docx"])
+
+    def got(tool, mode, *boxes):
+        return F.fills(tool, mode, dict.fromkeys(boxes, ""), may, dec)
+    assert got("timing", "tprcheck", "a", "b") == {"a": "may.xml", "b": "m1.pdf; m2.pdf"}
+    assert got("timing", "tprs", "a", "b") == {"a": "d.pdf", "b": "m1.pdf; m2.pdf"}
+    assert got("timing", "s4docs", "a", "b") == {"a": "ds4.pdf", "b": "ms4.pdf"}
+    assert got("timing", "timetables", "a", "b") == {}             # (a set has neither timetable)
+    assert got("timing", "crowding", "cr_tprs", "rb_tprs", "cs_old_tprs", "cs_new_tprs", "tv_report") == {
+        "cr_tprs": "m1.pdf; m2.pdf", "rb_tprs": "d.pdf", "cs_old_tprs": "d.pdf", "cs_new_tprs": "m1.pdf; m2.pdf",
+        "tv_report": "ch.pdf"}
+    assert got("timing", "work", "wk_xml", "wk_prints", "rs_file", "rs_earlier") == {
+        "wk_xml": "dec.xml; ds.xml; may.xml; ms.xml", "wk_prints": "dp.docx; mp.docx", "rs_file": "may.vpt",
+        "rs_earlier": "dec.vpt"}
+    assert got("stock", "date_check", "berth:0", "berth:1") == {"berth:0": "may.xml", "berth:1": "ms.xml"}
+    assert got("stock", "berth_dated", "berth:0", "berth:1") == {"berth:0": "may.xml; ms.xml"}
+    assert got("stock", "berth_compare", "berth:0", "berth:1") == {"berth:0": "dc.xlsx", "berth:1": "mc.xlsx"}
+    assert got("stock", "work_check", "berth:0") == {"berth:0": "mw.xlsx"} == got("stock", "add_others", "berth:0")
+    assert got("live", "changes", "a", "xa", "xb", "tb") == {"a": "ch.pdf", "xa": "may.xml", "xb": "may.vpt"}
+
+
+def test_combining_periods_is_given_the_xml_only_without_later_cwns():
+    """The task takes the later periods' CWNs or the XML, never both: filling the XML beside the planner's CWNs would
+    stop the run. The set's other CWNs are its other days, so they are not taken for later periods."""
+    empty = {"berth:0": "", "berth:1": "", "berth:2": "", "berth:3": ""}
+    may = ttset.TimetableSet("May 27", xmls=["may.xml"], cwns=["sx.xlsx", "so.xlsx"])
+    assert F.fills("stock", "cwn_periods", empty, may) == {"berth:0": "sx.xlsx", "berth:2": "may.xml"}
+    assert F.fills("stock", "cwn_periods", {**empty, "berth:1": "sep.xlsx"}, may, again=True) == {"berth:0": "sx.xlsx"}

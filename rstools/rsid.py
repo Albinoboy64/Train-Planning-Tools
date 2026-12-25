@@ -1417,12 +1417,15 @@ def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue],
     save(wb, path, "RSID Issues")
 
 
+NOTHING = "Warning: Nothing was checked"
+
+
 def nothing_checked(trains: Sequence[Train]) -> List[str]:
     """The warning when no train in the file is one to check (GTR's, or of a brand not known), once _brands has
     given each its brand."""
     if any(t.plan != "C" and t.passenger and t.brand in KNOWN for t in trains):
         return []
-    return ["Warning: Nothing was checked: there is no GTR passenger train in the file."]
+    return [f"{NOTHING}: there is no GTR passenger train in the file."]
 
 
 def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Log = lambda m: None,

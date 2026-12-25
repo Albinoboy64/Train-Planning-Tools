@@ -99,9 +99,12 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
     def label(key):
         return rows[key][0].text()
     assert list(page.ticks) == ["date-splits", "merges", "section4", "associations", "change-summary",
-                                "crew-changes"]
+                                "crew-changes", "rsids", "next-day", "berthing-rules", "activities", "tprs"]
     assert all(t.isChecked() for t in page.ticks.values())
     assert page.run_bar.run.text() == "Check everything for this timetable"
+    for key in ("rsids", "next-day", "berthing-rules", "activities", "tprs"):        # (5.0.51's: checked below)
+        page.ticks[key].setChecked(False)
+    assert page.run_bar.run.text() == "Run the 6 ticked checks"
     assert (label("xmls"), label("section4"), label("trent"), label("earlier")) == (
         "Attune XML:", "Section 4:", "TRENT unit prints (optional):", "Earlier timetable:")
     assert page.needs.text().startswith("None of the ticked checks can run yet.\nLeft out until their files are "
@@ -118,7 +121,8 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
                                  "Section 4 check (Section 4).")
     page.ticks["section4"].setChecked(False)
     kept = ttset.find(ttset.load()[0], "May 27")
-    assert kept.left_out == ["section4", "associations", "change-summary", "crew-changes"]
+    assert kept.left_out == ["section4", "associations", "change-summary", "crew-changes", "rsids", "next-day",
+                             "berthing-rules", "activities", "tprs"]
     assert page.run_bar.run.text() == "Run the 2 ticked checks"      # (the owner: not 'everything' when it isn't)
     page.ticks["date-splits"].setChecked(False)
     page.ticks["merges"].setChecked(False)
@@ -126,6 +130,8 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
     assert page.run_bar.run.toolTip() == "Tick at least one check."
     page.ticks["merges"].setChecked(True)
     assert page.run_bar.run.isEnabled() and page.run_bar.run.text() == "Run the ticked check"
+    page.ticks["tprs"].setChecked(True)
+    assert label("tprs") == "Route TPRs:" and page.needs.text().endswith("are chosen: TPR check (Route TPRs).")
     for tick in page.ticks.values():
         tick.setChecked(True)
     assert page.run_bar.run.text() == "Check everything for this timetable"
