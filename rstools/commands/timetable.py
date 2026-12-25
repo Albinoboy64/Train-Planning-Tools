@@ -34,6 +34,9 @@ def timetable_cli(argv):
     ap.add_argument("--vs-s4", nargs="+", default=[], help="updated Section 4 PDFs, compared with --s4")
     ap.add_argument("--vs-tpr", nargs="+", default=[], help="updated TPR PDFs, compared with --tpr")
     ap.add_argument("--tpr-pdf", nargs="+", default=[], help="route TPR PDFs for --tpr-check")
+    ap.add_argument("--station-checks", action="store_true",
+                    help="with --tpr-check: turnarounds below the TPRs' minimum, platforms re-occupied sooner than "
+                         "their margin and trains longer than their platform as well")
     ap.add_argument("--highlight-pdfs", action="store_true",
                     help="with --s4 / --vs-s4 or --tpr / --vs-tpr: also save the PDFs with the changes highlighted")
     ap.add_argument("--passenger-only", action="store_true",
@@ -74,6 +77,8 @@ def timetable_cli(argv):
         ap.error("--tpr-pdf is used with --tpr-check")
     if a.tpr_check and not a.tpr_pdf:
         ap.error("--tpr-check needs the route TPR PDFs after --tpr-pdf")
+    if a.station_checks and not a.tpr_check:
+        ap.error("--station-checks is used with --tpr-check")
     if a.tpr_check:
         mode, first, second = "tprcheck", [a.tpr_check], a.tpr_pdf
     elif a.s4_compare:
@@ -95,7 +100,8 @@ def timetable_cli(argv):
     from rstools.timetable.engine import run
     try:
         res = run(mode, first, second, output_folder(a.out), a.name, a.format, log=print,
-                  passenger_only=a.passenger_only, highlight_pdfs=a.highlight_pdfs)
+                  passenger_only=a.passenger_only, highlight_pdfs=a.highlight_pdfs,
+                  station_checks=a.station_checks)
     except Exception as exc:                 # the readers' and engine's own messages; anything else is logged
         _fail(exc)
     for line in res.lines + ([res.summary] if res.summary else []):

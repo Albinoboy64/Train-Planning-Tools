@@ -121,6 +121,7 @@ FIXTURES: Tuple[str, ...] = (
     "import test_changecheck as t; t.make_smoke('smoke')",
     "import test_crowding as t; t.make_smoke('smoke')",
     "import test_robust as t; t.make_smoke('smoke')",
+    "import test_tprstations as t; t.make_smoke('smoke')",
     "import test_workload as t; t.make_smoke('smoke')",
     "import test_rsid as t; t.make_smoke('smoke')",
     "import test_sclass_solve as t; t.make_smoke('smoke')",
@@ -240,6 +241,12 @@ RUNS: Tuple[Run, ...] = (
          '--name', 'tprcheck'],
         ['smoke\\tprcheck.xlsx'],
         'exe did not check an XML against the TPRs',
+    ),
+    Run(
+        ['timetable', '--tpr-check', 'smoke\\stations.xml', '--tpr-pdf', 'smoke\\stations_tpr.pdf',
+         '--station-checks', '--out', 'smoke', '--name', 'tprstations'],
+        ['smoke\\tprstations.xlsx'],
+        "exe did not check turnarounds, platforms and train lengths against the TPRs",
     ),
     Run(
         ['section4', '--xml', 'smoke\\s4plan.xml', '--pdf', 'smoke\\s4_old.pdf', '--out', 'smoke', '--name',

@@ -187,9 +187,10 @@ Two sets of TPRs. `--highlight-pdfs`: also save the PDFs with the changes marked
 
 ```
 TrainPlanningTools-cli timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]
+               [--station-checks]
 ```
 
-TPR headways and BPLAN running times.
+TPR headways and BPLAN running times. `--station-checks`: also turnarounds, platform re-occupation and train lengths, from the TPRs' station pages.
 
 ## section4
 

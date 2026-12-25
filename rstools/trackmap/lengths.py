@@ -30,10 +30,11 @@ _PLATFORM = re.compile(r"^(?:platforms?|plat)\.?\s*(\d{1,2}[A-Za-z]?|[A-Z])\b", 
 _TURN_HEAD = re.compile(r"turn\s*-?\s*round|turnaround", re.I)
 _REOCCUPY_HEAD = re.compile(r"\bre\s*-?\s*occupation\b", re.I)
 _REOCCUPY_END = re.compile(r"(?:^|\s)(\d{1,2})(½)?[*#$]*\s*$")
-_REOCCUPY_NOT_BEFORE = re.compile(r"(?:\band|\bto|\bor|\bplatforms?|\bnos?\.?|&|,|/)\s*$", re.I)
+_REOCCUPY_NOT_BEFORE = re.compile(r"(?:\band|\bto|\bor|(?<!\ball )\bplatforms?|\bnos?\.?|&|,|/)\s*$", re.I)
 _TURN_FIGURE = re.compile(r"(?<![\w/.\-])(\d{1,2})(½)?[*#$]*(?![\w/.\-])")
 _TURN_NOT_BEFORE = re.compile(r"(?:\bto|\bplatforms?|\bno less than|\bclass)\s*$", re.I)
 _TURN_NOT_AFTER = re.compile(r"^\s*(?:to\s+\d|cars?\b|-?\s*car\b|minutes? (?:for|if))", re.I)
+_NOTE_MARK = re.compile(r"[*#$]+")
 _TURN_TABLE_HEAD = {"margin", "value", "minutes", "minimum", "time"}
 
 
@@ -50,8 +51,8 @@ def turn_minutes(text: str) -> Optional[float]:
 
 def reoccupy_minutes(text: str) -> Optional[float]:
     """A platform re-occupation row's minutes: the figure its line ends with ('Platforms 9 to 12 and 15 to 19 4*',
-    'Same direction 1½'); None when the line ends with no figure, or with a platform's ('Platforms 3 and 4'), so
-    the row goes on to the next line."""
+    'Same direction 1½'); None when the line ends with no figure, or with a platform's ('Platforms 3 and 4', but
+    'All Platforms 3' is 3 minutes), so the row goes on to the next line."""
     m = _REOCCUPY_END.search(text)
     if not m or _REOCCUPY_NOT_BEFORE.search(text[:m.start(1)]):
         return None
@@ -63,6 +64,13 @@ def reoccupy_words(text: str) -> str:
     and 15 to 19'), so the figure is not read as a platform."""
     m = _REOCCUPY_END.search(text) if reoccupy_minutes(text) is not None else None
     return text[:m.start(1)].rstrip() if m else text
+
+
+def note_for(words: str, notes: Dict[str, str]) -> str:
+    """The TPR's note a turnaround or re-occupation row points to by the mark after its figure ('... 12**': the
+    note printed under the table after '**'), '' for a row with none."""
+    m = re.search(r"\d½?([*#$]+)(?=\s|$)", words)
+    return notes.get(m.group(1), "") if m else ""
 
 
 def _length_row(text: str, pending: str) -> Tuple[str, Optional[float]]:
@@ -111,6 +119,8 @@ class StationLengths:
     berths: Dict[str, int] = field(default_factory=dict)             # 'Wall Siding' / 'Platform 5' -> cars
     turns: List[Tuple[str, float]] = field(default_factory=list)     # turn-round rows: (the row's words, minutes)
     reoccupy: List[Tuple[str, float]] = field(default_factory=list)  # platform re-occupation rows, the same way
+    turn_notes: Dict[str, str] = field(default_factory=dict)         # the notes under those tables, by mark ('**')
+    reoccupy_notes: Dict[str, str] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- reading a TPR (in a helper process)
@@ -172,6 +182,7 @@ def parse_lines(lines: List[Tuple[int, float, bool, str]]) -> List[StationLength
     table = ""                                       # 'lengths' | 'berths' | ''
     pending = ""                                     # a platform number alone on its line
     row = ""                                         # a turn-round row's words so far (a row may run over lines)
+    mark = ""                                        # the note under a table being read, by its mark
     for _pno, size, bold, text in lines:
         if size >= SECTION_SIZE:
             if re.match(r"^\d+(?:\.\d+)*\.?\s", text):
@@ -180,6 +191,8 @@ def parse_lines(lines: List[Tuple[int, float, bool, str]]) -> List[StationLength
             elif size >= 13.5 and bold:              # a line of route's heading
                 station, table = "", ""
             continue
+        if bold or size > STATION_SIZE[1]:
+            mark = ""
         if STATION_SIZE[0] <= size <= STATION_SIZE[1] and bold:
             station, table, pending, row = _ROUTE_CODE.sub("", text), "", "", ""
             continue
@@ -211,10 +224,21 @@ def parse_lines(lines: List[Tuple[int, float, bool, str]]) -> List[StationLength
             if plat and metres:
                 st.platforms[plat] = max(st.platforms.get(plat, 0.0), metres)
         elif table in ("turns", "reoccupy"):
-            if text.startswith(("*", "#", "$", "NETWORK RAIL")):
-                continue                             # a note under the table, or the page's foot
+            said = st.turn_notes if table == "turns" else st.reoccupy_notes
+            if text.startswith(("*", "#", "$", "NETWORK RAIL")):     # a note under the table, or the page's foot
+                m = _NOTE_MARK.match(text)
+                mark = m.group(0) if m else ""
+                if m and mark not in said:
+                    said[mark] = text[m.end():].strip()
+                elif m:                              # (another table of the station uses the mark again)
+                    said[mark] = f"{said[mark]} / {text[m.end():].strip()}"
+                continue
             rows = st.turns if table == "turns" else st.reoccupy
             got = turn_minutes(text) if table == "turns" else reoccupy_minutes(text)
+            if got is not None:
+                mark = ""
+            elif mark:                               # (a note's next line; the row's words stay as they were read)
+                said[mark] = f"{said[mark]} {text}".strip()
             if got is None:
                 row = f"{row} {text}".strip()        # a row's words before its figure
             elif got <= 60:
@@ -235,7 +259,7 @@ def parse_lines(lines: List[Tuple[int, float, bool, str]]) -> List[StationLength
 def read_tpr_lengths(pdf_path: str) -> List[dict]:
     """A TPR's lengths as plain data (runs in a helper process)."""
     return [{"name": s.name, "platforms": s.platforms, "berths": s.berths, "turns": s.turns,
-             "reoccupy": s.reoccupy}
+             "reoccupy": s.reoccupy, "turn_notes": s.turn_notes, "reoccupy_notes": s.reoccupy_notes}
             for s in parse_lines(_lines(pdf_path))]
 
 
@@ -336,6 +360,16 @@ def station_of(place: str, table: Optional[Dict[str, StationLengths]] = None) ->
         if any(key.startswith(v + " ") or v.startswith(key + " ") for v in variants):
             return st
     return None
+
+
+def station_with(what: str, place: str, table: Dict[str, StationLengths]) -> Optional[StationLengths]:
+    """The place's TPR entry that has rows of `what` ('turns', 'reoccupy', 'platforms'): station_of's, else another
+    entry of exactly one of its names (the TPR heads London Bridge's turnarounds 'London Bridge' and its lengths
+    'London Bridge (Central)')."""
+    st = station_of(place, table)
+    if st is not None and getattr(st, what):
+        return st
+    return next((table[v] for v in place_variants(place) if v in table and getattr(table[v], what)), None)
 
 
 @dataclass

@@ -330,6 +330,9 @@ PAX_TIP = ("For prints where one side does not show the intermediate timing poin
 HL_TEXT = "Also save the PDFs with the changes highlighted"
 HL_TIP = ("Saves a copy of the updated PDFs (changes yellow, additions green) and of the original PDFs (removals red) "
           "beside the report. Each highlight has a note saying what changed.")
+STATIONS_TEXT = "Station checks (turnarounds, platform re-occupation and train lengths)"
+STATIONS_TIP = ("Also lists turnarounds below the TPRs' minimum, platforms re-occupied sooner than their margin, and "
+                "trains longer than their booked platform.")
 ASSOC_NOTE = "Saved as an updated tracker: the base for the next timetable."
 STOP_TIP = "Stop the run (Esc). Files already finished are kept; the one being made is not saved."
 S4_DROP = "Drop the Attune XML (.xml), Network Rail's Section 4 PDFs and any VPTs."
@@ -377,6 +380,7 @@ class Look:
     multi: Tuple[bool, bool]           # each box takes several files ('Add...' and 'Clear')
     pax: bool                          # 'Passenger times only'
     highlight: bool                    # 'Also save the PDFs with the changes highlighted'
+    stations: bool                     # 'Station checks', for the TPR check
     swap: bool                         # 'Swap the two files'
     formats: bool                      # the Save as row (a tracker: Excel only)
     run_text: str
@@ -394,7 +398,7 @@ def layout(mode: str, last_cmp: str) -> Look:
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
                 WORK: "Measure work", RSID: "Check RSIDs", RELIEFS: "List crew reliefs",
                 CANCELS: "List cancellations"}.get(mode, MODE_TEXT[cmp][1])
-    return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
+    return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"), cmp == "tprcheck",
                 cmp not in ("print_tt", "tprcheck"), mode not in (ASSOC, TOVR, DELAYS, CHANGES, CHECK,
                                                                   CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS),
                 run_text)
@@ -888,7 +892,8 @@ def defaults() -> Dict[str, Any]:
             "tv_opcol": False,
             "fmt": "xlsx",
             "output_dir": "", "output_name": "",
-            "last_dir": "", "passenger_only": False, "highlight_pdfs": False, "dl_by": "xml", "dl_xml": "",
+            "last_dir": "", "passenger_only": False, "highlight_pdfs": False, "tpr_stations": False,
+            "dl_by": "xml", "dl_xml": "",
             **{k: "" for k in (*DL_KEYS, *DL_STATION_KEYS)}, **{k: False for k in DL_FLAGS},
             "dl_days": "01234", "dl_source": "both", "dl_ops": "", **{f"cs_{k}": "" for k, *_r in CS_BOXES},
             "cs_real": True, "cs_crew": False, "cs_put_away": False, **CS_VIEW_KEYS,
@@ -925,7 +930,7 @@ def from_settings(s: Any) -> Dict[str, Any]:
     for key in ("output_dir", "last_dir"):
         if isinstance(s.get(key), str):
             out[key] = s[key]
-    for key in ("passenger_only", "highlight_pdfs", "tv_merge", "tv_opcol"):
+    for key in ("passenger_only", "highlight_pdfs", "tpr_stations", "tv_merge", "tv_opcol"):
         if isinstance(s.get(key), bool):
             out[key] = s[key]
     if isinstance(s.get("tv_ops"), str):
@@ -1040,6 +1045,7 @@ def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
         out["fmt"] = s["fmt"]
     out["passenger_only"] = s.get("passenger_only") is True
     out["highlight_pdfs"] = s.get("highlight_pdfs") is True
+    out["tpr_stations"] = s.get("tpr_stations") is True
     out["tv_merge"] = s.get("tv_merge") is True
     out["tv_opcol"] = s.get("tv_opcol") is True
     out["tv_other"] = s.get("tv_other", "") if isinstance(s.get("tv_other"), str) else ""
@@ -1052,7 +1058,8 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
     """What timetable.json keeps."""
     return {"mode": state["mode"], "fmt": state["fmt"], "output_dir": state["output_dir"].strip(),
             "last_dir": state["last_dir"], "passenger_only": state["passenger_only"],
-            "highlight_pdfs": state["highlight_pdfs"], "tv_merge": state["tv_merge"], "tv_ops": state["tv_ops"],
+            "highlight_pdfs": state["highlight_pdfs"], "tpr_stations": bool(state.get("tpr_stations")),
+            "tv_merge": state["tv_merge"], "tv_ops": state["tv_ops"],
             "tv_opcol": state["tv_opcol"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
             "cs_crew": bool(state.get("cs_crew", False)),
             "cs_put_away": bool(state.get("cs_put_away", False)),
@@ -1064,6 +1071,7 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
     return {"mode": state["mode"], **{k: state[k] for k in FILE_KEYS}, "fmt": state["fmt"],
             "output_dir": state["output_dir"], "output_name": state["output_name"],
             "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"],
+            "tpr_stations": bool(state.get("tpr_stations")),
             "tv_merge": state["tv_merge"], "tv_other": state["tv_other"], "tv_ops": state["tv_ops"],
             "tv_opcol": state["tv_opcol"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
             "cs_crew": bool(state.get("cs_crew", False)),

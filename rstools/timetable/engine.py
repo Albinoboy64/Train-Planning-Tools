@@ -179,7 +179,8 @@ def _check(first: Sequence[str], second: Sequence[str]):
 
 def compare_files(mode: str, first: Sequence[str], second: Sequence[str],
                   progress: Optional[Callable[[float, str], None]] = None,
-                  log: Optional[Callable[[str], None]] = None, passenger_only: bool = False):
+                  log: Optional[Callable[[str], None]] = None, passenger_only: bool = False,
+                  station_checks: bool = False):
     """Read and compare (no output written). Returns the comparison object: a timetable Comparison for
     'timetables' / 'print_tt', a PrintComparison for 'prints', a ListComparison for 'lists'.
     Used by the comparison runs and by Side by side, so both always agree."""
@@ -199,7 +200,7 @@ def compare_files(mode: str, first: Sequence[str], second: Sequence[str],
     if mode == "tprcheck":
         from .tprcheck import TPRCheckError, check as tpr_check
         try:
-            return tpr_check(first[0], second, log=lg, progress=p)
+            return tpr_check(first[0], second, log=lg, progress=p, station_checks=station_checks)
         except TPRCheckError as exc:
             raise TimetableRunError(str(exc)) from None
     raise TimetableRunError(f"Unknown comparison '{mode}'.")
@@ -208,17 +209,18 @@ def compare_files(mode: str, first: Sequence[str], second: Sequence[str],
 def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, name: str = "", fmt: str = "xlsx",
         progress: Optional[Callable[[float, str], None]] = None,
         log: Optional[Callable[[str], None]] = None, passenger_only: bool = False,
-        highlight_pdfs: bool = False) -> RunResult:
+        highlight_pdfs: bool = False, station_checks: bool = False) -> RunResult:
     """Compare and save. `passenger_only` (train prints): leave out passing times and calls without a public
     time, for prints where one side does not show the intermediate timing points. `highlight_pdfs` (Section 4 and
-    TPR comparisons): also save copies of the PDFs with what changed highlighted."""
+    TPR comparisons): also save copies of the PDFs with what changed highlighted. `station_checks` (the TPR check):
+    turnarounds, platform re-occupation and train lengths as well."""
     p = progress or (lambda _f, _m: None)
     lg = log or (lambda _m: None)
     first, second = _check(first, second)
     if not out_dir or not os.path.isdir(out_dir):
         from rstools.fsutil import no_folder
         raise TimetableRunError(no_folder(out_dir) if out_dir else "Choose the output folder.")
-    cmp = compare_files(mode, first, second, p, lg, passenger_only)
+    cmp = compare_files(mode, first, second, p, lg, passenger_only, station_checks)
     p(0.8, "Writing the comparison...")
     if mode == "tprcheck":
         from rstools.trackmap.engine import clock
@@ -234,8 +236,8 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         look = tpr_look(cmp)
         for n in look:
             lg(warned(n))
-        return RunResult(path, lines, notes, len(cmp.breaches), summary=tpr_summary(cmp), look=look,
-                         check=bool(cmp.breaches))
+        return RunResult(path, lines, notes, cmp.count, summary=tpr_summary(cmp), look=look,
+                         check=bool(cmp.count))
     if mode == "prints":
         from .prints import build_workbook
         path = _out(out_dir, clip(name or default_name("prints", first, second)), fmt)

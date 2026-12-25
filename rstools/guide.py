@@ -2127,10 +2127,18 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• Each train's time between two timing points is checked against Network Rail's sectional running "
              'time for its unit type (BPLAN, built in): a leg timed faster is listed to check, as BPLAN can be '
              'older than the timetable.'),
-            ('• Junction margins, dwells and turnarounds are not checked yet. Headways whose places are not in the '
-             'XML, and table rows that could not be read, are listed on Not checked. Output: Excel, PDF or Word. '
-             "Side by side can show it train by train, and the track map's Reports > Check the trains against the "
-             'Timetable Planning Rules... marks the places on the network.'),
+            ("• Station checks (off until ticked) add three tabs, read from the TPRs' station pages. Turnarounds: a "
+             "unit turned round in less than the TPR's minimum. Platform re-occupation: a train, empty stock "
+             'included, into a platform sooner after the last than its margin. Train lengths: a train longer than '
+             'the platform it calls at (more than 2 metres over).'),
+            ('• Where a TPR gives a station several figures by service (main line, suburban), the XML does not say '
+             'which applies, so the shortest is used and what lies between is only counted. A note in the TPR that '
+             "may allow less is shown beside the train. Only a station's own figures are used, not the TPRs' "
+             'standard values, and selective door opening is not known: the locations not checked are listed.'),
+            ('• Junction margins and dwells are not checked. Headways whose places are not in the XML, and table '
+             'rows that could not be read, are listed on Not checked. Output: Excel, PDF or Word. Side by side can '
+             "show it train by train, and the track map's Reports > Check the trains against the Timetable Planning "
+             'Rules... marks the places on the network; neither has the station checks.'),
         ]),
         ('Compare two sets of Section 4 documents', [
             ('• Choose the original and the updated Network Rail Section 4 PDFs (several on each side for several '

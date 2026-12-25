@@ -22,8 +22,11 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field, replace
-from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 from rstools.clock import DAY_SECONDS as DAY
+
+if TYPE_CHECKING:
+    from .tprstations import StationChecks
 
 _DASH = re.compile(r"\s+[–—\-]\s+|\s+to\s+|�", re.I)
 _LOR = re.compile(r"^(S[OW]\d{3}[A-Z]?|[A-Z]{2}\d{3,4}[A-Z]?)\b")
@@ -84,6 +87,12 @@ class TPRResult:
     trains: int
     legs_timed: int                     # legs checked against a running time
     warnings: List[str] = field(default_factory=list)      # about the PDFs read (for the log; not in the report)
+    stations: Optional["StationChecks"] = None      # turnarounds, platforms and train lengths, when asked for
+
+    @property
+    def count(self) -> int:
+        """Everything the check lists as against the rules."""
+        return len(self.breaches) + (self.stations.count if self.stations is not None else 0)
 
 
 # ------------------------------------------------------------------------------------------- reading the rules
@@ -376,8 +385,9 @@ def check_running_times(routes_by_day: Mapping[int, Sequence], lines=None) -> Tu
 
 def check(xml: str, tpr_pdfs: Sequence[str], days: Sequence[int] = range(7),
           log: Callable[[str], None] = lambda m: None,
-          progress: Callable[[float, str], None] = lambda f, m: None) -> TPRResult:
-    """The whole check of an Attune XML against route TPR PDFs and BPLAN's running times."""
+          progress: Callable[[float, str], None] = lambda f, m: None, station_checks: bool = False) -> TPRResult:
+    """The whole check of an Attune XML against route TPR PDFs and BPLAN's running times; `station_checks`: its
+    turnarounds, platform re-occupation and train lengths as well (tprstations)."""
     from rstools.statspack.seats import Stations
     from rstools.trackmap.route import RouteError, plan_of, trains_on
     from rstools.timetable.tpr import read_tpr
@@ -416,8 +426,12 @@ def check(xml: str, tpr_pdfs: Sequence[str], days: Sequence[int] = range(7),
     progress(0.7, "Checking running times...")
     timed_breaches, timed = check_running_times(routes_by_day)
     trains = len({r.train for rs in routes_by_day.values() for r in rs})
-    return TPRResult(_unique(breaches + timed_breaches), placed, sorted(set(unplaced)), unread, trains, timed,
-                     warnings)
+    res = TPRResult(_unique(breaches + timed_breaches), placed, sorted(set(unplaced)), unread, trains, timed,
+                    warnings)
+    if station_checks:
+        from .tprstations import check as check_stations
+        res.stations = check_stations(xml, tpr_pdfs, days, log, lambda f, m: progress(0.75 + 0.05 * f, m))
+    return res
 
 
 def notes(res: TPRResult) -> List[str]:
@@ -455,20 +469,29 @@ def look(res: TPRResult) -> List[str]:
     out = [f"No {what} were checked: {why}." for what, why in halves]
     if len(halves) == 2:
         out = ["Nothing was checked: " + ", and ".join(dict.fromkeys(why for _what, why in halves)) + "."]
+        if res.stations is not None and res.stations.any_checked:
+            out = [f"No {what} were checked: {why}." for what, why in halves]
+    if res.stations is not None:
+        from .tprstations import unchecked as stations_unchecked
+        out += [f"No {what} were checked: {why}." for what, why in stations_unchecked(res.stations)]
     return out
 
 
 def summary(res: TPRResult) -> str:
     """The check's result in a sentence (counts of 0 left out). It says there were none only of what was checked."""
     from rstools.naming import nonzero
+    from .tprstations import counts as station_counts, none_found
     heads = sum(1 for b in res.breaches if b.kind == "Headway")
     found = nonzero([(heads, lambda n: "headway" + "s" * (n != 1) + " closer than the rules"),
-                     (len(res.breaches) - heads, lambda n: "leg" + "s" * (n != 1) + " faster than BPLAN to check")])
+                     (len(res.breaches) - heads, lambda n: "leg" + "s" * (n != 1) + " faster than BPLAN to check")]
+                    + (station_counts(res.stations) if res.stations is not None else []))
     if not found:
         left = {what for what, _why in unchecked(res)}
         none = [words for what, words in (("headways", "no headways closer than the rules"),
                                           ("running times", "no legs faster than BPLAN")) if what not in left]
-        return (none[0][:1].upper() + " and ".join(none)[1:] + ".") if none else ""
+        none += none_found(res.stations) if res.stations is not None else []
+        words = ", ".join(none[:-1]) + (" and " if none[1:] else "") + "".join(none[-1:])
+        return words[:1].upper() + words[1:] + "." if none else ""
     return found[:1].upper() + found[1:] + "."
 
 
@@ -512,6 +535,9 @@ def report_sections(res: TPRResult, clock: Callable[[int], str]) -> list:
 
     def mins(v: float) -> str:
         return f"{int(v)}½" if v % 1 >= 0.5 else f"{int(v)}"
+    from . import tprstations
+    more = res.stations
+    left = "Junction margins and dwells" if more is not None else "Junction margins, dwells and turnarounds"
     heads = [b for b in res.breaches if b.kind == "Headway"]
     runs = [b for b in res.breaches if b.kind == "Running time"]
     summary = Section("Timetable Planning Rules check", ["Item", "Detail"], [
@@ -522,8 +548,9 @@ def report_sections(res: TPRResult, clock: Callable[[int], str]) -> list:
         ["Legs faster than BPLAN's running time (to check)", len(runs)],
         ["Headways whose places were not found", len(res.unplaced)],
         ["Headway rows that could not be read", len(res.unread)],
-    ], note="Junction margins, dwells and turnarounds are not checked. Running times are BPLAN's as published, "
-            "which can be older than the timetable: a leg shown faster than BPLAN is one to check against the "
+    ] + (tprstations.summary_rows(more) if more is not None else []),
+       note=f"{left} are not checked. Running times are BPLAN's as published, which can be older than the "
+            "timetable: a leg shown faster than BPLAN is one to check against the "
             f"current sectional running times. {plural(len(heads), 'headway')} closer than the rules.")
     hw = Section("Headways", ["Days", "Section", "Train", "Following", "At", "Needs (min)", "Given (min)", "Rule",
                               "From"],
@@ -536,19 +563,23 @@ def report_sections(res: TPRResult, clock: Callable[[int], str]) -> list:
     notes = Section("Not checked", ["What", "Detail"],
                     [[what.capitalize(), f"None were checked: {why}"] for what, why in unchecked(res)]
                     + [["Places not found", u] for u in res.unplaced]
-                    + [["Not read", u] for u in res.unread])
-    return [summary, hw, rt, notes]
+                    + [["Not read", u] for u in res.unread]
+                    + (tprstations.not_checked(more) if more is not None else []))
+    return [summary, hw, rt] + (tprstations.sections(more, clock, _num) if more is not None else []) + [notes]
 
 
 def write_report(path: str, res: TPRResult, clock: Callable[[int], str]) -> str:
     """The check as Excel, PDF or Word (by the path's ending)."""
     from rstools.fsutil import clean_cell
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
+    from .tprstations import TABS, WIDTHS
     secs = report_sections(res, clock)
     wb = new_workbook()
     widths = {"Summary": [52, 14], "Headways": [10, 30, 10, 10, 8, 11, 11, 30, 20],
-              "Running times to check": [10, 30, 10, 8, 11, 11, 24, 20], "Not checked": [20, 80]}
-    for sec, title in zip(secs, ("Summary", "Headways", "Running times to check", "Not checked")):
+              "Running times to check": [10, 30, 10, 8, 11, 11, 24, 20], "Not checked": [20, 80], **WIDTHS}
+    titles = ("Summary", "Headways", "Running times to check", *(TABS if res.stations is not None else ()),
+              "Not checked")
+    for sec, title in zip(secs, titles):
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows], widths[title],
                   formats={2: "#,##0"} if title == "Summary" else None,
                   heading=sec.title if title == "Summary" else "", note=sec.note)

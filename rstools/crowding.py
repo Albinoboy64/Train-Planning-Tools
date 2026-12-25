@@ -802,11 +802,19 @@ def _row_fits_cars(words: str, cars: int) -> bool:
 
 def turn_row_for(rows: Sequence[Tuple[str, float]], classes: Sequence[str], cars: int
                  ) -> Tuple[Optional[float], str]:
-    """A train's minimum turn-round at a station from its TPR rows: the rows for one of its classes, else those
-    naming no class; leaving out other operators', ECS, shunting and DMU rows and rows for other lengths; the
-    longest of those left. (minutes, '') or (None, why none applies)."""
+    """A train's minimum turn-round at a station from its TPR rows: the longest of those that may apply to it
+    (turn_rows_for). (minutes, '') or (None, why none applies)."""
+    fit = turn_rows_for(rows, classes, cars)
+    if fit:
+        return max(m for _w, m in fit), ""
+    return None, "other trains only" if rows else "none given"
+
+
+def turn_rows_for(rows: Sequence[Tuple[str, float]], classes: Sequence[str], cars: int) -> List[Tuple[str, float]]:
+    """A station's TPR turn-round rows that may apply to a train: the rows for one of its classes, else those
+    naming no class; leaving out other operators', ECS, shunting and DMU rows and rows for other lengths."""
     ours = {c.split("/")[0][:3] for c in classes} | {c.split("/")[0][:2] for c in classes}
-    fit: List[Tuple[float, bool]] = []
+    fit: List[Tuple[str, float, bool]] = []
     for words, minutes in rows:
         named = _row_classes(words)
         if _OTHER_TRAINS.search(words) and not _OUR_TRAINS.search(words):
@@ -815,13 +823,9 @@ def turn_row_for(rows: Sequence[Tuple[str, float]], classes: Sequence[str], cars
             continue
         if not _row_fits_cars(words, cars):
             continue
-        fit.append((minutes, bool(named)))
-    if not rows:
-        return None, "none given"
-    if not fit:
-        return None, "other trains only"
-    own = [m for m, named in fit if named]
-    return max(own or [m for m, _named in fit]), ""
+        fit.append((words, minutes, bool(named)))
+    own = [(w, m) for w, m, named in fit if named]
+    return own or [(w, m) for w, m, _named in fit]
 
 
 @dataclass
@@ -895,18 +899,11 @@ class Margins:
         return out
 
 
-def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], str],
-                log: Log = lambda m: None) -> Margins:
-    """The TPRs' headways (section 5.2.1, placed on the timetable's TIPLOCs) and stations (turn-rounds and
-    platform lengths) from the PDFs given; with none given, the stations of the TPRs added on the track map
-    (Maps > Add PDFs...)."""
-    from rstools.trackmap import lengths as TL
-    if not tprs:
-        return Margins(stations=TL.stored(), name=name)
+def tpr_stations(tprs: Sequence[str], log: Log = lambda m: None) -> Dict[str, Any]:
+    """The stations of the TPR PDFs given (rstools.trackmap.lengths.StationLengths by norm_place): their platform
+    lengths, turn-rounds and platform re-occupation margins, a station in two routes' TPRs with both's."""
     from rstools.isolate import run
-    from rstools.statspack.seats import Stations
-    from rstools.timetable.tpr import TPRError, read_tpr
-    from rstools.timetable.tprcheck import headways
+    from rstools.trackmap import lengths as TL
     stations: Dict[str, Any] = {}
     for path in tprs:
         try:
@@ -917,12 +914,31 @@ def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], 
             continue
         for r in rows:
             st = TL.StationLengths(r["name"], dict(r["platforms"]), dict(r["berths"]),
-                                   [(str(w), float(m)) for w, m in r.get("turns") or []])
+                                   [(str(w), float(m)) for w, m in r.get("turns") or []],
+                                   [(str(w), float(m)) for w, m in r.get("reoccupy") or []],
+                                   dict(r.get("turn_notes") or {}), dict(r.get("reoccupy_notes") or {}))
             old = stations.get(TL.norm_place(r["name"]))
             if old is not None:
                 st.platforms = {**old.platforms, **st.platforms}
-                st.turns = old.turns + st.turns
+                st.turns, st.reoccupy = old.turns + st.turns, old.reoccupy + st.reoccupy
+                st.turn_notes = {**old.turn_notes, **st.turn_notes}
+                st.reoccupy_notes = {**old.reoccupy_notes, **st.reoccupy_notes}
             stations[TL.norm_place(r["name"])] = st
+    return stations
+
+
+def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], str],
+                log: Log = lambda m: None) -> Margins:
+    """The TPRs' headways (section 5.2.1, placed on the timetable's TIPLOCs) and stations (turn-rounds and
+    platform lengths) from the PDFs given; with none given, the stations of the TPRs added on the track map
+    (Maps > Add PDFs...)."""
+    from rstools.trackmap import lengths as TL
+    if not tprs:
+        return Margins(stations=TL.stored(), name=name)
+    from rstools.statspack.seats import Stations
+    from rstools.timetable.tpr import TPRError, read_tpr
+    from rstools.timetable.tprcheck import headways
+    stations = tpr_stations(tprs, log)
     found: Dict[str, float] = {}
     try:
         rules, _unread = headways(read_tpr(list(tprs), log))

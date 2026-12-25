@@ -188,6 +188,9 @@ class TimingTab(RunPage, QWidget):
         self.hl = QCheckBox(choices.HL_TEXT)
         self.hl.setToolTip(choices.HL_TIP)
         self.cmp_form.add_full(self.hl, under_label=True)
+        self.tpr_stations = QCheckBox(choices.STATIONS_TEXT)
+        self.tpr_stations.setToolTip(choices.STATIONS_TIP)
+        self.cmp_form.add_full(self.tpr_stations, under_label=True)
         left.addWidget(self.cmp_card)
 
     def _build_section4(self, left: QVBoxLayout) -> None:
@@ -828,6 +831,7 @@ class TimingTab(RunPage, QWidget):
                 "fmt": self.fmt.value() or "xlsx", "output_dir": self.out.folder_text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
                 "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked(),
+                "tpr_stations": self.tpr_stations.isChecked(),
                 "dl_by": self.dl_by.value() or "xml", **{k: b.text() for k, b in self.dl_boxes.items()},
                 "dl_dwells": self.dl_dwells.isChecked(), "dl_runs": self.dl_runs.isChecked(),
                 "dl_xml": self.dl_xml.text(), "dl_trains": self.dl_trains.text(),
@@ -888,6 +892,7 @@ class TimingTab(RunPage, QWidget):
             self._last_dir = st["last_dir"]
             self.pax.setChecked(bool(st["passenger_only"]))
             self.hl.setChecked(bool(st["highlight_pdfs"]))
+            self.tpr_stations.setChecked(st.get("tpr_stations") is True)
             self.dl_by.set_chosen([st.get("dl_by") or "xml"])
             for k, line in self.dl_boxes.items():
                 line.setText(st.get(k, ""))
@@ -1095,6 +1100,7 @@ class TimingTab(RunPage, QWidget):
         self.pax.setVisible(look.pax)
         self.swap.setVisible(look.swap)
         self.hl.setVisible(look.highlight)
+        self.tpr_stations.setVisible(look.stations)
         self.run_bar.set_run_text(look.run_text)
         self.task_box.show_mode(self._mode)
         if self._mode != self._shown_mode:            # (what is on the page is never another task's run)
@@ -1654,6 +1660,7 @@ class TimingTab(RunPage, QWidget):
             self.window_.add_recent(f"tt_{key}", *side[:1])
         pax = mode == "prints" and state["passenger_only"]
         hl = mode in ("s4docs", "tprs") and state["highlight_pdfs"]
+        stations = mode == "tprcheck" and state["tpr_stations"]
 
         def work() -> None:
             from rstools.timetable.engine import run as run_compare
@@ -1661,7 +1668,7 @@ class TimingTab(RunPage, QWidget):
                 res = run_compare(mode, first, second, out_dir, name, fmt,
                                   progress=lambda f, m: q.put(("prog", f, m)),
                                   log=lambda m: q.put(("log", m, None)),
-                                  passenger_only=pax, highlight_pdfs=hl)
+                                  passenger_only=pax, highlight_pdfs=hl, station_checks=stations)
                 q.put(("done", res))
             except Exception as exc:          # shown (choices.readable_error)
                 q.put(("error", choices.readable_error(exc)))
