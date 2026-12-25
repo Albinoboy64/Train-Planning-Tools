@@ -91,8 +91,7 @@ WHY_NONE: Dict[str, Dict[str, str]] = {
               "berth_round": "This task has no sample files: it needs a berthing chart this app has made.",
               "berth_compare": "This task has no sample files: it needs two berthing charts this app has made."},
     "stats": {"packs": "This task has no sample files: it needs two stats packs this app has made."},
-    "timing": {"running": "This task needs no files: choose the stations, times and dates.",
-               "delays": "This task has no sample files: it needs trains that have really run.",
+    "timing": {"delays": "This task has no sample files: it needs trains that have really run.",
                "changecheck": "This task has no sample files: it needs trains that have really run."},
 }
 

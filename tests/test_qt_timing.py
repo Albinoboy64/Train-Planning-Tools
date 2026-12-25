@@ -1,5 +1,5 @@
 """The Qt window's Timing Tools tab (tpt_qt 0.9): what each task shows, drops, saved settings, and output parity:
-every task (each comparison, the TPR check, the running check, associations, the changes sheet, days to merge and the
+every task (each comparison, the TPR check, the delay check, associations, the changes sheet, days to merge and the
 Section 4 check) run through the Qt tab gives the same files, cell for cell, as the engines given the same files
 directly (the tab's rules are rstools.timetable.choices). Synthetic data only (tests/test_timetable.py's and
 test_associations.py's); skipped where PySide6 is not installed."""
@@ -40,14 +40,16 @@ def _said(tab):
     return tab.action_bar.result.accessibleDescription()
 
 
-def _running(tab, d1="02/11/2026", d2="03/11/2026", days="WEEKDAY", **boxes):
-    """The running check's boxes filled in (dates in the date boxes, the day type in its pills)."""
+def _stations(tab, d1="02/11/2026", d2="03/11/2026", days="01234", **boxes):
+    """The delay check's boxes for two stations filled in (dates in the date boxes, the days in their pills)."""
+    tab.set_mode(choices.DELAYS)
+    tab.dl_by.buttons["stations"].click()
     from PySide6.QtCore import QDate
     for key, text in boxes.items():
-        tab.rn_boxes[key].setText(text)
-    for key, text in (("rn_d1", d1), ("rn_d2", d2)):
-        tab.rn_dates[key].setDate(QDate.fromString(text, "dd/MM/yyyy"))
-    tab.rn_days.set_chosen([days])
+        tab.dl_boxes[key].setText(text)
+    for key, text in (("dl_d1", d1), ("dl_d2", d2)):
+        tab.dl_dates[key].setDate(QDate.fromString(text, "dd/MM/yyyy"))
+    tab.dl_days.set_chosen(list(days))
 
 
 def test_every_task_shows_its_own_card_boxes_and_run_button(tab):
@@ -248,24 +250,24 @@ def test_every_comparison_gives_the_same_files_as_its_engine(tab, qtbot, tmp_pat
         tab.clear_inputs()
 
 
-def test_the_running_check_gives_the_same_file_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
-    """The running check through the Qt tab and straight through rstools.livefeed.running.run, both asking the
+def test_the_delay_check_between_two_stations_gives_the_same_file_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
+    """The delay check between two stations through the Qt tab and straight through its engine, both asking the
     made-up HSP of tests/test_hsp_running.py: the same file, cell for cell."""
     import test_hsp_running as tr
-    from rstools.livefeed import account, running
+    from rstools.livefeed import account, delays
     from rstools.naming import output_stem
     qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
     os.makedirs(qt_out)
     os.makedirs(direct_out)
-    tab.set_mode(choices.RUNNING)
-    _running(tab, rn_from="btn", rn_to="London Victoria (VIC)", rn_t1="0700", rn_t2="08:00", rn_tocs="gx")
+    _stations(tab, dl_from="btn", dl_to="London Victoria (VIC)", dl_t1="0700", dl_t2="08:00", dl_tocs="gx")
+    tab.dl_dwells.setChecked(True)
+    tab.dl_runs.setChecked(True)
     tab.out_dir.set_text(qt_out)
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
-    real = running.run
-    monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
+    real = delays.run
+    monkeypatch.setattr(delays, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
     _run(tab, qtbot)
-    real("k", "BTN", "VIC", "0700", "0800", tr.D1, tr.D2, "WEEKDAY", direct_out, output_stem(""), ["GX"],
-         opener=tr.fake([]))
+    real(tr.query(tocs=("GX",), dwells=True, every_run=True), direct_out, output_stem(""), "k", opener=tr.fake([]))
     assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out))
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
 
@@ -473,48 +475,53 @@ def test_the_tpr_check_logs_its_warnings_and_says_what_it_found(tab, qtbot, monk
     assert "differences" not in shown
 
 
-def test_the_running_check_asks_for_the_key_then_runs_with_a_made_up_hsp(tab, qtbot, monkeypatch, tmp_path):
+def test_two_stations_ask_for_the_key_then_run_with_a_made_up_hsp(tab, qtbot, monkeypatch, tmp_path):
     import test_hsp_running as tr
-    from rstools.livefeed import account, running
-    tab.set_mode(choices.RUNNING)
-    assert tab.rn_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab) and not tab.fmt.isVisibleTo(tab)
-    _running(tab, rn_from="btn", rn_to="VIC", rn_t1="0700", rn_t2="0800", rn_tocs="GX")
+    from rstools.livefeed import account, delays
+    _stations(tab, dl_from="btn", dl_to="VIC", dl_t1="0700", dl_t2="0800", dl_tocs="GX")
+    row = tab._dl_form.label
+    assert tab.dl_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab) and not tab.fmt.isVisibleTo(tab)
+    shown = {k for k in ("dl_xml", "dl_trains", "dl_source", "dl_ops", "dl_second", "dl_from", "dl_to", "dl_times",
+                         "dl_tocs", "dl_hsp") if row(k).isVisibleTo(tab)}
+    assert shown == {"dl_from", "dl_to", "dl_times", "dl_tocs", "dl_hsp"} and not tab.dl_compare.isVisibleTo(tab)
     state = tab.get_state()
     tab.set_mode("timetables")
     tab.set_state(state)
-    assert tab.mode() == choices.RUNNING and tab.rn_dates["rn_d2"].text() == "03/11/2026"
+    assert tab.mode() == choices.DELAYS and tab.dl_dates["dl_d2"].text() == "03/11/2026"
+    assert tab.dl_by.value() == "stations" and tab.dl_boxes["dl_from"].text() == "btn"
     tab.out_dir.set_text(str(tmp_path))
     monkeypatch.setattr(account, "hsp_key", lambda *a: "")
     tab.run()
     assert "Settings > Accounts and keys" in _said(tab) and not tab.running
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open Settings..."]
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
-    real = running.run
-    monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
+    real = delays.run
+    monkeypatch.setattr(delays, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
     _run(tab, qtbot)
-    assert os.path.basename(tab.outputs[0]).startswith("Running against the plan BTN-VIC")
+    assert os.path.basename(tab.outputs[0]).startswith("Delays BTN to VIC ")
     shown = tab.action_bar.result.text.text()
     assert "ended part way" not in shown and "Warning:" not in tab.log.toPlainText()
+    tab.fill_boxes({"dl_xml": "C:/plans/a.xml"})                 # (an XML for the check: its trains, not the stations')
+    assert tab.dl_by.value() == "xml" and row("dl_xml").isVisibleTo(tab) and not row("dl_from").isVisibleTo(tab)
 
 
-def test_the_running_check_explains_an_empty_day_choice_and_a_query_cut_short(tab, qtbot, monkeypatch, tmp_path):
+def test_two_stations_explain_an_empty_day_choice_and_a_query_cut_short(tab, qtbot, monkeypatch, tmp_path):
     """Audit 4: a weekday range with Saturdays chosen says so before HSP is asked; a query HSP is lost from part
     way keeps the runs read and says how many were not."""
     import test_hsp_running as tr
-    from rstools.livefeed import account, hsp, running
+    from rstools.livefeed import account, delays, hsp
     monkeypatch.setattr(hsp, "WORKERS", 1)                    # (one at a time: the first run is read before the rest)
-    tab.set_mode(choices.RUNNING)
-    _running(tab, rn_from="BTN", rn_to="VIC", rn_t1="0700", rn_t2="0800", rn_tocs="")
+    _stations(tab, dl_from="BTN", dl_to="VIC", dl_t1="0700", dl_t2="0800", dl_tocs="")
     tab.out_dir.set_text(str(tmp_path))
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     asked = []
-    real = running.run
-    monkeypatch.setattr(running, "run", lambda *a, **k: asked.append(a) or real(*a, **k,
+    real = delays.run
+    monkeypatch.setattr(delays, "run", lambda *a, **k: asked.append(a) or real(*a, **k,
                                                                                  opener=tr.lost_after_first(monkeypatch)))
-    tab.rn_days.set_chosen(["SATURDAY"])
+    tab.dl_days.set_chosen(["5"])
     tab.run()
     assert _said(tab) == "There is no Saturday between those dates." and not tab.running and not asked
-    tab.rn_days.set_chosen(["WEEKDAY"])
+    tab.dl_days.set_chosen(list("01234"))
     _run(tab, qtbot)
     shown = tab.action_bar.result.text.text()
     assert "The query to HSP ended part way, so 3 runs were not read" in shown

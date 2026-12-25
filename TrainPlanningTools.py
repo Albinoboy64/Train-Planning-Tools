@@ -73,8 +73,8 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx]
                            [--xml PLAN.xml [--operators Southern,Thameslink] [--operator-column]]
                            [--trains LIST.xlsx] [--previous OLD.xml OLD.vpt ...] [--merge-hours] [--other TEXT]
-    TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
-                           [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
+    TrainPlanningTools-cli delays --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days SX]
+                           [--operators GX,SN]   (every train between two stations, from HSP; once: running)
     TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX]
                           [--source both|hsp|live] [--late-daily] [--sections] [--compare FIRST:LAST]
     TrainPlanningTools-cli trains-at PLAN.xml [STP.xml ...] --places "Brighton; HHE" --dates FIRST[:LAST] [--days SX]

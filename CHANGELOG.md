@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.45** - CWNs made and compared in less time
+* **CWNs by period** takes about 35% less time, and the **CWN comparison** about 30% less.
+* **Create a CWN** takes about 65% less time, or 40% less when it learns from an earlier CWN.
+* The app now writes the rows of these workbooks itself. The workbooks have not changed.
+
 **5.0.44** - The STP macros brought up to the app's rules, and checked in Excel itself
 * **After updating:** make the STP macro workbook again (*Stock Tools > STP macro*), with Excel closed.
 * **Compare two CWNs:** trains after midnight shown *+1*, trains with no day code that are split by days, an original with no LOC column and a key to the day codes on the cover are compared as the app compares them. Two real CWNs that differed from the app's report in 1,372 places now match it. It says first when the two have no tab or no train in common, and refuses a CWN with platform workings.

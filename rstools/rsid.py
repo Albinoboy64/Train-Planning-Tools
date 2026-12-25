@@ -235,7 +235,7 @@ class Group:
 
 
 def _drafted_groups() -> List[Dict[str, str]]:
-    from rstools.livefeed.running import station_names
+    from rstools.livefeed.stations import station_names
     name = station_names()
     by_lo = dict(GROUP_DRAFT)
     rows = []

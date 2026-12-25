@@ -1,5 +1,5 @@
-"""Check running against the plan (rstools.livefeed.hsp and running) with a made-up HSP: no web calls. Two trains
-from Brighton (BTN) to London Victoria (VIC) via Gatwick Airport (GTW) on two days."""
+"""The delay check between two stations (rstools.livefeed.hsp, stations and delays) with a made-up HSP: no web
+calls. Two trains from Brighton (BTN) to London Victoria (VIC) via Gatwick Airport (GTW) on two days."""
 import datetime as dt
 import io
 import json
@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rstools.livefeed import hsp, running
+from rstools.livefeed import delays, hsp, stations
 
 D1, D2 = dt.date(2026, 11, 2), dt.date(2026, 11, 3)
 CALLS = {   # rid -> [(crs, pta, ptd, ata, atd, reason)]
@@ -65,6 +65,23 @@ def fake(asked, fail=()):
                                                                "toc_code": "GX", "rid": rid,
                                                                "locations": locs}}).encode())
     return opener
+
+
+def query(frm="BTN", to="VIC", t1="0700", t2="0800", d1=D1, d2=D2, days=(0, 1, 2, 3, 4), tocs=(), **more):
+    return delays.Query("", "", d1, d2, days, "hsp", stations=delays.Stations(frm, to, t1, t2, tocs), **more)
+
+
+def between(monkeypatch, svcs, runs, frm, to):
+    """The check's query and what it found, for trains and runs given as HSP's reader gives them."""
+    with monkeypatch.context() as m:
+        m.setattr(hsp, "services", lambda *a, **k: svcs)
+        m.setattr(hsp, "all_details", lambda *a, **k: hsp.Details(runs, []))
+        q = query(frm, to)
+        return q, stations.read(q, "k", folder=None)
+
+
+def rows(headers, got):
+    return [dict(zip(headers, r)) for r in got]
 
 
 def test_services_and_details_are_read_as_hsp_gives_them(monkeypatch):
@@ -154,24 +171,33 @@ def test_no_piece_asks_hsp_for_a_single_minute():
         hsp.services("k", "BTN", "VIC", "0700", "0800", D1, D1, "WEEKDAY", opener=fake([], [400]))
 
 
-def test_the_report_counts_arrivals_time_lost_and_dwells():
+def test_the_report_counts_arrivals_time_lost_and_dwells(monkeypatch):
     svcs = hsp.services("k", "BTN", "VIC", "0700", "0800", D1, D2, "WEEKDAY", opener=fake([]))
     got = hsp.all_details("k", [r for s in svcs for r in s.rids], opener=fake([]))
     assert got.missing == [] and got.unread == [] and got.ended == ""
-    res = running.analyse(svcs, got.runs, "BTN", "VIC")
-    first, second = (dict(zip(running.TRAIN_HEADERS, r)) for r in res.by_train)
+    q, found = between(monkeypatch, svcs, got.runs, "BTN", "VIC")
+    first, second = rows(stations.TRAIN_HEADERS + delays.MEASURES[:5], stations.by_train(q, found))
     assert (first["Booked departure"], first["Days run"], first["Arrivals recorded"], first["On time"],
             first["More than 5 min late"], first["Average min late"], first["Most min late"]) == \
         ("07:06", 2, 2, 1, 1, 3.5, 7)
     assert (second["Arrivals recorded"], second["On time"], second["No arrival recorded"]) == (1, 1, 1)
-    lost = {(r[1], r[3]): dict(zip(running.STRETCH_HEADERS, r)) for r in res.stretches}
+    assert (first["Station stops recorded"], first["PPM (%)"]) == (6, 50.0) and second["PPM (%)"] == 100.0
+    lost = {(r["From CRS"], r["To CRS"]): r for r in rows(stations.STRETCH_HEADERS, stations.stretches(q, found))}
     assert list(lost) == [("BTN", "GTW"), ("GTW", "VIC")]                # in line order
     assert lost[("BTN", "GTW")]["Runs"] == 3 and lost[("BTN", "GTW")]["Booked (min)"] == 23.0
     assert lost[("GTW", "VIC")]["Lost (min)"] == round((4 - 1 - 1) / 3, 1)   # 4 lost, then 1 gained twice
     assert lost[("GTW", "VIC")]["Runs losing 2 min or more"] == 1 and lost[("GTW", "VIC")]["Most lost (min)"] == 4
-    dwell = dict(zip(running.DWELL_HEADERS, res.dwells[0]))
+    (dwell,) = rows(delays.DWELL_HEADERS, delays.dwells(found))
     assert (dwell["CRS"], dwell["Runs"], dwell["Booked dwell (min)"], dwell["Over (min)"]) == ("GTW", 3, 1.0, 0.3)
-    assert res.reasons == [["104", "A fire at a station", 1]] and res.runs == 3
+    assert delays.reasons(found) == [["104", "A fire at a station", 1, 1]] and len(found.between.through) == 3
+    every = rows(delays.RUN_HEADERS, delays.every_run(found))
+    assert [(r["Station"], r["Booked arrival"], r["Actual arrival"], r["Booked departure"], r["Actual departure"],
+             r["Min late"], r["Note"]) for r in every if r["Departs"] == "07:06" and r["Date"] == "02/11/2026"] == [
+        ("Brighton", "", "", "07:06", "07:06", 0.0, ""),
+        ("Gatwick Airport", "07:29", "07:31", "07:30", "07:33", 2.0, ""),
+        ("London Victoria (C)", "08:11", "08:18", "", "", 7.0, "A fire at a station")]
+    assert [r["Note"] for r in every if r["Departs"] == "07:36" and r["Date"] == "03/11/2026"][-1] == \
+        "No arrival recorded (cancelled, or not recorded)"
 
 
 def test_going_offline_part_way_ends_the_rest_at_once(monkeypatch):
@@ -206,13 +232,13 @@ def test_going_offline_part_way_ends_the_rest_at_once(monkeypatch):
     assert sum(slept) < 1                                             # (audit 5, PK-3: waits counted, not timed)
 
 
-def test_times_past_midnight():
-    assert running._late("2358", "0003") == 5 and running._late("0002", "2359") == -3
+def test_times_past_midnight(monkeypatch):
+    assert stations._late("2358", "0003") == 5 and stations._late("0002", "2359") == -3
     run = hsp.Run("1", D1, "SN", [hsp.Call("AAA", "", "2355", "", "2356"), hsp.Call("BBB", "0010", "", "0014")])
     svc = hsp.Service("AAA", "BBB", "2355", "0010", "SN", ["1"])
-    res = running.analyse([svc], [run], "AAA", "BBB")
-    assert dict(zip(running.STRETCH_HEADERS, res.stretches[0]))["Lost (min)"] == 3.0
-    assert dict(zip(running.TRAIN_HEADERS, res.by_train[0]))["Most min late"] == 4
+    q, found = between(monkeypatch, [svc], [run], "AAA", "BBB")
+    assert rows(stations.STRETCH_HEADERS, stations.stretches(q, found))[0]["Lost (min)"] == 3.0
+    assert rows(stations.TRAIN_HEADERS, stations.by_train(q, found))[0]["Most min late"] == 4
 
 
 def test_queries_are_checked_in_plain_words():
@@ -231,17 +257,48 @@ def test_queries_are_checked_in_plain_words():
 def test_run_saves_the_report(monkeypatch):
     with tempfile.TemporaryDirectory() as d:
         monkeypatch.setenv("LOCALAPPDATA", d)
-        path, summary, warning = running.run("k", "btn", "vic", "0700", "0800", D1, D2, "WEEKDAY", d,
-                                             opener=fake([]))
-        assert warning == ""
-        assert os.path.basename(path) == "Running against the plan BTN-VIC 02-11-2026 to 03-11-2026.xlsx"
-        assert summary.startswith("2 trains, 3 runs; most time lost")
-        wb = openpyxl.load_workbook(path)
-        assert wb.sheetnames == ["Running by Train", "Time Lost Between Stations", "Dwells", "Delay Reasons", "Notes"]
+        res = delays.run(query(dwells=True, every_run=True), d, key="k", opener=fake([]), cache=None)
+        assert res.warning == ""
+        assert os.path.basename(res.path) == "Delays BTN to VIC 02-11-2026 to 03-11-2026.xlsx"
+        assert res.summary.startswith("2 trains, 4 runs; PPM 66.7%; most time lost")
+        wb = openpyxl.load_workbook(res.path)
+        assert wb.sheetnames == ["Summary", "By Train", "Time Lost Between Stations", "Delay Reasons", "Dwells",
+                                 "Every Run", "Notes"]
         notes = " ".join(str(c.value) for r in wb["Notes"].iter_rows() for c in r if c.value)
-        assert hsp.SOURCE in notes and "not to be resold" in notes
-        with pytest.raises(hsp.HspError, match="three-letter"):
-            running.run("k", "Brighton", "VIC", "0700", "0800", D1, D2, "WEEKDAY", d, opener=fake([]))
+        assert "Rail Data Marketplace" in notes and "not to be resold" in notes and "GX" not in notes
+        assert "Brighton to London Victoria (C), departing 07:00 to 08:00" in notes
+        plain = openpyxl.load_workbook(delays.run(query(), d, key="k", opener=fake([]), cache=None).path)
+        assert "Dwells" not in plain.sheetnames and "Every Run" not in plain.sheetnames
+        for wrong, msg in ((query("Brighton"), "three-letter"), (query(compare=(D1, D1)), "timetable's XML")):
+            with pytest.raises(delays.DelayError, match=msg):
+                delays.run(wrong, d, key="k", opener=fake([]))
+        with pytest.raises(delays.DelayError, match="Accounts and keys"):
+            delays.run(query(), d, opener=fake([]))
+
+
+def test_a_second_check_asks_hsp_for_nothing(tmp_path):
+    """The trains and runs of days long settled are kept with the delay check's other answers."""
+    old = {"d1": D1 - dt.timedelta(days=7), "d2": D2 - dt.timedelta(days=7)}
+    asked = []
+    first = stations.read(query(**old), "k", opener=fake(asked), folder=str(tmp_path))
+    assert len(asked) == 5 and len(first.between.through) == 3
+    asked.clear()
+    again = stations.read(query(**old), "k", opener=fake(asked), folder=str(tmp_path))
+    assert asked == [] and again.between.through == first.between.through
+
+
+def test_only_the_calls_between_the_two_stations_count():
+    found = stations.read(query("GTW", "VIC"), "k", opener=fake([]), folder=None)
+    assert {p.loc for d in found.days for p in d.points} == {"GTW", "VIC"}      # (one run never reached Gatwick)
+    assert sorted(len(d.points) for d in found.days) == [0, 2, 2, 2] and len(found.between.through) == 3
+
+
+def test_each_kind_of_day_is_asked_for_and_single_weekdays_are_told_apart():
+    asked = []
+    days = (0, 5)                                                      # Mondays and Saturdays
+    found = stations.read(query(d2=D1 + dt.timedelta(days=6), days=days), "k", opener=fake(asked), folder=None)
+    assert [a[2]["days"] for a in asked if "days" in a[2]] == ["WEEKDAY", "SATURDAY"]
+    assert {d.date for d in found.days} >= {D1}
 
 
 def test_the_key_is_kept_protected(monkeypatch):
@@ -259,21 +316,22 @@ def test_the_key_is_kept_protected(monkeypatch):
         assert account.hsp_key(where) == ""
 
 
-def test_timing_tools_rules_for_the_running_check():
+def test_timing_tools_rules_for_two_stations():
     from rstools.timetable import choices
-    state = {**choices.defaults(), "mode": choices.RUNNING, "rn_from": "btn", "rn_to": "VIC", "rn_t1": "07:00",
-             "rn_t2": "1000", "rn_d1": "02/11/2026", "rn_d2": "2026-11-27", "rn_tocs": "gx, sn"}
-    assert "Settings > Accounts and keys" in choices.check_running(state, False)
-    assert choices.check_running(state, True) == ""
-    q = choices.running_inputs(state)
-    assert (q["frm"], q["t1"], q["d1"], q["tocs"]) == ("BTN", "0700", D1, ["GX", "SN"])
-    assert choices.name_hint(choices.RUNNING, "", "", "", "", state) == \
-        "Running against the plan BTN-VIC 02-11-2026 to 27-11-2026"
-    assert choices.layout(choices.RUNNING, "timetables").section == "running"
-    assert choices.from_settings(choices.settings_of(state))["rn_from"] == "btn"
-    assert choices.files_in_state(state) == []
-    assert "HH:MM" in choices.check_running({**state, "rn_t1": "seven"}, True)
-    assert "two-letter" in choices.check_running({**state, "rn_tocs": "Southern"}, True)
+    state = {**choices.defaults(), "mode": choices.DELAYS, "dl_by": "stations", "dl_from": "btn", "dl_to": "VIC",
+             "dl_t1": "07:00", "dl_t2": "1000", "dl_d1": "02/11/2026", "dl_d2": "2026-11-27", "dl_tocs": "gx, sn",
+             "dl_source": "live", "dl_compare": True, "dl_ops": "SNGX"}       # (the XML's own choices: not used)
+    assert "Settings > Accounts and keys" in choices.check_delays(state, False)
+    assert choices.check_delays(state, True) == ""
+    q = choices.delays_query(state)
+    assert q.stations == delays.Stations("BTN", "VIC", "0700", "1000", ("GX", "SN"))
+    assert (q.d1, q.source, q.compare, q.operators, q.dwells) == (D1, "hsp", None, (), False)
+    assert choices.name_hint(choices.DELAYS, "", "", "", "", state) == "Delays BTN to VIC 02-11-2026 to 27-11-2026"
+    assert choices.name_hint(choices.DELAYS, "", "", "", "", {**state, "dl_to": ""}).startswith("Delays BTN to [to] ")
+    assert choices.from_settings(choices.settings_of(state))["dl_from"] == "btn"
+    assert choices.files_in_state({**state, "dl_xml": "x.xml"}) == []
+    assert "HH:MM" in choices.check_delays({**state, "dl_t1": "seven"}, True)
+    assert "two-letter" in choices.check_delays({**state, "dl_tocs": "Southern"}, True)
 
 
 def test_cli_checks_its_flags_first():
@@ -288,7 +346,20 @@ def test_cli_checks_its_flags_first():
         assert out.returncode != 0 and msg in (out.stdout + out.stderr), extra
 
 
-def test_waiting_after_arriving_early_is_not_dwell_over():
+def test_the_delays_command_takes_an_xml_or_two_stations(capsys):
+    import TrainPlanningTools as cli
+    dates = ["--dates", "2026-11-02:2026-11-06"]
+    pair = ["--from", "BTN", "--to", "VIC", "--times", "0700-1000"]
+    for argv, msg in ((dates, "give the Attune XML and --trains, or two stations"), (pair[:4] + dates, "go together"),
+                      (["a.xml", *pair, *dates], "not both"), ([*pair, *dates, "--source", "live"], "--source live"),
+                      ([*pair, *dates, "--compare", "2026-11-09:2026-11-10"], "--compare: needs an XML"),
+                      ([*pair, *dates, "--operators", "SNGX"], "two-letter")):
+        with pytest.raises(SystemExit):
+            cli.delays_cli(argv)
+        assert msg in capsys.readouterr().err, argv
+
+
+def test_waiting_after_arriving_early_is_not_dwell_over(monkeypatch):
     """As the 08:06 Brighton to Victoria on 1 December 2026: at Preston Park two minutes early and left on time is
     no time over; early and then left two minutes late is two over; late in and later out counts the difference."""
     def run(rid, ata, atd):
@@ -296,10 +367,10 @@ def test_waiting_after_arriving_early_is_not_dwell_over():
                  hsp.Call("VIC", "0911", "", "0915", "")]
         return hsp.Run(rid, D1, "GX", calls)
     runs = [run("1", "0808", "0810"), run("2", "0808", "0812"), run("3", "0811", "0814")]
-    res = running.analyse([hsp.Service("BTN", "VIC", "0806", "0911", "GX", ["1", "2", "3"])], runs, "BTN", "VIC")
-    dwell = dict(zip(running.DWELL_HEADERS, res.dwells[0]))
+    svc = hsp.Service("BTN", "VIC", "0806", "0911", "GX", ["1", "2", "3"])
+    (dwell,) = rows(delays.DWELL_HEADERS, delays.dwells(between(monkeypatch, [svc], runs, "BTN", "VIC")[1]))
     assert (dwell["Booked dwell (min)"], dwell["Over (min)"], dwell["Most over (min)"]) == (0.0, round(5 / 3, 1), 3)
-    assert dwell[f"Runs {running.LOST} min or more over"] == 2
+    assert dwell[f"Runs {delays.LOST} min or more over"] == 2
 
 
 # ------------------------------------------------------------------------------------------- audit 4
@@ -393,7 +464,7 @@ def test_answers_of_the_wrong_shape_are_passed_over():
 
 
 # ------------------------------------------------------------------------------------------- audit 4 decisions
-def test_a_stretch_pairs_arrival_with_arrival_and_departure_with_departure():
+def test_a_stretch_pairs_arrival_with_arrival_and_departure_with_departure(monkeypatch):
     """Booked to the arrival but actual to the departure put the dwell into Lost. With no actual arrival the run is
     left out of that stretch; a call with no arrival at all (booked or recorded) is measured departure to
     departure."""
@@ -402,14 +473,14 @@ def test_a_stretch_pairs_arrival_with_arrival_and_departure_with_departure():
                  hsp.Call("CCC", "", "0830", "", "0831"), hsp.Call("DDD", "0840", "", "0841", "")]
         return hsp.Run(rid, D1, "SN", calls)
     runs = [run("1", "0810", "0812"), run("2", "", "0812")]        # the second: only the departure recorded
-    res = running.analyse([hsp.Service("AAA", "DDD", "0800", "0840", "SN", ["1", "2"])], runs, "AAA", "DDD")
-    lost = {(r[1], r[3]): dict(zip(running.STRETCH_HEADERS, r)) for r in res.stretches}
+    q, found = between(monkeypatch, [hsp.Service("AAA", "DDD", "0800", "0840", "SN", ["1", "2"])], runs, "AAA", "DDD")
+    lost = {(r["From CRS"], r["To CRS"]): r for r in rows(stations.STRETCH_HEADERS, stations.stretches(q, found))}
     first = lost[("AAA", "BBB")]
     assert (first["Runs"], first["Booked (min)"], first["Actual (min)"], first["Lost (min)"]) == (1, 10.0, 10.0, 0.0)
     middle = lost[("BBB", "CCC")]                                  # CCC has no arrival: departure to departure
     assert (middle["Runs"], middle["Booked (min)"], middle["Actual (min)"]) == (2, 18.0, 19.0)
     assert lost[("CCC", "DDD")]["Lost (min)"] == 0.0
-    assert running._ends(hsp.Call("X", "0810", "0812", "", "0813")) == (None, None)
+    assert stations._ends(hsp.Call("X", "0810", "0812", "", "0813")) == (None, None)
 
 
 def test_a_date_range_without_the_chosen_days_is_explained_before_hsp_is_asked():
@@ -424,9 +495,9 @@ def test_a_date_range_without_the_chosen_days_is_explained_before_hsp_is_asked()
     assert hsp.check_query("BTN", "VIC", "0700", "1000", mon, sat, "SATURDAY") == ""
     assert hsp.check_query("BTN", "VIC", "0700", "1000", sun, sun, "SUNDAY") == ""
     from rstools.timetable import choices
-    state = {**choices.defaults(), "mode": choices.RUNNING, "rn_from": "BTN", "rn_to": "VIC", "rn_t1": "0700",
-             "rn_t2": "1000", "rn_d1": "02/11/2026", "rn_d2": "06/11/2026", "rn_days": "SATURDAY"}
-    assert choices.check_running(state, True) == "There is no Saturday between those dates."
+    state = {**choices.defaults(), "mode": choices.DELAYS, "dl_by": "stations", "dl_from": "BTN", "dl_to": "VIC",
+             "dl_t1": "0700", "dl_t2": "1000", "dl_d1": "02/11/2026", "dl_d2": "06/11/2026", "dl_days": "5"}
+    assert choices.check_delays(state, True) == "There is no Saturday between those dates."
     script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "TrainPlanningTools.py")
     out = subprocess.run([sys.executable, script, "running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000",
                           "--dates", "2026-11-02:2026-11-06", "--days", "saturday"], capture_output=True, text=True,
@@ -455,11 +526,11 @@ def test_runs_read_before_hsp_was_lost_are_kept_and_the_rest_counted_missing(mon
     assert got.unread == rids[1:] and "could not be reached" in got.ended
     with tempfile.TemporaryDirectory() as d:
         monkeypatch.setenv("LOCALAPPDATA", d)
-        path, summary, warning = running.run("k", "BTN", "VIC", "0700", "0800", D1, D2, "WEEKDAY", d, opener=opener)
-        assert summary.startswith("2 trains, 1 run")
-        assert warning.startswith("The query to HSP ended part way, so 3 runs were not read; they count as no "
+        res = delays.run(query(), d, key="k", opener=opener, cache=None)
+        assert res.summary.startswith("2 trains, 1 run;")
+        assert res.warning.startswith("The query to HSP ended part way, so 3 runs were not read; they count as no "
                                   "arrival recorded. HSP could not be reached.")
-        wb = openpyxl.load_workbook(path)
+        wb = openpyxl.load_workbook(res.path)
         notes = [str(r[0].value) for r in wb["Notes"].iter_rows() if r[0].value]
         assert ("The query to HSP ended part way, so 3 runs were not read; they count as no arrival recorded. Run "
                 "the check again for complete figures.") in notes
@@ -481,11 +552,14 @@ def test_the_command_line_says_when_the_query_ended_part_way(monkeypatch, tmp_pa
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(hsp, "WORKERS", 1)
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
-    real, opener = running.run, lost_after_first(monkeypatch)
-    monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=opener))
+    real, opener = delays.run, lost_after_first(monkeypatch)
+    monkeypatch.setattr(delays, "run", lambda *a, **k: real(*a, **k, opener=opener))
     cli.running_cli(["--from", "BTN", "--to", "VIC", "--times", "0700-0800", "--dates", "2026-11-02:2026-11-03",
                      "--out", str(tmp_path)])
-    out = capsys.readouterr().out
+    out, err = capsys.readouterr()
+    assert "running is now part of delays" in err                      # (the earlier name still works)
+    wb = openpyxl.load_workbook(next(tmp_path.glob("Delays BTN to VIC *.xlsx")))
+    assert "Dwells" in wb.sheetnames
     assert "Warning: The query to HSP ended part way, so 3 runs were not read" in out and "Saved:" in out
 def test_audit5_a_piece_that_always_times_out_ends_in_one_day_pieces():
     """Audit 5 (LM-1): a 16-minute piece cut into 15s came back whole, so a 504 on it was asked again for ever."""

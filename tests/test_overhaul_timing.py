@@ -101,19 +101,19 @@ def test_optional_boxes_say_so_in_the_label_and_the_output_card_is_the_shared_on
 
 
 # ------------------------------------------------------------------------------------------------ the way to Settings
-def test_the_running_check_shows_the_hsp_key_before_run(tab, monkeypatch):
+def test_the_delay_check_shows_the_hsp_key_before_run(tab, monkeypatch):
     """flow.md 1: the missing key was said only after Run; now the card says so, with the way to Accounts and keys."""
     from rstools.livefeed import account
     monkeypatch.setattr(account, "hsp_key", lambda *a: "")
-    tab.set_mode(choices.RUNNING)
-    assert tab.hsp_state.text() == "Not added yet." and tab.hsp_state.property("role") == "warn"
-    assert tab.hsp_link.text() == "Add key..." and tab.hsp_link.toolTip() == "Open Settings > Accounts and keys."
-    tab.hsp_link.click()
+    tab.set_mode(choices.DELAYS)
+    assert tab.dl_hsp_state.text() == "Not added yet." and tab.dl_hsp_state.property("role") == "warn"
+    assert tab.dl_hsp_link.text() == "Add key..." and tab.dl_hsp_link.toolTip() == "Open Settings > Accounts and keys."
+    tab.dl_hsp_link.click()
     assert tab.settings_opened == ["Accounts and keys"]
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     from PySide6.QtCore import QCoreApplication
     QCoreApplication.sendEvent(tab, QEvent(QEvent.Type.ActivationChange))      # (back from Settings)
-    assert tab.hsp_state.text() == "Added." and tab.hsp_link.text() == "Change key..."
+    assert tab.dl_hsp_state.text() == "Added." and tab.dl_hsp_link.text() == "Change key..."
 
 
 def test_the_section4_card_has_its_rule_sets_link(tab):
@@ -168,7 +168,7 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, qtbot, monkeypatch, tmp_pat
 # ------------------------------------------------------------------------------------------------ finish titles
 def test_finish_titles_are_the_settled_ones(tab):
     assert choices.done_title(choices.TOVR) == "Changes sheet created"
-    assert choices.done_title(choices.RUNNING) == "Running check finished"
+    assert choices.done_title(choices.DELAYS) == "Delay check finished"
     assert choices.done_title("timetables") == ""                        # (widgets.finish_title of the task)
     assert choices.failed_title("prints") == "Compare two sets of train prints or VPT exports failed"
     tab.set_mode("timetables")
@@ -193,31 +193,33 @@ def test_greyed_open_buttons_say_why(qtbot):
     assert not page.open_button.usable() and "Run the task first" in page.open_button.toolTip()
 
 
-# ------------------------------------------------------------------------------------------------ the running check
-def test_the_running_check_has_date_boxes_day_pills_and_station_names(tab, qtbot):
-    tab.set_mode(choices.RUNNING)
-    for d in tab.rn_dates.values():
+# ------------------------------------------------------------------------------------------------ two stations
+def test_the_delay_check_has_date_boxes_day_pills_and_station_names(tab, qtbot):
+    tab.set_mode(choices.DELAYS)
+    assert not tab.station_list.rowCount()                       # (read once two stations are chosen)
+    tab.dl_by.buttons["stations"].click()
+    for d in (tab.dl_dates["dl_d1"], tab.dl_dates["dl_d2"]):
         assert isinstance(d, QDateEdit) and d.calendarPopup() and d.displayFormat() == "dd/MM/yyyy"
-        assert d.maximumDate() < d.maximumDate().currentDate()
-    assert isinstance(tab.rn_days, widgets.Pills) and tab.rn_days.value() in dict(choices.RUN_DAYS)
-    assert tab.rn_boxes["rn_t1"].placeholderText() == "e.g. 07:00"
+        assert d.maximumDate() <= d.maximumDate().currentDate()
+    assert isinstance(tab.dl_days, widgets.Pills)
+    assert tab.dl_boxes["dl_t1"].placeholderText() == "e.g. 07:00"
     qtbot.waitUntil(lambda: tab.station_list.rowCount() > 100, timeout=10000)
     assert "Brighton (BTN)" in tab.station_list.stringList()
-    tab.rn_boxes["rn_from"].setText("Brighton (BTN)")
-    tab.rn_boxes["rn_to"].setText("vic")
-    assert tab.out.name.placeholderText().startswith("Running against the plan BTN-VIC ")
+    tab.dl_boxes["dl_from"].setText("Brighton (BTN)")
+    tab.dl_boxes["dl_to"].setText("vic")
+    assert tab.out.name.placeholderText().startswith("Delays BTN to VIC ")
 
 
 def test_the_station_rules():
     assert choices.crs_of("Brighton (BTN)") == "BTN" and choices.crs_of(" btn ") == "BTN"
     assert "London Victoria (VIC)" in choices.station_choices()
-    state = {**choices.defaults(), "rn_from": "Brighton", "rn_to": "VIC", "rn_t1": "07:00", "rn_t2": "10:00",
-             "rn_d1": "02/11/2026", "rn_d2": "06/11/2026"}
-    assert choices.check_running(state, True) == \
+    state = {**choices.defaults(), "dl_by": "stations", "dl_from": "Brighton", "dl_to": "VIC", "dl_t1": "07:00",
+             "dl_t2": "10:00", "dl_d1": "02/11/2026", "dl_d2": "06/11/2026"}
+    assert choices.check_delays(state, True) == \
         "Pick the first station from the list, or type its three-letter code, e.g. BTN."
-    assert choices.running_inputs({**state, "rn_from": "Brighton (BTN)"})["frm"] == "BTN"
+    assert choices.delays_query({**state, "dl_from": "Brighton (BTN)"}).stations.frm == "BTN"
     assert run_texts.problem_parts("Short.\nMore") == ("Short.", "More")
-    head, rest = run_texts.problem_parts(choices.check_running(state, False))
+    head, rest = run_texts.problem_parts(choices.check_delays(state, False))
     assert head == "Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys."
     assert rest.startswith("Subscribe")
     assert run_texts.settings_page_in(head) == "Accounts and keys"
@@ -239,8 +241,8 @@ def test_the_page_words_follow_the_rules(tab):
     line."""
     assert choices.SIDES["print_tt"][0] == "Train prints or Attune train list (reference):"
     assert "Section 4 and Timetable Planning Rules (TPRs)" in [g for g, _t in choices.TASK_GROUPS]
-    words = [choices.ONE_FILE, choices.RUN_NOTE, choices.RUN_TIP, choices.RUN_TOCS_TIP, choices.TOVR_NOTE,
-             choices.TOVR_ABOUT, choices.rule_set_text("")]
+    words = [choices.ONE_FILE, choices.DL_STATIONS_NOTE, choices.DL_STATION_TIP, choices.DL_TOCS_TIP,
+             choices.TOVR_NOTE, choices.TOVR_ABOUT, choices.rule_set_text("")]
     words += [t for _g, tasks in choices.TASK_GROUPS for _m, t in tasks] + [g for g, _t in choices.TASK_GROUPS]
     for w in tab.findChildren(QWidget):
         text = getattr(w, "text", None)

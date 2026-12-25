@@ -2,9 +2,9 @@
 over a range of dates, from HSP (Historical Service Performance, past days) and Live's own records (TRUST reports
 kept on this PC while Live was on), matched to the trains of a timetable XML.
 
-The real-running engine (4.37.30): Side by side's delay check reads real running through `read_days` and measures it
-with `Measures`; the change check, the crowding check and the robustness check's delay replay read it through the
-same matching (`live_days`, `hsp_days`).
+The real-running engine (4.37.30): Timing Tools' delay check reads real running through `read_days` and measures it
+with `Measures`, or, between two stations with no XML, through `stations.read` (5.0.49); the change check, the
+crowding check and the robustness check's delay replay read it through the same matching (`live_days`, `hsp_days`).
 
 How a run is matched to the XML's train:
 - Live: TRUST reports carry the headcode and each place's planned (working) time. The reports of one TRUST train ID
@@ -34,12 +34,15 @@ import statistics
 import zlib
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools.plainerror import because
 from rstools.naming import agree, nonzero, plural
 from rstools.days import day_type
 from rstools.clock import cif_secs as _hsp_secs, clock as _hm, hhmm, roll_on
+
+if TYPE_CHECKING:
+    from .stations import Between
 
 SOURCES = ("both", "hsp", "live")
 SOURCE_WORDS = {"both": "HSP and Live records", "hsp": "HSP", "live": "Live records"}       # (in reports)
@@ -285,6 +288,9 @@ class Point:
     late: Optional[int]
     left: Optional[int] = None          # the actual departure where both an arrival and a departure were recorded
     plat: str = ""                      # the platform TRUST reported (Live records only)
+    leaves: Optional[int] = None        # the booked public departure at a stop it arrived at...
+    working_dep: Optional[int] = None   # ...and the working one (Live's)
+    reason: str = ""                    # the delay reason HSP gives there
 
 
 @dataclass
@@ -419,6 +425,8 @@ def _live_day(v: Version, d: _dt.date, reports) -> Day:
         if is_arr and dep is not None:
             point.left = clock(d, dep.actual)
             point.plat = point.plat or (dep.platform or "").strip()
+        if is_arr and stop:
+            point.leaves, point.working_dep = pub_dep(c), c.dep
         points.append(point)
         if c.loc == v.service.dest and is_arr and stop:
             arrived = late
@@ -470,6 +478,24 @@ class _Cache:
         if ym not in self.runs:
             self.runs[ym] = self._read(f"runs-{ym}.json.gz")
         return self.runs[ym]
+
+    def run(self, rid: str, date: _dt.date) -> Any:
+        """A run kept (hsp.Run), or None."""
+        from . import hsp
+        kept = self.month(date.strftime("%Y-%m")).get(rid)
+        return hsp.Run(rid, date, kept.get("toc", ""), [hsp.Call(*c) for c in kept.get("calls", [])]) if kept else None
+
+    def keep(self, run: Any, date: _dt.date) -> None:
+        ym = date.strftime("%Y-%m")
+        self.month(ym)[run.rid] = {"toc": run.toc,
+                                   "calls": [[c.crs, c.pta, c.ptd, c.ata, c.atd, c.reason] for c in run.calls]}
+        self.dirty.add(f"runs-{ym}.json.gz")
+
+    def save_or_say(self, log: Log) -> None:
+        try:
+            self.save()
+        except OSError as exc:
+            log(f"Warning: HSP's answers could not be kept on this PC ({because(exc)}); they will be asked for again.")
 
     def save(self) -> None:
         if not self.folder or not self.dirty:
@@ -585,23 +611,14 @@ def hsp_days(key: str, versions: Sequence[Version], dates: Sequence[_dt.date],
             runs[r.rid] = r
             when = rids[r.rid][0] if r.rid in rids else r.date
             if when is not None:
-                ym = when.strftime("%Y-%m")
-                cache.month(ym)[r.rid] = {"toc": r.toc,
-                                          "calls": [[c.crs, c.pta, c.ptd, c.ata, c.atd, c.reason] for c in r.calls]}
-                cache.dirty.add(f"runs-{ym}.json.gz")
+                cache.keep(r, when)
         unread = len(got_details.unread)
-    try:
-        cache.save()
-    except OSError as exc:
-        log(f"Warning: HSP's answers could not be kept on this PC ({because(exc)}); they will be asked for again.")
+    cache.save_or_say(log)
     out: List[Day] = []
     for rid, (d, v) in rids.items():
-        run = runs.get(rid)
+        run = runs.get(rid) or cache.run(rid, d)
         if run is None:
-            kept = cache.month(d.strftime("%Y-%m")).get(rid)
-            if not kept:
-                continue
-            run = hsp.Run(rid, d, kept.get("toc", ""), [hsp.Call(*c) for c in kept.get("calls", [])])
+            continue
         out.append(_hsp_day(v, d, run, crs_of))
     notes = []
     if no_crs:
@@ -647,9 +664,11 @@ def _hsp_day(v: Version, d: _dt.date, run, crs_of: Dict[str, str]) -> Day:
         if booked is None:
             continue
         late = actual - booked if actual is not None else None
-        point = Point(c.crs, True, booked, None, actual, late)
+        point = Point(c.crs, True, booked, None, actual, late, reason=c.reason)
         if is_arr and c.atd:
             point.left = _over(base, _hsp_secs(c.atd))
+        if is_arr:
+            point.leaves = _over(base, _hsp_secs(c.ptd))
         points.append(point)
         if c.crs == dest and is_arr:
             arrived = late
@@ -707,6 +726,16 @@ MEASURES = ["On Time (%)", "Time to 3 (%)", "Time to 15 (%)", "PPM (%)", "CaSL (
 
 
 # ------------------------------------------------------------------------------------------------------ the check
+@dataclass(frozen=True)
+class Stations:
+    """Every train between two stations, in place of an XML's (rstools.livefeed.stations; 5.0.49)."""
+    frm: str                                   # CRS
+    to: str
+    t1: str                                    # booked departures from the first station, 'HHMM' to 'HHMM'
+    t2: str
+    tocs: Tuple[str, ...] = ()                 # Darwin's operator codes (none: all)
+
+
 @dataclass
 class Query:
     xml: str
@@ -719,6 +748,9 @@ class Query:
     sections: bool = False
     compare: Optional[Tuple[_dt.date, _dt.date]] = None
     operators: Tuple[str, ...] = ()            # only these operators' trains (SNGX, TLGN, Other; none: all; 4.37.31)
+    dwells: bool = False
+    every_run: bool = False
+    stations: Optional[Stations] = None        # (then xml, picks and operators are not used)
 
 
 def of_operators(plan, versions: List[Version], operators: Sequence[str]) -> List[Version]:
@@ -739,6 +771,7 @@ class Found:
     days: List[Day]
     names: Callable[[str], str]
     notes: List[str] = field(default_factory=list)
+    between: Optional["Between"] = None        # HSP's own trains, for a check between two stations
 
 
 def check_query(q: Query) -> str:
@@ -757,6 +790,9 @@ def check_query(q: Query) -> str:
     for a, b in [(q.d1, q.d2)] + ([q.compare] if q.compare else []):
         if (b - a).days + 1 > most:
             return f"Choose at most {most:,} days in a range."
+    if q.stations:
+        from .stations import problem
+        return problem(q)
     return ""
 
 
@@ -808,7 +844,7 @@ def read_days(q: Query, d1: _dt.date, d2: _dt.date, key: str = "", plan=None, pr
 
 def _names(plan) -> Callable[[str], str]:
     """A place's name: the XML's for a TIPLOC, the station's for a CRS (HSP's)."""
-    from .running import station_names
+    from .stations import station_names
     crs = station_names()
 
     def name(code: str) -> str:
@@ -845,6 +881,11 @@ RUNNING_HEADERS = ["Source", "From", "To", "Runs", "Planned (min)", "Median actu
                    "Median over plan (min)", "90th percentile over plan (min)"]
 COMPARED_HEADERS = ["Train", "Departs", "Date", "HSP min late at destination", "Live min late at destination",
                     "Difference (min)"]
+DWELL_HEADERS = ["Source", "Station", "CRS", "Runs", "Booked dwell (min)", "Actual dwell (min)", "Over (min)",
+                 f"Runs {LOST} min or more over", "Most over (min)"]
+RUN_HEADERS = ["Train", "Departs", "Date", "Source", "Station", "Booked arrival", "Actual arrival",
+               "Booked departure", "Actual departure", "Min late", "Note"]
+MOST_RUN_ROWS = 200_000             # calls listed on Every Run
 SOURCE_LABELS = {"both": "HSP and Live records", "hsp": "HSP", "live": "Live records"}
 
 
@@ -970,6 +1011,57 @@ def late_daily(found: Found) -> List[list]:
     return rows
 
 
+def dwells(found: Found) -> List[list]:
+    """Each stop between a train's first and last: how long it stood against the booked (HSP's by the public times,
+    Live's by the working times). A train arriving early is counted from its booked arrival: waiting for its booked
+    departure is not time over. In line order between two stations, else the most over first."""
+    from rstools.statspack.loadings import tiploc_crs
+    crs_of = tiploc_crs(first=True)
+    stood: Dict[Tuple[str, str], List[Tuple[int, int]]] = defaultdict(list)       # (booked, over) seconds
+    at: Dict[str, List[int]] = defaultdict(list)
+    for d in found.days if found.between is None else found.between.through:
+        for i, p in enumerate(d.points):
+            at[p.loc].append(i)
+            arr, dep = (p.working, p.working_dep) if d.source == LIVE else (p.booked, p.leaves)
+            if not p.stop or p.loc == d.service.dest or arr is None or dep is None or p.actual is None or \
+                    p.left is None:
+                continue
+            stood[(d.source, p.loc)].append((dep - arr, p.left - dep - max(p.actual - arr, 0)))
+    rows: List[list] = []
+    line = found.between is not None
+    for (src, loc), got in sorted(stood.items(), key=lambda kv: (sum(at[kv[0][1]]) / len(at[kv[0][1]]), kv[0])):
+        n, over = len(got), [o for _b, o in got]
+        rows.append([src, found.names(loc), crs_of.get(loc, loc), n, round(sum(b for b, _o in got) / n / 60, 1),
+                     round(sum(b + o for b, o in got) / n / 60, 1), round(sum(over) / n / 60, 1),
+                     sum(1 for x in over if x >= LOST * 60), round(max(over) / 60)])
+    return rows if line else sorted(rows, key=lambda r: (-r[6], r[0], r[1]))
+
+
+def every_run(found: Found) -> List[list]:
+    """Each run's station stops with their booked and actual times, the first MOST_RUN_ROWS of them; a run with no
+    arrival recorded at its destination says so, and so does one the measures leave out."""
+    from .reasons import name
+    used = {id(d) for d in measured(found.days)}
+    rows: List[list] = []
+    for d in sorted(found.days, key=lambda d: (d.service.sort_key(), d.date, d.source)):
+        head = [d.service.headcode, _hm(d.service.dep), d.date.strftime("%d/%m/%Y"), d.source]
+        left_out = [] if id(d) in used else ["not counted: HSP has this run"]
+        for p in d.points:
+            if not p.stop:
+                continue
+            first = p.loc == d.service.origin
+            arr = ["", ""] if first else [_hm(p.booked), _hm(p.actual)]
+            dep = [_hm(p.booked), _hm(p.actual)] if first else [_hm(p.leaves), _hm(p.left)]
+            rows.append(head + [found.names(p.loc)] + arr + dep + [_min(p.late), "; ".join(
+                ([name(p.reason)] if p.reason else []) + left_out)])
+        if d.arrived is None:
+            rows.append(head + [found.names(d.service.dest), "", "", "", "", None,
+                                "; ".join(["No arrival recorded (cancelled, or not recorded)"] + left_out)])
+        if len(rows) > MOST_RUN_ROWS:
+            break
+    return rows[:MOST_RUN_ROWS]
+
+
 def sources_compared(found: Found) -> List[list]:
     rows = []
     for h, li in sorted(compared(found.days), key=lambda p: (p[0].service.sort_key(), p[0].date)):
@@ -1046,6 +1138,11 @@ def default_name(picks: str, d1: _dt.date, d2: _dt.date) -> str:
     return f"Delays {short} {d1:%d-%m-%Y} to {d2:%d-%m-%Y}"
 
 
+def picked(q: Query) -> str:
+    """What was chosen, for the output's name: the trains typed, or 'BTN to VIC'."""
+    return f"{q.stations.frm} to {q.stations.to}" if q.stations else q.picks
+
+
 @dataclass
 class Result:
     path: str
@@ -1063,6 +1160,15 @@ def _days_words(weekdays: Sequence[int]) -> str:
     return ", ".join(DAY_NAMES[d] + "s" for d in ds)
 
 
+def recorded(found: Found) -> List[Day]:
+    """The runs the measures count (between two stations, those HSP gave details of)."""
+    return [d for d in measured(found.days) if d.points or found.between is None]
+
+
+def trains_in(found: Found) -> int:
+    return len(found.between.services) if found.between is not None else len(found.planned)
+
+
 def write(path: str, q: Query, found: Found, second: Optional[Found] = None) -> str:
     """The workbook (Excel), written safely; the path."""
     from rstools.docexport import Section
@@ -1072,15 +1178,31 @@ def write(path: str, q: Query, found: Found, second: Optional[Found] = None) -> 
     note = ("On Time, Time to 3 and Time to 15 are shares of station stops recorded; PPM (arrived less than 5 "
             "minutes late) and CaSL (30 minutes late or more) are shares of days with an arrival recorded. Lateness "
             "is against the public times.")
-    secs = [("By Train", Section(f"Delays by train: {q.picks}, {span}", TRAIN_HEADERS, by_train(found), note=note),
-             [8, 8, 22, 22, 8, 14]),
-            ("By Service Group", Section("Delays by service group", GROUP_HEADERS, by_group(found)), [16]),
-            ("Minutes Lost by Section", Section(
-                "Minutes lost by section (lateness gained between two places recorded in turn)",
-                SECTION_HEADERS, lost_by_section(found),
-                note="Live records count against the working times, HSP's against the public times; a negative "
-                     "figure is time made up."), [8, 24, 24]),
-            ("Delay Reasons", Section("Delay reasons (Darwin's late running and cancellation codes, from HSP)",
+    secs: List[Tuple[str, Section, List[int]]]
+    if q.stations:
+        from . import stations as ST
+        what = ST.described(q, found.names)
+        secs = [("By Train", Section(f"Delays by train: {what}, {span}", ST.TRAIN_HEADERS + MEASURES[:5],
+                                     ST.by_train(q, found),
+                                     note=f"{note} A train is on time when it arrives in the booked minute or earlier; "
+                                          "the arrival counted is the one at the second station."),
+                 [10, 20, 10, 20, 20, 20, 9]),
+                ("Time Lost Between Stations", Section(
+                    "Time lost between stations (booked and actual minutes from departure to the next arrival, on "
+                    "average)", ST.STRETCH_HEADERS, ST.stretches(q, found),
+                    note="Lost is the actual minutes less the booked, on average; a negative figure is time gained."),
+                 [22, 9, 22, 9])]
+    else:
+        what = q.picks
+        secs = [("By Train", Section(f"Delays by train: {q.picks}, {span}", TRAIN_HEADERS, by_train(found), note=note),
+                 [8, 8, 22, 22, 8, 14]),
+                ("By Service Group", Section("Delays by service group", GROUP_HEADERS, by_group(found)), [16]),
+                ("Minutes Lost by Section", Section(
+                    "Minutes lost by section (lateness gained between two places recorded in turn)",
+                    SECTION_HEADERS, lost_by_section(found),
+                    note="Live records count against the working times, HSP's against the public times; a negative "
+                         "figure is time made up."), [8, 24, 24])]
+    secs += [("Delay Reasons", Section("Delay reasons (Darwin's late running and cancellation codes, from HSP)",
                                       REASON_HEADERS, reasons(found),
                                       note="Reasons in words from National Rail's Darwin reference data, via the "
                                            "Open Rail Data wiki (CC BY-SA 4.0)."), [12, 60])]
@@ -1094,35 +1216,54 @@ def write(path: str, q: Query, found: Found, second: Optional[Found] = None) -> 
             f"where {SECTION_RUNS} runs or more were recorded)",
             RUNNING_HEADERS, section_running(found),
             note="Live records against the working times, HSP's against the public times."), [8, 24, 24]))
+    if q.dwells:
+        secs.append(("Dwells", Section(
+            "Dwells (booked and actual minutes stood at each stop between a train's first and last, on average)",
+            DWELL_HEADERS, dwells(found),
+            note="HSP's by the public times, Live records' by the working times. A train that arrives early is counted "
+                 "from its booked arrival, so waiting for its booked departure is not time over."), [8, 24, 8]))
+    listed: List[list] = []
+    if q.every_run:
+        listed = every_run(found)
+        secs.append(("Every Run", Section("Every run: its station stops, booked and actual public times", RUN_HEADERS,
+                                          listed), [28 if q.stations else 8, 8, 12, 8, 24]))
     if second is not None and q.compare:
         heads, rows = two_ranges(found, second)
         secs.append(("Two Date Ranges", Section(
             f"Two date ranges compared: {span} (first) and {q.compare[0]:%d/%m/%Y} to {q.compare[1]:%d/%m/%Y} "
             "(second)", heads, rows, note="Change is the second range less the first."), [16, 8]))
-    if q.source == "both":
+    if q.source == "both" and not q.stations:
         secs.append(("Sources Compared", Section(
             "HSP and Live records compared (runs both hold)", COMPARED_HEADERS, sources_compared(found),
             note="The measures use HSP's figures where both hold a run."), [8, 8, 12]))
-    notes = [[f"Trains: {q.picks}, on {_days_words(q.weekdays)} from {span}, timetable {os.path.basename(q.xml)}."
-              + (f" Operators: {', '.join(q.operators)} only." if q.operators else "")],
-             [f"Source: {SOURCE_LABELS[q.source]}. HSP is Historical Service Performance, Rail Data Marketplace, "
+    of_xml = "" if q.stations else f", timetable {os.path.basename(q.xml)}"
+    operators = q.stations.tocs if q.stations else q.operators
+    source = "hsp" if q.stations else q.source
+    notes = [[f"Trains: {what}, on {_days_words(q.weekdays)} from {span}{of_xml}."
+              + (f" Operators: {', '.join(operators)} only." if operators else "")],
+             [f"Source: {SOURCE_LABELS[source]}. HSP is Historical Service Performance, Rail Data Marketplace, "
               "from Darwin (shared under its licence, not to be resold as it is); Live records are Network Rail's "
               "train movements (TRUST) kept on this PC while Live was on."]]
     notes += [[n] for n in found.notes + (second.notes if second is not None else [])]
+    if len(listed) == MOST_RUN_ROWS:
+        notes.append([f"Every Run lists the first {MOST_RUN_ROWS:,} stops only: choose fewer trains or dates for all "
+                      "of them."])
     secs.append(("Notes", Section("Notes", ["Note"], notes), [120]))
     wb = new_workbook()
     for title, sec, widths in secs:
         cols = widths + [12] * (len(sec.headers) - len(widths))
         fmts = {i + 1: "0.0" for i, h in enumerate(sec.headers)
                 if "(%)" in h or "change" in h or h.endswith((" first", " second"))
-                or h.startswith(("Average", "Median", "90th", "Planned (", "Difference", "HSP min", "Live min"))}
+                or h.startswith(("Average", "Median", "90th", "Planned (", "Difference", "HSP min", "Live min",
+                                 "Booked (", "Actual (", "Lost (", "Booked dwell", "Actual dwell", "Over (",
+                                 "Min late"))}
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows], cols, formats=fmts,
                   heading=sec.title, note=sec.note)
     from rstools import summarysheet
     from rstools.naming import plural
-    runs = measured(found.days)
+    runs = recorded(found)
     summarysheet.add(wb, "What was checked", [notes[0][0], notes[1][0],
-                                             f"Found: {plural(len(found.planned), 'train')}"
+                                             f"Found: {plural(trains_in(found), 'train')}"
                                              + (f" and {plural(len(runs), 'run')} recorded." if runs else
                                                 ", with no run recorded.")]
                      + ([f"Also compared with {q.compare[0]:%d/%m/%Y} to {q.compare[1]:%d/%m/%Y}."]
@@ -1141,30 +1282,46 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", progress: Progres
     problem = check_query(q)
     if problem:
         raise DelayError(problem)
+    second: Optional[Found] = None
     try:
-        progress(0.01, "Reading the XML...")
-        plan = stationbook.read_plan(q.xml)
-        found = read_days(q, q.d1, q.d2, key, plan, progress, log, stop, opener, records, cache)
-        second = read_days(q, q.compare[0], q.compare[1], key, plan, progress, log, stop, opener, records,
-                           cache) if q.compare else None
+        if q.stations:
+            from . import stations
+            if not key:
+                raise DelayError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys.")
+            found = stations.read(q, key, progress, log, stop, opener, cache)
+        else:
+            progress(0.01, "Reading the XML...")
+            plan = stationbook.read_plan(q.xml)
+            found = read_days(q, q.d1, q.d2, key, plan, progress, log, stop, opener, records, cache)
+            second = read_days(q, q.compare[0], q.compare[1], key, plan, progress, log, stop, opener, records,
+                               cache) if q.compare else None
     except HspError as exc:
         raise DelayError(str(exc)) from None
     except stationbook.StationBookError as exc:
         raise DelayError(str(exc)) from None
     folder = output_folder(out_dir)
     os.makedirs(folder, exist_ok=True)
-    stem = unique_stem(folder, name or default_name(q.picks, q.d1, q.d2), (".xlsx",))
+    stem = unique_stem(folder, name or default_name(picked(q), q.d1, q.d2), (".xlsx",))
     path = os.path.join(folder, stem + ".xlsx")
     progress(0.95, "Saving...")
     write(path, q, found, second)
-    runs = measured(found.days)
+    runs = recorded(found)
     m = Measures()
     for d in runs:
         m.add(d)
     ppm = m.figures()[3]
-    summary = nonzero([(len(found.planned), lambda n: agree(n, "train", "trains")),
+    summary = nonzero([(trains_in(found), lambda n: agree(n, "train", "trains")),
                        (len(runs), lambda n: agree(n, "run", "runs"))], "No trains found") + (
-        f"; PPM {ppm:.1f}%" if ppm is not None else "") + "."
+        f"; PPM {ppm:.1f}%" if ppm is not None else "")
+    if found.between is not None:
+        from .stations import cut_short, stretches
+        worst = max(stretches(q, found), key=lambda r: r[7], default=None)
+        if worst is not None and worst[7] > 0:
+            summary += f"; most time lost {worst[0]} to {worst[2]}, {worst[7]:.1f} min on average"
+        ended = f"{cut_short(found.between.unread)} {found.between.ended}" if found.between.unread else ""
+        nothing = "" if found.between.through else "No run between the two stations has its times recorded."
+        return Result(path, summary + ".", " ".join(t for t in (nothing, ended) if t), found)
+    summary += "."
     warning = "" if runs else "No runs were found for these trains and dates: " + (
         "Live records cover only days Live was on." if q.source == "live" else
         "check the dates are before today and covered by the XML.")

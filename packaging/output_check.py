@@ -173,8 +173,9 @@ def _runs() -> List[Run]:
         Run("delays", ["delays", "{xml_old}", "--trains", "1, 2", "--dates", "{live_dates}", "--source", "live",
                        "--records", "{live_records}", "--name", "delays"] + o, "delay check from Live records"),
         Run("delays-on", ["delays", "{xml_old}", "--trains", "1, 2", "--dates", "{live_dates}", "--source", "live",
-                          "--records", "{live_records}", "--late-daily", "--sections", "--compare", "{live_dates}",
-                          "--operators", "SNGX", "--name", "delays"] + o, "delay check, every option"),
+                          "--records", "{live_records}", "--late-daily", "--sections", "--dwells", "--every-run",
+                          "--compare", "{live_dates}", "--operators", "SNGX", "--name", "delays"] + o,
+            "delay check, every option"),
     ]
 
 

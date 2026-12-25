@@ -213,7 +213,8 @@
     and the delay check.
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
     measures On Time, T3, T15, PPM and CaSL, minutes lost by section): `rstools/livefeed/delays.py` (4.37.30), the
-    engine later stages build on. HSP's answers are kept in the settings folder's `hsp-cache`.
+    engine later stages build on; between two stations with no XML it reads HSP through
+    `rstools/livefeed/stations.py` (5.0.49: once the running check, `running.py`). HSP's answers are kept in the settings folder's `hsp-cache`.
   - Where a plan is fragile (unit turnarounds, connections, platform use, delays replayed through unit diagrams and
     crew reliefs, each comparing a new plan): `rstools/robust.py` with its report `rstools/robustreport.py` (4.45.0,
     stage 8), built on that engine and the crowding check's plan reader (`crowding.read_plan`).
@@ -277,7 +278,8 @@
   reports, and give it a guide section and a `("Side by side", mode)` entry in `guide.TASK_SECTIONS`.
 - **A task taken into another is carried over quietly** (5.0.48, the owner's choice of 25 Dec 2026): `rstools/retired.py`
   maps the old task's key to the one that does its work now, for saved settings and the task last used; its old
-  command line still works for now and says on stderr which one to use (`timetable --base-prints`). A second name of
+  command line still works for now and says on stderr which one to use (`timetable --base-prints`, `running`). Where the old task's choices had keys of their own they are read into the
+  new one's (`choices._from_running`, 5.0.49). A second name of
   an option is taken out instead. `tests/test_carry_over.py` loads the files 5.0.47 wrote
   (`tests/settings_5_0_47.py`): a setting may go only when that test says so.
 - **One output folder:** every save (tool runs, the track map's reports and exports, Side by side's export and

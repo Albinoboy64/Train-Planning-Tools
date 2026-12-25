@@ -531,7 +531,8 @@ RUNS: Tuple[Run, ...] = (
     ),
     Run(
         ['delays', 'smoke\\swb.xml', '--trains', '1A02', '--dates', '2026-11-02:2026-11-02', '--source', 'live',
-         '--records', 'smoke\\delay_records', '--sections', '--out', 'smoke', '--name', 'delays'],
+         '--records', 'smoke\\delay_records', '--sections', '--dwells', '--every-run', '--out', 'smoke',
+         '--name', 'delays'],
         ['smoke\\delays.xlsx'],
         'check delays for chosen services from Live records',
     ),
@@ -895,11 +896,13 @@ def check_console(cli: str) -> List[str]:
     code, out = run("berthing", "--blank", "--out", "smoke", "--name", "berth_blank_cli")
     if code != 0 or not os.path.exists(os.path.join(ROOT, "smoke", "berth_blank_cli.xlsx")) or "Saved:" not in out:
         failed.append(f"a blank chart: exit code {code}, output: {out}")
-    # (running, HSP, needs the web and a key, so only its checks are run: the same station twice is refused)
-    code, out = run("running", "--from", "BTN", "--to", "BTN", "--times", "0700-1000", "--dates",
-                    "2026-11-02:2026-11-06")
-    if code != 2 or "two different stations" not in out:
-        failed.append(f"running with the same station twice: exit code {code}, output: {out}")
+    # (delays between two stations, HSP, needs the web and a key, so only its checks are run: the same station twice
+    # is refused; and running, its earlier name)
+    for name in ("delays", "running"):
+        code, out = run(name, "--from", "BTN", "--to", "BTN", "--times", "0700-1000", "--dates",
+                        "2026-11-02:2026-11-06")
+        if code != 2 or "two different stations" not in out:
+            failed.append(f"{name} with the same station twice: exit code {code}, output: {out}")
     code, out = run("--version")
     if code != 0 or not re.search(r"Train Planning Tools \d+\.\d+\.\d+", out):
         failed.append(f"--version gave exit code {code}: {out}")

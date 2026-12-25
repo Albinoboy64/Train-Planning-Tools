@@ -1,5 +1,5 @@
-"""Darwin's late running and cancellation reason codes (100 to 921) in words, for the running report's Delay Reasons
-(rstools.livefeed.running): 832 is 'A fault with the signalling system'. The two lists use the same codes for the
+"""Darwin's late running and cancellation reason codes (100 to 921) in words, for the delay check's Delay Reasons
+(rstools.livefeed.delays): 832 is 'A fault with the signalling system'. The two lists use the same codes for the
 same causes ('This train has been delayed by ...' and '... cancelled because of ...'), so one name serves both.
 
 The app ships the list as delay_reasons.json.gz, made from the Open Rail Data wiki's page 'Darwin:Late Running

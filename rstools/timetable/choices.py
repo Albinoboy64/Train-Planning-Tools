@@ -50,7 +50,6 @@ MULTI = {"print_tt": (True, False), "prints": (True, True), "s4docs": (True, Tru
 SEP = " ; "
 S4 = "section4"                 # the Section 4 possession check
 ASSOC = "associations"          # the associations, RSID and split dwell check (rstools.associations)
-RUNNING = "running"             # running against the plan, from HSP (rstools.livefeed.running)
 TOVR = "tovr"                   # a changes sheet (once TOVR) from Attune's changes report (rstools.timetable.tovr)
 DELAYS = "delays"               # delays for chosen services, from HSP and Live (rstools.livefeed.delays)
 CHANGES = "changesum"           # the changes between two timetables, grouped (rstools.changesummary)
@@ -60,10 +59,13 @@ ROBUST = "robustness"           # where the plan is fragile, from real running (
 # (the trains at chosen locations, rstools.placelist, moved to Stock Tools in 5.0.8: its words and checks stay here)
 WORK = "work"                   # how much work each timetable change was (rstools.workload)
 RSID = "rsids"                  # every passenger train's RSID against the RSID rules (rstools.rsid)
-SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID)   # own boxes
-RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
+SPECIAL = (S4, ASSOC, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID)   # own boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
-DL_FLAGS = ("dl_daily", "dl_sections", "dl_compare")                   # ...its tick boxes (off by default)
+DL_STATION_KEYS = ("dl_from", "dl_to", "dl_t1", "dl_t2", "dl_tocs")    # ...and those for two stations, with no XML
+DL_FLAGS = ("dl_daily", "dl_sections", "dl_dwells", "dl_runs", "dl_compare")     # its tick boxes (off by default)
+DL_BY = (("xml", "An Attune XML"), ("stations", "Two stations (HSP only)"))
+DL_BY_TIP = ("An Attune XML: the trains you name in it, from HSP and Live records. Two stations: every train HSP has "
+             "between them, with no XML needed.")
 DL_DAYS = (("0", "Mon"), ("1", "Tue"), ("2", "Wed"), ("3", "Thu"), ("4", "Fri"), ("5", "Sat"), ("6", "Sun"))
 DL_SOURCES = (("both", "HSP and Live records"), ("hsp", "HSP"), ("live", "Live records"))
 DL_TRAINS_TIP = ("Headcodes (1F23), service groups (1F, or any start of a headcode) or corridors from Settings > "
@@ -73,19 +75,19 @@ DL_SOURCE_TIP = ("HSP (Historical Service Performance) needs your Rail Data Mark
                  "the train movements kept on this PC while Live trains was on. Where both have a run, HSP's is used.")
 DL_DAILY_TEXT = "Late day after day (trains late at the same place on most days)"
 DL_SECTIONS_TEXT = "Section running against the plan (real running times against the planned ones)"
+DL_DWELLS_TEXT = "Dwells (the time stood at each stop, booked and actual)"
+DL_RUNS_TEXT = "Every run (each run's stops, with their booked and actual times)"
 DL_COMPARE_TEXT = "Compare with a second range of dates"
 DL_COMPARE_TIP = "The same trains before and after a change: each measure in both ranges and the change."
 DL_NOTE = ("Matched to the trains of the XML. Saved as Excel: each train's and service group's On Time, Time to 3, "
            "Time to 15, PPM and CaSL, lateness, minutes lost by section and delay reasons.")
-RUN_DAYS = (("WEEKDAY", "Weekdays"), ("SATURDAY", "Saturdays"), ("SUNDAY", "Sundays"))
-RUN_DAYS_TIP = "The days to look at between the two dates: weekdays (Monday to Friday), Saturdays or Sundays."
-RUN_NOTE = ("Past running from HSP (Historical Service Performance). Saved as Excel: each train's arrivals, the time "
-            "lost between stations, dwells and delay reasons.")
-RUN_TIP = "Type a station's name and pick it from the list, or type its three-letter code (CRS), e.g. BTN."
-RUN_TIMES_TIP = "Trains booked to leave the first station between these two times (24-hour clock)."
-RUN_DATES_TIP = "The first and last days to look at. HSP holds trains that have run, so both are before today."
-RUN_TOCS_TIP = ("Darwin's two-letter operator codes, e.g. GX (Gatwick Express), SN (Southern), TL (Thameslink). "
-                "Leave it blank for every operator.")
+DL_STATIONS_NOTE = ("Every train HSP (Historical Service Performance) has between the two stations. Saved as Excel: "
+                    "each train's arrivals, On Time, Time to 3, Time to 15, PPM and CaSL, the time lost between "
+                    "stations and delay reasons.")
+DL_STATION_TIP = "Type a station's name and pick it from the list, or type its three-letter code (CRS), e.g. BTN."
+DL_TIMES_TIP = "Trains booked to leave the first station between these two times (24-hour clock)."
+DL_TOCS_TIP = ("Darwin's two-letter operator codes, e.g. GX (Gatwick Express), SN (Southern), TL (Thameslink). "
+               "Leave it blank for every operator.")
 S4_BOXES = (("xml", "Attune XML:", False), ("pdf", "Section 4 PDFs:", True),          # (key, label, takes several)
             ("vpt", "GTR VPT (optional):", False), ("others", "Other operators (optional):", True))
 # each box: (key, label, the extensions it takes, its file dialog's filter from rstools.filetypes)
@@ -296,8 +298,7 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes 
                                                        ("tprcheck", MODE_TEXT["tprcheck"][0]),
                                                        ("s4docs", MODE_TEXT["s4docs"][0]),
                                                        ("tprs", MODE_TEXT["tprs"][0])]),
-    ("How the plan ran", [(RUNNING, "Check running against the plan (past trains, from HSP)"),
-                          (DELAYS, "Check delays for chosen services (past trains, from HSP and Live records)"),
+    ("How the plan ran", [(DELAYS, "Check delays for chosen services (past trains, from HSP and Live records)"),
                           (CROWDING, "Check crowding and performance"),
                           (ROBUST, "Check how robust the plan is")]),
     ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report"),
@@ -325,12 +326,12 @@ FILES_DROP = "Drop Excel timetables or train lists (.xlsx), train prints (.pdf /
 ONE_FILE = "That box takes one file, so the first was used."
 MODES_ALL = tuple(MODE_TEXT) + SPECIAL
 # a run's result and notification: '<task name> finished' (widgets.finish_title), except these short ones
-DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
-               TOVR: "Changes sheet created", DELAYS: "Delay check finished", CHANGES: "Change summary created",
+DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", TOVR: "Changes sheet created",
+               DELAYS: "Delay check finished", CHANGES: "Change summary created",
                CHECK: "Change check finished", CROWDING: "Crowding check finished",
                ROBUST: "Robustness check finished", WORK: "Work measured",
                RSID: "RSID check finished"}
-FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
+FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
@@ -365,16 +366,15 @@ class Look:
 def layout(mode: str, last_cmp: str) -> Look:
     cmp = mode if mode in MODE_TEXT else last_cmp
     multi = MULTI.get(cmp, (False, False))
-    section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DELAYS: "delays",
+    section = {S4: "s4", ASSOC: "assoc", TOVR: "tovr", DELAYS: "delays",
                CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding",
                ROBUST: "robustness", WORK: "work", RSID: "rsids"}.get(mode, "compare")
-    run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
-                TOVR: "Create changes sheet", DELAYS: "Check delays",
-                CHANGES: "Summarise changes", CHECK: "Check the changes worked",
+    run_text = {S4: "Check Section 4", ASSOC: "Check associations", TOVR: "Create changes sheet",
+                DELAYS: "Check delays", CHANGES: "Summarise changes", CHECK: "Check the changes worked",
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
                 WORK: "Measure work", RSID: "Check RSIDs"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
-                cmp not in ("print_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK,
+                cmp not in ("print_tt", "tprcheck"), mode not in (ASSOC, TOVR, DELAYS, CHANGES, CHECK,
                                                                   CROWDING, ROBUST, WORK, RSID),
                 run_text)
 
@@ -399,17 +399,6 @@ def rule_set_text(pdf_text: str) -> str:
 
 def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Optional[Dict[str, Any]] = None) -> str:
     """The name the output gets if the name box is left blank."""
-    if mode == RUNNING:                    # (the stations and dates name it: the times need not be typed yet)
-        from rstools.statspack.period import PeriodError, parse_date
-        st = running or {}
-        try:
-            d1 = parse_date(str(st.get("rn_d1", "") or ""), "first date")
-            d2 = parse_date(str(st.get("rn_d2", "") or ""), "last date")
-        except PeriodError:
-            return "Running against the plan [from]-[to] [first date] to [last date]"
-        from rstools.livefeed import running as rn
-        frm, to = crs_of(str(st.get("rn_from", "") or "")), crs_of(str(st.get("rn_to", "") or ""))
-        return rn.default_stem(frm or "[from]", to or "[to]", d1, d2)
     if mode == S4:
         xml = s4_xml.strip()
         return f"Section 4 check – {os.path.splitext(os.path.basename(xml))[0] if xml else '[XML name]'}"
@@ -455,7 +444,12 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
             d1 = parse_date(str(st.get("dl_d1", "") or ""), "first date")
             d2 = parse_date(str(st.get("dl_d2", "") or ""), "last date")
         except PeriodError:
+            if by_stations(st):
+                return "Delays [from] to [to] [first date] to [last date]"
             return "Delays [trains] [first date] to [last date]"
+        if by_stations(st):
+            frm, to = crs_of(str(st.get("dl_from", "") or "")), crs_of(str(st.get("dl_to", "") or ""))
+            return dl_name("FROM to TO", d1, d2).replace("FROM to TO", f"{frm or '[from]'} to {to or '[to]'}", 1)
         picks = str(st.get("dl_trains", "") or "").strip()      # (none yet: '[trains]', kept as a hint)
         return dl_name(picks, d1, d2) if picks else dl_name("TRAINS", d1, d2).replace("TRAINS", "[trains]", 1)
     if mode == ASSOC:
@@ -853,8 +847,8 @@ def defaults() -> Dict[str, Any]:
             "tv_opcol": False,
             "fmt": "xlsx",
             "output_dir": "", "output_name": "",
-            "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
-            "rn_days": "WEEKDAY", "dl_xml": "", **{k: "" for k in DL_KEYS}, **{k: False for k in DL_FLAGS},
+            "last_dir": "", "passenger_only": False, "highlight_pdfs": False, "dl_by": "xml", "dl_xml": "",
+            **{k: "" for k in (*DL_KEYS, *DL_STATION_KEYS)}, **{k: False for k in DL_FLAGS},
             "dl_days": "01234", "dl_source": "both", "dl_ops": "", **{f"cs_{k}": "" for k, *_r in CS_BOXES},
             "cs_real": True, "cs_crew": False, "cs_put_away": False, **CS_VIEW_KEYS,
             **{f"cc_{k}": "" for k, *_r in CC_BOXES},
@@ -880,6 +874,7 @@ def from_settings(s: Any) -> Dict[str, Any]:
     out = defaults()
     if not isinstance(s, dict):
         return out
+    s = _from_running(s)
     if task_now("timing", s.get("mode")) in MODES_ALL:
         out["mode"] = task_now("timing", s["mode"])
     if s.get("fmt") in dict(FORMATS):
@@ -896,13 +891,37 @@ def from_settings(s: Any) -> Dict[str, Any]:
     return out
 
 
+_RUNNING_KEYS = {"rn_from": "dl_from", "rn_to": "dl_to", "rn_t1": "dl_t1", "rn_t2": "dl_t2", "rn_tocs": "dl_tocs"}
+_RUNNING_DAYS = {"WEEKDAY": "01234", "SATURDAY": "5", "SUNDAY": "6"}
+
+
+def _from_running(s: Dict[str, Any]) -> Dict[str, Any]:
+    """Settings from before 5.0.49, when Check running against the plan was a task of its own: its stations, times
+    and operators as the delay check's. Where it was the task saved, or the delay check had not been filled in, the
+    delay check opens on the two stations with its dates and days, and the dwells it always gave."""
+    if s.get("mode") != "running" and "rn_from" not in s:
+        return s
+    out = {**{new: s.get(old, "") for old, new in _RUNNING_KEYS.items()}, **s}
+    if s.get("mode") == "running" or s.get("rn_from") and not (s.get("dl_trains") or s.get("dl_xml")):
+        out.update(dl_by="stations", dl_dwells=True, dl_d1=s.get("rn_d1", ""), dl_d2=s.get("rn_d2", ""),
+                   dl_days=_RUNNING_DAYS.get(str(s.get("rn_days")), "01234"))
+    return out
+
+
+def by_stations(state: Dict[str, Any]) -> bool:
+    """The delay check looks at every train between two stations, with no XML."""
+    return state.get("dl_by") == "stations"
+
+
+def delay_source(state: Dict[str, Any]) -> str:
+    """Where the delay check reads real running from: HSP alone between two stations."""
+    return "hsp" if by_stations(state) else str(state.get("dl_source") or "both")
+
+
 def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
-    for key in RUN_KEYS:
-        if isinstance(s.get(key), str):
-            out[key] = s[key]
-    if s.get("rn_days") in dict(RUN_DAYS):
-        out["rn_days"] = s["rn_days"]
-    for key in DL_KEYS:
+    if s.get("dl_by") in dict(DL_BY):
+        out["dl_by"] = s["dl_by"]
+    for key in (*DL_KEYS, *DL_STATION_KEYS):
         if isinstance(s.get(key), str):
             out[key] = s[key]
     for key in DL_FLAGS:
@@ -960,6 +979,7 @@ def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(base)
     if not isinstance(s, dict):
         return out
+    s = _from_running(s)
     if task_now("timing", s.get("mode")) in MODES_ALL:
         out["mode"] = task_now("timing", s["mode"])
     for key in FILE_KEYS + ("output_dir", "output_name"):
@@ -981,8 +1001,7 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
     return {"mode": state["mode"], "fmt": state["fmt"], "output_dir": state["output_dir"].strip(),
             "last_dir": state["last_dir"], "passenger_only": state["passenger_only"],
             "highlight_pdfs": state["highlight_pdfs"], "tv_merge": state["tv_merge"], "tv_ops": state["tv_ops"],
-            "tv_opcol": state["tv_opcol"], **{k: state[k].strip() for k in RUN_KEYS},
-            "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
+            "tv_opcol": state["tv_opcol"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
             "cs_crew": bool(state.get("cs_crew", False)),
             "cs_put_away": bool(state.get("cs_put_away", False)),
             **{k: state.get(k, v) for k, v in CS_VIEW_KEYS.items()}, **_check_settings(state)}
@@ -994,15 +1013,16 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
             "output_dir": state["output_dir"], "output_name": state["output_name"],
             "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"],
             "tv_merge": state["tv_merge"], "tv_other": state["tv_other"], "tv_ops": state["tv_ops"],
-            "tv_opcol": state["tv_opcol"], **{k: state[k] for k in RUN_KEYS},
-            "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
+            "tv_opcol": state["tv_opcol"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
             "cs_crew": bool(state.get("cs_crew", False)),
             "cs_put_away": bool(state.get("cs_put_away", False)),
             **{k: state.get(k, v) for k, v in CS_VIEW_KEYS.items()}, **_check_settings(state)}
 
 
 def _delay_settings(state: Dict[str, Any]) -> Dict[str, Any]:
-    return {**{k: str(state.get(k, "")).strip() for k in DL_KEYS}, **{k: bool(state.get(k)) for k in DL_FLAGS},
+    return {"dl_by": state.get("dl_by", "xml"),
+            **{k: str(state.get(k, "")).strip() for k in (*DL_KEYS, *DL_STATION_KEYS)},
+            **{k: bool(state.get(k)) for k in DL_FLAGS},
             "dl_days": state.get("dl_days", "01234"), "dl_source": state.get("dl_source", "both"),
             "dl_ops": ",".join(delay_operators(state.get("dl_ops", "")))}
 
@@ -1034,10 +1054,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in ASSOC_BOXES for p in split_paths(s.get(f"as_{key}", ""))]
     if s.get("mode") == TOVR:
         return [p for key, *_r in TOVR_BOXES for p in split_paths(s.get(f"tv_{key}", ""))]
-    if s.get("mode") == RUNNING:
-        return []
-    if s.get("mode") == DELAYS:
-        return split_paths(s.get("dl_xml", ""))
+    if task_now("timing", s.get("mode")) == DELAYS:
+        return [] if by_stations(_from_running(s)) else split_paths(s.get("dl_xml", ""))
     if s.get("mode") == CHANGES:
         return [p for key, *_r in CS_BOXES for p in split_paths(s.get(f"cs_{key}", ""))]
     if s.get("mode") == CHECK:
@@ -1063,7 +1081,7 @@ def saved_others(s: Any) -> List[str]:
 def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
     """Settings > Clear remembered inputs: every file box, typed box and date, the folder and the name emptied;
     options kept."""
-    typed = (*RUN_KEYS, *DL_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, "wk_periods", "cs_groups")
+    typed = (*DL_KEYS, *DL_STATION_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, "wk_periods", "cs_groups")
     return {**state, **{k: "" for k in (*FILE_KEYS, *typed)}, "output_dir": "", "output_name": "", "last_dir": ""}
 
 
@@ -1090,7 +1108,7 @@ def check_compare(mode: str, a: str, b: str) -> str:
 
 
 def station_choices() -> List[str]:
-    """Every station with a three-letter code, as the running check's station boxes offer them ('Brighton (BTN)'),
+    """Every station with a three-letter code, as the delay check's station boxes offer them ('Brighton (BTN)'),
     by name: the built-in CRS list (rstools.statspack.loadings) named from the station places (rstools.network.
     stations). Reads files: off the window's thread. [] when they cannot be read."""
     from rstools.network import stations
@@ -1115,46 +1133,41 @@ def crs_of(text: str) -> str:
     return (m.group(1) if m else text).upper()
 
 
-def running_inputs(state: Dict[str, Any]) -> Dict[str, Any]:
-    """The running check's query from its boxes: frm, to, t1, t2 (HHMM), d1, d2 (dates), days, tocs. ValueError in
-    plain words when a date or time cannot be read (check_running says what else is wrong)."""
+def _stations(state: Dict[str, Any]):
+    """The delay check's two stations, times and operators (rstools.livefeed.delays.Stations). ValueError in plain
+    words when a time cannot be read (check_delays says what else is wrong)."""
     import re
-    from rstools.statspack.period import PeriodError, parse_date
-    get = {k: str(state.get(k, "") or "").strip() for k in RUN_KEYS}
+    from rstools.livefeed.delays import Stations
+    get = {k: str(state.get(k, "") or "").strip() for k in DL_STATION_KEYS}
     times = []
-    for key, what in (("rn_t1", "first"), ("rn_t2", "last")):
+    for key, what in (("dl_t1", "first"), ("dl_t2", "last")):
         t = get[key].replace(":", "").replace(".", "")
         if not re.fullmatch(r"\d{4}", t):
             raise ValueError(f"'{get[key]}' is not a time: type it as HH:MM, e.g. 07:00." if t else
                              f"Type the {what} departure time, e.g. 07:00.")
         times.append(t)
-    try:
-        d1, d2 = parse_date(get["rn_d1"], "first date"), parse_date(get["rn_d2"], "last date")
-    except PeriodError as exc:
-        raise ValueError(str(exc)) from None
-    tocs = [t.strip().upper() for t in re.split(r"[,; ]+", get["rn_tocs"]) if t.strip()]
-    return {"frm": crs_of(get["rn_from"]), "to": crs_of(get["rn_to"]), "t1": times[0], "t2": times[1], "d1": d1,
-            "d2": d2, "days": state.get("rn_days") or "WEEKDAY", "tocs": tocs}
+    return Stations(crs_of(get["dl_from"]), crs_of(get["dl_to"]), times[0], times[1],
+                    tuple(t.strip().upper() for t in re.split(r"[,; ]+", get["dl_tocs"]) if t.strip()))
 
 
-def check_running(state: Dict[str, Any], has_key: bool) -> str:
-    """What stops the running check ('' when it can run)."""
+def _check_stations(state: Dict[str, Any], has_key: bool) -> str:
+    """What stops the delay check between two stations ('' when it can run)."""
     import re
-    from rstools.livefeed.hsp import check_query
+    from rstools.livefeed.delays import check_query
     if not has_key:
         return ("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys. Subscribe to Historical "
                 "Service Performance (HSP) at raildata.org.uk first, then copy the Consumer key from its API access "
                 "page.")
     try:
-        q = running_inputs(state)
+        q = delays_query(state)
     except ValueError as exc:
         return str(exc)
-    for code, what in ((q["frm"], "first"), (q["to"], "second")):
+    for code, what in ((q.stations.frm, "first"), (q.stations.to, "second")):
         if not re.fullmatch(r"[A-Z]{3}", code):
             return f"Pick the {what} station from the list, or type its three-letter code, e.g. BTN."
-    if any(not re.fullmatch(r"[A-Z0-9]{2}", t) for t in q["tocs"]):
+    if any(not re.fullmatch(r"[A-Z0-9]{2}", t) for t in q.stations.tocs):
         return "Type the operators as Darwin's two-letter codes, e.g. GX, SN (or leave the box blank for all)."
-    return check_query(q["frm"], q["to"], q["t1"], q["t2"], q["d1"], q["d2"], q["days"])
+    return check_query(q)
 
 
 def delays_query(state: Dict[str, Any]):
@@ -1163,21 +1176,26 @@ def delays_query(state: Dict[str, Any]):
     from rstools.livefeed.delays import Query
     from rstools.statspack.period import PeriodError, parse_date
     get = {k: str(state.get(k, "") or "").strip() for k in DL_KEYS}
+    stations = _stations(state) if by_stations(state) else None
     try:
         d1, d2 = parse_date(get["dl_d1"], "first date"), parse_date(get["dl_d2"], "last date")
         compare = ((parse_date(get["dl_c1"], "second range's first date"),
-                    parse_date(get["dl_c2"], "second range's last date")) if state.get("dl_compare") else None)
+                    parse_date(get["dl_c2"], "second range's last date"))
+                   if state.get("dl_compare") and not stations else None)
     except PeriodError as exc:
         raise ValueError(str(exc)) from None
     days = tuple(sorted(int(d) for d in set(str(state.get("dl_days") or "")) if d in dict(DL_DAYS)))
     return Query(str(state.get("dl_xml", "") or "").strip().strip('"'), get["dl_trains"], d1, d2, days,
-                 state.get("dl_source") or "both", bool(state.get("dl_daily")), bool(state.get("dl_sections")),
-                 compare, tuple(delay_operators(state.get("dl_ops", ""))))
+                 delay_source(state), bool(state.get("dl_daily")), bool(state.get("dl_sections")),
+                 compare, () if stations else tuple(delay_operators(state.get("dl_ops", ""))),
+                 bool(state.get("dl_dwells")), bool(state.get("dl_runs")), stations)
 
 
 def check_delays(state: Dict[str, Any], has_key: bool) -> str:
     """What stops the delay check ('' when it can run)."""
     from rstools.livefeed.delays import DelayError, check_query, parse_picks
+    if by_stations(state):
+        return _check_stations(state, has_key)
     xml = str(state.get("dl_xml", "") or "").strip().strip('"')
     if not xml:
         return "Choose the Attune XML of the timetable that ran."

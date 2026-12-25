@@ -1801,13 +1801,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Timing Tools', [
         ('Choosing a task and its files', [
             ('Choose the Task at the top. The list is grouped: Timetable checks (associations and RSIDs included), '
-             'Train prints and lists, Section 4 and Timetable Planning Rules (TPRs), How the plan ran (running, '
-             'delays, crowding and robustness) and Timetable changes (the changes sheet, the change summary, the '
+             'Train prints and lists, Section 4 and Timetable Planning Rules (TPRs), How the plan ran (delays, '
+             'crowding and robustness) and Timetable changes (the changes sheet, the change summary, the '
              'change check and the work of each change). Under Input choose its files (or drag and drop them on '
              'that card, or anywhere on the tool: the comparison type and the boxes are picked from the files), '
              'then press its run button (or F5).'),
             ('The Section 4 check, the associations check and the changes sheet have boxes of their own (see their '
-             'sections), and Check running against the plan takes two stations, times and dates instead of files. '
+             'sections), and Check delays for chosen services can take two stations and times instead of a file. '
              'Under Output, Save as can be Excel (default), PDF or Word, and Save to folder left blank uses the '
              'folder in Settings > General > Save outputs to (Downloads if that is blank). A typed Output name is '
              'used for that run only. Open opens the output; its arrow has Open output, Open folder and Open '
@@ -2154,48 +2154,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'section by section, sentence by sentence.'),
             '• Output as for Section 4 (including the Book column and the highlighted PDFs).',
         ]),
-        ('Check running against the plan', [
-            ('• What it shows: how the trains between two stations really ran on past days against their booked '
-             'times, and where on the way they gained or lost time. That shows where the running times or dwells in '
-             "the plan are too tight (or too slack). The times come from Network Rail's Darwin records through "
-             'Historical Service Performance (HSP) on the Rail Data Marketplace. Task: How the plan ran > Check '
-             'running against the plan.'),
-            ('• Before the first run: sign up (free) at raildata.org.uk, subscribe to Historical Service '
-             'Performance, copy the Consumer key from its API access page and paste it into Settings > Accounts and '
-             'keys > HSP key, then Save. The key is kept protected for your Windows login and is sent only to the '
-             'Rail Data Marketplace. Forget the account and keys removes it.'),
-            ('• Inputs: the two stations as three-letter CRS codes (e.g. BTN and VIC), the booked departures from '
-             'the first station to include (e.g. 0700 to 1000), the first and last dates (up to a year, before '
-             'today) and weekdays, Saturdays or Sundays. Operators narrows it to some operators, by their Darwin '
-             'codes (GTR is GN, GX, SN and TL).'),
-            ('HSP gives up on a question that takes it more than about a minute, so it is asked for a week and an '
-             'hour of departures at a time (less where that is still too much), then for each day each train ran. A '
-             'busy hour for a month takes a few minutes; a whole day of a busy line for a week takes a quarter of '
-             'an hour or more. Stop ends it.'),
-            ('• Running by Train: one row per booked train, with the days it ran, how many arrived at the second '
-             'station on time, up to 5 minutes late or more than 5 minutes late, the average and the most minutes '
-             'late, and how many have no arrival recorded (cancelled, or not recorded there).'),
-            ('• Time Lost Between Stations: each stretch between calling stations in line order, with its booked '
-             'and average actual running time, the average minutes lost (negative when trains gain), how many runs '
-             'lost 2 minutes or more and the most lost. Dwells does the same for the time stood at each station (a '
-             'train that arrives early is counted from its booked arrival, so waiting for its booked departure is '
-             "not time over), and Delay Reasons counts Darwin's late running and cancellation codes recorded at the "
-             'calls between the two stations, each with its reason in words (832 is a fault with the signalling '
-             'system).'),
-            ('• Notes lists what was asked, any runs (a train on one day) HSP gave no details for, and where the '
-             'data comes from. If HSP is lost part way (the network drops, say), the runs read by then are kept and '
-             'the rest count as no arrival recorded; Notes and the message after the run say how many. The data may '
-             'be shared, but not resold as it is.'),
-        ]),
         ('Check delays for chosen services', [
             ('• What it shows: how chosen trains really ran over a range of dates, measured as Network Rail '
              'publishes it (On Time, Time to 3, Time to 15, PPM and CaSL), with their lateness, the minutes lost '
              'between places and the delay reasons. Task: How the plan ran > Check delays for chosen services.'),
-            ('• Inputs: the Attune XML of the timetable that ran (each train is matched to it), the trains '
-             '(headcodes such as 1F23, service groups such as 1F or 2H, or corridors from Settings > Corridors, '
-             'separated by commas), the first and last dates and the days of the week.'),
-            ('• Source: HSP (Historical Service Performance, which needs the key in Settings > Accounts and keys; '
-             'see Check running against the plan), Live records (the train movements kept on this PC while Live '
+            ('• Trains from: An Attune XML takes the XML of the timetable that ran (each train is matched to it) and '
+             'the trains (headcodes such as 1F23, service groups such as 1F or 2H, or corridors from Settings > '
+             'Corridors, separated by commas). Two stations needs no XML: see Check delays between two stations. '
+             'Both take the first and last dates and the days of the week.'),
+            ('• Source: HSP (Historical Service Performance, which needs the key in Settings > Accounts and keys; see '
+             'Check delays between two stations), Live records (the train movements kept on this PC while Live '
              "trains was on: only those days) or both. Where both have a run, HSP's is used for the figures and the "
              "two are compared on a tab of their own. HSP's answers are kept on this PC, so a later check asks only "
              'for the weeks not asked before.'),
@@ -2207,8 +2175,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Darwin's codes from HSP, in words."),
             ('• Options, each off until ticked: Late day after day (trains 3 minutes late or more at the same place '
              'on most days recorded there: candidates for a retime), Section running against the plan (each '
-             "section's median and 90th percentile running time against the planned one) and Compare with a second "
-             'range of dates (the same trains before and after a change).'),
+             "section's median and 90th percentile running time against the planned one), Dwells (the time stood at "
+             'each stop, booked and actual; a train that arrives early is counted from its booked arrival, so waiting '
+             "for its booked departure is not time over), Every run (each run's stops with their booked and actual "
+             'times, a row each, to filter in Excel) and Compare with a second range of dates (the same trains before '
+             'and after a change; with an XML only).'),
             ('• Operators (option): only the trains worked by the operators chosen (SNGX, TLGN, Other), by the '
              'depots of the unit diagrams that work them. None chosen: all of them.'),
             ("• Running record (Settings > Accounts and keys): Live trains keeps each day's train movements for the "
@@ -2216,6 +2187,37 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'cancellations, with the reason code TRUST gives, are also added to a compact record kept for two '
              "years, in the folder that holds HSP's answers; Settings shows its size. Delays for chosen services "
              'reads it for days Live trains no longer keeps.'),
+        ]),
+        ('Check delays between two stations', [
+            ("• What it does: checks how every train between two stations ran on past days, any operator's, with no "
+             'XML. It shows where the running times or dwells in the plan are too tight, or too slack. Task: How the '
+             'plan ran > Check delays for chosen services, with Trains from set to Two stations.'),
+            ('• Before the first run: sign up (free) at raildata.org.uk, subscribe to Historical Service '
+             'Performance (HSP), copy the Consumer key from its API access page and paste it into Settings > Accounts '
+             'and keys > HSP key, then Save. The key is kept protected for your Windows login and is sent only to the '
+             'Rail Data Marketplace. Forget the account and keys removes it.'),
+            ('• Inputs: the two stations, picked by name or typed as three-letter codes (BTN, VIC), the booked '
+             'departures from the first station to include (07:00 to 10:00, say), the first and last dates (up to a '
+             "year, before today) and the days of the week. Operators narrows it to some operators, by Darwin's codes "
+             '(GTR is GN, GX, SN and TL).'),
+            ('• How long it takes: HSP is slow, so it is asked for a week and an hour of departures at a time, then '
+             'for each day each train ran. A busy hour for a month takes a few minutes; a whole day of a busy line '
+             'for a week takes a quarter of an hour or more. Stop ends it. The answers are kept on this PC, so the '
+             'same check again is quick.'),
+            ('• By Train: one row per booked train, with the days it ran, how many arrived at the second station on '
+             'time, up to 5 minutes late or more than 5 minutes late, the average and the most minutes late, how many '
+             'have no arrival recorded (cancelled, or not recorded there), and On Time, Time to 3, Time to 15, PPM '
+             'and CaSL.'),
+            ('• Time Lost Between Stations: each stretch between calling stations in line order, with its booked '
+             'and average actual running time, the average minutes lost (negative when trains gain), how many runs '
+             'lost 2 minutes or more and the most lost. Delay Reasons counts the late running and cancellation codes '
+             'recorded, each with its reason in words.'),
+            ('• The options are those of the check with an XML: Late day after day, Section running against the '
+             'plan, Dwells and Every run.'),
+            ('• Notes lists what was asked and any runs (a train on one day) HSP gave no details for. If HSP is lost '
+             'part way (the network drops, say), the runs read by then are kept and the rest count as no arrival '
+             'recorded; Notes and the message after the run say how many. The data may be shared, but not resold as '
+             'it is.'),
         ]),
         ('Check crowding and performance', [
             ('• What it does: finds the worst trains for crowding, delays and runs with no arrival recorded, says '
@@ -3372,8 +3374,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'is sent only to the service it is for.'),
             ('• Network Rail open data account: for Live trains and Help > Data updates. See Setting up Live trains '
              '(The network and Live trains).'),
-            ('• HSP key: for the running, delay, crowding and robustness checks. See Check running against the plan '
-             '(Timing Tools).'),
+            ('• HSP key: for the delay, crowding and robustness checks and the change check. See Check delays '
+             'between two stations (Timing Tools).'),
             ('• Knowledgebase keys: for engineering works, disruption, service status and station details on the '
              'network. See Data on the network (The network and Live trains).'),
             '• File exchange and Share what Live trains learns: see the next two sections.',
@@ -3714,7 +3716,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "section4": "Check an Attune XML against Section 4 possessions",
             "tprcheck": "Check an Attune XML against the Timetable Planning Rules",
             "s4docs": "Compare two sets of Section 4 documents", "tprs": "Compare two sets of Timetable Planning Rules",
-            "running": "Check running against the plan", "delays": "Check delays for chosen services",
+            "delays": "Check delays for chosen services",
             "crowding": "Check crowding and performance", "robustness": "Check how robust the plan is",
             "tovr": "Create a changes sheet from an Attune changes report",
             "changesum": "Summarise the changes between two timetables",

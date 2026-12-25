@@ -7,7 +7,8 @@ from typing import Any, Dict, NamedTuple, Optional, Tuple
 # tool ('timing', or 'live' for Side by side) -> the task an earlier version saved -> the task now
 TASKS: Dict[str, Dict[str, str]] = {
     # 5.0.48: a timetable checked against a train list is one task with the check against train prints
-    "timing": {"list_tt": "print_tt"},
+    # 5.0.49: running against the plan is the delay check between two stations (its choices: choices._from_running)
+    "timing": {"list_tt": "print_tt", "running": "delays"},
     "live": {"list_tt": "print_tt"},
 }
 

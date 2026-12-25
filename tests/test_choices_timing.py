@@ -119,8 +119,8 @@ def test_the_pdf_and_word_notes_use_an_en_dash_between_their_parts():
 
 def test_the_hsp_messages_name_settings_accounts_and_keys():
     from rstools.livefeed import hsp
-    state = {**choices.defaults(), "mode": choices.RUNNING}
-    head, _rest = run_texts.problem_parts(choices.check_running(state, False))
+    state = {**choices.defaults(), "mode": choices.DELAYS, "dl_by": "stations"}
+    head, _rest = run_texts.problem_parts(choices.check_delays(state, False))
     assert head == "Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys."
     assert run_texts.settings_page_in(head) == "Accounts and keys"
     with pytest.raises(hsp.HspError, match="Settings > Accounts and keys"):
@@ -278,9 +278,9 @@ def test_the_hsp_key_row_opens_accounts_and_keys(tab, monkeypatch):
     monkeypatch.setattr(account, "hsp_key", lambda *a: "")
     opened = []
     monkeypatch.setattr(tab.window_, "open_settings", lambda page="General": opened.append(page))
-    tab.set_mode(choices.RUNNING)
-    assert tab.hsp_link.toolTip() == "Open Settings > Accounts and keys."
-    tab.hsp_link.click()
+    tab.set_mode(choices.DELAYS)
+    assert tab.dl_hsp_link.toolTip() == "Open Settings > Accounts and keys."
+    tab.dl_hsp_link.click()
     assert opened == ["Accounts and keys"]
 
 

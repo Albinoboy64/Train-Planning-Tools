@@ -45,7 +45,7 @@ Every file you drop on the app or choose with a Browse button (CWNs, XMLs, VPTs,
 
 **Menus and keyboard.** The *Settings* menu opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each list page; *Saved settings* keeps each tool's files and options to load or run again; *Recent outputs* lists the outputs saved lately by any tool, to open with a click (also on the app's taskbar button: right-click it); *Help* has the user guide, shortcuts and drag and drop, updates, data updates, the error log, *Check this PC...* and the licences. Shortcuts: **F5** or **Ctrl+Enter** run the tool shown, **Esc** stops a run, **Ctrl+T**, **Ctrl+1** to **5** or **Ctrl+Tab** switch tools, **F1** opens the user guide at the tool shown, **Ctrl+O** opens the last output, **Ctrl+D** shows *Details*, **Ctrl+F** finds a train in Side by side and **Space** confirms it (*Help > Shortcuts and drag and drop...* lists them all).
 
-**Settings window.** Every setting in one place, a page each: *General* (theme, text size, *Save outputs to* (the one folder every tool saves to; see [Where outputs are saved](#where-outputs-are-saved)), *Open outputs when finished*, *Show a notification when a run finishes in the background*, *Show full paths in the file boxes' lists*, *Keep a copy of each file brought in*, *Clear remembered inputs...*, *Opening the app* and *Backups*), *Updates* (check for updates and for data updates when the app starts, check now, *Data updates...*, a GitHub access token), *Accounts and keys* (a card each for the Network Rail open data account, used by Live trains and *Help > Data updates*, with the days of real times to keep and the signalling tables; the HSP key for *Check running against the plan*; the Knowledgebase keys for the track map's data; the file exchange with your other PC; and *Share what Live trains learns*), *File limits* (the largest files the app reads), *Fleet data*, *Depots*, *Stabling locations* and *Corridors* (edited as tables in the app: double-click a cell to change it, add, delete or move rows, *Back to built-in*, *Save*; *Open in Excel* is still there for big changes), *Berthing locations* (each chart's sheets and berths; see *Berthing charts* in the guide), *Berthing notes*, *Track map names*, *Section 4 rules* (the Network Rail rules and Section 4 rule sets) and *Crew rules* (your crew diagram compendium's rules and the relief points, kept on this PC only). A change applies at once, apart from the account and keys and the list pages, which keep their own *Save*; Settings asks before closing with typing not yet saved. Your own copies of the SMART, CORPUS and train service code files are chosen in *Help > Data updates* under *Your own copies*.
+**Settings window.** Every setting in one place, a page each: *General* (theme, text size, *Save outputs to* (the one folder every tool saves to; see [Where outputs are saved](#where-outputs-are-saved)), *Open outputs when finished*, *Show a notification when a run finishes in the background*, *Show full paths in the file boxes' lists*, *Keep a copy of each file brought in*, *Clear remembered inputs...*, *Opening the app* and *Backups*), *Updates* (check for updates and for data updates when the app starts, check now, *Data updates...*, a GitHub access token), *Accounts and keys* (a card each for the Network Rail open data account, used by Live trains and *Help > Data updates*, with the days of real times to keep and the signalling tables; the HSP key for the delay checks; the Knowledgebase keys for the track map's data; the file exchange with your other PC; and *Share what Live trains learns*), *File limits* (the largest files the app reads), *Fleet data*, *Depots*, *Stabling locations* and *Corridors* (edited as tables in the app: double-click a cell to change it, add, delete or move rows, *Back to built-in*, *Save*; *Open in Excel* is still there for big changes), *Berthing locations* (each chart's sheets and berths; see *Berthing charts* in the guide), *Berthing notes*, *Track map names*, *Section 4 rules* (the Network Rail rules and Section 4 rule sets) and *Crew rules* (your crew diagram compendium's rules and the relief points, kept on this PC only). A change applies at once, apart from the account and keys and the list pages, which keep their own *Save*; Settings asks before closing with typing not yet saved. Your own copies of the SMART, CORPUS and train service code files are chosen in *Help > Data updates* under *Your own copies*.
 
 A file box shows each file's name (with its folder where two share a name); *Show full paths in the file boxes' lists* shows the whole path instead. A file that has been moved, renamed or deleted is listed in red with that note, and hovering over a file shows its full path. The output name box, the *Save to folder* box and *Open* are explained in the user guide. *Clear remembered inputs...* empties every box the app filled in from earlier runs (files, recent-file lists, folders, names, stations, berthing locations left out or added, the list of other operators' files, Stats Pack's groups, stations and dates) and keeps colours, options, operator choices, saved settings and everything in Settings.
 
@@ -129,6 +129,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.49** - One delay check, with or without an XML, and a shorter Side by side
+* **Timing Tools:** *Check running against the plan* is now part of *Check delays for chosen services*. Set *Trains from* to *Two stations* for every train between two stations, any operator's, with no XML: all it gave, with On Time, Time to 3, Time to 15, PPM and CaSL as well. Saved settings and the task last used open there with the same choices, and HSP's answers are now kept, so the same check again is quick.
+* **Delay check, two new options (off until ticked):** *Dwells* is the time stood at each stop, booked and actual, and *Every run* lists each run's stops with their times. A check without them saves the same report as before.
+* **Side by side** keeps the tasks that compare two files. The running, delay, change, crowding and robustness checks, the change summary and the trains at chosen locations are on their own tools' pages only. A saved setting or progress file made for one of them opens it there.
+* **Command line:** `delays --from BTN --to VIC --times 0700-1000` needs no XML, and `--dwells` and `--every-run` add the new tabs. `running` still works for now and says which command to use.
+
 **5.0.48** - One task checks a timetable against train prints or a train list
 * **Timing Tools and Side by side:** *Check a timetable against train prints* and *Check a timetable against an Attune train list* are now one task. Put either in the reference box and the files say which it is. Saved settings and the task last used open the new one with the same files and choices, and Side by side's checking progress is kept.
 * **Command line:** `timetable --reference` takes either kind. `--base-prints` and `--base-list` still work and say which option to use.
@@ -142,11 +148,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.46** - The RSID check says when there was nothing to check
 * **Check RSIDs:** a file with only other operators' trains says *Nothing was checked: there is no GTR passenger train in the file*, as the STP macro does. It said nothing before.
 * **For developers:** the macro tests run on LibreOffice's main thread, which stops it ending in the middle of a macro now and then. If it does end, the run is made once more and the result says so.
-
-**5.0.45** - CWNs made and compared in less time
-* **CWNs by period** takes about 35% less time, and the **CWN comparison** about 30% less.
-* **Create a CWN** takes about 65% less time, or 40% less when it learns from an earlier CWN.
-* The app now writes the rows of these workbooks itself. The workbooks have not changed.
 
 ## Command line (optional)
 
@@ -173,8 +174,8 @@ Every option of every command, with examples, is in [COMMANDS.md](https://github
 * `other-trains`: other operators' trains added
 * `associations`: associations and RSIDs against the tracker
 * `changes-sheet`: a changes sheet from Attune's report
-* `running`: running against the plan, from HSP
-* `delays`: delays for chosen trains
+* `delays`: delays for chosen trains, or between two stations
+* `running`: the earlier name of `delays` between two stations
 * `trains-at`: the trains at chosen locations
 * `change-summary`: the changes between two timetables, in Word
 * `change-check`: whether those changes worked

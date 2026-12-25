@@ -512,7 +512,7 @@ class AccountsPage(QWidget):
     """Settings > Accounts and keys, in a card for each thing that uses them: the planner's own Network Rail open data
     account (Live trains and the reference files Help > Data updates fetches; rstools.livefeed.account: the password
     kept with Windows' protection), with a test of the connection, Live trains' days of real times to keep and its
-    signalling tables; the HSP key (Check running against the plan); the Knowledgebase keys (data on the network).
+    signalling tables; the HSP key (Check delays for chosen services); the Knowledgebase keys (data on the network).
     The account and keys are kept with Save; the days and the tables apply at once. The reference files themselves
     are chosen in Help > Data updates."""
 
@@ -603,10 +603,10 @@ class AccountsPage(QWidget):
                                         "Consumer key from HSP's API access page")
         form.add_row("HSP key", self.hsp_key, optional=True)
         form.add_note(
-            "Used by Timing Tools' Check running against the plan: your own Rail Data Marketplace key for Historical "
-            "Service Performance (HSP). Subscribe to HSP at raildata.org.uk and copy the Consumer key from its API "
-            "access page. It is kept protected for your Windows login and is only sent to the Rail Data "
-            "Marketplace.").setMaximumWidth(NOTE_MOST)
+            "Used by Timing Tools' delay, change, crowding and robustness checks: your own Rail Data "
+            "Marketplace key for Historical Service Performance (HSP). Subscribe to HSP at raildata.org.uk and copy "
+            "the Consumer key from its API access page. It is kept protected for your Windows login and is only "
+            "sent to the Rail Data Marketplace.").setMaximumWidth(NOTE_MOST)
         form.add_full(WebLink("Rail Data Marketplace", account.MARKETPLACE), under_label=True)
         body.addWidget(hsp)
 

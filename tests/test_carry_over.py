@@ -8,6 +8,7 @@ from settings_5_0_47 import SETTINGS, STATSPACK, TIMETABLE
 
 from cwn_compare.options import Options
 from rstools import retired
+from rstools.livefeed.delays import Stations
 from rstools.sidebyside import choices as side
 from rstools.sidebyside import progress
 from rstools.statspack import choices as stats
@@ -27,8 +28,33 @@ def test_a_5_0_47_settings_file_loads_with_nothing_lost(tmp_path):
 
 
 def test_a_5_0_47_timing_tools_file_loads_with_nothing_lost():
+    """The running check's station is the delay check's now (5.0.49)."""
     kept = timing.settings_of(timing.from_settings(TIMETABLE))
-    assert {k: kept[k] for k in TIMETABLE} == {**TIMETABLE, "mode": "print_tt"}
+    now = {k: v for k, v in TIMETABLE.items() if not k.startswith("rn_")}
+    assert {k: kept[k] for k in now} == {**now, "mode": "print_tt", "dl_days": "01234"}
+    assert (kept["dl_by"], kept["dl_from"], kept["dl_dwells"]) == ("stations", "BTN", True)
+    assert not any(k.startswith("rn_") for k in kept)
+
+
+def test_saved_settings_for_the_running_check_open_the_delay_check_with_the_same_choices():
+    old = {"mode": "running", "rn_from": "BTN", "rn_to": "London Victoria (VIC)", "rn_t1": "07:00", "rn_t2": "10:00",
+           "rn_d1": "02/11/2026", "rn_d2": "27/11/2026", "rn_tocs": "GX", "rn_days": "SATURDAY", "dl_xml": "C:/x/a.xml",
+           "dl_trains": "1F", "dl_d1": "05/10/2026", "dl_days": "01234", "output_name": "mine"}
+    now = timing.from_saved(old, timing.defaults())
+    assert (now["mode"], now["dl_by"], now["output_name"]) == ("delays", "stations", "mine")
+    q = timing.delays_query(now)
+    assert q.stations == Stations("BTN", "VIC", "0700", "1000", ("GX",))
+    assert (f"{q.d1:%d/%m/%Y}", f"{q.d2:%d/%m/%Y}", q.weekdays, q.dwells) == ("02/11/2026", "27/11/2026", (5,), True)
+    assert timing.files_in_state(old) == []
+
+
+def test_a_delay_check_saved_beside_the_running_checks_choices_stays_as_it_was():
+    old = {"mode": "delays", "rn_from": "BTN", "rn_to": "VIC", "rn_d1": "02/11/2026", "dl_trains": "1F",
+           "dl_d1": "05/10/2026", "dl_xml": "C:/x/a.xml"}
+    now = timing.from_saved(old, timing.defaults())
+    assert (now["dl_by"], now["dl_trains"], now["dl_d1"], now["dl_from"], now["dl_dwells"]) == (
+        "xml", "1F", "05/10/2026", "BTN", False)
+    assert timing.files_in_state(old) == ["C:/x/a.xml"]
 
 
 def test_a_5_0_47_stats_pack_file_loads_with_nothing_lost():

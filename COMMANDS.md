@@ -297,6 +297,17 @@ TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--xm
 
 A changes sheet, once the TOVR sheet, from Attune's changes report printed to PDF; the VPT of the same plan adds detail and checks every train in it has an entry; `--xml` finds each train's operator from its units and `--operators` keeps those operators' rows only; `--operator-column` adds an Operator column; `--previous` takes the plan Network Rail already have (Attune XML, VPT, train prints or CIF) and lists trains changed back to it; `--trains` checks a list of the trains meant to change (.xlsx, .xlsm, .csv, .txt or a .vpt of them) for a row on the sheet and, with `--xml` or `--vpt`, a place in Attune; `--tracker` adds the rows to a copy of an existing tracker, keeping all it has; `--merge-hours` puts trains with the same change at a standard interval on one row; `--other` puts your own words in every row's Other information.
 
+## delays
+
+```
+TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX] [--source both|hsp|live] [--late-daily] [--sections]
+               [--dwells] [--every-run] [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
+TrainPlanningTools-cli delays --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days SX] [--operators GX,SN] [--late-daily] [--sections]
+               [--dwells] [--every-run] [--out FOLDER] [--name NAME]
+```
+
+Delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; `--records` reads Live records from another folder. `--from`, `--to` and `--times` take every train between two stations from HSP alone, with no XML (`--operators` is then Darwin's codes). `--dwells` adds the time stood at each stop and `--every-run` each run's stops with their booked and actual times.
+
 ## running
 
 ```
@@ -304,16 +315,7 @@ TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 202
                [--operators GX,SN] [--out FOLDER] [--name NAME]
 ```
 
-Running against the plan on past days, from HSP; needs the HSP key in Settings > Accounts and keys.
-
-## delays
-
-```
-TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX] [--source both|hsp|live] [--late-daily] [--sections]
-               [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
-```
-
-Delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; `--records` reads Live records from another folder.
+The earlier name of `delays` between two stations, with `--dwells`. It still works for now; use `delays --from`.
 
 ## trains-at
 
