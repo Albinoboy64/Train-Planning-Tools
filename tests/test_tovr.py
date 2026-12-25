@@ -198,14 +198,9 @@ def test_the_workbook_has_the_changes_sheet_layout(report, tmp_path):
 
 
 def test_the_same_report_gives_the_same_file(report, tmp_path):
+    import test_outputs
     a, b = tovr.run(report, "", str(tmp_path), "a").path, tovr.run(report, "", str(tmp_path), "b").path
-    assert _cells(a) == _cells(b)
-
-
-def _cells(path):
-    import openpyxl
-    wb = openpyxl.load_workbook(path)
-    return [[[c.value for c in row] for row in ws.iter_rows()] for ws in wb.worksheets]
+    assert test_outputs._values(a) == test_outputs._values(b)
 
 
 def test_a_pdf_that_is_not_a_changes_report_is_refused(tmp_path):

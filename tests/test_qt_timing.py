@@ -689,11 +689,11 @@ def test_the_change_check_gives_the_same_document_as_its_engine(tab, qtbot, monk
 
 
 def _book_values(path):
-    """A workbook's cells, sheet by sheet (a Created line left out)."""
-    import openpyxl
-    wb = openpyxl.load_workbook(path)
-    return {ws.title: [[v for v in row if not (isinstance(v, str) and v.startswith("Created "))]
-                       for row in ws.iter_rows(values_only=True)] for ws in wb.worksheets}
+    """A workbook's cells, sheet by sheet (a Created line left out, and the time in a Made line: the two are made a
+    moment apart, so in different minutes now and then)."""
+    import test_outputs
+    return {name: [[v for v in row if not (isinstance(v, str) and v.startswith("Created "))] for row in rows]
+            for name, rows in test_outputs._values(path).items()}
 
 
 def test_the_crowding_check_gives_the_same_report_as_its_engine(tab, qtbot, monkeypatch, tmp_path):

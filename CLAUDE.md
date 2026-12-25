@@ -649,6 +649,10 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   with `SortKeys` (`NumKey` for numbers), read `list(i)(j)` in place, put results in with `PutBlock`, read a sheet
   with `ReadGrid`, and take a tab's last row from `LastTextRow`, not `UsedRange` (Excel counts formatted cells).
 
+- **Two reports made one after the other can say different minutes:** compare a report's cells with
+  `test_outputs._values`, which masks the *Made* line's time, never with a reader of the test's own (a test failed only on
+  GitHub, when the clock went from 17:17 to 17:18; 5.0.52).
+
 ## Audit follow-up checklist
 
 Before finishing a bugfix or audit pass:

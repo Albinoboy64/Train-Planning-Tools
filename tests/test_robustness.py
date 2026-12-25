@@ -225,7 +225,7 @@ def test_summary_file_sits_beside_any_output_name(tmp_path):
 
 # --------------------------------------------------------------------------- 5. Section 4 check: cached XML
 def test_repeated_section4_checks_read_the_xml_once(tmp_path, monkeypatch):
-    import openpyxl
+    import test_outputs
     import test_timetable as tt
     from rstools import filecache, stationbook as SB
     from rstools.timetable import section4 as S4
@@ -239,8 +239,7 @@ def test_repeated_section4_checks_read_the_xml_once(tmp_path, monkeypatch):
 
     def run(name):
         path, res, st, start = S4.run_check(xml, [pdf], str(tmp_path), name)
-        sheets = {ws.title: [[c.value for c in row] for row in ws.iter_rows()]
-                  for ws in openpyxl.load_workbook(path).worksheets}
+        sheets = test_outputs._values(path)
         clashes = [(c.possession.number, c.train, c.day, c.at_a, c.at_b) for c in res.clashes]
         return clashes, res.trains, start, sheets
     first, second = run("first"), run("second")

@@ -2,7 +2,6 @@
 import os
 import sys
 
-import openpyxl
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -10,14 +9,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import TrainPlanningTools as app
 import test_crowding as C
+import test_outputs
 import test_trackmap as T
 from rstools.mapdata import seats
 
 world = T.world
-
-
-def _cells(path):
-    return {ws.title: [[c.value for c in r] for r in ws.iter_rows()] for ws in openpyxl.load_workbook(path)}
 
 
 def test_the_coverage_command_saves_the_menus_report(world, capsys):
@@ -35,7 +31,7 @@ def test_the_coverage_command_saves_the_menus_report(world, capsys):
     save_coverage(coverage(xml, 5), str(world / "menu"), 5)
     name = "Track map coverage \u2013 Saturday.xlsx"
     assert os.listdir(world / "cli") == os.listdir(world / "menu") == [name]
-    assert _cells(world / "cli" / name) == _cells(world / "menu" / name)
+    assert test_outputs._values(str(world / "cli" / name)) == test_outputs._values(str(world / "menu" / name))
 
 
 def test_the_seats_command_saves_the_windows_report(tmp_path, monkeypatch, capsys):
@@ -54,7 +50,7 @@ def test_the_seats_command_saves_the_windows_report(tmp_path, monkeypatch, capsy
     seats.save(str(tmp_path / "map"), net.names["BRGHTN"], net.names["HYWRDSH"], 0, 86399, rows)
     (name,) = os.listdir(tmp_path / "map")
     assert os.listdir(tmp_path / "cli") == [name] and name.startswith("Seats Brighton \u2013 ")
-    assert _cells(tmp_path / "cli" / name) == _cells(tmp_path / "map" / name)
+    assert test_outputs._values(str(tmp_path / "cli" / name)) == test_outputs._values(str(tmp_path / "map" / name))
     app.main(["stretch-seats", "--xml", xml, "--from", "Brighton", "--to", "HHE", "--between", "07:00-07:29",
               "--format", "pdf", "--out", str(tmp_path / "cli"), "--name", "early"])
     assert "1 train between" in capsys.readouterr().out and (tmp_path / "cli" / "early.pdf").stat().st_size
