@@ -856,7 +856,7 @@ class Margins:
         """Seconds a unit needs at a place between arriving and leaving again."""
         if loc not in self._rows:
             from rstools.trackmap import lengths as TL
-            st = TL.station_of(self.name(loc), self.stations) if self.stations else None
+            st = TL.station_with("turns", self.name(loc), self.stations) if self.stations else None
             self._rows[loc] = list(st.turns) if st is not None else []
         minutes, why = turn_row_for(self._rows[loc], classes, cars)
         if minutes is None:
@@ -1377,7 +1377,7 @@ def _tpr_platforms(parts: Sequence[Part], name: Callable[[str], str], table: Dic
                 m = re.match(r"^(\d+|[A-Z])", s.plat.upper())
                 if not m:
                     continue
-                st = TL.station_of(name(s.loc), table)
+                st = TL.station_with("platforms", name(s.loc), table)
                 if st is not None and m.group(1) in st.platforms:
                     out[(s.crs, m.group(1))] = st.platforms[m.group(1)]
     return out

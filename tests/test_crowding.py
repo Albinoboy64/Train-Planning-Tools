@@ -301,6 +301,21 @@ def test_the_fixes_keep_the_tprs_figures_and_say_where_they_could_not(data, monk
 
 
 
+def test_a_station_with_two_tpr_entries_takes_the_one_with_the_figure_wanted():
+    """5.0.53: the TPRs head London Bridge's lengths 'London Bridge (Central)' and its turnarounds 'London Bridge';
+    the first entry found was used for both, so its turnaround was the 4 minutes assumed where none is given."""
+    from rstools.trackmap.lengths import StationLengths, norm_place
+    table = {norm_place(n): st for n, st in (
+        ("London Bridge (Central)", StationLengths("London Bridge (Central)", {"10": 260.0})),
+        ("London Bridge", StationLengths("London Bridge", turns=[("All trains 10", 10.0)])),
+        ("Brighton", StationLengths("Brighton", {"3": 250.0}, turns=[("All trains 8", 8.0)])))}
+    m = CR.Margins(stations=table, name=str)
+    assert m.turnround("London Bridge (C)", ("377/4",), 4) == 600
+    assert m.turnround("Brighton", ("377/4",), 4) == 480
+    assert not m.assumed_turn
+    assert m.turnround("Hove", ("377/4",), 4) == CR.TURN_ROUND and "Hove" in m.assumed_turn
+
+
 def test_audit5_the_last_checks_loads_are_read_under_a_size_limit(tmp_path, monkeypatch):
     """RW-11: the kept loads file is read only up to a limit from rstools/limits.py."""
     import gzip
