@@ -186,6 +186,9 @@ def _runs() -> List[Run]:
 
 
 RUNS = _runs()
+        Run("delays-platforms", ["delays", "{xml_old}", "--trains", "1, 2", "--dates", "{live_dates}", "--source",
+                                 "live", "--records", "{live_records}", "--platforms", "--name", "delays"] + o,
+            "delay check, platforms used against those booked"),
 
 
 class CheckError(Exception):

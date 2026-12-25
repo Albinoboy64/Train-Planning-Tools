@@ -305,12 +305,12 @@ A changes sheet, once the TOVR sheet, from Attune's changes report printed to PD
 
 ```
 TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX] [--source both|hsp|live] [--late-daily] [--sections]
-               [--dwells] [--every-run] [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
+               [--dwells] [--every-run] [--platforms] [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
 TrainPlanningTools-cli delays --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days SX] [--operators GX,SN] [--late-daily] [--sections]
                [--dwells] [--every-run] [--out FOLDER] [--name NAME]
 ```
 
-Delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; `--records` reads Live records from another folder. `--from`, `--to` and `--times` take every train between two stations from HSP alone, with no XML (`--operators` is then Darwin's codes). `--dwells` adds the time stood at each stop and `--every-run` each run's stops with their booked and actual times.
+Delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; `--records` reads Live records from another folder. `--from`, `--to` and `--times` take every train between two stations from HSP alone, with no XML (`--operators` is then Darwin's codes). `--dwells` adds the time stood at each stop and `--every-run` each run's stops with their booked and actual times. `--platforms` (with an XML and Live records) adds how often each booked platform was used and the trains regularly at another.
 
 ## late-running
 

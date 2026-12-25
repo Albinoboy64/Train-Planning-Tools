@@ -375,3 +375,55 @@ def test_audit5_hsps_answers_about_the_last_few_days_are_asked_for_again(tmp_pat
         for _again in range(2):
             D.hsp_days("k", D.choose(p, D.parse_picks("1F23")), [day], folder=str(tmp_path))
         assert len(asked) == times, ago
+
+
+def _plat_day(train, day, stops):
+    """A run in Live records: (place, booked platform, the platform reported) at each stop."""
+    service = D.Service(train, "BRGHTN", "VICTRIC", 25200, 29000)
+    return D.Day(service, day, D.LIVE, [D.Point(loc, True, 0, 0, 0, 0, plat=used, booked_plat=booked)
+                                        for loc, booked, used in stops], 0)
+
+
+def test_platforms_used_are_counted_against_those_booked():
+    """5.0.53: the platforms used by booked platform and by train, TRUST's number against the XML's (2A is 2), and a
+    platform the two number differently told apart from a train replatformed."""
+    days = [DAY + dt.timedelta(n) for n in range(4)]
+    runs = [_plat_day("1F01", d, [("BRGHTN", "2A", "2"), ("GTWK", "5", "6" if n else "5"), ("THBDGS", "1", "2"),
+                                  ("VICTRIC", "DPL", "3"), ("CLPHMJN", "", "9")]) for n, d in enumerate(days)]
+    runs += [_plat_day("1F03", d, [("BRGHTN", "2A", "2"), ("GTWK", "5", "5"), ("THBDGS", "1", "2"),
+                                   ("VICTRIC", "15", "")]) for d in days]
+    runs += [_plat_day("1F05", d, [("THBDGS", "1", "2"), ("GTWK", "5", "7" if n < 2 else "5")])
+             for n, d in enumerate(days)]
+    runs.append(D.Day(runs[0].service, DAY, D.HSP, [D.Point("GTW", True, 0, 0, 0, 0)], 0))     # (HSP: no platforms)
+    got = D.platforms_used(D.Found([], {}, runs, lambda t: t))
+    assert [r[:7] for r in got.platforms] == [["BRGHTN", "2", 8, 8, 100.0, 2, ""],
+                                              ["GTWK", "5", 12, 7, 58.3, 3, "6 (3), 7 (2)"],
+                                              ["THBDGS", "1", 12, 0, 0.0, 3, "2 (12)"]]
+    assert [bool(r[7]) for r in got.platforms] == [False, False, True] and "as platform 2" in got.platforms[2][7]
+    assert got.trains == [["1F01", "07:00", "BRGHTN", "VICTRIC", "GTWK", "5", "6", 4, 1, "6 (3)"]]
+    assert (got.stops, got.reported, got.compared, got.as_booked, got.unlike) == (44, 40, 32, 15, 4)
+    note = D._platform_note(got)
+    assert "40 of 44 station stops in Live records had a platform (90.9%), and 32 could" in note
+    assert "15 used it" in note
+    assert "4 stops booked at a platform with a name" in note
+    assert "no station stop" in D._platform_note(D.platforms_used(D.Found([], {}, [], str)))
+
+
+def test_platforms_are_a_tab_only_when_asked_for_and_need_live_records(tmp_path):
+    import test_stationbook as ts
+    xml = str(tmp_path / "swb.xml")
+    ts.write_xml(xml)
+    make_smoke(str(tmp_path))
+    day = DAY
+    tabs = {}
+    for on in (False, True):
+        q = D.Query(xml, "1A02", day, day, source="live", platforms=on)
+        res = D.run(q, str(tmp_path), f"out {on}", records=str(tmp_path / "delay_records"))
+        tabs[on] = openpyxl.load_workbook(res.path).sheetnames
+    assert [t for t in tabs[True] if t not in tabs[False]] == ["Platforms", "Regularly Replatformed"]
+    assert "Live records" in D.check_query(D.Query(xml, "1A02", day, day, source="hsp", platforms=True))
+    from rstools.timetable import choices
+    state = {"dl_xml": xml, "dl_trains": "1A02", "dl_d1": "02/11/2026", "dl_d2": "02/11/2026", "dl_days": "01234",
+             "dl_plats": True}
+    assert [choices.delays_query({**state, "dl_source": s}).platforms for s in ("both", "live", "hsp")] == [
+        True, True, False]

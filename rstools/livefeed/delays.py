@@ -32,7 +32,7 @@ import os
 import re
 import statistics
 import zlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -50,16 +50,19 @@ MATCH_SECONDS = 90          # a TRUST planned time this near the XML's working t
 LATE_DAILY = 180            # seconds late at a place that count as late, for Late day after day
 LATE_DAILY_SHARE = 0.5      # ... on more than this share of the days recorded there
 LATE_DAILY_DAYS = 3         # ... and on at least this many days
+PLAT_SHARE = 0.5            # a train on another platform on more than this share of the days recorded there...
+PLAT_DAYS = 3               # ... and on at least this many days is regularly replatformed
+PLAT_NUMBERED = 10          # runs of 3 trains or more, all reported on one other platform: numbered so
 LOST = 2                    # minutes lost on a section that a run counts in 'or more'
 SECTION_RUNS = 3            # runs a section needs to be listed in Section running
 PPM_SECONDS = 300
 CASL_SECONDS = 1800
 HSP, LIVE = "HSP", "Live"
 SETTLED_DAYS, EMPTY_DAYS = 3, 14    # days after which HSP's answer is kept for good, and one with no trains is
+KEPT_EARLY = _dt.date(2026, 12, 12)     # runs from here on, kept before 5.0.53, may have been kept too soon
 
 
 class DelayError(Exception):
-KEPT_EARLY = _dt.date(2026, 12, 12)     # runs from here on, kept before 5.0.53, may have been kept too soon
     pass
 
 
@@ -292,6 +295,7 @@ class Point:
     leaves: Optional[int] = None        # the booked public departure at a stop it arrived at...
     working_dep: Optional[int] = None   # ...and the working one (Live's)
     reason: str = ""                    # the delay reason HSP gives there
+    booked_plat: str = ""               # the platform the XML books (Live records only)
 
 
 @dataclass
@@ -422,7 +426,8 @@ def _live_day(v: Version, d: _dt.date, reports) -> Day:
         actual = clock(d, m.actual)
         ref = booked if booked is not None else work
         late = actual - ref if ref is not None else None
-        point = Point(c.loc, stop, booked, work, actual, late, plat=(m.platform or "").strip())
+        point = Point(c.loc, stop, booked, work, actual, late, plat=(m.platform or "").strip(),
+                      booked_plat=(c.plat or "").strip())
         if is_arr and dep is not None:
             point.left = clock(d, dep.actual)
             point.plat = point.plat or (dep.platform or "").strip()
@@ -493,14 +498,14 @@ class _Cache:
         return hsp.Run(rid, date, kept.get("toc", ""), [hsp.Call(*c) for c in kept.get("calls", [])])
 
     def keep(self, run: Any, date: _dt.date) -> None:
+        """Keep a run's details for good, if its day has settled."""
+        if (_dt.date.today() - date).days <= SETTLED_DAYS:
+            return
         ym = date.strftime("%Y-%m")
         self.month(ym)[run.rid] = {"toc": run.toc, "settled": True,
                                    "calls": [[c.crs, c.pta, c.ptd, c.ata, c.atd, c.reason] for c in run.calls]}
         self.dirty.add(f"runs-{ym}.json.gz")
 
-        """Keep a run's details for good, if its day has settled."""
-        if (_dt.date.today() - date).days <= SETTLED_DAYS:
-            return
     def save_or_say(self, log: Log) -> None:
         try:
             self.save()
@@ -761,6 +766,7 @@ class Query:
     dwells: bool = False
     every_run: bool = False
     stations: Optional[Stations] = None        # (then xml, picks and operators are not used)
+    platforms: bool = False                    # (5.0.53: Live records only, HSP gives no platforms)
 
 
 def of_operators(plan, versions: List[Version], operators: Sequence[str]) -> List[Version]:
@@ -789,6 +795,8 @@ def check_query(q: Query) -> str:
     from rstools import limits
     if q.source not in SOURCES:
         return "Choose HSP, Live records or both."
+    if q.platforms and (q.source == "hsp" or q.stations):
+        return "Platforms used come from Live records: choose Live records or both, with an XML."
     if q.d2 < q.d1:
         from rstools.fsutil import DATES_WRONG_WAY
         return DATES_WRONG_WAY
@@ -895,6 +903,10 @@ DWELL_HEADERS = ["Source", "Station", "CRS", "Runs", "Booked dwell (min)", "Actu
                  f"Runs {LOST} min or more over", "Most over (min)"]
 RUN_HEADERS = ["Train", "Departs", "Date", "Source", "Station", "Booked arrival", "Actual arrival",
                "Booked departure", "Actual departure", "Min late", "Note"]
+PLATFORM_HEADERS = ["Station", "Booked platform", "Runs compared", "As booked", "As booked (%)", "Trains",
+                    "Other platforms used (runs)", "Note"]
+REPLATFORM_HEADERS = ["Train", "Departs", "From", "To", "Station", "Booked platform", "Mostly used", "Runs compared",
+                      "As booked", "Other platforms used (runs)"]
 MOST_RUN_ROWS = 200_000             # calls listed on Every Run
 SOURCE_LABELS = {"both": "HSP and Live records", "hsp": "HSP", "live": "Live records"}
 
@@ -1045,6 +1057,93 @@ def dwells(found: Found) -> List[list]:
                      round(sum(b + o for b, o in got) / n / 60, 1), round(sum(over) / n / 60, 1),
                      sum(1 for x in over if x >= LOST * 60), round(max(over) / 60)])
     return rows if line else sorted(rows, key=lambda r: (-r[6], r[0], r[1]))
+
+
+def _plat_number(plat: str) -> str:
+    """A platform as Live records give it: TRUST has the number alone, the XML can add the part (2A is 2); one with
+    no number (the A of St Pancras) as it is."""
+    m = re.match(r"\d+", plat)
+    return m.group().lstrip("0") or "0" if m else plat.upper()
+
+
+@dataclass
+class Platforms:
+    """The platforms trains used against those booked, at station stops in Live records."""
+    platforms: List[list]
+    trains: List[list]                  # regularly on another platform
+    stops: int = 0                      # station stops in Live records
+    reported: int = 0                   # ... with a platform reported
+    compared: int = 0                   # ... and one booked that can be compared
+    as_booked: int = 0
+    unlike: int = 0                     # booked by a name, reported by a number (or the other way): not compared
+
+
+def platforms_used(found: Found) -> Platforms:
+    """How often each booked platform, and each train at a station, was used as booked (5.0.53). A platform no run is
+    reported at, while PLAT_NUMBERED runs or more of 3 trains or more are all reported at one other, is numbered
+    differently in the two (Seaford's 1 is Live's 2): said beside it, and its trains are not listed as replatformed."""
+    out = Platforms([], [])
+    by_plat: Dict[Tuple[str, str], Dict[Tuple[Service, str], List[str]]] = defaultdict(lambda: defaultdict(list))
+    for d in found.days:
+        if d.source != LIVE:
+            continue
+        for p in d.points:
+            if not p.stop:
+                continue
+            out.stops += 1
+            out.reported += bool(p.plat)
+            if not p.plat or not p.booked_plat:
+                continue
+            used, booked = _plat_number(p.plat), _plat_number(p.booked_plat)
+            if used.isdecimal() != booked.isdecimal():
+                out.unlike += 1
+                continue
+            out.compared += 1
+            out.as_booked += used == booked
+            by_plat[(p.loc, booked)][(d.service, p.booked_plat)].append(used)
+
+    def others(used: Dict[str, int], booked: str) -> str:
+        return ", ".join(f"{k} ({n})" for k, n in sorted(used.items(), key=lambda kv: (-kv[1], len(kv[0]), kv[0]))
+                         if k != booked)
+    shares: List[Tuple[tuple, list]] = []
+    listed: List[Tuple[tuple, list]] = []
+    for (loc, booked), trains in by_plat.items():
+        every = Counter(u for got in trains.values() for u in got)
+        n, ok = sum(every.values()), every[booked]
+        numbered = not ok and len(every) == 1 and n >= PLAT_NUMBERED and len({s for s, _b in trains}) >= 3
+        note = (f"Always reported as platform {next(iter(every))}: the timetable and Live records may number it "
+                "differently") if numbered else ""
+        name = found.names(loc)
+        shares.append(((name, len(booked), booked), [name, booked, n, ok, round(100.0 * ok / n, 1),
+                                                     len({s for s, _b in trains}), others(every, booked), note]))
+        if numbered:
+            continue
+        for (s, as_typed), got in trains.items():
+            mine = Counter(got)
+            off = len(got) - mine[booked]
+            if off < PLAT_DAYS or off <= PLAT_SHARE * len(got):
+                continue
+            most = min(mine, key=lambda k: (-mine[k], len(k), k))
+            listed.append(((-off / len(got), -off, name, s.sort_key()),
+                           [s.headcode, _hm(s.dep), found.names(s.origin), found.names(s.dest), name, as_typed, most,
+                            len(got), mine[booked], others(mine, booked)]))
+    out.platforms = [r for _k, r in sorted(shares, key=lambda t: t[0])]
+    out.trains = [r for _k, r in sorted(listed, key=lambda t: t[0])]
+    return out
+
+
+def _platform_note(p: Platforms) -> str:
+    from rstools.naming import plural
+    if not p.stops:
+        return "Platforms: Live records have no station stop of these trains on these dates."
+    text = (f"Platforms: {p.reported:,} of {plural(p.stops, 'station stop')} in Live records had a platform "
+            f"({100.0 * p.reported / p.stops:.1f}%), and {p.compared:,} could be compared with a platform "
+            f"booked in the XML: {p.as_booked:,} used it.")
+    if p.unlike:
+        text += (f" {plural(p.unlike, 'stop')} booked at a platform with a name, not a number, "
+                 f"{'was' if p.unlike == 1 else 'were'} left out.")
+    return text + (" Live records give a platform's number only, so 2A counts as 2. HSP gives no platforms, nor does "
+                   "the running record kept for days Live trains no longer keeps.")
 
 
 def every_run(found: Found) -> List[list]:
@@ -1232,6 +1331,14 @@ def write(path: str, q: Query, found: Found, second: Optional[Found] = None) -> 
             DWELL_HEADERS, dwells(found),
             note="HSP's by the public times, Live records' by the working times. A train that arrives early is counted "
                  "from its booked arrival, so waiting for its booked departure is not time over."), [8, 24, 8]))
+    used = platforms_used(found) if q.platforms else None
+    if used is not None:
+        secs.append(("Platforms", Section(
+            "Platforms used against those booked (station stops in Live records, by booked platform)",
+            PLATFORM_HEADERS, used.platforms), [24, 9, 10, 9, 9, 8, 34, 50]))
+        secs.append(("Regularly Replatformed", Section(
+            "Regularly replatformed: trains at another platform on most of the days recorded there, and on "
+            f"{PLAT_DAYS} or more", REPLATFORM_HEADERS, used.trains), [8, 8, 22, 22, 24, 9, 9, 10, 9, 34]))
     listed: List[list] = []
     if q.every_run:
         listed = every_run(found)
@@ -1255,6 +1362,8 @@ def write(path: str, q: Query, found: Found, second: Optional[Found] = None) -> 
               "from Darwin (shared under its licence, not to be resold as it is); Live records are Network Rail's "
               "train movements (TRUST) kept on this PC while Live was on."]]
     notes += [[n] for n in found.notes + (second.notes if second is not None else [])]
+    if used is not None:
+        notes.append([_platform_note(used)])
     if len(listed) == MOST_RUN_ROWS:
         notes.append([f"Every Run lists the first {MOST_RUN_ROWS:,} stops only: choose fewer trains or dates for all "
                       "of them."])

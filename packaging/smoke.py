@@ -539,7 +539,7 @@ RUNS: Tuple[Run, ...] = (
     ),
     Run(
         ['delays', 'smoke\\swb.xml', '--trains', '1A02', '--dates', '2026-11-02:2026-11-02', '--source', 'live',
-         '--records', 'smoke\\delay_records', '--sections', '--dwells', '--every-run', '--out', 'smoke',
+         '--records', 'smoke\\delay_records', '--sections', '--dwells', '--every-run', '--platforms', '--out', 'smoke',
          '--name', 'delays'],
         ['smoke\\delays.xlsx'],
         'check delays for chosen services from Live records',

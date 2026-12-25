@@ -372,6 +372,9 @@ class TimingTab(RunPage, QWidget):
         self.dl_runs = QCheckBox(choices.DL_RUNS_TEXT)
         form.add_full(self.dl_runs, under_label=True)
         self.dl_compare = QCheckBox(choices.DL_COMPARE_TEXT)
+        self.dl_plats = QCheckBox(choices.DL_PLATS_TEXT)
+        self.dl_plats.setToolTip(choices.DL_PLATS_TIP)
+        form.add_full(self.dl_plats, under_label=True)
         self.dl_compare.setToolTip(choices.DL_COMPARE_TIP)
         form.add_full(self.dl_compare, under_label=True)
         self.dl_cdates = {k: self._date_box(n, choices.DL_COMPARE_TIP) for k, n in (
@@ -424,6 +427,7 @@ class TimingTab(RunPage, QWidget):
             self._dl_form.set_row_visible(key, on)
         self.dl_compare.setVisible(not stations)
         self.dl_note.setText(choices.DL_STATIONS_NOTE if stations else choices.DL_NOTE)
+        self.dl_plats.setVisible(not stations and self.dl_source.value() != "hsp")
         if stations and self._mode == choices.DELAYS and not self._quiet:
             self._ask_stations()
 
@@ -873,6 +877,7 @@ class TimingTab(RunPage, QWidget):
                 **{f"cr_{k}": b.text() for k, b in self.cr_boxes.items()},
                 **{k: d.text() for k, d in self.cr_dates.items()},
                 "cr_days": "".join(self.cr_days.chosen()), "cr_source": self.cr_source.value() or "live",
+                "dl_plats": self.dl_plats.isChecked(),
                 **{f"rb_{k}": b.text() for k, b in self.rb_boxes.items()},
                 **{k: d.text() for k, d in self.rb_dates.items()},
                 "rb_days": "".join(self.rb_days.chosen()), "rb_source": self.rb_source.value() or "live",
@@ -939,6 +944,7 @@ class TimingTab(RunPage, QWidget):
             self.cs_put_away.setChecked(st.get("cs_put_away") is True)
             self.cs_pax.setChecked(st.get("cs_pax") is True)
             self.cs_major.setChecked(st.get("cs_major") is True)
+            self.dl_plats.setChecked(bool(st.get("dl_plats")))
             self.cs_groups.setText(str(st.get("cs_groups") or ""))
             self.cs_layout.set_chosen([st.get("cs_layout") or "full"])
             self.cs_order.set_chosen([st.get("cs_order") or "size"])

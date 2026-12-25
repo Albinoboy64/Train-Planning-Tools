@@ -125,7 +125,8 @@ def _between(ap, a):
         ap.error("--from: give an XML and --trains, or two stations, not both")
     if not (a.frm and a.to and a.times):
         ap.error("--from, --to and --times go together, e.g. --from BTN --to VIC --times 0700-1000")
-    for flag, wrong in (("--source live", a.source == "live"), ("--compare", a.compare), ("--records", a.records)):
+    for flag, wrong in (("--source live", a.source == "live"), ("--compare", a.compare), ("--records", a.records),
+                        ("--platforms", a.platforms)):
         if wrong:
             ap.error(f"{flag}: needs an XML and --trains, not two stations")
     times = re.fullmatch(r"\s*(\d{4})\s*-\s*(\d{4})\s*", a.times)
@@ -164,6 +165,8 @@ def delays_cli(argv):
     ap.add_argument("--dwells", action="store_true", help="add Dwells: the time stood at each stop, booked and actual")
     ap.add_argument("--every-run", action="store_true",
                     help="add Every Run: each run's stops with their booked and actual times")
+    ap.add_argument("--platforms", action="store_true",
+                    help="add Platforms: the platforms used against those booked, from Live records")
     ap.add_argument("--compare", default="", metavar="FIRST:LAST",
                     help="compare with a second range of dates (before and after a change)")
     ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
@@ -193,7 +196,8 @@ def delays_cli(argv):
     if a.records and not os.path.isdir(a.records):
         ap.error(f"--records: this folder could not be found: {a.records}")
     q = delays.Query(a.xml, a.trains, d1, d2, weekdays, "hsp" if between else a.source, a.late_daily, a.sections,
-                     compare, () if between else tuple(_operators(ap, a.operators)), a.dwells, a.every_run, between)
+                     compare, () if between else tuple(_operators(ap, a.operators)), a.dwells, a.every_run, between,
+                     a.platforms)
     problem = delays.check_query(q)
     if problem:
         ap.error(problem)

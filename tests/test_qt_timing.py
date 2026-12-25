@@ -272,6 +272,17 @@ def test_the_delay_check_between_two_stations_gives_the_same_file_as_its_engine(
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
 
 
+def test_platforms_used_is_offered_with_live_records_and_an_xml(tab):
+    """The delay check's Platforms option (5.0.53) shows only where Live records and an XML are read, and is kept."""
+    tab.set_mode(choices.DELAYS)
+    tab.set_state({**tab.get_state(), "dl_by": "xml", "dl_source": "both", "dl_plats": True})
+    assert tab.dl_plats.isVisibleTo(tab) and tab.dl_plats.isChecked() and tab.dl_plats.toolTip()
+    tab.set_state({**tab.get_state(), "dl_source": "hsp"})
+    assert not tab.dl_plats.isVisibleTo(tab)
+    _stations(tab)
+    assert not tab.dl_plats.isVisibleTo(tab) and tab.get_state()["dl_plats"] is True
+
+
 def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     pytest.importorskip("reportlab")
     import test_tovr as tt

@@ -2211,8 +2211,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "section's median and 90th percentile running time against the planned one), Dwells (the time stood at "
              'each stop, booked and actual; a train that arrives early is counted from its booked arrival, so waiting '
              "for its booked departure is not time over), Every run (each run's stops with their booked and actual "
-             'times, a row each, to filter in Excel) and Compare with a second range of dates (the same trains before '
-             'and after a change; with an XML only).'),
+             'times, a row each, to filter in Excel), Platforms used against those booked (below) and Compare with a '
+             'second range of dates (the same trains before and after a change; with an XML only).'),
+            ('• Platforms used against those booked (option, from Live records only): Platforms gives each booked '
+             'platform the runs compared, how many used it and the others used; Regularly Replatformed lists the '
+             'trains at another platform on most of the days recorded there, and on 3 or more: candidates to replan. '
+             'Notes says how many reports had a platform. Where every train booked at a platform is reported at one '
+             'other, the two probably number it differently; that is said beside it, and its trains are not listed.'),
             ('• Operators (option): only the trains worked by the operators chosen (SNGX, TLGN, Other), by the '
              'depots of the unit diagrams that work them. None chosen: all of them.'),
             ("• Running record (Settings > Accounts and keys): Live trains keeps each day's train movements for the "

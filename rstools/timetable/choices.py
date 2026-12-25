@@ -66,7 +66,8 @@ SPECIAL = (S4, ASSOC, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID
            LATE)   # own boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_STATION_KEYS = ("dl_from", "dl_to", "dl_t1", "dl_t2", "dl_tocs")    # ...and those for two stations, with no XML
-DL_FLAGS = ("dl_daily", "dl_sections", "dl_dwells", "dl_runs", "dl_compare")     # its tick boxes (off by default)
+DL_FLAGS = ("dl_daily", "dl_sections", "dl_dwells", "dl_runs", "dl_plats",
+            "dl_compare")                                       # its tick boxes (off by default)
 DL_BY = (("xml", "An Attune XML"), ("stations", "Two stations (HSP only)"))
 DL_BY_TIP = ("An Attune XML: the trains you name in it, from HSP and Live records. Two stations: every train HSP has "
              "between them, with no XML needed.")
@@ -82,6 +83,9 @@ DL_SECTIONS_TEXT = "Section running against the plan (real running times against
 DL_DWELLS_TEXT = "Dwells (the time stood at each stop, booked and actual)"
 DL_RUNS_TEXT = "Every run (each run's stops, with their booked and actual times)"
 DL_COMPARE_TEXT = "Compare with a second range of dates"
+DL_PLATS_TEXT = "Platforms used against those booked (from Live records)"
+DL_PLATS_TIP = ("How often each booked platform was used, and the trains regularly at another. Live records only: HSP "
+                "gives no platforms.")
 DL_COMPARE_TIP = "The same trains before and after a change: each measure in both ranges and the change."
 DL_NOTE = ("Matched to the trains of the XML. Saved as Excel: each train's and service group's On Time, Time to 3, "
            "Time to 15, PPM and CaSL, lateness, minutes lost by section and delay reasons.")
@@ -1271,7 +1275,8 @@ def delays_query(state: Dict[str, Any]):
     return Query(str(state.get("dl_xml", "") or "").strip().strip('"'), get["dl_trains"], d1, d2, days,
                  delay_source(state), bool(state.get("dl_daily")), bool(state.get("dl_sections")),
                  compare, () if stations else tuple(delay_operators(state.get("dl_ops", ""))),
-                 bool(state.get("dl_dwells")), bool(state.get("dl_runs")), stations)
+                 bool(state.get("dl_dwells")), bool(state.get("dl_runs")), stations,
+                 bool(state.get("dl_plats")) and not stations and delay_source(state) != "hsp")
 
 
 def check_delays(state: Dict[str, Any], has_key: bool) -> str:
