@@ -10,6 +10,7 @@ The built exe runs the same selftest as 'TrainPlanningTools.exe selftest PRINT.p
 An error no part of the window handled is written to error.log (rstools.errorlog) and shown in a message box."""
 from __future__ import annotations
 
+import atexit
 import os
 import sys
 import threading
@@ -56,6 +57,15 @@ SWITCH_SECS = 0.001                 # how long a thread keeps Python's lock whil
 #                                     works (Live places trains a third of the time), so a frame took 50 to 250 ms
 
 
+def finish_deletions() -> None:
+    """The windows closed but not yet deleted (deleteLater) deleted now, each with what is in it. Run as the process
+    ends, before PySide's own tidying: that deletes a map's drawing surface (QQuickView) first, and Qt then ends the
+    process with an access violation as it takes down the window whose container still points at it (5.0.47)."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    if QCoreApplication.instance() is not None:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 def make_app(argv: Optional[Sequence[str]] = None, theme_name: str = "system", text_size: str = "normal"):
     """The one QApplication (made once; a test's own is reused), with the app's name, icon and look (the theme and
     text size given: main passes the saved ones, so the look is applied once, before the window is built)."""
@@ -67,6 +77,7 @@ def make_app(argv: Optional[Sequence[str]] = None, theme_name: str = "system", t
     if app is None:
         own_plugins_only()
         app = QApplication([sys.argv[0], *(argv or [])])
+        atexit.register(finish_deletions)       # (after PySide's own, registered as it loads: so run before it)
         sys.setswitchinterval(SWITCH_SECS)
     assert isinstance(app, QApplication)
     app.setApplicationName(APP_TITLE)

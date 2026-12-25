@@ -383,3 +383,42 @@ def test_stage14_tab_reaches_every_control_on_every_tool_page(window, qtbot):
                            "active": QApplication.activeWindow() is window, "size": window.size().toTuple()}
     assert not missed, "\n" + "\n".join(f"{k}: {v}" for k, v in missed.items())
     assert groups >= 2                                    # (Stock Tools' and the Stats Pack's choices)
+
+
+_CLOSED_AT_EXIT = """
+import sys
+sys.path[:0] = [{root!r}, {tests!r}]
+from PySide6.QtQuick import QQuickView
+from PySide6.QtWidgets import QApplication, QMainWindow, QWidget
+{start}
+def window():
+    w = QMainWindow()
+    w.view = QQuickView()                       # (held by Python, as the map pages hold theirs)
+    w.setCentralWidget(QWidget.createWindowContainer(w.view, w))
+    w.show()
+    app.processEvents()
+    return w
+closed, left = window(), window()
+closed.close()
+closed.deleteLater()                            # (queued, and nothing runs the queue again)
+{end}
+print("reached the end")
+"""
+
+
+@pytest.mark.parametrize("start, end", [
+    ("from tpt_qt.app import make_app; app = make_app()", ""),                                     # the app's guard
+    ("import conftest; app = QApplication([])", "conftest.put_windows_away()"),                    # the tests' own
+], ids=["the app", "the tests"])
+def test_a_map_window_closed_as_the_process_ends_does_not_end_it_badly(start, end):
+    """A window with a map in it, closed but not yet deleted when the process ends: PySide deleted the map's view
+    before the window, and Qt ended the process with an access violation (5.0.47)."""
+    import os
+    import subprocess
+    import sys
+    tests = os.path.dirname(os.path.abspath(__file__))
+    code = _CLOSED_AT_EXIT.format(root=os.path.dirname(tests), tests=tests, start=start, end=end)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=240,
+                         check=False)
+    assert "reached the end" in out.stdout, out.stderr
+    assert out.returncode == 0, f"exit code {out.returncode & 0xffffffff:#x}\n{out.stderr}"

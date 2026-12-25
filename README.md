@@ -131,6 +131,7 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.47** - The CWN comparison no longer stops at a merged cell
 * **CWN comparison:** where a change falls inside a merged cell, the merged cell is coloured and the change is in the change report. The comparison stopped with an error before.
+* **Closing the app:** a map window closed as the app ends is put away before the rest is tidied. Without this the project's own tests ended with a Windows crash after finishing; the app itself has no such crash on record.
 
 **5.0.46** - The RSID check says when there was nothing to check
 * **Check RSIDs:** a file with only other operators' trains says *Nothing was checked: there is no GTR passenger train in the file*, as the STP macro does. It said nothing before.

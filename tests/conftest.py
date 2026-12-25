@@ -98,6 +98,28 @@ def pytest_sessionstart(session):
     _STARTED[:] = [time.monotonic()]
 
 
+def put_windows_away() -> None:
+    """Every window the tests left, deleted while Qt is whole. pytest-qt closes a test's windows and queues their
+    deletion, and nothing runs the queue after a process's last test: when that window held a map, the process ended
+    with an access violation (145 of them in December 2026, none failing a test as they were all over by then).
+    A window still open is deleted without closing it: closing saves settings, and the tests' own folders are gone."""
+    if "PySide6.QtWidgets" not in sys.modules:
+        return
+    import shiboken6
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+    if QApplication.instance() is None:
+        return
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    for w in QApplication.topLevelWidgets():
+        if shiboken6.isValid(w) and w.parentWidget() is None:
+            shiboken6.delete(w)
+
+
+def pytest_sessionfinish(session):
+    put_windows_away()
+
+
 def counts_text(stats, seconds: float) -> str:
     """'2,426 passed, 3 skipped in 135.7 s': the run's results by kind (0s left out), for GitHub's run summary."""
     kinds = ("passed", "failed", "error", "skipped", "xfailed", "xpassed")
