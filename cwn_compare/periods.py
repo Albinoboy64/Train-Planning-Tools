@@ -665,7 +665,7 @@ class _Writer:
     def __init__(self, base: Period):
         from openpyxl import Workbook
 
-        from .fromxml import Looks
+        from rstools.xlsave import Looks
         self.wb = Workbook(write_only=True)
         self.base = base
         self.taken: List[str] = []
@@ -695,7 +695,8 @@ class _Writer:
     def copy_cover(self):
         from openpyxl.styles import Alignment
 
-        from .fromxml import text_cell
+        from rstools.xlrows import rows_for
+        from rstools.xlsave import text_cell
         for title in self.base.model.other_sheets[:1]:
             src = self.base.wb[title]
             ws = self.sheet(title.strip() or "Cover")
@@ -707,6 +708,7 @@ class _Writer:
             merged = {(m.min_row, m.min_col): m for m in src.merged_cells.ranges if m.max_row <= 200}
             for m in merged.values():
                 ws.merged_cells.add(m.coord)
+            made = rows_for(ws, self.looks)
             for row in src.iter_rows(min_row=1, max_row=min(src.max_row, 200)):
                 cells = []
                 for c in row:
@@ -717,7 +719,8 @@ class _Writer:
                         if (c.row, c.column) in merged and c.alignment.horizontal:
                             cell.alignment = Alignment(horizontal=c.alignment.horizontal)
                     cells.append(cell)
-                ws.append(cells)
+                made.row(cells)
+            made.done()
 
     def tab(self, name: str, src_title: str, sm, rows: List[Tuple[list, dict, Dict[int, str], str]],
             title_suffix: str = "", after: Optional[Dict[int, str]] = None) -> None:
@@ -725,7 +728,8 @@ class _Writer:
         shown where a row has something in it (_own_columns)."""
         from openpyxl.styles import Alignment, Border, Side
 
-        from .fromxml import text_cell
+        from rstools.xlrows import rows_for
+        from rstools.xlsave import text_cell
         src = self.base.wb[src_title] if src_title in self.base.wb.sheetnames else None
         ws = self.sheet(name)
         width = sm.max_col
@@ -756,6 +760,7 @@ class _Writer:
                 h = src.cell(sm.header_row + 1, c).alignment.horizontal
                 aligns[c] = Alignment(horizontal=h) if h else None
         hair = Border(bottom=Side(style="hair"))
+        made = rows_for(ws, self.looks)
         for r in range(1, sm.header_row + 1):          # the title and heading rows as they are
             cells = []
             for c in range(1, note_col + 1):
@@ -770,34 +775,29 @@ class _Writer:
                 if v is not None:
                     cell.font = self.font(fname, fsize, True, False)
                 cells.append(cell)
-            ws.append(cells)
+            made.row(cells)
         for values, spec, fills, note in rows:
             font = self.font(fname, fsize, bool(spec.get("b")), bool(spec.get("i")))
             base_fill = spec.get("fill")
             own = {shown[c]: v for c, v in spec.get("x", {}).items() if c in shown}
-            cells = []
-            for c in range(1, note_col + 1):
-                if width < c < note_col and c not in own:
-                    cells.append(None)
+            whole = str(base_fill)[-6:] if base_fill else ""
+            row: list = []
+            for c in range(1, note_col):
+                if c > width and c not in own:
+                    row.append(None)
                     continue
-                v = own[c][0] if c in own else values[c - 1] if c <= len(values) else None
-                if c == note_col:
-                    if not note:                    # no format on an empty cell (Excel counts each one)
-                        cells.append(None)
-                        continue
-                    v = note
-                cell = text_cell(ws, v if v not in (None, "") else None)
-                colour = fills.get(c) or (str(base_fill)[-6:] if base_fill and c < note_col else "")
-                inside = c < note_col
-                self.looks.put(cell, font=font, border=hair if inside else None,
-                               alignment=aligns.get(c) if inside else None,
-                               fill=self.fill(colour) if colour else None,
-                               number_format=own[c][1] if c in own else "")
-                cells.append(cell)
-            ws.append(cells)
+                v, number_format = own[c] if c in own else (values[c - 1] if c <= len(values) else None, "")
+                colour = fills.get(c) or whole
+                row.append((v if v != "" else None, font, hair, aligns.get(c), self.fill(colour) if colour else None,
+                            number_format))
+            if note:                                # no format on an empty cell (Excel counts each one)
+                beside = fills.get(note_col)
+                row.append((note, font, None, None, self.fill(beside) if beside else None, ""))
+            made.row(row)
         if src is not None and src.auto_filter.ref:     # its filter buttons, over the rows and columns there are now
             first = src.auto_filter.ref.split(":")[0].replace("$", "")
             ws.auto_filter.ref = f"{first}:{get_column_letter(note_col)}{sm.header_row + len(rows)}"
+        made.done()
 
     def save(self, path: str):
         from rstools.fsutil import atomic_new_path

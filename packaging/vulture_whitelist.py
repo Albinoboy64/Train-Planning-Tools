@@ -88,3 +88,5 @@ STYLE_RULES  # variable: rstools/trackmap/pdfmap.py
 trackmap_others  # variable: cwn_compare/options.py
 TRACKMAP_VIEWS  # variable: rstools/guide.py
 UNLINKED  # variable: rstools/sidebyside/crosslinks.py
+_.write_row  # method: rstools/xlrows.py (openpyxl calls it)
+_._writer  # attribute: rstools/xlrows.py (openpyxl reads it)

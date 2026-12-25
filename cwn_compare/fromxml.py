@@ -509,40 +509,6 @@ def has_inward(c: Content) -> bool:
     return bool(c.in_id)
 
 
-def text_cell(ws, value):
-    """A write-only cell holding `value` (through fsutil.clean_cell), text starting with '=' kept as text, not
-    made a formula (fsutil.plain_text's rule: plain_text cannot visit a write-only sheet's cells)."""
-    from openpyxl.cell import WriteOnlyCell
-
-    from rstools.fsutil import clean_cell
-    cell = WriteOnlyCell(ws, clean_cell(value))
-    if cell.data_type == "f":
-        cell.data_type = "s"
-    return cell
-
-
-class Looks:
-    """A workbook's cell formats, each worked out once: openpyxl looks a font, border, alignment and fill up in its
-    lists for every cell given them, most of the time a CWN took to write (5.0.41). `put` gives a cell a look set
-    before by its number; the look's objects are kept, so an id is never another object's."""
-
-    def __init__(self) -> None:
-        self.known: Dict[tuple, tuple] = {}
-
-    def put(self, cell, font=None, border=None, alignment=None, fill=None, number_format: str = "") -> None:
-        key = (id(font), id(border), id(alignment), id(fill), number_format)
-        got = self.known.get(key)
-        if got is not None:
-            cell._style = got[0]                  # (a write-only cell: nothing changes its look after this)
-            return
-        if number_format:
-            cell.number_format = number_format
-        for name, value in (("font", font), ("border", border), ("alignment", alignment), ("fill", fill)):
-            if value is not None:
-                setattr(cell, name, value)
-        self.known[key] = (cell._style, font, border, alignment, fill)
-
-
 def cover_rows(tabs: Sequence[Tab], cover: Sequence[str]) -> Iterator[Tuple[Sequence[str], str]]:
     """The first sheet's rows, each with its look: '' (none), 'big' or 'small'."""
     for line in cover:
@@ -580,6 +546,8 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
     from rstools.printfit import fit
+    from rstools.xlrows import rows_for
+    from rstools.xlsave import Looks, save_written, text_cell
     wb = Workbook(write_only=True)
     looks = Looks()
     head = Font(name=FONT, size=12, bold=True)
@@ -588,24 +556,19 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
     band = PatternFill("solid", fgColor="FF" + BAND)
     hair = Border(bottom=Side(style="hair"))
     left, right, centre = Alignment(horizontal="left"), Alignment(horizontal="right"), Alignment(horizontal="center")
-    front = {"big": (Font(name=FONT, size=42, bold=True), centre), "small": (Font(name=FONT, size=10), None),
-             "": (None, None)}
+    front = {"big": (Font(name=FONT, size=42, bold=True), centre), "small": (Font(name=FONT, size=10), None)}
 
     ws = wb.create_sheet("Cover")
     ws.column_dimensions["A"].width = 110
     fit(ws)                                  # (before the first row: a write-only sheet writes its set-up then)
+    rows = rows_for(ws, looks)
     for line, look in cover_rows(tabs, cover):
-        cells: list = []
-        for v in line:
-            if not v and look == "small":        # (no format on an empty cell: Excel counts each one)
-                cells.append(None)
-                continue
-            cell = text_cell(ws, v)
-            if look:
-                font, alignment = front[look]
-                looks.put(cell, font=font, alignment=alignment)
-            cells.append(cell)
-        ws.append(cells)
+        if not look:
+            rows.row([text_cell(ws, v) for v in line])
+            continue
+        font, alignment = front[look]            # (no format on an empty cell: Excel counts each one)
+        rows.row([(v, font, None, alignment, None, "") if v or look == "big" else None for v in line])
+    rows.done()
     for title, tab in titled(tabs):
         ws = wb.create_sheet(title)
         for n, w in enumerate(WIDTHS, 1):
@@ -613,27 +576,14 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
         ws.freeze_panes = "A3"
         fit(ws)
         ws.print_title_rows = "1:2"
-        cell = text_cell(ws, tab.title)
-        looks.put(cell, font=head)
-        ws.append([cell])
-        cells = []
-        for h in HEAD:
-            if not h:
-                cells.append(None)
-                continue
-            cell = text_cell(ws, h)
-            looks.put(cell, font=head, alignment=left)
-            cells.append(cell)
-        ws.append(cells)
+        rows = rows_for(ws, looks)
+        rows.row([(tab.title, head, None, None, None, "")])
+        rows.row([(h, head, None, left, None, "") if h else None for h in HEAD])
         for values, look, shaded in tab_rows(tab, base):
-            cells = []
-            for col, v in enumerate(values, 1):
-                cell = text_cell(ws, v or None)
-                looks.put(cell, font=fonts[look], border=hair, alignment=right if col == 6 else left,
-                          fill=band if shaded else None)
-                cells.append(cell)
-            ws.append(cells)
-    from rstools.xlsave import save_written
+            font, fill = fonts[look], band if shaded else None
+            rows.row([(v or None, font, hair, right if col == 6 else left, fill, "")
+                      for col, v in enumerate(values, 1)])
+        rows.done()
     save_written(wb, path)
 
 
@@ -788,6 +738,7 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
         if not model.sheets:
             raise BuildError("No CWN location tabs (with an ID / TIME heading row) were found in the earlier CWN.")
         learned = learn(model, xml, titles, crs)
+        del wb, model, titles                    # (not held while the new one is written)
         log(f"Learned {plural(len(learned.names), 'place name')} and {plural(len(learned.tabs), 'tab')}")
     progress(0.3, "Working out the trains...")
     tabs = build(xml, acts, learned, monday, BASES[days], crs)
@@ -804,6 +755,7 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
     cover = [operator or "", "Carriage Working Notice", title or f"{days} {plan_name}",
              f"{first:%d/%m/%y} To {last:%d/%m/%y}", f"Made from the Attune XML{' and VPT' if vpt_path else ''}, "
              f"week of {monday:%d/%m/%Y}"]
+    del xml, acts, learned                       # (their memory is wanted for the workbook)
     progress(0.8, "Saving...")
     def save() -> None:
         with atomic_new_path(out) as tmp:      # never over a file that appeared meanwhile, never half-written

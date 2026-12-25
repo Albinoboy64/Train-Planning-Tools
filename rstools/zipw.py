@@ -49,6 +49,14 @@ class Deflated:
         return self
 
 
+def deflated(data: bytes) -> Deflated:
+    """A part made whole, compressed at once, so its text need not be kept until the file is written."""
+    part = Deflated()
+    part.crc, part.comp = _deflate(data)
+    part.size = len(data)
+    return part
+
+
 def _dos_time() -> Tuple[int, int]:
     t = time.localtime()
     return ((t.tm_hour << 11) | (t.tm_min << 5) | (t.tm_sec // 2),

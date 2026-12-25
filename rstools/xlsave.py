@@ -19,8 +19,12 @@ import re
 import zipfile
 from copy import copy
 from functools import lru_cache
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from rstools.zipw import write_zip
+
+if TYPE_CHECKING:                      # (loads openpyxl)
+    from rstools.xlrows import Book
 
 _FONT_ORDER = ["b", "i", "strike", "condense", "extend", "outline", "shadow", "u", "vertAlign",
                "sz", "color", "name", "family", "charset", "scheme"]
@@ -38,6 +42,47 @@ def fill(colour: str):
     if not colour:
         return PatternFill(fill_type=None)
     return PatternFill("solid", fgColor="FF" + colour[-6:].upper())
+
+
+def text_cell(ws, value):
+    """A write-only cell holding `value` (through fsutil.clean_cell), text starting with '=' kept as text, not
+    made a formula (fsutil.plain_text's rule: plain_text cannot visit a write-only sheet's cells)."""
+    from openpyxl.cell import WriteOnlyCell
+
+    from rstools.fsutil import clean_cell
+    cell = WriteOnlyCell(ws, clean_cell(value))
+    if cell.data_type == "f":
+        cell.data_type = "s"
+    return cell
+
+
+class Looks:
+    """A workbook's cell formats, each worked out once: openpyxl looks a font, border, alignment and fill up in its
+    lists for every cell given them, most of the time a CWN took to write (5.0.41). `put` gives a cell a look set
+    before by its number; the look's objects are kept, so an id is never another object's."""
+
+    def __init__(self) -> None:
+        self.known: Dict[tuple, tuple] = {}
+        self.book: Optional["Book"] = None         # (what xlrows keeps for the workbook: its texts and tabs,
+        self.attrs: Dict[tuple, str] = {}          #  how a cell of each look says so,
+        self.plain: Dict[str, Optional[int]] = {}  #  and each text's number)
+
+    @staticmethod
+    def key(font=None, border=None, alignment=None, fill=None, number_format: str = "") -> tuple:
+        return id(font), id(border), id(alignment), id(fill), number_format
+
+    def put(self, cell, font=None, border=None, alignment=None, fill=None, number_format: str = "") -> None:
+        key = self.key(font, border, alignment, fill, number_format)
+        got = self.known.get(key)
+        if got is not None:
+            cell._style = got[0]                  # (a write-only cell: nothing changes its look after this)
+            return
+        if number_format:
+            cell.number_format = number_format
+        for name, value in (("font", font), ("border", border), ("alignment", alignment), ("fill", fill)):
+            if value is not None:
+                setattr(cell, name, value)
+        self.known[key] = (cell._style, font, border, alignment, fill)
 
 
 SST_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings"
@@ -107,7 +152,7 @@ def _sort_font(m: re.Match) -> str:
     return "<font>" + "".join(x for _n, x in children) + "</font>"
 
 
-class _SharedStrings:
+class SharedStrings:
     def __init__(self):
         self.index = {}
         self.items = []
@@ -258,14 +303,14 @@ def trim_unused_formatting(ws, keep_visible: bool = True):
             dim._style = StyleArray()
 
 
-def save_workbook(wb, path: str, progress=None, trim: str = "visible", fit: bool = True):
+def save_workbook(wb, path: str, progress=None, trim: str = "visible", fit: bool = True, quick: bool = False):
     """_save_workbook, with the garbage collector held off (it was a sixth of a big CWN's saving)."""
     from rstools import quietgc
     with quietgc.held(keep=False):
-        _save_workbook(wb, path, progress, trim, fit)
+        _save_workbook(wb, path, progress, trim, fit, quick)
 
 
-def _save_workbook(wb, path: str, progress, trim: str, fit: bool):
+def _save_workbook(wb, path: str, progress, trim: str, fit: bool, quick: bool):
     """Save an openpyxl workbook straight into the tidy form Excel opens without complaint.
     openpyxl writes it uncompressed in memory; it is then fixed up and compressed once, on all
     cores (instead of compressing, re-reading and compressing again).
@@ -276,9 +321,10 @@ def _save_workbook(wb, path: str, progress, trim: str, fit: bool):
     marked in wb.tpt_formulas ({sheet title: cell coordinates}; berthing.summary): a workbook with those is
     also left to recalculate as Excel opens it.
     fit: a sheet with no page set-up of its own prints readably (rstools.printfit); False keeps the input's
-    printing as it was (the platform workings, the owner's choice of 16 Dec 2026)."""
+    printing as it was (the platform workings, the owner's choice of 16 Dec 2026).
+    quick: the app writes the tabs' rows itself (rstools.xlrows), the same file sooner; a workbook holding anything it
+    does not know is written the usual way."""
     import datetime
-    from openpyxl.writer.excel import ExcelWriter
     from rstools.fsutil import plain_text
     _by_the_app(wb)
     wb.template = False                  # a template read in (.xltx/.xltm) is saved as an ordinary .xlsx workbook
@@ -291,6 +337,18 @@ def _save_workbook(wb, path: str, progress, trim: str, fit: bool):
     if fit:
         from rstools.printfit import fit_all
         fit_all(wb)                      # a sheet its writer set no page set-up for still prints readably
+    wb.properties.modified = datetime.datetime.now(tz=datetime.UTC).replace(tzinfo=None)
+    if quick and _save_quick(wb, path, progress, bool(own)):
+        return
+    buf = _written(wb, progress)
+    with zipfile.ZipFile(buf) as zin:
+        write_zip(path, _fixed_parts(zin, keep_calc=bool(own)))
+
+
+def _written(wb, progress, book: "Optional[Book]" = None) -> io.BytesIO:
+    """The workbook as openpyxl writes it, uncompressed. `book` (an ordinary workbook's or a write-only one's): the
+    tabs finished there have only an empty part here, for _fixed_parts to fill."""
+    from openpyxl.writer.excel import ExcelWriter
     total = max(len(wb.worksheets), 1)
     done = [0]
 
@@ -298,18 +356,49 @@ def _save_workbook(wb, path: str, progress, trim: str, fit: bool):
         def write_worksheet(self, ws):
             from rstools import cancel
             cancel.check()                        # (Stop ends a long write, a sheet at a time)
-            super().write_worksheet(ws)
+            if book is None:
+                super().write_worksheet(ws)
+            else:
+                from openpyxl.drawing.spreadsheet_drawing import SpreadsheetDrawing
+                ws._drawing = SpreadsheetDrawing()
+                ws._drawing.charts, ws._drawing.images = ws._charts, ws._images
+                if not wb.write_only:
+                    from rstools.xlrows import write_sheet
+                    write_sheet(ws, book)
+                self._archive.writestr(ws.path[1:], b"")
+                self.manifest.append(ws)
             done[0] += 1
             if progress:
                 progress(0.8 * done[0] / total)
     buf = io.BytesIO()
     archive = zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED, allowZip64=True)
-    wb.properties.modified = datetime.datetime.now(tz=datetime.UTC).replace(tzinfo=None)
     Writer(wb, archive).save()
     if progress:
         progress(1.0)                    # before the file is written: a stop raised here leaves no file behind
-    with zipfile.ZipFile(buf) as zin:
-        write_zip(path, _fixed_parts(zin, keep_calc=bool(own)))
+    return buf
+
+
+def _save_quick(wb, path: str, progress, keep_calc: bool) -> bool:
+    """Save an ordinary workbook with its rows written by the app. False, with nothing saved, when it holds something
+    the app's writer does not know: openpyxl then writes it all (it reads the workbook again from its cells)."""
+    from rstools import xlrows
+    if xlrows.why_not(wb):
+        return False
+    book = xlrows.Book(wb)
+    outlines = [(ws.column_dimensions, ws.column_dimensions.max_outline) for ws in wb.worksheets]
+    try:
+        try:
+            buf = _written(wb, progress, book)
+        except xlrows.NotWritten:
+            for dims, was in outlines:             # (all that openpyxl's writing of a tab leaves changed in it)
+                dims.max_outline = was
+            return False
+        with zipfile.ZipFile(buf) as zin:
+            parts = _fixed_parts(zin, keep_calc, book)
+    finally:
+        book.close()
+    write_zip(path, parts)
+    return True
 
 
 def _by_the_app(wb) -> None:
@@ -324,22 +413,35 @@ def save_written(wb, path: str) -> None:
     """Save a workbook made a row at a time (openpyxl's write_only) in the same tidy form (audit 5: its texts were
     each written in full, not once in a shared table). `path` is a temporary file of the caller's."""
     from rstools import quietgc
-    buf = io.BytesIO()
+    import datetime
     _by_the_app(wb)
+    book = wb.__dict__.get("tpt_rows")             # (its rows written by the app: xlrows.rows_for)
     with quietgc.held(keep=False):
-        wb.save(buf)
-        with zipfile.ZipFile(buf) as zin:
-            write_zip(path, _fixed_parts(zin))
+        try:
+            if book is None:
+                buf = io.BytesIO()
+                wb.save(buf)
+            else:
+                wb.properties.modified = datetime.datetime.now(tz=datetime.UTC).replace(tzinfo=None)
+                buf = _written(wb, None, book)
+            with zipfile.ZipFile(buf) as zin:
+                parts = _fixed_parts(zin, book=book)
+        finally:
+            if book is not None:
+                book.close()
+        write_zip(path, parts)
 
 
-def _fixed_parts(zin: zipfile.ZipFile, keep_calc: bool = False):
-    sst = _SharedStrings()
+def _fixed_parts(zin: zipfile.ZipFile, keep_calc: bool = False, book: "Optional[Book]" = None):
+    sst = SharedStrings() if book is None else book.texts
     names = zin.namelist()
     has_sst = "xl/sharedStrings.xml" in names
     parts = []
     for name in names:
-        data = zin.read(name)
-        if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"):
+        data: Any = zin.read(name)
+        if book is not None and name in book.parts:
+            data = book.parts[name].result()           # (its rows, texts and spans are as they should be)
+        elif name.startswith("xl/worksheets/sheet") and name.endswith(".xml"):
             xml = data.decode("utf-8")
             if not has_sst:
                 xml = sst.convert(xml)

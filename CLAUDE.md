@@ -553,9 +553,17 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   `%LOCALAPPDATA%\TrainPlanningTools-checks\live`; when every difference is intended, `accept`.
 - **Never format empty cells in a workbook:** Excel counts every formatted blank cell and calls the file slow
   (`xlsxw.SheetWriter.row` skips them, 4.35.37). New writers do the same.
-- **Give many cells one look with `fromxml.Looks`** in a write-only workbook: setting a font, border and fill on each
+- **Give many cells one look with `xlsave.Looks`** in a write-only workbook: setting a font, border and fill on each
   cell took most of the time a CWN took to write (5.0.41). A week built from the XML is read with `fromxml.read_built`,
   never written and read back; it and `write` share `tab_rows` and `cover_rows`, so change a row there.
+- **The CWN tasks write their rows themselves** (`rstools/xlrows.py`, 5.0.45): Create a CWN and CWNs by period hand
+  `rows_for` values with a look, and the comparison saves with `save_workbook(..., quick=True)`. openpyxl still writes
+  everything round the rows, and any cell that is not plain text or a whole number. The file must stay openpyxl's byte
+  for byte: `tests/test_xlrows.py` saves each workbook both ways. A workbook holding anything `why_not` does not know
+  is written the old way; `TPT_OLD_ROWS=1` in the environment always takes it (for support: compare the two files).
+  An openpyxl past 3.1 takes the old way until `KNOWN` is changed and those tests pass on it.
+- **openpyxl changes a workbook as it writes it** (a column's outline level is added the second time): decide which way
+  to write before the first tab, and put back what it changed before writing again (`_save_quick`, 5.0.45).
 - **Data worked out at build time** (`detail_off`, `fitted`) carries a fingerprint of its sources and a test that
   fails until it is rebuilt; new shipped data follows the same pattern. Network files are read and written through
   `rstools/zfile.py` (`ZstdError` is not an `OSError`).

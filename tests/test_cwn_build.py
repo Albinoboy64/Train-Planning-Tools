@@ -390,6 +390,8 @@ def test_phase8_a_week_read_from_memory_is_the_week_its_file_holds(tmp_path):
 
 def test_phase8_formats_worked_out_once_are_the_formats_worked_out_for_every_cell(tmp_path, monkeypatch):
     import zipfile
+
+    from rstools import xlsave
     tabs = _awkward_tabs(tmp_path)
 
     def parts(name):
@@ -398,10 +400,11 @@ def test_phase8_formats_worked_out_once_are_the_formats_worked_out_for_every_cel
         with zipfile.ZipFile(path) as z:
             return {n: z.read(n) for n in z.namelist() if n != "docProps/core.xml"}
     once = parts("once.xlsx")
-    put = FX.Looks.put
+    put = xlsave.Looks.put
 
     def every(self, *args, **kw):
         self.known = {}
         put(self, *args, **kw)
-    monkeypatch.setattr(FX.Looks, "put", every)
+    monkeypatch.setattr(xlsave.Looks, "put", every)
+    monkeypatch.setenv("TPT_OLD_ROWS", "1")             # (openpyxl's own writing, where every cell is given its look)
     assert parts("every.xlsx") == once

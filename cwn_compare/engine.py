@@ -367,7 +367,8 @@ def _save_cwn(opts: Options, wb_new, p):
 
     def save_cwn(path: str, retry: bool):
         try:
-            save_workbook(wb_new, path, trim="data", progress=lambda f: p(0.82 + 0.1 * f, "Saving output CWN..."))
+            save_workbook(wb_new, path, trim="data", progress=lambda f: p(0.82 + 0.1 * f, "Saving output CWN..."),
+                          quick=True)
         except FileExistsError as exc:      # another run took this name since it was chosen
             if retry:
                 raise _NameTaken() from exc
