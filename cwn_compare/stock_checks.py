@@ -9,7 +9,7 @@ from typing import List, Sequence, Tuple
 
 from rstools.fsutil import no_file, same_file
 
-from .compare import CATEGORIES
+from .compare import CATEGORY_LABELS
 from .loader import SUPPORTED_EXT
 from .options import Options
 from .stock_specs import BERTH_MODES, LAYOUT_ROW, OTHER_ROW, OWN_TABS, period_rows
@@ -86,7 +86,7 @@ def compare_options(o: Options, available_days: Sequence[int] = (), ticked_days:
     """After the folder: at least one day ticked (of the days the CWNs cover) and one change type switched on."""
     if available_days and not set(ticked_days) & set(available_days):
         return _at("days", "Tick at least one day to check.")
-    if not any(o.cat(k, "cwn") or o.cat(k, "report") for k, *_ in CATEGORIES):
+    if not any(o.cat(k, "cwn") or o.cat(k, "report") for k in CATEGORY_LABELS):
         return _at("categories", "Every change type is switched off. Tick some under Changes to include.")
     return ""
 

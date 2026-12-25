@@ -308,8 +308,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'included in the report.'),
             ("Click a change type's name to tick or clear its whole row, or a heading to tick or clear its whole "
              'column. With the keyboard, Tab to the table, move with the arrow keys and press Space to tick. Ignore '
-             'differences only in spacing or punctuation (on by default) and Highlight only (no previous values) '
-             'are in the same card, with Back to built-in, which asks first.'),
+             'differences only in spacing or punctuation (on by default), Count unit diagram changes (off by '
+             'default) and Highlight only (no previous values) are in the same card, with Back to built-in, which asks '
+             'first.'),
             ('Run – Press Compare (or Compare folders / Add round), then Open: the button opens the output, and its '
              'arrow has Open output, Open report, Open folder and the tick Open outputs when finished (the same '
              'setting as in Settings > General).'),
@@ -330,8 +331,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'FO entries. Each new part is compared with the original train, ignoring the days code, and only real '
              'differences, such as a different time or platform on the FO part, are highlighted. Merges work the '
              'same way, for example FSX + FO becoming SX.'),
-            ('• Unit diagram numbers (DIAG) are only used to line up coupled units. Diagram changes are not checked '
-             'or highlighted.'),
+            ('• Unit diagram numbers (DIAG) line up coupled units. A change to one is counted, highlighted and listed '
+             'in the report only with Count unit diagram changes ticked (off by default, in Changes to include), as '
+             'combining CWNs by period counts them: the same diagram with a letter added (19 and 19A) is no change, '
+             'nor are coupled units in another order.'),
             ('• Values are normalised before they are compared. Fonts, bold, italics, fills, spacing, case, the '
              'bracket markers on coupled units, and 5.10 vs 05.10 are all ignored, so formatting-only edits are not '
              'reported.'),
@@ -2616,7 +2619,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Check timetable...). The Stats Pack tasks use that tool's days, operators, fleets, "
              'unit reports, mileage flag and capacity choices (group, corridor or stations, and time window). For '
              'CWNs Side by side has the same day tickboxes as Stock Tools, and follows its Ignore differences only '
-             "in spacing or punctuation tick. Other operators boxes show the app's one list of other operators' "
+             "in spacing or punctuation and Count unit diagram changes ticks. Other operators boxes show the "
+             "app's one list of other operators' "
              "files, the same list as the other tools'."),
             ('• After a run, Make the report in Stock Tools... (or Stats Pack..., Timing Tools...) beside Refresh '
              'when a file is saved shows that tool with the same task chosen and the same files in the same boxes, '

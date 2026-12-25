@@ -64,7 +64,8 @@ def compare(tmp_path, station, edit, footer=None, **kw):
     new = wf.make(str(tmp_path / "new.xlsx"), station, edit=edit, footer=footer if not kw.get("new_footer")
                   else kw["new_footer"])
     opts = Options(original=old, updated=new, output_dir=str(tmp_path), output_name=kw.get("name", "cmp"),
-                   colour=kw.get("colour", "FFFF00"), mode=kw.get("mode", "compare"))
+                   colour=kw.get("colour", "FFFF00"), mode=kw.get("mode", "compare"),
+                   count_diagrams=kw.get("count_diagrams", False))
     return engine.run(opts, log=lambda _m: None), opts
 
 
@@ -95,6 +96,15 @@ def test_workings_are_compared_with_lines_cars_operators_and_colours(tmp_path):
     hits = [c for row in ws.iter_rows() for c in row if "13" in str(c.value) and c.fill.fgColor.rgb == "FFFFFF00"]
     assert hits, "the changed platform is not highlighted in yellow"
     assert "yellow" in out["Cover "]["A5"].value.lower()
+
+
+def test_a11_counting_diagram_changes_alters_nothing_in_platform_workings(tmp_path):
+    """They have no diagram column, so there is nothing to count (5.0.54)."""
+    def edit(tab, rows):
+        rows[3]["cars"] = "(5"
+    got = [changes(compare(tmp_path, "london bridge", edit, name=f"d{on}", count_diagrams=on)[0])
+           for on in (False, True)]
+    assert got[0] == got[1] and ("1L04", "Number of cars") in got[0]
 
 
 def test_berthing_section_changes_are_highlighted_and_reported(tmp_path):

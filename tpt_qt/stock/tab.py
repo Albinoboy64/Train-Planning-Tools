@@ -763,6 +763,10 @@ class StockTab(RunPage, QWidget):
         self.loose.setToolTip("Destinations, routing and notes that differ only in spaces or punctuation (e.g. "
                               "'(via  Redhill.)' and '(via Redhill)') are not reported.")
         lay.addWidget(self.loose)
+        self.count_diagrams = QCheckBox("Count unit diagram changes")
+        self.count_diagrams.setToolTip("Tick so a change to a unit's diagram number (DIAG) is a change too. The same "
+                                       "diagram with a letter added (19 and 19A) is not one.")
+        lay.addWidget(self.count_diagrams)
         self._show_cats_summary()
 
     def _build_run(self) -> ActionBar:
@@ -849,6 +853,7 @@ class StockTab(RunPage, QWidget):
         self.links.setChecked(f.keep_links)
         self.report_fmt.set_chosen([f.report_format])
         self.loose.setChecked(f.ignore_spacing)
+        self.count_diagrams.setChecked(f.count_diagrams)
         self.out_dir.set_text(f.output_dir)
         for key, values in f.categories.items():
             for what, on in values.items():
@@ -903,7 +908,8 @@ class StockTab(RunPage, QWidget):
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
             only_changed=self.cwn_only_changed.isChecked(),
             keep_links=self.links.isChecked(), report_format=self.report_fmt.value() or "xlsx",
-            ignore_spacing=self.loose.isChecked(), output_dir=self.out_dir.text(), output_name=self.out_name.text(),
+            ignore_spacing=self.loose.isChecked(), count_diagrams=self.count_diagrams.isChecked(),
+            output_dir=self.out_dir.text(), output_name=self.out_name.text(),
             days=self.chosen_days() if mode in DAY_MODES else [], categories=self.cat_grid.values(),
             book={**{k: self.book[k].text() for k in ("station", "platforms", "timetable", "services", "label")},
                   **self.book_lists},

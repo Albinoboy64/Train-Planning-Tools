@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field, asdict
 from typing import Dict, List, Optional
 
-from .compare import CATEGORIES
+from .compare import CATEGORIES, DIAGRAM
 
 PRESET_COLOURS = {
     "Yellow": "FFFF00",
@@ -121,6 +121,7 @@ class Options:
     #                                  General; '' -> Downloads)
     output_name: str = ""            # blank -> today's date
     ignore_spacing: bool = True      # ignore spacing / punctuation-only differences in free text
+    count_diagrams: bool = False     # CWN comparison: a unit's diagram number changed is a change (5.0.54)
     open_when_done: bool = False     # open the output when a run finishes (both tabs)
     theme: str = "system"            # light | dark | contrast | system (follow Windows)
     text_size: str = "normal"        # small | normal | large | xlarge
@@ -185,7 +186,10 @@ class Options:
         return (own or "").strip() or (self.output_root or "").strip()
 
     def cat(self, key: str, what: str) -> bool:
-        """Setting `what` (cwn / show_old / report) for change category `key` (default on)."""
+        """Setting `what` (cwn / show_old / report) for change category `key` (default on). Unit diagram
+        changes, counted only when asked for, show the old number where a stock change shows its own."""
+        if key == DIAGRAM:
+            return self.count_diagrams and (what != "show_old" or self.cat("STOCK", what))
         return bool(self.categories.get(key, {}).get(what, True))
 
     def _kept_copies(self) -> None:

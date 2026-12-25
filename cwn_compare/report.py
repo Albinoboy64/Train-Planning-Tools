@@ -11,7 +11,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-from .compare import Change, CATEGORIES, CATEGORY_LABELS, CATEGORY_ORDER, tab_order
+from .compare import Change, CATEGORY_LABELS, CATEGORY_ORDER, tab_order
 from .model import FIELD_LABELS
 from rstools import made
 from rstools.fsutil import clean_cell
@@ -136,7 +136,7 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
     multi = len(rnds) > 1                          # one round: no round columns (they would repeat the total)
     cnt = Counter((c.category, c.round) for c in changes)
     cat_rows = []
-    for k, lbl, _h, _d in CATEGORIES:
+    for k, lbl in CATEGORY_LABELS.items():
         total = sum(cnt.get((k, rd), 0) for rd in rnds)
         if total:                                  # categories with no changes are left out
             cat_rows.append([lbl] + ([cnt.get((k, rd), 0) for rd in rnds] if multi else []) + [total])

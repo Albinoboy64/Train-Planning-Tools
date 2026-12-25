@@ -7,10 +7,10 @@ Every command and option. The README's [Command line](README.md#command-line-opt
 ```
 TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx [--acwn] [--name NAME] [--out FOLDER]
                [--colour Yellow|RRGGBB] [--highlight-only] [--exclude PLATFORM,BERTHING] [--no-report] [--keep-links]
-               [--exact-text] [--report-format xlsx|pdf|docx] [--only-changed]
+               [--exact-text] [--report-format xlsx|pdf|docx] [--only-changed] [--count-diagrams]
 ```
 
-`--only-changed`: only the changed words marked, bold in a darker shade, in place of filling the cell.
+`--only-changed`: only the changed words marked, bold in a darker shade, in place of filling the cell. `--count-diagrams`: a change to a unit's diagram number is a change too (19 and 19A are the same diagram).
 
 ```
 TrainPlanningTools-cli --previous EARLIER_COMPARISON.xlsx --updated NEWEST.xlsx --colour 92D050

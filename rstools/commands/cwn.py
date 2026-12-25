@@ -35,6 +35,8 @@ def cli(argv):
                     help="change report as Excel (default), PDF or Word")
     ap.add_argument("--exact-text", action="store_true",
                     help="report differences in spacing / punctuation in destinations and notes")
+    ap.add_argument("--count-diagrams", action="store_true",
+                    help="a change to a unit's diagram number is a change too (19 and 19A are the same diagram)")
     ap.add_argument("--exclude", default="", help="comma-separated categories to strip, e.g. PLATFORM,STOCK")
     ap.add_argument("--days", default="", help="check and output only trains running on these days, separated "
                     "by commas, e.g. MO,FO")
@@ -75,6 +77,7 @@ def cli(argv):
     o.make_report = not a.no_report
     o.keep_links = a.keep_links
     o.ignore_spacing = not a.exact_text
+    o.count_diagrams = a.count_diagrams
     o.report_format = a.report_format
     if a.days:
         from cwn_compare.days import parse_day_list

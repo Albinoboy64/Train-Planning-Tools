@@ -415,6 +415,84 @@ def test_a_change_inside_a_merged_cell_marks_the_areas_first_cell(tmp_path, choi
     assert any("2C02BT" in " ".join(r) and "7" in r for r in text)
 
 
+# --------------------------------------------------------------------------- #
+# 5.0.54 (A11): unit diagram changes counted when asked for
+# --------------------------------------------------------------------------- #
+def _renumbered():
+    """1A01BT's second unit on 215 in place of 115; 2C02BT's 311 now 311A (the same diagram); 1N04CT's 6 now 60."""
+    u = [list(r) for r in BTN_ORIG]
+    u[1][8], u[2][8], u[3][8] = "215)", "311A", "60"
+    return u
+
+
+def test_a11_diagram_changes_are_counted_only_when_asked_for(tmp_path):
+    res, changes = _run_pair(BTN_ORIG, _renumbered(), "off")
+    assert changes == [] and res["changes"] == 0
+    res, changes = _run_pair(BTN_ORIG, _renumbered(), "on", count_diagrams=True)
+    assert [(c["category"], c["train"], c["description"]) for c in changes] == [
+        ("DIAGRAM", "1A01BT", "1A01BT: Diagram changed from 115 to 215"),
+        ("DIAGRAM", "1N04CT", "1N04CT: Diagram changed from 6 to 60")]
+    ws = openpyxl.load_workbook(res["cwn"], rich_text=True)["BTN"]
+    marked = {c.coordinate: str(c.value) for r in ws.iter_rows(min_row=3) for c in r if c.fill.fill_type}
+    assert marked == {"I4": "115)\n215)", "I6": "6\n60"}                # (the old number struck through above)
+    summary = [[c.value for c in r] for r in openpyxl.load_workbook(res["report"])["Summary"].iter_rows()]
+    assert any(r[:2] == ["Unit diagram change", 2] for r in summary)
+
+
+def test_a11_coupled_units_in_another_order_are_no_diagram_change():
+    """As combining CWNs by period counts them: the units are the same two, a letter added to one."""
+    u = [list(r) for r in BTN_ORIG]
+    u[0][8], u[1][8] = "115A)", "166)"
+    assert _run_pair(BTN_ORIG, u, "order", count_diagrams=True)[1] == []
+    u[0][8], u[1][8] = "115A)", "167)"
+    changes = _run_pair(BTN_ORIG, u, "one", count_diagrams=True)[1]
+    assert [(c["old"], c["new"]) for c in changes] == [("166)", "167)")]
+
+
+def test_a11_counting_diagrams_adds_changes_and_alters_none():
+    """Every other change stays as it was, previous values included; Highlight only leaves the old number out."""
+    btn, vic = _upd_rows()
+    btn[0][8] = "167)"
+    btn[4][1] = "FO"                                     # 2C02BT: its days too
+    _res, off = _run_pair(BTN_ORIG, btn, "off", vic_u=vic)
+    _res, on = _run_pair(BTN_ORIG, btn, "on", vic_u=vic, count_diagrams=True)
+    assert [c for c in on if c["category"] != "DIAGRAM"] == off
+    assert [(c["train"], c["new"]) for c in on if c["category"] == "DIAGRAM"] == [("1A01BT", "167)")]
+    res, _changes = _run_pair(BTN_ORIG, _renumbered(), "hl", count_diagrams=True, output_type="highlight")
+    ws = openpyxl.load_workbook(res["cwn"], rich_text=True)["BTN"]
+    assert ws["I4"].value == "215)" and ws["I4"].fill.fill_type
+
+
+def test_a11_a_diagram_in_a_merged_cell_marks_the_areas_first_cell(tmp_path):
+    """(as 5.0.47 marks any other change there: the comparison goes on, its text left alone)"""
+    d = str(tmp_path)
+    o_p, u_p = _merged_updated(d, ["H5:I5"])
+    res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="merged", count_diagrams=True))
+    changes = read_meta_file(res["cwn"])["changes"]
+    assert [(c["category"], c["old"], c["new"]) for c in changes] == [("DIAGRAM", "311", "")]
+    ws = openpyxl.load_workbook(res["cwn"], rich_text=True)["BTN"]
+    assert ws["H5"].fill.fill_type and ws["H5"].value == "BTN"
+
+
+def test_a11_an_added_round_and_side_by_side_count_them_too(tmp_path):
+    from rstools.sidebyside.adapters import compute
+    d = str(tmp_path)
+    paths = [os.path.join(d, n) for n in ("a.xlsx", "b.xlsx", "c.xlsx")]
+    third = _renumbered()
+    third[3][8] = "61"
+    for path, rows in zip(paths, (BTN_ORIG, _renumbered(), third)):
+        make(path, rows, VIC_ORIG)
+    first = run(Options(original=paths[0], updated=paths[1], output_dir=d, output_name="one", count_diagrams=True))
+    got = run(Options(mode="cumulative", original=first["cwn"], updated=paths[2], output_dir=d, output_name="two",
+                      colour="92D050", count_diagrams=True))
+    assert (got["changes"], got["carried"]) == (1, 2)
+    for on in (False, True):
+        items = {i.label: i for i in compute("cwn", {"a": paths[:1], "b": paths[1:2]}, diagrams=on).items}
+        changed = {k: [r.cells for r in i.rows if r.state == "changed"] for k, i in items.items() if i.state != "same"}
+        assert changed == ({"1A01BT": [["Unit", "(377/4  PM XBI  diagram 115)", "(377/4  PM XBI  diagram 215)"]],
+                            "1N04CT": [["Diagram", "6", "60"]]} if on else {})
+
+
 @pytest.mark.parametrize("area", ["M5:P5", "C2:C3", "C4:E6"])
 @pytest.mark.parametrize("choice", [{}, {"output_type": "acwn"}])
 def test_a_merged_area_past_the_table_or_into_its_heading_never_stops_a_comparison(tmp_path, area, choice):

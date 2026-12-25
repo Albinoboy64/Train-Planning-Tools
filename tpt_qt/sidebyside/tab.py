@@ -811,7 +811,7 @@ class SideTab(RunPage, QWidget):
         """The note saying which other page's choices the task follows (Stock Tools' spacing tick, the Stats Pack
         page's days, fleets and reports), with a button to that page."""
         text, key = choices.uses_note(self.mode(), self._ignore_spacing(), self._next_day_from(),
-                                      self._split_choices())
+                                      self._split_choices(), self._count_diagrams())
         self.uses_note.setText(text)
         self._uses_page = key
         from rstools.sidebyside.crosslinks import TOOL_NAMES
@@ -1091,7 +1091,8 @@ class SideTab(RunPage, QWidget):
             stats = self.window_.page("stats")
             seats, pack = sp.seat_state(stats._state()), stats.pack_state()
         extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack,
-                                    self._next_day_from(), self._split_choices(), self._show_maint())
+                                    self._next_day_from(), self._split_choices(), self._show_maint(),
+                                    self._count_diagrams())
         known_needed = mode == "cwn" and not self._days_known
         q = self.q
 
@@ -1142,6 +1143,12 @@ class SideTab(RunPage, QWidget):
         stock = getattr(self.window_, "made", {}).get("stock")
         tick = getattr(stock, "loose", None)
         return bool(tick.isChecked()) if tick is not None else bool(getattr(self.window_.opts, "ignore_spacing", True))
+
+    def _count_diagrams(self) -> bool:
+        """Stock Tools' 'Count unit diagram changes' for two CWNs as it is shown now (else as saved)."""
+        stock = getattr(self.window_, "made", {}).get("stock")
+        tick = getattr(stock, "count_diagrams", None)
+        return bool(tick.isChecked()) if tick is not None else bool(getattr(self.window_.opts, "count_diagrams", False))
 
     def _step(self, _message: str) -> None:
         value = self.run_bar.bar.value()

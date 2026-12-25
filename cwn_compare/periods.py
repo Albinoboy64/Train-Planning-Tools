@@ -32,7 +32,7 @@ from typing import AbstractSet, Any, Callable, Dict, FrozenSet, List, Optional, 
 from rstools.clock import CWN_DAY_FROM, cwn_run_minutes
 from rstools.naming import nonzero, plural
 
-from .model import TWO_KINDS, is_ecs, time_text
+from .model import TWO_KINDS, is_ecs, no_letter, same_diagram, time_text
 
 Log = Callable[[str], None]
 LAYOUTS = ("merged", "separate")
@@ -305,20 +305,6 @@ def _values(b) -> List[List[str]]:
     return [[_clean(v) for v in r["v"]] for r in b.rows]
 
 
-_DIAGRAM = re.compile(r"^(\D*\d+)([a-z]?)(\W*)$")      # a unit diagram's number, the letter TRENT may add, a bracket
-
-
-def _no_letter(text: str) -> str:
-    """A unit diagram as the XML numbers it, without the letter TRENT adds to some: '(19a' -> '(19'."""
-    m = _DIAGRAM.match(text)
-    return m[1] + m[3] if m else text
-
-
-def _same_diagram(x: str, y: str) -> bool:
-    """19 and 19A are one diagram (the owner, 23 Dec 2026); 19A and 19B, both lettered, are not taken as one."""
-    return x != y and _no_letter(x) == _no_letter(y) and (_no_letter(x) == x or _no_letter(y) == y)
-
-
 def _row_pairs(va: List[List[str]], vb: List[List[str]], unit_cols: Set[int], diag_col: int = 0
                ) -> List[Tuple[Optional[int], Optional[int]]]:
     """The rows of two versions of a train paired up: the main rows together, then rows the same in both (lines
@@ -328,7 +314,7 @@ def _row_pairs(va: List[List[str]], vb: List[List[str]], unit_cols: Set[int], di
         return tuple(x.casefold() for x in row)
 
     def bare(row):
-        return tuple(_no_letter(x) if c == diag_col else x for c, x in enumerate(key(row), 1))
+        return tuple(no_letter(x) if c == diag_col else x for c, x in enumerate(key(row), 1))
 
     def is_unit(row):
         return any(c - 1 < len(row) and row[c - 1] for c in unit_cols)
@@ -371,7 +357,7 @@ def _differ(a, b, skip: Set[int], unit_cols: Set[int], diag_col: int = 0
                 continue
             x = ra[c - 1] if c - 1 < len(ra) else ""
             y = rb[c - 1] if c - 1 < len(rb) else ""
-            if x.casefold() == y.casefold() or c == diag_col and _same_diagram(x.casefold(), y.casefold()):
+            if x.casefold() == y.casefold() or c == diag_col and same_diagram(x.casefold(), y.casefold()):
                 continue
             if i is not None and x:
                 in_a.add((i, c))

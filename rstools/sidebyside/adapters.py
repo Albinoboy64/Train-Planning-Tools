@@ -45,7 +45,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
             log: Log = lambda m: None, passenger_only: bool = False, loose: bool = True,
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
             pack: Optional[dict] = None, next_day: str = "attune", split: Optional[dict] = None,
-            maint: bool = False) -> SideResult:
+            maint: bool = False, diagrams: bool = False) -> SideResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
@@ -58,7 +58,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     if mode == "date_check":
         return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log, **(split or {}))
     if mode in ("cwn", "cwn_round"):
-        return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
+        return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round",
+                   diagrams=diagrams)
     if mode == "berth_round":
         return berthing_round(files["a"][0], files["xa"], files["xb"], files.get("tb", []), log, maint)
     if mode == "capacity":
@@ -345,10 +346,10 @@ def baseline_of(path: str):
 
 
 def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_only: bool = False,
-        loose: bool = True, previous: bool = False) -> SideResult:
+        loose: bool = True, previous: bool = False, diagrams: bool = False) -> SideResult:
     """Two CWNs train by train; with `previous`, `orig` is an earlier comparison CWN and the new round's changes
     (against the clean CWN kept inside it) are shown, as 'Add a new round' highlights them."""
-    from cwn_compare.compare import compare_models, match_blocks
+    from cwn_compare.compare import DIAGRAM, unit_key, compare_models, match_blocks
     from cwn_compare.days import coverage, filter_model, label as day_label
     from cwn_compare.model import FIELD_LABELS
     from rstools.timetable.engine import read_jobs
@@ -377,7 +378,7 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
         m_old, m_new = filter_model(m_old, days, b_old), filter_model(m_new, days, b_new)
         warnings.append(f"Showing the trains running on {day_label(days)} only.")
     changes = compare_models(m_old, m_new, full_old=full_old, full_new=full_new, loose=loose,
-                             chosen_days=len(set(days or ())))
+                             chosen_days=len(set(days or ())), diagrams=diagrams)
     if passenger_only:
         warnings.append("Passenger times only: trains that only pass a location are left out of that tab.")
     by_block = defaultdict(list)
@@ -401,6 +402,9 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
                 continue
             mine = by_block.get((sk, blk.key, n is None), [])
             fields_changed = {c.field for c in mine if c.target == "main"}
+            if n is not None and n.units and any(c.category == DIAGRAM and c.target_key == unit_key(n, n.units[0])
+                                                 for c in mine):       # (the first unit's is on the main row)
+                fields_changed.add("diag")
             other_changed = any(c.target != "main" for c in mine)
             rows: List[SideRow] = []
             for f in cols:

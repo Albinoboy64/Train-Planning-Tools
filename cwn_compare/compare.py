@@ -3,7 +3,8 @@
 Trains are matched by headcode (plus days run) within each location tab, never
 by Excel row number, so re-ordered rows, re-ordered tabs and formatting-only
 edits do not produce changes.  Unit diagram numbers are used only to line
-units up; diagram changes themselves are not reported.
+units up; diagram changes themselves are reported only when asked for
+(`diagrams`, 5.0.54), counted as combining CWNs by period counts them.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from dataclasses import dataclass, asdict, fields
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from .days import tab_day
-from .model import Block, CWNModel, SheetModel, FIELD_LABELS, UnitRow, is_next_working
+from .model import Block, CWNModel, SheetModel, FIELD_LABELS, UnitRow, is_next_working, same_diagram
 
 # key, label, has "show previous value" option, tooltip
 CATEGORIES = [
@@ -36,8 +37,10 @@ CATEGORIES = [
      "Days run code changed. If nothing else about the train changed, only the days are highlighted."),
     ("NOTES", "Notes / routing change", True, "Free-text note rows (e.g. '(via Redhill)') changed."),
 ]
-CATEGORY_LABELS = {k: lbl for k, lbl, _, _ in CATEGORIES}
-CATEGORY_ORDER = {k: i for i, (k, _, _, _) in enumerate(CATEGORIES)}
+# not a change type to tick: only Count unit diagram changes adds it, and it is then in the CWN and the report
+DIAGRAM = "DIAGRAM"
+CATEGORY_LABELS = {k: lbl for k, lbl, _, _ in CATEGORIES} | {DIAGRAM: "Unit diagram change"}
+CATEGORY_ORDER = {k: i for i, k in enumerate(CATEGORY_LABELS)}
 
 LOC_CODES = {"s": "Start/terminate", "c": "Call", "p": "Pass"}
 
@@ -236,10 +239,11 @@ def loose_text(text: str) -> str:
 
 
 class _Ctx:
-    def __init__(self, sheet_key, title, loose=False, single_day=(False, False)):
+    def __init__(self, sheet_key, title, loose=False, single_day=(False, False), diagrams=False):
         self.sheet = sheet_key
         self.title = title
         self.loose = loose
+        self.diagrams = diagrams
         self.single_day = single_day            # (original, updated) is a one-day CWN with no day codes
         self.out: List[Change] = []
 
@@ -281,14 +285,14 @@ def workings_tab_pairs(old: CWNModel, new: CWNModel) -> Dict[str, str]:
 def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = False,
                    full_old: Optional[CWNModel] = None, full_new: Optional[CWNModel] = None,
                    chosen_days: int = 0, cover_old: Optional[set] = None,
-                   cover_new: Optional[set] = None) -> List[Change]:
+                   cover_new: Optional[set] = None, diagrams: bool = False) -> List[Change]:
     """All changes between two CWNs. loose: ignore differences only in spacing or punctuation in
     free-text fields (destinations, routing, notes); capitals are always ignored.
     full_old / full_new: the whole CWNs when old / new hold only the trains of chosen days, so a train
     that still runs on other days is reported as a days change, not as cancelled or new. chosen_days: how many
     days were chosen (said as 'the chosen day' for one). cover_old / cover_new: the days each CWN covers
     (cwn_compare.days.coverage; worked out from the CWNs when not given), so a day variant's days are named within
-    them."""
+    them. diagrams: a unit's diagram number changed is a change too."""
     chosen = "the chosen day" if chosen_days == 1 else "the chosen days"
     from .days import coverage
     cover_o = set(cover_old) if cover_old is not None else coverage(full_old or old)[0]
@@ -315,7 +319,7 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
         title = sheet.title
         if progress:
             progress(i, len(keys), title)
-        ctx = _Ctx(sk, title, loose, single)
+        ctx = _Ctx(sk, title, loose, single, diagrams)
         pairs, removed, added = match_blocks(so.blocks if so else [], sn.blocks if sn else [], cover_o, cover_n)
         pair_map: Dict[str, List[str]] = defaultdict(list)
         for o, n, _mode in pairs:
@@ -325,9 +329,9 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
             start = len(ctx.out)
             _compare_pair(ctx, o, n, mode)
             mine = ctx.out[start:]
-            if mine and all(c.category == "DAYS" for c in mine):
+            if mine and all(c.category in ("DAYS", DIAGRAM) for c in mine):
                 for c in mine:
-                    c.hide_old = True
+                    c.hide_old = c.category == "DAYS"
 
         for o in removed:
             anchor = "__TOP__"
@@ -491,17 +495,35 @@ def _align_units(ou: List[UnitRow], nu: List[UnitRow]):
     return pairs, lo[k:], ln[k:]
 
 
-def _unit_key(blk: Block, u: UnitRow) -> str:
+def unit_key(blk: Block, u: UnitRow) -> str:
     """How a unit row is found again: its diagram number, or (platform workings have none) its position."""
     if u.diag:
         return u.diag
     return "#%d" % next((i for i, x in enumerate(blk.units) if x.row == u.row), 0)
 
 
+def _diagram_changes(pairs: List[Tuple[UnitRow, UnitRow]]) -> List[Tuple[UnitRow, UnitRow]]:
+    """The units of `pairs` (each the same unit in both CWNs) whose diagram changed, as combining CWNs by period counts
+    them: coupled units in another order are no change, nor is the letter TRENT adds to some numbers (19 and 19A)."""
+    was = [v for v, u in pairs if v.diag != u.diag]
+    now = [u for v, u in pairs if v.diag != u.diag]
+    for u in list(now):
+        same = next((v for v in was if same_diagram(v.diag, u.diag)), None)
+        if same is not None:
+            was.remove(same)
+            now.remove(u)
+    return list(zip(was, now))
+
+
 def _compare_units(ctx: _Ctx, o: Block, n: Block, lbl: str):
     pairs, removed, added = _align_units(o.units, n.units)
+    if ctx.diagrams:
+        for v, u in _diagram_changes([p for p in pairs if all("diag" in x.raw for x in p)]):
+            ov, nv = v.raw["diag"], u.raw["diag"]
+            ctx.add(DIAGRAM, n, "diag", "unit", ov, nv, f"{lbl}: {_fl('diag')} changed from {_show(ov.strip('()'))} "
+                    f"to {_show(nv.strip('()'))}", target_key=unit_key(n, u))
     for v, u in pairs:
-        tk = _unit_key(n, u)
+        tk = unit_key(n, u)
         checks = [("unit", "unit", "STOCK"), ("cars", "cars", "STOCK"), ("op", "op", "STOCK"),
                   ("am", "am", "BERTHING"), ("pm", "pm", "BERTHING")]
         if v.row != o.start_row and u.row != n.start_row:
@@ -530,7 +552,7 @@ def _compare_units(ctx: _Ctx, o: Block, n: Block, lbl: str):
                             f"{lbl}: {_fl(f)} changed from {_show(ov)} to {_show(nv)}", target_key=tk)
     for u in added:
         ctx.add("STOCK", n, "unit", "unit", "", u.raw.get("unit", ""),
-                f"{lbl}: unit added – {u.raw.get('unit', '').strip('()')}", target_key=_unit_key(n, u),
+                f"{lbl}: unit added – {u.raw.get('unit', '').strip('()')}", target_key=unit_key(n, u),
                 kind="add_row")
     for v in removed:
         ctx.add("STOCK", n, "unit", "block_end", v.raw.get("unit", ""), "",

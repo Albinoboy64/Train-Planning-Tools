@@ -230,13 +230,16 @@ def days_note(known: Optional[Set[int]]) -> str:
 # ------------------------------------------------------------------------------------------------------ the run
 def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[dict],
                 pack: Optional[dict], next_day: str = "attune", split: Optional[dict] = None,
-                maint: bool = False) -> Dict[str, Any]:
+                maint: bool = False, diagrams: bool = False) -> Dict[str, Any]:
     """adapters.compute's options for a task: the tab's ticks (only those the task shows), Stock Tools' 'Ignore
-    spacing', 'Next-day workings from', 'Show MAINT units' (`maint`) and date splits report choices (`split`:
-    show_staggers, operators), and the Stats Pack tab's capacity and pack choices for the Stats Pack tasks."""
+    spacing', 'Next-day workings from', 'Show MAINT units' (`maint`), 'Count unit diagram changes' (`diagrams`) and
+    date splits report choices (`split`: show_staggers, operators), and the Stats Pack tab's capacity and pack choices
+    for the Stats Pack tasks."""
     extra: Dict[str, Any] = dict(passenger_only=mode in PASSENGER_MODES and opts["passenger_only"],
                                  header=opts["check_header"] or mode not in CHECK_MODES,
                                  timing=opts["check_timing"] or mode not in CHECK_MODES, loose=loose)
+    if mode in ("cwn", "cwn_round"):
+        extra["diagrams"] = bool(diagrams)
     if mode == "capacity":
         extra["seats"] = seats or {}
     if mode in STATS_MODES and pack is not None:
@@ -414,14 +417,15 @@ def find_hint(mode: str) -> str:
     return f"Find {items_word(mode)} (Ctrl+F)"
 
 
-def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[dict] = None) -> Tuple[str, str]:
+def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[dict] = None,
+              diagrams: bool = False) -> Tuple[str, str]:
     """(the note saying which other page's choices a task follows, that page's key) or ('', '') (flow 8: Side by side
     used them without saying so). `loose`: Stock Tools' spacing tick; `next_day`: its Next-day workings from;
-    `split`: its date splits report choices."""
+    `split`: its date splits report choices; `diagrams`: its unit diagram tick."""
     if mode in ("cwn", "cwn_round"):
         how = "ignored" if loose else "shown"
         return (f"Follows Stock Tools' spacing and punctuation tick: differences only in spacing or punctuation are "
-                f"{how}.", "stock")
+                f"{how}." + (" Unit diagram changes are counted, as ticked there." if diagrams else ""), "stock")
     if mode == "berth_next":
         how = ("worked out from the berths" if next_day == "berths"
                else "from Attune's notes, checked against the berths")

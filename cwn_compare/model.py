@@ -508,6 +508,20 @@ def _display_row(vals: dict, text: dict, out_ecs: bool) -> dict:
     return d
 
 
+_DIAGRAM = re.compile(r"^(\D*\d+)([a-z]?)(\W*)$")      # a unit diagram's number, the letter TRENT may add, a bracket
+
+
+def no_letter(text: str) -> str:
+    """A unit diagram as the XML numbers it, without the letter TRENT adds to some: '(19a' -> '(19'."""
+    m = _DIAGRAM.match(text)
+    return m[1] + m[3] if m else text
+
+
+def same_diagram(x: str, y: str) -> bool:
+    """19 and 19A are one diagram (the owner, 23 Dec 2026); 19A and 19B, both lettered, are not taken as one."""
+    return x != y and no_letter(x) == no_letter(y) and (no_letter(x) == x or no_letter(y) == y)
+
+
 def _normalise(d: dict) -> dict:
     n = {f: v.casefold() for f, v in d.items()}
     for f in ("unit", "diag", "cars"):

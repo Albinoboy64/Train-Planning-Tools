@@ -79,6 +79,7 @@ class Fields:
     keep_links: bool = False
     report_format: str = "xlsx"
     ignore_spacing: bool = True
+    count_diagrams: bool = False
     output_dir: str = ""
     output_name: str = ""
     days: List[int] = field(default_factory=list)           # the chosen days ([] = every day: no filter)
@@ -146,7 +147,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.highlight_tabs, o.make_report, o.keep_links = f.highlight_tabs, f.make_report, f.keep_links
     o.only_changed = bool(f.only_changed)
     o.report_format = f.report_format if f.report_format in REPORT_FORMATS else "xlsx"
-    o.ignore_spacing = f.ignore_spacing
+    o.ignore_spacing, o.count_diagrams = f.ignore_spacing, bool(f.count_diagrams)
     o.output_dir = _clean(f.output_dir)
     o.output_name = f.output_name.strip()
     o.days = list(f.days) if o.mode in DAY_MODES else []      # (days left from another task: none)
@@ -873,7 +874,8 @@ def fields_from(o: Options) -> Fields:
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   only_changed=bool(o.only_changed),
                   keep_links=o.keep_links, report_format=o.report_format if o.report_format in REPORT_FORMATS
-                  else "xlsx", ignore_spacing=o.ignore_spacing, output_dir=o.output_dir,
+                  else "xlsx", ignore_spacing=o.ignore_spacing, count_diagrams=bool(o.count_diagrams),
+                  output_dir=o.output_dir,
                   output_name=o.output_name, days=list(o.days), categories=cats, book=book,
                   book_group=o.book_group if o.book_group in dict(BOOK_GROUPS) else BOOK_GROUPS[0][0],
                   book_hidden_ops=[x for x in (o.book_hidden_ops or []) if isinstance(x, str)],
