@@ -49,6 +49,8 @@ class UnitDiagram:
     # its activities where it stands (STABLD, CET, WASH, ATTACH...): (how many of `moves` come before, TIPLOC, ids)
     stops: List[Tuple[int, str, Tuple[str, ...]]] = field(default_factory=list)
     stop_secs: List[Optional[int]] = field(default_factory=list)     # each stop's time (seconds; None: not given)
+    # (5.0.54) the notes typed where it stands, placed as `stops` are: (moves before, TIPLOC, the note)
+    texts: List[Tuple[int, str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -118,6 +120,8 @@ def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) ->
             cur.stops = [(sum(1 for m in raw.moves[:after] if id(m) in kept), loc, tuple(ids))
                          for (loc, _t, ids), after in zip(raw.stops, raw.stop_after) if ids]
             cur.stop_secs = [t for (_l, t, ids) in raw.stops if ids]
+            cur.texts = [(sum(1 for m in raw.moves[:raw.stop_after[at]] if id(m) in kept), raw.stops[at][0], text)
+                         for at, text in raw.texts]
             if cur.key and cur.days:
                 diagrams.append(cur)
         elif kind == "train":

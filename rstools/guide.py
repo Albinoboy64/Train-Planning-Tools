@@ -453,10 +453,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'its units (coupled units in brackets, front first, and the end of each portion in square brackets '
              'where the train divides), PM (where each unit berths at the end of its diagram), its inward working, '
              'and LOC: S where it starts or its stock changes, C calling, P passing.'),
-            ('A starting train shows the working its front unit came on (Berth when its diagram starts there); a '
-             'train calling or passing shows its own start. Each unit whose diagram ends there has a Berth row with '
-             'its next working (the note for that day, where a diagram has one per day code). Each train is worked '
-             'out for every day of the week and days alike share one row, with its DAYS code.'),
+            ('A starting train shows the working its front unit came on (Berth when its diagram starts there), and a '
+             'unit that came another way has its own on its row; a train calling or passing shows its own start. '
+             'FROM gives a joined portion its own start in square brackets. Each train is worked out for every day of '
+             'the week and days alike share one row, with its DAYS code.'),
+            ('Units whose diagrams end there have a Berth row for each train they end on, front unit first, each with '
+             'its next working (the note for that day, where a diagram has one per day code) and, where it leaves '
+             'coupled, its position on the road: (1) at the front, from the (F), (M) and (R) of Attune\'s note.'),
+            ('Under a start or a berth come the activities Attune\'s plan has there (CET REQUIRED, WASH REQUIRED, FUEL '
+             'REQUIRED) and the notes typed on the diagram, in capitals. ATTACH and DETACH REQUIRED are shown at '
+             'berths and depots only, as TRENT mostly has them.'),
             ('As in TRENT, rows are bold (calling and passing rows bold italics), except a start whose units come '
              'off a berth with no inward working.'),
             ("• Give the timetable's VPT as well: its activities show where a train reverses, attaches or detaches, "
@@ -465,8 +471,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'lines it wrote, (via ...) and (Reverses at ...): a train takes the lines of a train on the same '
              'route, and only otherwise its reversals. Without one, each place a train starts or ends gets a tab.'),
             ("• A week outside the timetable's dates, or days it has no trains on, makes no CWN: the run says so."),
-            ('• Not made yet: the AM column, berth positions on a road ((2) after a next working), joined portions '
-             'in FROM, and the activity notes (CET REQUIRED...).'),
+            ("• Not made: the AM column, the letters TRENT adds to some diagram numbers (19A), and route notes typed "
+             'in TRENT that the XML does not hold, such as the road an empty train takes into a depot.'),
         ]),
         ('Combine the CWNs of timetable periods', [
             ('TRENT makes a CWN for one week of each timetable period. Choose '

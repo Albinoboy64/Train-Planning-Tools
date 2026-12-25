@@ -83,7 +83,7 @@ def test_units_coming_off_make_the_train_start_there(tmp_path):
 def test_a_diagram_ending_at_a_place_berths_there_with_its_next_working(tmp_path):
     tab = built(tmp_path)["HOV"]
     berths = sorted((b.content.dest, b.code(FX.WEEKDAYS)) for b in tab.blocks if b.content.berth)
-    assert berths == [("Berth BI2 05+00", "FSX"), ("Berth BI3 05+00", "FO")]
+    assert berths == [("Berth BI2 05+00 (2)", "FSX"), ("Berth BI3 05+00 (2)", "FO")]
     c = next(b.content for b in tab.blocks if b.content.berth)
     assert (c.frm, c.dep, c.inwards, c.in_id, c.plat) == ("Brighton", "05.20", "05.25", "1A02BS", "1")
 
@@ -220,7 +220,7 @@ def test_a_berth_with_a_note_per_day_code_shows_the_days_own_next_working(tmp_pa
     tabs = {t.code: t for t in FX.build(read_xml(str(path)), None, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={},
                                         tabs=TABS)}
     berths = sorted((b.content.dest, b.code(FX.WEEKDAYS)) for b in tabs["HOV"].blocks if b.content.berth)
-    assert berths == [("Berth BI2 05+00SO", "FO"), ("Berth BI2 06+00MSX", "FSX")]
+    assert berths == [("Berth BI2 05+00SO (2)", "FO"), ("Berth BI2 06+00MSX (2)", "FSX")]
 
 
 def _out_and_back(tmp_path, moves):
@@ -408,3 +408,126 @@ def test_phase8_formats_worked_out_once_are_the_formats_worked_out_for_every_cel
     monkeypatch.setattr(xlsave.Looks, "put", every)
     monkeypatch.setenv("TPT_OLD_ROWS", "1")             # (openpyxl's own writing, where every cell is given its look)
     assert parts("every.xlsx") == once
+
+
+# --------------------------------------------------------------------------- #
+# 5.0.54 (A12): positions on a berth's road, joined portions in FROM, activity notes
+# --------------------------------------------------------------------------- #
+def _stop(loc, act="", text=""):
+    """What a unit does at a place between two of its moves (or before the first), as Attune gives it."""
+    return (f'<diagStatic legno="50" loc="{loc}" time="00:00:00"><activity id="{act}"><text>{text}</text></activity>'
+            '</diagStatic>')
+
+
+def _with_stop(diagram_xml, stop, before_move):
+    """`stop` put in before a diagram's move number `before_move` (1 the first)."""
+    mark = f'<diagMovement legno="{before_move}">'
+    assert mark in diagram_xml
+    return diagram_xml.replace(mark, stop + mark)
+
+
+def _tabs(tmp_path, trains, diagrams, tabs, learned=None, acts=None):
+    path = tmp_path / "a12.xml"
+    path.write_text(xml(trains, diagrams, start="2026-12-13", end="2027-05-15"))
+    made = FX.build(read_xml(str(path)), acts, learned or FX.Learned(), MONDAY, FX.WEEKDAYS, crs={}, tabs=tabs)
+    return {t.code: t.blocks for t in made}
+
+
+def _berths_at_hove(tmp_path, notes):
+    """5A01BS brings a unit for each of `notes` into Hove, front first, to berth with that next working."""
+    order = list(range(1, len(notes) + 1))
+    leg = ("BRGHTN", "05:00:00", "HOVE", "05:10:00", "5A01BS", "1", order)
+    at = _tabs(tmp_path, [train("5A01BS", "1", [("BRGHTN", "05:00:00", "HOVE", "05:10:00", "1", "1")], WEEKDAYS)],
+               [diagram(n, "387/3", [leg], note, WEEKDAYS) for n, note in enumerate(notes, 1)], TABS)
+    (block,) = [b for b in at["HOV"] if b.content.berth]
+    return [row[4] for row in FX.rows_of(block, FX.WEEKDAYS)]
+
+
+@pytest.mark.parametrize("notes, shown", [
+    (["BI7 06.00 (F)", "BI8 06.00 (R)"], ["Berth BI7 06.00 (1)", "Berth BI8 06.00 (2)"]),
+    (["BI7 06+00 (F)", "BI9 06+00 (M)", "BI8 06+00 (R)"],
+     ["Berth BI7 06+00 (1)", "Berth BI9 06+00 (2)", "Berth BI8 06+00 (3)"]),
+    (["BI7 06:00", "Stabld"], ["Berth BI7 06.00", ""]),            # (on its own; TRENT's point, not Attune's colon)
+])
+def test_a12_a_berth_says_the_units_place_on_the_road(tmp_path, notes, shown):
+    assert _berths_at_hove(tmp_path, notes) == shown
+
+
+def _joining(tmp_path, **kw):
+    """1A02BS runs Hove, Brighton, Worthing, Victoria with BI1; BI2 comes to Brighton on 2B01BS from Lovers Walk and is
+    attached to it there."""
+    trains = [train("1A02BS", "1", [("HOVE", "06:00:00", "BRGHTN", "06:10:00", "1", "2"),
+                                    ("BRGHTN", "06:15:00", "WRTHING", "06:30:00", "2", "1"),
+                                    ("WRTHING", "06:31:00", "VIC", "07:30:00", "1", "9")], WEEKDAYS),
+              train("2B01BS", "2", [("LOVRSWS", "05:50:00", "BRGHTN", "06:00:00", "1", "2")], WEEKDAYS),
+              train("1A03BS", "3", [("VIC", "08:00:00", "BRGHTN", "09:00:00", "9", "1")], WEEKDAYS)]
+    back = ("VIC", "08:00:00", "BRGHTN", "09:00:00", "1A03BS", "3", [1, 2])
+    one = diagram(1, "387/3", [("HOVE", "06:00:00", "VIC", "07:30:00", "1A02BS", "1", [1, 2]), back], "Stabld",
+                  WEEKDAYS)
+    two = diagram(2, "377/4", [("LOVRSWS", "05:50:00", "BRGHTN", "06:00:00", "2B01BS", "2", [2]),
+                               ("BRGHTN", "06:15:00", "VIC", "07:30:00", "1A02BS", "1", [1, 2]), back], "Stabld",
+                  WEEKDAYS)
+    two = _with_stop(two, _stop("BRGHTN", "ATTTT"), 2)
+    tabs = [*TABS, ("WRH", "Worthing (WRH)", frozenset({"WRTHING"})), ("VIC", "London Victoria", frozenset({"VIC"}))]
+    return _tabs(tmp_path, trains, [one, two], tabs, **kw)
+
+
+def _from(block):
+    return [(row[9], row[10], row[12], row[13]) for row in FX.rows_of(block, FX.WEEKDAYS)]
+
+
+def test_a12_a_joined_portion_shows_where_it_started(tmp_path):
+    at = _joining(tmp_path)
+    assert _from(at["WRH"][0]) == [("06.00", "HOVE", "06.30", "1A02BS"), ("", "[LOVRSWS]", "", "")]
+    assert _from(at["VIC"][0]) == [("06.00", "HOVE", "07.30", "1A02BS"), ("", "[LOVRSWS]", "", "")]
+
+
+def test_a12_a_further_unit_that_came_another_way_has_its_own_inward_working(tmp_path):
+    (block,) = [b for b in _joining(tmp_path)["BTN"] if b.content.id == "1A02BS"]
+    assert _from(block) == [("06.00", "HOVE", "06.10", "1A02BS"), ("05.50", "LOVRSWS", "06.00", "2B01BS")]
+
+
+def test_a12_a_starting_trains_route_in_is_learned(tmp_path):
+    """'(via ...)' in FROM for a train that starts: only an earlier CWN's, its nested brackets kept."""
+    learned = FX.Learned(from_via={("HOVE", "BRGHTN", "WRTHING", "VIC"): "(via WCR/BAL(R))"})
+    assert _from(_joining(tmp_path, learned=learned)["VIC"][0])[0][1] == "HOVE (via WCR/BAL(R))"
+    assert FX.VIA.findall("Hove (via WCR/BAL(R)) [Reigate]") == ["(via WCR/BAL(R))"]
+
+
+def test_a12_what_a_unit_needs_is_noted_at_its_start_and_berth(tmp_path):
+    """CET, wash and fuel wherever Attune's plan has them; attaching at a berth or a depot, not under a train at a
+    station; a typed note in capitals; 'Stabld' and the next working are not notes."""
+    trains = [train("5A01BS", "1", [("BRGHTN", "05:00:00", "HOVE", "05:10:00", "1", "1")], WEEKDAYS),
+              train("1A02BS", "2", [("HOVE", "06:00:00", "BRGHTN", "06:10:00", "1", "2")], WEEKDAYS),
+              train("5A03BS", "3", [("BRGHTN", "07:00:00", "LOVRSWS", "07:10:00", "2", "1")], WEEKDAYS),
+              train("5A04BS", "4", [("LOVRSWS", "08:00:00", "BRGHTN", "08:10:00", "1", "1")], WEEKDAYS)]
+    unit = diagram(1, "387/3", [("BRGHTN", "05:00:00", "HOVE", "05:10:00", "5A01BS", "1", []),
+                                ("HOVE", "06:00:00", "BRGHTN", "06:10:00", "1A02BS", "2", []),
+                                ("BRGHTN", "07:00:00", "LOVRSWS", "07:10:00", "5A03BS", "3", []),
+                                ("LOVRSWS", "08:00:00", "BRGHTN", "08:10:00", "5A04BS", "4", [])],
+                   "BI7 06+00", WEEKDAYS, act="WASH")
+    unit = _with_stop(unit, _stop("HOVE", "CET") + _stop("HOVE", "ATTACH", "Keep doors shut"), 2)
+    unit = _with_stop(unit, _stop("LOVRSWS", "ATTACH") + _stop("LOVRSWS", "FUEL"), 4)
+    at = _tabs(tmp_path, trains, [unit], [*TABS, ("LVW", "Lovers Walk (LVW)", frozenset({"LOVRSWS"}))])
+    assert at["HOV"][0].content.lines == ("KEEP DOORS SHUT", "CET REQUIRED")
+    assert at["LVW"][0].content.lines == ("ATTACH REQUIRED", "FUEL REQUIRED")
+    assert [b.content.lines for b in at["BTN"] if b.content.berth] == [("WASH REQUIRED",)]
+
+
+def test_a12_the_time_from_never_has_plus_one(tmp_path):
+    """TRENT gives '+1' to a time past midnight in TIME and INWARDS, not to the inward working's time from."""
+    trains = [train("1A01BS", "1", [("VIC", "24:10:00", "BRGHTN", "25:10:00", "1", "1")], WEEKDAYS)]
+    unit = diagram(1, "387/3", [("VIC", "24:10:00", "BRGHTN", "25:10:00", "1A01BS", "1", [])], "BI7 06.00", WEEKDAYS)
+    c = _tabs(tmp_path, trains, [unit], TABS)["BTN"][0].content
+    assert (c.dep, c.inwards) == ("00.10", "01.10+1")
+
+
+def test_a12_a_place_with_a_tab_of_its_own_keeps_its_own_code(tmp_path):
+    """Bognor's sidings beside its platforms: units berth on the sidings' own tab, and PM gives that one's code."""
+    from cwn_compare.model import CWNModel, SheetModel
+    x = read_xml(plan_xml(tmp_path))
+    x.locations.setdefault("HOVEY36", "Hove Yard Sidings 3-6")
+    model = CWNModel({key: SheetModel(key, key, 1, {}, 15, []) for key in ("HOV", "HOVEY36")}, [])
+    learned = FX.learn(model, x, {}, {"HOV": ["HOVE", "HOVEY36"]})
+    assert learned.codes == {"HOVE": "HOV", "HOVEY36": "HOVEY36"}
+    assert learned.tabs == [("HOV", "HOV", frozenset({"HOVE"})), ("HOVEY36", "HOVEY36", frozenset({"HOVEY36"}))]

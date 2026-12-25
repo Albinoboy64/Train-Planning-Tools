@@ -7,7 +7,14 @@ What each column holds (as TRENT's CWN, read against SNGX's May 27 books):
   the unit berths at the end of its diagram), the inward working (its time from, FROM, its arrival time and ID) and
   LOC (S where the train starts or its stock changes: units attached or detached, or a reversal; C calling; P
   passing). A starting train's inward is the working its first unit came on ('Berth' when its diagram starts
-  there); a train calling or passing shows its own start.
+  there), and a unit that came another way has its own on its row; a train calling or passing shows its own start.
+- A portion's own end or start in square brackets, in DESTINATION and FROM, where it is not the train's: followed
+  through each place Attune's plan has it join or leave a through train (ATTTT, DETTT), and given again on a further
+  unit's row only when it is another place than the row above's.
+- A Berth row for each train units end on, a row for each unit: its next working and, where it leaves coupled, its
+  position on the road ((1) the front, as Attune's (F), (M) and (R)).
+- Under a start and a berth, the activities Attune's plan has there (CET REQUIRED...) and the notes typed on the
+  diagram, in capitals as TRENT prints them.
 - Days: each train is worked out for every day of the CWN's week; days alike make one row with its DAYS code.
 - The VPT (optional) gives each stop's activities: a reversal, attach or detach makes the train start (S) there.
 - An earlier CWN (optional) gives TRENT's own names for places, its tabs and their order, and the route lines it
@@ -21,7 +28,7 @@ import itertools
 import os
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from types import SimpleNamespace
 from typing import Callable, Dict, FrozenSet, Iterator, List, NamedTuple, Optional, Sequence, Set, Tuple
@@ -34,7 +41,13 @@ Log = Callable[[str], None]
 WEEKDAYS = frozenset(range(5))
 BASES = {"SX": WEEKDAYS, "SO": frozenset({5}), "SU": frozenset({6})}
 STOCK_CHANGES = ("-U", "-D")              # VPT activities: attach, detach
-_NEXT = re.compile(r"^([A-Z]{1,4}\d+[A-Z]?)\s+(\d{1,2}[.+]\d{2}[A-Za-z]*)")
+_NEXT = re.compile(r"^([A-Z]{1,4}\d+[A-Z]?)\s+(\d{1,2})([:.+])(\d{2})([A-Za-z]*)\s*(?:\(([FMR])\))?")
+VIA = re.compile(r"\(via (?:[^()]|\([^()]*\))*\)")     # '(via WCR/BAL(R))' has brackets of its own
+# the activities TRENT's CWN gives a line of their own ('CET REQUIRED'), in its order: attaching and detaching are shown
+# where units berth and at depots and sidings, not under a train at a station
+REQUIRED = ("ATTACH", "CET", "DETACH", "FUEL", "WASH")
+AT_DEPOTS = frozenset({"ATTACH", "DETACH"})
+THROUGH = frozenset({"ATTTT", "DETTT"})      # joining or leaving a through train: the unit's working goes on
 
 
 class BuildError(Exception):
@@ -51,6 +64,12 @@ class Unit:
     pm: str = ""
     am: str = ""
     ends: str = ""              # where this unit's portion ends, when the train divides on the way ('' otherwise)
+    dest: str = ""              # a berth row: this unit's own next working ('' for the first, which is Content's)
+    dep: str = ""               # a further unit's own inward working, where it is not the one of the row above; its
+    frm: str = ""               # FROM alone ('[Reigate]') where only its portion's start differs
+    fp: str = ""
+    inwards: str = ""
+    in_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -165,7 +184,8 @@ def learn(model, xml, titles: Optional[Dict[str, str]] = None, crs: Optional[Dic
         tips = set(crs.get(key, [])) or {key}
         tab_tips[key] = tips
         for b in sm.blocks:
-            if b.is_berth:
+            if b.is_berth:                 # (only the route its train came by)
+                _learn_inward(by_id, b, tips, via)
                 continue
             versions = by_id.get(b.base_id.upper(), [])
             if not versions:
@@ -176,9 +196,11 @@ def learn(model, xml, titles: Optional[Dict[str, str]] = None, crs: Optional[Dic
                 votes[t.calls[-1].loc][d] += 1
             frm = _clean(b.raw.get("from"))
             if _clean(b.raw.get("loc")).upper() != "S":
-                f = re.sub(r"\(via .*?\)", "", frm).strip()
+                f = re.sub(rf"{VIA.pattern}|\[.*?\]", "", frm).strip()
                 if f:
                     votes[t.calls[0].loc][f] += 1
+            else:
+                _learn_inward(by_id, b, tips, via)
             at = [i for _tab, i in _visits(t, dict.fromkeys(tips, 0))]
             if not at:
                 continue
@@ -186,7 +208,7 @@ def learn(model, xml, titles: Optional[Dict[str, str]] = None, crs: Optional[Dic
             lines = tuple(n for _r, _k, n in b.notes if n.startswith(("(via ", "(Reverses at ")))
             dest[tuple(c.loc for c in t.calls[i:])][lines] += 1
             if _clean(b.raw.get("loc")).upper() != "S":
-                v = re.findall(r"\(via [^)]*\)", frm)
+                v = VIA.findall(frm)
                 via[tuple(c.loc for c in t.calls[:i + 1])][" ".join(v)] += 1
     out.names = {k: v.most_common(1)[0][0] for k, v in votes.items()}
     out.dest_lines = {k: v.most_common(1)[0][0] for k, v in dest.items()}
@@ -203,7 +225,21 @@ def learn(model, xml, titles: Optional[Dict[str, str]] = None, crs: Optional[Dic
         out.tabs.append((key, title, frozenset(tips)))
         for tp in tips:
             out.codes.setdefault(tp, key)
+    own = {key for key in model.sheets if key in xml.locations and key not in crs}
+    if own:                                # a place with a tab of its own beside its station's (Bognor's platforms and
+        for tp in own:                     # its sidings): units berth on that one, and TRENT gives its code
+            out.codes[tp] = tp
+        out.tabs = [(key, title, tips if key in own else (tips - own or tips)) for key, title, tips in out.tabs]
     return out
+
+
+def _learn_inward(by_id: Dict[str, list], b, tips: Set[str], via: Dict[Tuple[str, ...], Counter]) -> None:
+    """The '(via ...)' an earlier CWN gives in FROM to the inward working of a train that starts, or units that berth
+    (block `b`), counted against that working's route to the place (`tips`)."""
+    came, frm = by_id.get(_clean(b.raw.get("in_id")).upper()), _clean(b.raw.get("from"))
+    ends = [i for i, c in enumerate(came[0].calls) if i and c.loc in tips] if came and frm else []
+    if came and ends:
+        via[tuple(c.loc for c in came[0].calls[:ends[-1] + 1])][" ".join(VIA.findall(frm))] += 1
 
 
 # --------------------------------------------------------------------------- #
@@ -224,6 +260,14 @@ class _Plan:
         for dg in xml.diagrams:
             for i, mv in enumerate(dg.moves):
                 self.on[mv.key].append((dg, i))
+        self.stations = {c.loc for t in xml.trains.values() if not is_empty_class(t.id) for c in t.calls if c.stops}
+        self.ending: Dict[int, Dict[str, list]] = {}          # day -> where units berth -> their diagrams
+        for day in self.dates:
+            at: Dict[str, list] = defaultdict(list)
+            for dg in xml.diagrams:
+                if dg.moves and self.diagram_runs(dg, day):
+                    at[dg.moves[-1].dest].append(dg)
+            self.ending[day] = at
         self.tip_crs: Dict[str, str] = {}
         for code, tips in crs.items():
             for tp in tips:
@@ -285,68 +329,201 @@ class _Plan:
             loc = "S" if changed or self.reverses(t, i, day) or acts & set(STOCK_CHANGES) else ("C" if c.stops else "P")
         sep = "/" if loc == "P" else ("+" if ecs else ".")
         when = c.dep if c.dep is not None else c.arr
-        last = [_off_train(dg, k) for dg, k in units]
-        ends = [self.name(x) for x in last]
-        divides = any(x != t.calls[-1].loc for x in last)
-        shown = tuple(Unit(dg.fleet, diag_number(dg.key), self.code(dg.moves[-1].dest), ends=e if divides else "")
-                      for (dg, _k), e in zip(units, ends))
+        ends = [self.name(_goes_to(dg, k)) for dg, k in units]
+        divides = any(e != self.name(t.calls[-1].loc) for e in ends)
+        came_in = self.inwards(t, i, units, day, sep if loc != "S" else "+" if ecs else ".", loc == "S")
         ahead = tuple(x.loc for x in t.calls[i:])
         lines = self.learned.dest_lines.get(ahead)
         if lines is None:
             lines = tuple(f"(via {self.name(x.loc)})" for j, x in enumerate(t.calls[i + 1:-1], i + 1)
                           if self.reverses(t, j, day))
-        base = dict(id=t.id, loc=loc, time=hm(when, sep), plat=c.plat or "", dest=self.name(t.calls[-1].loc),
-                    units=shown, lines=lines)
-        joined_here = bool(units) and units[0][0].moves[units[0][1]].origin == c.loc
-        if loc == "S" and units and not joined_here and i > 0:
-            o = t.calls[0]                  # its front unit came on this train: the train's own start
-            base.update(frm=self.name(o.loc), dep=hm(o.dep, "+" if ecs else "."), in_id=t.id,
-                        inwards=hm(c.arr if c.arr is not None else c.dep, "+" if ecs else "."))
-        elif loc == "S":
-            if units:
-                dg, k = units[0]
-                if k == 0:
-                    base.update(frm="Berth")
-                else:
-                    p = dg.moves[k - 1]
-                    s = "+" if is_empty_class(p.train) else "."
-                    fp = ""
-                    inbound = coupling.together(p.coupled, day, dg.key, p.train, self.ranges, self.dates[day])
-                    if len(inbound) > 1 and len(units) < len(inbound):
-                        pos = inbound.index(dg.key) if dg.key in inbound else -1
-                        fp = "FP" if pos == 0 else "RP" if pos == len(inbound) - 1 else "MP" if pos > 0 else ""
-                    base.update(frm=self.name(p.origin), dep=hm(p.dep, s), inwards=hm(p.arr, s), in_id=p.train, fp=fp)
-        else:
-            o = t.calls[0]
-            behind = tuple(x.loc for x in t.calls[:i + 1])
-            via = self.learned.from_via.get(behind)
-            if via is None:
-                via = " ".join(f"(via {self.code(x.loc)})" for j, x in enumerate(t.calls[1:i], 1)
-                               if self.reverses(t, j, day))
-            frm = self.name(o.loc) + (f" {via}" if via else "")
-            base.update(frm=frm, dep=hm(o.dep, "+" if ecs else "."), in_id=t.id,
-                        inwards=hm(c.arr if c.arr is not None else c.dep, sep))
-        return Content(**base)
+        if loc == "S":
+            lines += _required([(dg, k) for dg, k in units if dg.moves[k].origin == c.loc], c.loc,
+                               c.loc not in self.stations)
+        first = came_in[0] if came_in else Inward()
+        return Content(id=t.id, loc=loc, time=hm(when, sep), plat=c.plat or "", dest=self.name(t.calls[-1].loc),
+                       units=tuple(Unit(dg.fleet, diag_number(dg.key), self.code(dg.moves[-1].dest),
+                                        ends=e if divides else "", **own)
+                                   for (dg, _k), e, own in zip(units, ends, _further(came_in))),
+                       lines=lines, dep=first.dep, frm=first.whence(), fp=first.fp, inwards=first.inwards,
+                       in_id=first.in_id)
 
-    def berth(self, dg, day: int) -> Content:
-        """The berth row of a unit whose diagram ends at the place."""
-        last = dg.moves[-1]
+    # -- where the units came from --
+    def inwards(self, t, i: int, units: list, day: int, sep: str, starts: bool) -> List["Inward"]:
+        """The inward working of each of the `units` train `t` has as it leaves call `i`: the train they came in on, or
+        `t` itself for one that was on it before (every one, where it calls or passes: not `starts`)."""
+        if not units:
+            return [] if starts else [self.arriving(t, i, day, sep, passing=True)]
+        found: List[Tuple[Inward, str, int]] = []        # (the inward, its train's key, the move it came in on)
+        for dg, k in units:
+            here = dg.moves[k].origin == t.calls[i].loc and i in (0, (_span(t, dg.moves[k]) or (0, 0))[0])
+            if not here or k and dg.moves[k - 1].key == t.key:
+                at = k - 1 if here else k
+                found.append((self.portion_of(self.arriving(t, i, day, sep, passing=not starts), dg, at), t.key, at))
+            elif k == 0:
+                found.append((Inward(frm="Berth"), "", -1))
+            else:
+                found.append((self.came_on(dg, k - 1, day), dg.moves[k - 1].key, k - 1))
+        if starts:
+            for n, (one, key, at) in enumerate(found):
+                if at >= 0 and at < units[n][1]:
+                    group = {dg.key for (dg, _k), (_o, other, _a) in zip(units, found) if other == key}
+                    found[n] = (replace(one, fp=self.portion(units[n][0], at, group, day)), key, at)
+        return [one for one, _key, _at in found]
+
+    def arriving(self, t, i: int, day: int, sep: str, later: int = 0, passing: bool = False) -> "Inward":
+        """Train `t` as the inward working at its call `i`: from its own start. `later`: seconds its unit's diagram has
+        counted on past midnight. `passing`: the train goes on, and where no earlier CWN gives its route its
+        reversals show it (for one that ends or starts afresh they were wrong more often than right). TRENT gives
+        '+1' to the time in, never to the time from."""
+        o, c = t.calls[0], t.calls[i]
+        behind = tuple(x.loc for x in t.calls[:i + 1])
+        via = self.learned.from_via.get(behind)
+        if via is None and passing:
+            via = " ".join(f"(via {self.code(x.loc)})" for j, x in enumerate(t.calls[1:i], 1)
+                           if self.reverses(t, j, day))
+        arr = c.arr if c.arr is not None else c.dep
+        dep, name = o.dep % 86400 if o.dep is not None else None, self.name(o.loc)
+        return Inward(t.id, hm(dep, "+" if is_empty_class(t.id) else "."), name + (f" {via}" if via else ""),
+                      hm(arr + later if arr is not None else None, sep), origin=name, start=name)
+
+    def came_on(self, dg, k: int, day: int) -> "Inward":
+        """The train a unit's move `k` came in on, as an inward working."""
+        mv = dg.moves[k]
+        sep = "+" if is_empty_class(mv.train) else "."
+        t = self.xml.trains.get(mv.key) or self.version(mv.train, day)
+        span = _span(t, mv) if t is not None else None
+        if t is None or span is None:
+            return Inward(mv.train, hm(mv.dep % 86400, sep), self.name(mv.origin), hm(mv.arr, sep))
+        arr = t.calls[span[1]].arr
+        return self.portion_of(self.arriving(t, span[1], day, sep, mv.arr - int(arr) if arr is not None else 0), dg, k)
+
+    def portion_of(self, inward: "Inward", dg, k: int) -> "Inward":
+        """`inward` with where the unit's own portion of that train (its move `k`) started: the train's own start for a
+        unit that only joined it on the way, with no working brought into it."""
+        start = _comes_from(dg, k)
+        return replace(inward, start=self.name(start)) if start else inward
+
+    def portion(self, dg, k: int, group: Set[str], day: int) -> str:
+        """FP, MP or RP: which portion of the train of its move `k` a unit was in, when only `group` of that train's
+        units go on together."""
+        mv = dg.moves[k]
+        inbound = coupling.together(mv.coupled, day, dg.key, mv.train, self.ranges, self.dates[day])
+        if len(inbound) < 2 or group >= set(inbound) or not group & set(inbound):
+            return ""
+        return "FP" if inbound[0] in group else "RP" if inbound[-1] in group else "MP"
+
+    # -- units berthing --
+    def berths(self, dgs: list, day: int) -> Content:
+        """The berth rows of the units whose diagrams end here on one train, front first."""
+        order = dgs[0].moves[-1].coupled
+        dgs = sorted(dgs, key=lambda d: order.index(d.key) if d.key in order else len(order))
+        last = dgs[0].moves[-1]
         t = self.version(last.train, day)
         plat = ""
         if t is not None:
             ends = [c for c in t.calls if c.loc == last.dest]
             plat = ends[-1].plat if ends else ""
+        group = {d.key for d in dgs}
+        came_in = [self.came_on(d, len(d.moves) - 1, day) for d in dgs]
+        came_in = [replace(one, fp=self.portion(d, len(d.moves) - 1, group, day)) for one, d in zip(came_in, dgs)]
+        units = tuple(Unit(d.fleet, diag_number(d.key), dest=self.next_working(d, day, False) if n else "", **own)
+                      for n, (d, own) in enumerate(zip(dgs, _further(came_in))))
+        return Content(id="", loc="S", time="", plat=plat or "", dest=self.next_working(dgs[0], day), units=units,
+                       lines=_required([(d, len(d.moves)) for d in dgs], last.dest, True), berth=True,
+                       dep=came_in[0].dep, frm=came_in[0].whence(), fp=came_in[0].fp, inwards=came_in[0].inwards,
+                       in_id=came_in[0].in_id)
+
+    def next_working(self, dg, day: int, first: bool = True) -> str:
+        """'Berth BI150 05.10ThO (2)': the diagram the unit works next, when, and its position on the road where it
+        leaves coupled, as Attune's note has them ((F), (M), (R)); 'Berth' with none (nothing on a
+        further unit's row, not `first`). TRENT counts from the front, so
+        the rear unit's number is how many leave together: those berthed here with a note for the same departure."""
+        nxt = self.next_note(dg, day)
+        if nxt is None:
+            return "Berth" if first else ""
+        diagram, hour, sep, minute, day_code = nxt.group(1, 2, 3, 4, 5)
+        text = f"Berth {diagram} {hour}{'.' if sep == ':' else sep}{minute}{day_code}"
+        middle = 0
+        if nxt.group(6) in ("M", "R"):
+            for other in self.ending[day].get(dg.moves[-1].dest, ()):
+                note = self.next_note(other, day)
+                middle += note is not None and note.group(6) == "M" and note.group(2, 4, 5) == nxt.group(2, 4, 5)
+        place = {"F": "1", "M": "2" if middle == 1 else "", "R": str(middle + 2)}.get(nxt.group(6) or "", "")
+        return f"{text} ({place})" if place else text
+
+    def next_note(self, dg, day: int) -> Optional[re.Match]:
         # one note per day code ('HE321 06.45MSX', 'HE321 05.45SO'): the one for this day, as the berthing chart
         # reads them (18 Dec 2026: the first was always used, so a Monday berth showed Saturday's working)
         from rstools.berthing.stays import WEEK, next_note
         own, _nday = next_note(dg.notes, day, WEEK)
         nxt = _NEXT.match(own.string) if own is not None else None
-        nxt = nxt or next((m for m in (_NEXT.match(n) for n in dg.notes) if m), None)
-        dest = f"Berth {nxt.group(1)} {nxt.group(2)}" if nxt else "Berth"
-        s = "+" if is_empty_class(last.train) else "."
-        return Content(id="", loc="S", time="", plat=plat or "", dest=dest,
-                       units=(Unit(dg.fleet, diag_number(dg.key)),), frm=self.name(last.origin),
-                       dep=hm(last.dep, s), inwards=hm(last.arr, s), in_id=last.train, berth=True)
+        return nxt or next((m for m in (_NEXT.match(n) for n in dg.notes) if m), None)
+
+
+@dataclass(frozen=True)
+class Inward:
+    """A unit's inward working as FROM and the columns beside it show it."""
+    in_id: str = ""
+    dep: str = ""
+    frm: str = ""               # its start, with the route it came by
+    inwards: str = ""
+    fp: str = ""
+    origin: str = ""            # its start's name alone, and where the unit's own portion of it started
+    start: str = ""
+
+    def whence(self) -> str:
+        """FROM: the train's start, and the portion's own after it where that is another place."""
+        return f"{self.frm} [{self.start}]" if self.start != self.origin else self.frm
+
+
+def _further(came_in: Sequence[Inward]) -> List[Dict[str, str]]:
+    """What each unit's own row says of its inward working: nothing for the first (the main row has it) or for one
+    that came as the unit above did, its portion's start alone where only that differs, else all of it."""
+    out: List[Dict[str, str]] = [{}]
+    for above, one in itertools.pairwise(came_in):
+        if (one.in_id, one.dep, one.inwards) != (above.in_id, above.dep, above.inwards):
+            out.append(dict(dep=one.dep, frm=one.whence(), fp=one.fp, inwards=one.inwards, in_id=one.in_id))
+        else:
+            out.append(dict(frm=f"[{one.start}]") if one.start != above.start else {})
+    return out
+
+
+def _goes_through(dg, k: int) -> bool:
+    """Whether the unit's working goes on from its move `k` - 1 into its move `k` with the train divided or joined, not
+    ended: the same train, or a stop Attune marks as joining or leaving a through train."""
+    return dg.moves[k - 1].key == dg.moves[k].key or any(n == k and THROUGH & set(ids) for n, _loc, ids in dg.stops)
+
+
+def _goes_to(dg, k: int) -> str:
+    """Where the portion the unit is in on its move `k` ends (Attune may give one train in several moves)."""
+    while k + 1 < len(dg.moves) and _goes_through(dg, k + 1):
+        k += 1
+    return dg.moves[k].dest
+
+
+def _comes_from(dg, k: int) -> str:
+    """Where the portion the unit is in on its move `k` started, when another train brought it into that one; ''
+    otherwise."""
+    key = dg.moves[k].key
+    while k and _goes_through(dg, k):
+        k -= 1
+    return dg.moves[k].origin if dg.moves[k].key != key else ""
+
+
+def _required(at: Sequence[Tuple], loc: str, berth: bool) -> Tuple[str, ...]:
+    """The lines for what the units do at `loc` before their move there (`at`: [(diagram, that move)]), each once: the
+    notes typed on a diagram there, then its activities. `berth`: attaching and detaching too."""
+    out: Dict[str, None] = {}
+    for dg, k in at:
+        for n, where, text in dg.texts:
+            if n == k and where == loc and not _NEXT.match(text) and text.casefold() != "stabld":
+                out[text.upper()] = None
+        acts = {a for n, where, ids in dg.stops if n == k and where == loc for a in ids}
+        for a in REQUIRED:
+            if a in acts and (berth or a not in AT_DEPOTS):
+                out[f"{a} REQUIRED"] = None
+    return tuple(out)
 
 
 def _span(t, mv) -> Optional[Tuple[int, int]]:
@@ -401,13 +578,6 @@ def _nearest_visit(t, at: Sequence[int], when: Optional[int]) -> int:
     return min(at, key=gap)
 
 
-def _off_train(dg, k: int) -> str:
-    """Where the unit leaves the train of its move `k` (Attune may give one train in several moves)."""
-    while k + 1 < len(dg.moves) and dg.moves[k + 1].key == dg.moves[k].key:
-        k += 1
-    return dg.moves[k].dest
-
-
 def _order_key(c: Content) -> Tuple:
     t = c.time if c.time else c.inwards
     m = re.match(r"(\d{2})\D(\d{2})(\+1)?", t or "")
@@ -438,14 +608,16 @@ def build(xml, acts: Optional[dict], learned: Learned, monday: datetime.date, ba
                 content = plan.content(t, i, day)
                 found[at][("T", t.id, nth[at])].setdefault(content, set()).add(day)
                 nth[at] += 1
-        for dg in xml.diagrams:
-            if not plan.diagram_runs(dg, day) or not dg.moves:
-                continue
-            end = where.get(dg.moves[-1].dest)
+        for place, dgs in plan.ending[day].items():
+            end = where.get(place)
             if end is None:
                 continue
-            content = plan.berth(dg, day)
-            found[end][("B", dg.key)].setdefault(content, set()).add(day)
+            trains: Dict[Tuple, list] = defaultdict(list)      # the units that come in together
+            for dg in dgs:
+                last = dg.moves[-1]
+                trains[(last.train, last.key, last.arr)].append(dg)
+            for (headcode, _key, _arr), together in trains.items():
+                found[end][("B", headcode)].setdefault(plan.berths(together, day), set()).add(day)
     out = []
     for (code, title, tips), groups in zip(chosen, found):
         tab = Tab(code, title, frozenset(tips))
@@ -492,13 +664,13 @@ def rows_of(block: Block, base: FrozenSet[int]) -> List[List[str]]:
     for n, u in enumerate(us):
         fleet = f"({u.fleet}" if many else u.fleet
         diag = f"{u.diag})" if many else u.diag
-        portion = f"[{u.ends}]" if u.ends else ""
         if n == 0:
-            dest = f"{c.dest} {portion}" if portion and u.ends != c.dest else c.dest
+            dest = f"{c.dest} [{u.ends}]" if u.ends and u.ends != c.dest else c.dest
             out.append([c.id, block.code(base), c.time, c.plat, dest, fleet, u.am, u.pm, diag, c.dep, c.frm,
                         c.fp, c.inwards, c.in_id, c.loc])
-        else:
-            out.append(["", "", "", "", portion, fleet, u.am, u.pm, diag, "", "", "", "", "", c.loc])
+        else:                    # (a portion's end once, not again under the row that gives it)
+            dest = u.dest or (f"[{u.ends}]" if u.ends and u.ends != us[n - 1].ends else "")
+            out.append(["", "", "", "", dest, fleet, u.am, u.pm, diag, u.dep, u.frm, u.fp, u.inwards, u.in_id, c.loc])
     for line in c.lines:
         out.append(["", "", "", "", line, "", "", "", "", "", "", "", "", "", c.loc])
     return out

@@ -106,6 +106,7 @@ class RawDiagram:
     # each of its own <diagStatic> stops: (location, time in seconds or None, its activity ids), in order
     stops: List[Tuple[str, Optional[int], List[str]]] = field(default_factory=list)
     stop_after: List[int] = field(default_factory=list)     # each stop's place: how many moves come before it
+    texts: List[Tuple[int, str]] = field(default_factory=list)      # its stops' <text>s: (which stop, the text)
     start: str = ""                 # the dates it runs between, 'yyyy-mm-dd' ('' when the XML gives none): one
     end: str = ""                   # diagram of a date split (rstools.datesplit)
 
@@ -199,6 +200,8 @@ class UnitDiagramParser:
             cur.notes.append((el.text or "").strip())
             if self._static:
                 cur.static_notes.append((el.text or "").strip())
+                if cur.stops:
+                    cur.texts.append((len(cur.stops) - 1, (el.text or "").strip()))
         elif tag == "diagStatic":
             self._static = False
         elif tag == "journey" and self._move is not None:
