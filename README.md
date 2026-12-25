@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.50** - Splitting a CWN by date is part of combining the CWNs of timetable periods
+* **Stock Tools:** *Split a CWN by date* is now the *Own tabs* layout of *Combine the CWNs of timetable periods*. Choose the CWN, the Attune XML and the STP XML if there is one. Short weeks, a file for each part, the calendar, marking only the changed words, the highlight colour and your names for the date splits are all there, and the workbook is the same as before.
+* **Carried over:** saved settings and the files last used for *Split a CWN by date* open there with the same choices. The *Merged* and *Separate* layouts give the same workbooks as before.
+* **Command line:** `cwn-periods CWN.xlsx --xml PLAN.xml --layout own` splits a CWN by date. `cwn-split` still works for now and says which command to use.
+
 **5.0.49** - One delay check, with or without an XML, and a shorter Side by side
 * **Timing Tools:** *Check running against the plan* is now part of *Check delays for chosen services*. Set *Trains from* to *Two stations* for every train between two stations, any operator's, with no XML: all it gave, with On Time, Time to 3, Time to 15, PPM and CaSL as well. Saved settings and the task last used open there with the same choices, and HSP's answers are now kept, so the same check again is quick.
 * **Delay check, two new options (off until ticked):** *Dwells* is the time stood at each stop, booked and actual, and *Every run* lists each run's stops with their times. A check without them saves the same report as before.
@@ -145,10 +150,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **CWN comparison:** where a change falls inside a merged cell, the merged cell is coloured and the change is in the change report. The comparison stopped with an error before.
 * **Closing the app:** a map window closed as the app ends is put away before the rest is tidied. Without this the project's own tests ended with a Windows crash after finishing; the app itself has no such crash on record.
 
-**5.0.46** - The RSID check says when there was nothing to check
-* **Check RSIDs:** a file with only other operators' trains says *Nothing was checked: there is no GTR passenger train in the file*, as the STP macro does. It said nothing before.
-* **For developers:** the macro tests run on LibreOffice's main thread, which stops it ending in the middle of a macro now and then. If it does end, the run is made once more and the result says so.
-
 ## Command line (optional)
 
 ```
@@ -161,8 +162,8 @@ Every option of every command, with examples, is in [COMMANDS.md](https://github
 
 * `reorder`: day variants in order
 * `cwn-build`: a CWN made from the XML
-* `cwn-periods`: CWNs of timetable periods together
-* `cwn-split`: a CWN split by date
+* `cwn-periods`: CWNs of timetable periods together, or a CWN split by date
+* `cwn-split`: the earlier name of `cwn-periods --layout own`
 * `merge-check`: day versions that could be one
 * `date-splits`: a report of the date splits
 * `statspack`: the Stats Pack: unit, mileage and capacity reports, and comparisons

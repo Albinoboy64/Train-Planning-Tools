@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.46** - The RSID check says when there was nothing to check
+* **Check RSIDs:** a file with only other operators' trains says *Nothing was checked: there is no GTR passenger train in the file*, as the STP macro does. It said nothing before.
+* **For developers:** the macro tests run on LibreOffice's main thread, which stops it ending in the middle of a macro now and then. If it does end, the run is made once more and the result says so.
+
 **5.0.45** - CWNs made and compared in less time
 * **CWNs by period** takes about 35% less time, and the **CWN comparison** about 30% less.
 * **Create a CWN** takes about 65% less time, or 40% less when it learns from an earlier CWN.
