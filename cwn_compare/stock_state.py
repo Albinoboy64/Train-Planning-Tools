@@ -7,9 +7,11 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from rstools.retired import carried_over
+
 from .options import Options
 from .stock_specs import (BERTH_MODES, BOOK_GROUPS, BOX_ROWS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES,
-                          MERGE_DAYS, PERIOD_SHEETS, REPORT_FORMATS, STOCK_KEYS)
+                          MERGE_DAYS, OWN_TABS, PERIOD_LAYOUTS, PERIOD_SHEETS, REPORT_FORMATS, STOCK_KEYS, period_rows)
 
 CELL_NOTES = tuple(k for k, _words in CELL_NOTE_TICKS)
 
@@ -345,7 +347,7 @@ TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumula
               "berth_next": "Next-day diagram numbers",
               "berth_blank": "Blank berthing chart",
               "berth_round": "Round of changes", "berth_compare": "Berthing chart comparison",
-              "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
+              "work_berth": "Berthing arrangements",
               "work_check": "Platform workings check",
               "add_others": "Other operators' trains", "date_check": "Date splits check",
               "cwn_build": "CWN from the XML", "cwn_periods": "Combined CWNs", "stp_macro": "STP macro workbook",
@@ -361,7 +363,6 @@ def berth_status(mode: str) -> str:
     return ("Working on the platform workings..." if mode == "work_berth"
             else "Checking the platform workings..." if mode == "work_check"
             else "Working out the next-day diagram numbers..." if mode == "berth_next"
-            else "Splitting the CWN by date..." if mode == "cwn_split"
             else "Making the CWN from the XML..." if mode == "cwn_build"
             else "Combining the periods..." if mode == "cwn_periods"
             else "Checking the date splits..." if mode == "date_check"
@@ -424,13 +425,13 @@ def default_output_name(f: Fields) -> str:
         if mode == "add_others":
             from .other_trains import default_stem as others_stem
             return others_stem(files[0])
-        if mode == "cwn_split":
-            from .datesplit import default_stem as split_stem
-            return split_stem(files[0])
         if mode == "cwn_build":
             from .fromxml import default_stem as build_stem
             return build_stem(files[0], str(cwn_tools(f.cwn_tools)["days"])) if files[0] else \
                 "[timetable] – SX CWN"
+        if mode == "cwn_periods" and own_tabs(f.cwn_tools):
+            from .datesplit import default_stem as split_stem
+            return split_stem(files[0])
         if mode == "cwn_periods":
             return "[first period] – with [later periods]"
         if mode == "date_check":
@@ -619,6 +620,7 @@ class BerthCard:
                                  # Berthing rules..., without the date splits' highlights (a dated chart)
     maint: bool = False          # Show MAINT units (18 Dec 2026: left off unless asked for)
     box_rows: bool = False       # (5.0.21) Rows for each berth: as built, to its capacity, or to the units shown
+    own: bool = False            # the periods on the CWN's own tabs: the highlight colour, not the comparison's choices
 
 
 SPLIT_OPERATORS = ("SNGX", "TLGN", "Other")         # the date splits report's operator choice (model.operator_of)
@@ -627,13 +629,28 @@ SPLIT_TABS = {"trains": "Train changes", "crew": "Crew", "stations": "Stations a
               "stock": "Stock and stabling", "calendar": "Calendar", "groups": "Service groups"}
 
 
-def berth_card(mode: str, operator: str) -> BerthCard:
+def own_tabs(tools) -> bool:
+    """Whether the periods are laid out on the CWN's own tabs (each date split's diagrams in place)."""
+    return cwn_tools(tools)["layout"] == OWN_TABS
+
+
+def task_key(mode: str, tools) -> str:
+    """The task as the Timetable line's lists name it (rstools.ttfill, samplefill): the CWN's own tabs take other
+    files than the layouts that compare periods."""
+    return f"{mode}:{OWN_TABS}" if mode == "cwn_periods" and own_tabs(tools) else mode
+
+
+def berth_card(mode: str, operator: str, tools=None) -> BerthCard:
+    """`tools`: the CWN tools' choices (cwn_tools), whose layout decides what combining periods shows."""
     from .stock_specs import LAYOUT_ROW
     rows = list(range(len(BERTH_MODES[mode][1]))) if mode in BERTH_MODES else []
     if mode in LAYOUT_ROW and operator != "SNGX":
         rows.remove(LAYOUT_ROW[mode])
+    own = mode == "cwn_periods" and own_tabs(tools)
+    if mode == "cwn_periods":
+        rows = list(period_rows(cwn_tools(tools)["layout"]))
     chart = mode in ("berth_make", "berth_round", "berth_blank", "berth_dated")
-    files_only = ("work_berth", "work_check", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods",
+    files_only = ("work_berth", "work_check", "add_others", "date_check", "cwn_build", "cwn_periods",
                   "stp_macro", "merges", "places")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank", "berth_next"), mode == "berth_blank",
@@ -641,16 +658,16 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_blank", "berth_dated"), chart,
                      mode in ("berth_make", "berth_round", "berth_blank", "berth_compare", "berth_dated"),
                      mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
-                     mode in ("berth_make", "berth_next", "cwn_split", "date_check"), mode == "berth_make",
-                     mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"),
+                     mode in ("berth_make", "berth_next", "date_check") or own, mode == "berth_make",
+                     mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next") or own,
                      mode in ("berth_make", "berth_round", "berth_next", "work_berth", "berth_dated"),
-                     mode in ("berth_make", "berth_round", "berth_compare", "cwn_split"),
-                     mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next",
+                     mode in ("berth_make", "berth_round", "berth_compare") or own,
+                     mode == "date_check", calendar=mode == "berth_make" or own, next_ops=mode == "berth_next",
                      colour_key=mode in ("berth_make", "berth_round", "berth_compare"),
                      cwn_build=mode == "cwn_build", periods=mode == "cwn_periods", dated=mode == "berth_dated",
                      acts=mode == "berth_dated", merges=mode == "merges", places=mode == "places",
                      maint=mode in ("berth_make", "berth_round", "berth_dated"),
-                     box_rows=mode in ("berth_make", "berth_dated"))
+                     box_rows=mode in ("berth_make", "berth_dated"), own=own)
 
 
 # the CWN tools' choices (4.48.0), kept in one setting: key -> default
@@ -667,7 +684,7 @@ def cwn_tools(saved) -> Dict[str, object]:
         out[k] = v if type(v) is type(default) else default
     if out["days"] not in ("SX", "SO", "SU"):
         out["days"] = "SX"
-    if out["layout"] not in ("merged", "separate"):
+    if out["layout"] not in dict(PERIOD_LAYOUTS):
         out["layout"] = "merged"
     return out
 
@@ -874,6 +891,7 @@ def options_from_state(s: dict, current: Options) -> Options:
     """Saved settings back as Options: Stock Tools' own options from `s` (a value of the wrong type is left at the
     default), every other setting the current one. Settings saved before 4.35.4 also held other tools' options:
     those are not put back."""
+    s = carried_over(s)
     defaults = Options()
     o = dataclasses.replace(current, **{k: getattr(defaults, k) for k in STOCK_KEYS})
     for k, v in s.items():
@@ -888,8 +906,12 @@ def options_from_state(s: dict, current: Options) -> Options:
 
 def files_in_state(s: dict) -> List[str]:
     """The files saved settings name (checked before 'Load and run')."""
+    s = carried_over(s)
     if s.get("mode") in BERTH_MODES:
         files = (s.get("berth_files") or {}).get(s["mode"]) or []
+        if s["mode"] == "cwn_periods":
+            used = period_rows(cwn_tools(s.get("cwn_tools"))["layout"])
+            files = [f for i, f in enumerate(files) if i in used]
         return [p.strip() for f in files if isinstance(f, str) for p in f.split(";") if p.strip()]
     if s.get("mode") in ("reorder", "station"):
         return [s["original"]] if s.get("original") else []

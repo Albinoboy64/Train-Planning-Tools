@@ -162,38 +162,52 @@ def _reorder_flags(a):
         raise ReorderError("--merge-diagrams and --merge-berths go with --merge: add --merge, or leave them out.")
 
 
-def cwn_split_cli(argv):
+def _own_tabs_flags(ap, only: str = ""):
+    """The choices of a CWN's own tabs split by date (cwn-periods --layout own, and cwn-split). `only`: what the help
+    says first where they go with that layout alone."""
     from cwn_compare.options import PRESET_COLOURS
-
-    ap = _parser(prog="TrainPlanningTools cwn-split",
-                 description="Save a copy of a CWN where each location tab that changes part way through the "
-                             "timetable (a date split in the Attune XML's diagrams) has a tab for each part beside it")
-    ap.add_argument("cwn", help="the CWN")
-    ap.add_argument("--xml", nargs="+", required=True, help="the Attune XML the CWN was made from (and the STP XML)")
-    ap.add_argument("--colour", default="", help="the colour changed diagrams are highlighted in: a name ("
+    ap.add_argument("--colour", default="", help=only + "the colour changed diagrams are highlighted in: a name ("
                                                  + ", ".join(PRESET_COLOURS) + ") or RRGGBB (default yellow)")
     ap.add_argument("--short-weeks", action="store_true",
-                    help="show short weeks (a week or less) and small splits (two weeks or less with 1 diagram in "
-                         "20 or fewer changed) as parts of their own; by default short weeks are left out and small "
-                         "splits taken into the part beside them")
+                    help=only + "show short weeks (a week or less) and small splits (two weeks or less with 1 "
+                         "diagram in 20 or fewer changed) as parts of their own; by default short weeks are "
+                         "left out and small splits taken into the part beside them")
     ap.add_argument("--each-split", action="store_true",
-                    help="save a copy of the CWN for each part of the date splits the run shows")
+                    help=only + "save a copy of the CWN for each part of the date splits the run shows")
     ap.add_argument("--calendar", action="store_true",
-                    help="a Calendar tab at the end of each copy, every date in its part's colour")
+                    help=only + "a Calendar tab at the end of each copy, every date in its part's colour")
     ap.add_argument("--only-changed", action="store_true",
-                    help="mark only the words that changed in each diagram cell, in bold in a darker shade of the "
-                         "colour, in place of filling the whole cell")
+                    help=only + "mark only the words that changed in each diagram cell, in bold in a darker shade "
+                                "of the colour, in place of filling the whole cell")
+
+
+def cwn_split_cli(argv):
+    """A CWN split by date, by the command's name before 5.0.50: cwn-periods --layout own does it."""
+    ap = _parser(prog="TrainPlanningTools cwn-split",
+                 description="Now cwn-periods CWN.xlsx --xml PLAN.xml --layout own. This name still works for now: a "
+                             "copy of a CWN where each location tab that changes part way through the timetable (a "
+                             "date split in the Attune XML's diagrams) has a tab for each part beside it")
+    ap.add_argument("cwn", help="the CWN")
+    ap.add_argument("--xml", nargs="+", required=True, help="the Attune XML the CWN was made from (and the STP XML)")
+    _own_tabs_flags(ap)
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
+    print("Note: cwn-split is now part of cwn-periods: cwn-periods CWN.xlsx --xml PLAN.xml [--stp STP.xml] --layout "
+          "own. This name still works for now.", file=sys.stderr)
+    _own_tabs(ap, a, a.cwn, a.xml)
+
+
+def _own_tabs(ap, a, cwn, xmls):
+    """A CWN's own tabs split by the date splits of `xmls`, with the choices of _own_tabs_flags."""
     colour = _colour(ap, a.colour, "FFFF00")
-    for path in [a.cwn, *a.xml]:
+    for path in [cwn, *xmls]:
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
     from cwn_compare.datesplit import SplitError, split_cwn
     from rstools.datesplit import load_names
     try:
-        res = split_cwn(a.cwn, a.xml, a.out, a.name, colour, load_names(), log=print, short_weeks=a.short_weeks,
+        res = split_cwn(cwn, xmls, a.out, a.name, colour, load_names(), log=print, short_weeks=a.short_weeks,
                         separate=a.each_split, calendar=a.calendar, only_changed=a.only_changed)
     except SplitError as exc:
         _fail(exc)
@@ -242,6 +256,13 @@ def cwn_build_cli(argv):
         print("Warning:", w)
 
 
+def _refuse(ap, a, why, names):
+    """Ends the command with an error on the first of the options `names` that was given."""
+    for name in names:
+        if getattr(a, name):
+            ap.error(f"--{name.replace('_', '-')} {why}")
+
+
 def cwn_periods_cli(argv):
     ap = _parser(prog="TrainPlanningTools cwn-periods",
                  description="Combine the CWNs of timetable periods: the first period's CWN with each later one's "
@@ -257,9 +278,12 @@ def cwn_periods_cli(argv):
                          "each period's VPT given with --vpts)")
     ap.add_argument("--vpts", nargs="+", default=[], metavar="VPT",
                     help="with --all-changes and later CWNs: each period's VPT, the first period's first")
-    ap.add_argument("--layout", default="merged", choices=("merged", "separate"),
+    ap.add_argument("--layout", default="merged", choices=("merged", "separate", "own"),
                     help="merged: each period's version under the first one's on one tab (default); separate: a "
-                         "tab for each period beside each location tab")
+                         "tab for each period beside each location tab; own: with --xml, the CWN's own tabs split by "
+                         "date, each one a date split changes with a copy for each part beside it")
+    ap.add_argument("--stp", default="", metavar="XML", help="with --layout own: the STP XML")
+    _own_tabs_flags(ap, "with --layout own: ")
     ap.add_argument("--changes-only", action="store_true",
                     help="separate layout: a period's tab lists only the trains it changes or adds")
     ap.add_argument("--whole-row", action="store_true", help="highlight a changed train's whole rows, not only the "
@@ -279,6 +303,15 @@ def cwn_periods_cli(argv):
         ap.error("give the later periods' CWNs or --xml")
     if a.later and a.xml:
         ap.error("give either the later periods' CWNs or --xml, not both")
+    if a.layout == "own":
+        _refuse(ap, a, "does not go with --layout own", ("vpt", "all_changes", "vpts", "changes_only", "whole_row",
+                                                         "no_highlight", "short_notes", "no_diagrams", "in_order",
+                                                         "names"))
+        if not a.xml:
+            ap.error("--layout own needs --xml: its diagrams give the date splits")
+        _own_tabs(ap, a, a.base, [a.xml, *([a.stp] if a.stp else [])])
+        return
+    _refuse(ap, a, "needs --layout own", ("stp", "colour", "short_weeks", "each_split", "calendar", "only_changed"))
     if a.all_changes and not a.xml and len(a.vpts) != 1 + len(a.later):
         ap.error("--all-changes with later CWNs needs --vpts with a VPT for each period, the first period's first")
     for path in [a.base, *a.later, *([a.xml] if a.xml else []), *([a.vpt] if a.vpt else []), *a.vpts]:

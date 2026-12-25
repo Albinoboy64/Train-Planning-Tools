@@ -150,12 +150,12 @@ def _tasks(f: dict, d: str):
              ("berth_make", [f["split"], "", "", ""], by_berths),
              ("berth_make", [f["berth"], "", "", ""], dict(berth_box_rows="shown", berth_mark_acts=True,
                                                            berth_depots_done=True)),
-             ("cwn_split", [f["split_cwn"], f["split"], ""], {}),
+             ("cwn_periods", [f["split_cwn"], "", f["split"], "", ""], dict(cwn_tools={"layout": "own"})),
              ("cwn_build", [f["split"], "", f["split_cwn"]], {}),
-             ("cwn_periods", [f["a"], f["b"], "", ""], {}),
+             ("cwn_periods", [f["a"], f["b"], "", "", ""], {}),
              ("merges", [f["berth"], "", ""], {}),
              ("places", [f["berth"], ""], dict(places={"places": "Brighton", "d1": "14/12/2026", "d2": "15/12/2026"})),
-             ("cwn_periods", [f["split_cwn"], "", f["split"], ""], {}),
+             ("cwn_periods", [f["split_cwn"], "", f["split"], "", ""], {}),
              ("date_check", [f["split"], ""], {}),
              ("berth_dated", [f["berth"], "", ""], dict(berth_period="01/01/2027 to 14/01/2027",
                                                     berth_period_sheets="both", berth_box_rows="capacity"))]
@@ -171,6 +171,7 @@ def _tasks(f: dict, d: str):
         fill = {"berth": files, "next": choices.get("berth_next", "attune"), "places": choices.get("places", {}),
                 "split": choices.get("berth_split", False), "period": choices.get("berth_period", ""),
                 "period_sheets": choices.get("berth_period_sheets", "whole"),
+                "cwn_tools": choices.get("cwn_tools", {"layout": "merged"}),
                 "box_rows": choices.get("berth_box_rows", "full"),
                 "ticks": {"mark_acts": choices.get("berth_mark_acts", False),
                           "depots_done": choices.get("berth_depots_done", False)}}
@@ -253,6 +254,8 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
                 tab.period.setText(value)
             elif key == "places":
                 tab._set_places(value)
+            elif key == "cwn_tools":
+                tab.period_layout.setCurrentIndex(tab.period_layout.findData(value["layout"]))
             elif key == "period_sheets":
                 tab.period_sheets.setCurrentIndex(tab.period_sheets.findData(value))
             elif key == "box_rows":

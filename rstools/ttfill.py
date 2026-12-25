@@ -24,8 +24,8 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
         "berth_blank": {"berth:0": (THIS, "xmls", False)},
         "berth_round": {"berth:1": (EARLIER, "xmls", True), "berth:2": (THIS, "xmls", True)},
         "work_berth": {"berth:1": (THIS, "xmls", False)},
-        "cwn_split": {"berth:0": (THIS, "cwns", False), "berth:1": (THIS, "xmls", False),
-                      "berth:2": (THIS, "stp_xmls", False)},
+        "cwn_periods:own": {"berth:0": (THIS, "cwns", False), "berth:2": (THIS, "xmls", False),
+                            "berth:4": (THIS, "stp_xmls", False)},          # (the periods on the CWN's own tabs)
         "cwn_build": {"berth:0": (THIS, "xmls", False), "berth:1": (THIS, "vpts", False)},
         "merges": {"berth:0": (THIS, "xmls", False), "berth:1": (THIS, "vpts", False)},
     },

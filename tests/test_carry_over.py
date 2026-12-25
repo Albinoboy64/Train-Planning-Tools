@@ -70,7 +70,8 @@ def test_saved_settings_for_the_train_list_check_open_the_merged_task():
 
 
 def test_every_retired_task_leads_to_one_that_is_there():
-    for tool, modes in (("timing", timing.MODES_ALL), ("live", side.FILES)):
+    from cwn_compare.stock_state import TASK_NAMES
+    for tool, modes in (("stock", TASK_NAMES), ("timing", timing.MODES_ALL), ("live", side.FILES)):
         for old, now in retired.TASKS[tool].items():
             assert old not in modes and now in modes
             assert retired.task_now(tool, old) == now == retired.task_now(tool, now)

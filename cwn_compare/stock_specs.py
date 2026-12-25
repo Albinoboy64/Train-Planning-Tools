@@ -74,11 +74,6 @@ BERTH_MODES = {
                    "Add other operators' trains", "Saves a copy of a CWN or platform workings with other operators' "
                    "trains (from their Attune XML, a VPT or a Network Rail CIF) added in time order, in grey italics, "
                    "with the operator code as the stock. The existing rows are not changed."),
-    "cwn_split": ("Split a CWN by date",
-                  [("CWN:", "xlsx"), ("Attune XML it was made from:", "xml"), ("STP XML (optional):", "xml")],
-                  "Split CWN by date", "Saves a copy of a CWN where each location tab that changes part way through "
-                  "the timetable (a date split in the Attune XML's diagrams) has a tab for each part beside it, "
-                  "named with its dates or the name you give it, with the changed diagrams highlighted."),
     "cwn_build": ("Create a CWN from an Attune XML",
                   [("Attune XML:", "xml"), ("VPT (optional):", "vpt"), ("Earlier CWN from TRENT (optional):", "xlsx")],
                   "Create CWN", "Makes a CWN for one week of the timetable from the Attune XML, in TRENT's layout: "
@@ -88,10 +83,11 @@ BERTH_MODES = {
     "cwn_periods": ("Combine the CWNs of timetable periods",
                     [("First period's CWN or workings:", "xlsx"), ("Later periods' CWNs (optional):", "xlsx"),
                      ("Attune XML for its date splits (optional):", "xml"),
-                     ("VPTs, first period's first (optional):", "vpt")],
+                     ("VPTs, first period's first (optional):", "vpt"), ("STP XML (optional):", "xml")],
                     "Combine CWNs", "Lays the first period's CWN (or platform workings) out with each later "
                     "period's: the trains a period changes, adds or no longer runs, compared day by day. Choose the "
-                    "later periods' CWNs, or the Attune XML to lay its date splits onto the first week's CWN."),
+                    "later periods' CWNs, or the Attune XML to lay its date splits onto the first week's CWN. To split "
+                    "one CWN by date, choose the Own tabs layout and the Attune XML."),
     "date_check": ("Check the date splits",
                    [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml")],
                    "Check date splits", "Lists the parts of the timetable where the diagrams change: the main part, "
@@ -133,6 +129,14 @@ BOX_ROWS = (("full", "As built"), ("capacity", "To each berth's capacity"), ("sh
 CELL_NOTES = (("units", "Show unit numbers"), ("acts", "Show activities"), ("trains", "Show trains in and out"))
 # the merge check's day groups (rstools.statspack.merges.GROUPINGS; a Stats Pack task before 5.0.8)
 MERGE_DAYS = (("neighbours", "Neighbouring days only (SX, MTWO, TWThO...)"), ("any", "Any days (MWFO, TThO...)"))
+# how Combine the CWNs of timetable periods lays them out: (key, words). OWN_TABS was the task Split a CWN by date until
+# 5.0.50 (cwn_compare.datesplit: the CWN's own rows and look, each part's diagrams in place)
+OWN_TABS = "own"
+PERIOD_LAYOUTS = (("merged", "Merged: each period's version under the first one's"),
+                  ("separate", "Separate: a tab for each period beside each tab"),
+                  (OWN_TABS, "Own tabs: the CWN's own tabs, split by date"))
+# its file boxes by layout: the later CWNs and VPTs are not used with the CWN's own tabs, the STP XML only with them
+PERIOD_ROWS = {OWN_TABS: (0, 2, 4)}
 MERGE_DAYS_TIP = ("Which weekdays may be put together: next to each other only, or any of Monday to Friday. Saturday "
                   "and Sunday are never merged into weekdays.")
 # the 'Layout from chart' box of the tasks that take one (SNGX)
@@ -146,7 +150,6 @@ STOCK_GROUPS = [            # (24 Dec 2026, the owner: the checks and the STP ma
     ("Checks", [(mode, BERTH_MODES[mode][0]) for mode in ("work_check", "date_check", "merges")]),
     ("Platform workings", [(mode, BERTH_MODES[mode][0]) for mode in ("work_berth", "add_others")]),
     ("Make and arrange CWNs", [("cwn_build", BERTH_MODES["cwn_build"][0]),
-                               ("cwn_split", BERTH_MODES["cwn_split"][0]),
                                ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
                                ("reorder", "Put each train's day variants in order (one CWN)")]),
     ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_dated", "berth_next",
@@ -171,12 +174,17 @@ OPENABLE = (".xlsx", ".xlsm", ".xls", ".pdf", ".docx", ".csv", ".txt", ".log")
 MANY_ROWS = {("berth_dated", 0), ("berth_round", 1), ("berth_round", 2), ("cwn_periods", 1), ("cwn_periods", 3),
              ("places", 0), ("places", 1)}
 # each berthing task's Attune XML boxes, for the Timetable line (the updated ones when adding a round)
-XML_ROWS = {"berth_round": (2,), "cwn_periods": (2,), "cwn_split": (1, 2), "cwn_build": (0,), "berth_dated": (0,)}
+XML_ROWS = {"berth_round": (2,), "cwn_periods": (2, 4), "cwn_build": (0,), "berth_dated": (0,)}
 
 
 def takes_many(mode: str, row: int) -> bool:
     """Whether a berthing task's box takes several files."""
     return BERTH_MODES[mode][1][row][1] == "other" or (mode, row) in MANY_ROWS
+
+
+def period_rows(layout: object) -> tuple:
+    """The boxes of Combine the CWNs of timetable periods its layout uses."""
+    return PERIOD_ROWS.get(str(layout), (0, 1, 2, 3))
 
 
 def xml_rows(mode: str) -> tuple:

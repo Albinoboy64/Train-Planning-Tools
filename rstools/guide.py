@@ -453,20 +453,21 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'in FROM, and the activity notes (CET REQUIRED...).'),
         ]),
         ('Combine the CWNs of timetable periods', [
-            ('TRENT makes a CWN for one week of each timetable period. Choose Combine the CWNs of timetable '
-             "periods, then the first period's CWN (or platform workings) and the CWN of each later period, in date "
+            ('TRENT makes a CWN for one week of each timetable period. Choose '
+             "the first period's CWN (or platform workings) and the CWN of each later period, in date "
              "order, to see them together. Each period's name and dates are read from its cover (rows 3 and 4), and "
              'can be given other names.'),
             ('Trains are matched on each location tab by headcode (a Berth row by its inward working) and compared '
-             'day by day, so a train whose day versions are grouped differently in two periods is not a change; '
-             'only what it does on a day is. A headcode on a tab more than once a day is paired with its closest '
-             'match. Note lines in another order are not a change.'),
+             'day by day, so day versions grouped differently in two periods are not a change. A headcode on a tab '
+             'more than once a day is paired with its closest match. Note lines in another order are not a change.'),
             ("• Merged (the default): each location tab of the first period, with a later period's version of a "
              'train it changes under it (its DAYS code for the days it differs) and a train it adds put in at its '
              'time. A train a period no longer runs stays, noted Does not run. The note column says, for each '
              'period, the days and what changed.'),
             ('• Separate: each location tab, then a tab for each later period that differs there, with its whole '
              'working, or only the trains it changes or adds (Only the trains a period changes).'),
+            ("• Own tabs: with the Attune XML, the CWN's own tabs, each one a date split changes with a copy for each "
+             'part beside it. See Split a CWN by date.'),
             ("• Highlight changes fills the changed cells in each period's colour, or the whole rows with Highlight "
              'the whole row. Notes are in full (Time 07.05 (was 07.00)) or short (Retimed), with Short notes. A '
              'change to unit diagram numbers alone is left out with Count unit diagram changes unticked, and a '
@@ -476,8 +477,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'later CWNs. Each date-split part after that week is built from the XML for one week (as Create a CWN '
              'from an Attune XML makes it, with names and route lines learned from this CWN) and compared with the '
              'first week built the same way, so only what the XML changes shows; the changes are laid onto the '
-             "CWN's own rows. Give the VPT too for reversals, attaching and detaching. Short weeks are left out, and "
-             'the run says which.'),
+             "CWN's own rows. Give the VPT too for reversals, attaching and detaching. Short weeks are left out, "
+             'as the run says.'),
             ('• Every change: a train that changes only where the CWN does not show (other calls, lines, '
              'allowances, activities, timing load...), with Mark changes the CWN does not show ticked, has its '
              "headcode highlighted and a note saying what changed, from each period's VPT (one for each CWN, the "
@@ -494,9 +495,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Split a CWN by date', [
             ('A timetable often has date splits: diagrams that run only between some dates, as Attune exports them '
-             'with their start and end dates. A CWN shows only one of the parts. Choose Split a CWN by date, choose '
-             'the CWN and the Attune XML it was made from (with the STP XML if there is one), and press Split CWN '
-             'by date.'),
+             'with their start and end dates. A CWN shows only one of the parts. Choose Combine the CWNs of timetable '
+             'periods and set Layout to Own tabs. Then choose the CWN and the Attune XML it was made from (with the '
+             'STP XML if there is one), and press Combine CWNs. Until 5.0.50 this was a task of its own; saved '
+             'settings for it open here with the same files and choices.'),
+            ("• Own tabs or Separate: Own tabs keeps the CWN's own rows, columns and formatting on every part's tab "
+             'and puts each part\'s diagram numbers in place. Separate shows each part built from the XML, with new '
+             'times, platforms and added trains and a note of what changed, but without what the XML does not have '
+             '(the AM column, and days the XML does not cover).'),
             ("• How it matches: Each train's units are matched to the XML's diagrams by headcode and diagram "
              "number; a number the CWN writes with a letter (102A) is the XML's diagram 102 when the XML has no "
              '102A, and the letter stays on the number shown in each part. Where diagrams on different days share a '
@@ -3639,7 +3645,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('TrainPlanningTools-cli --original "SX Dec 26.xlsx" --updated "SX May 27.xlsx" --name "SX May 27 '
              'comparison"'),
             'TrainPlanningTools-cli reorder "SX May 27.xlsx" --by-time',
-            'TrainPlanningTools-cli cwn-split "SX May 27.xlsx" --xml "May 27.xml" --colour Yellow',
+            'TrainPlanningTools-cli cwn-split "SX May 27.xlsx" --xml "May 27.xml"',
             'TrainPlanningTools-cli cwn-build "May 27.xml" --vpt "May 27.vpt" --days SX --week 2027-05-17',
             'TrainPlanningTools-cli cwn-periods "SX Dec 26.xlsx" "SX Feb 27.xlsx" --layout merged',
             'TrainPlanningTools-cli date-splits "May 27.xml" --operators SNGX,TLGN',
@@ -3692,7 +3698,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
         ("Stock Tools", "CWNs", {
             "compare": "Compare two CWNs or platform workings", "batch": "Compare two folders of CWNs",
             "cumulative": "Add a new round to an earlier comparison", "cwn_build": "Create a CWN from the XML",
-            "cwn_periods": "Combine the CWNs of timetable periods", "cwn_split": "Split a CWN by date",
+            "cwn_periods": "Combine the CWNs of timetable periods",
             "reorder": "Put day variants in order", "date_check": "Check the date splits", "merges": "Merge check"}),
         ("Stock Tools", "Platform workings and station lists", {
             "work_check": "Check platform workings", "work_berth": "Add berthing arrangements",

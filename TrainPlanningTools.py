@@ -10,13 +10,14 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                                        [--sheets SX,SO,Su] [--book-operator TLGN|SNGX|GTR]
                                        [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
     TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge ...] [--name NAME] [--out DIR]  (day variants in order)
-    TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
     TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU]
                            [--week YYYY-MM-DD] [--title "SX May 27"] [--name NAME] [--out DIR]  (a CWN from the XML)
     TrainPlanningTools-cli cwn-periods BASE_CWN.xlsx [LATER_CWN.xlsx ... | --xml PLAN.xml [--vpt PLAN.vpt]]
                            [--all-changes [--vpts BASE.vpt LATER.vpt ...]] [--layout merged|separate] [--changes-only]
                            [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order]
                            [--names "SX May 27" ...] [--name NAME] [--out DIR]   (CWNs of timetable periods together)
+    TrainPlanningTools-cli cwn-periods CWN.xlsx --xml PLAN.xml --layout own [--stp STP.xml] [--colour Yellow]
+                           (a tab for each date split; once: cwn-split)
     TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN]
                            [--tabs trains,crew,...] [--name NAME] [--out DIR]  (date splits, what to check)
     TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days]

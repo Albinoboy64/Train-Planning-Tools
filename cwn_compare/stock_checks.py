@@ -12,7 +12,7 @@ from rstools.fsutil import no_file, same_file
 from .compare import CATEGORIES
 from .loader import SUPPORTED_EXT
 from .options import Options
-from .stock_specs import BERTH_MODES, LAYOUT_ROW, OTHER_ROW
+from .stock_specs import BERTH_MODES, LAYOUT_ROW, OTHER_ROW, OWN_TABS, period_rows
 
 
 class Problem(str):
@@ -109,8 +109,12 @@ def batch(o: Options) -> str:
 
 
 def berthing_files(o: Options, files: Sequence[str]) -> List[str]:
-    """The berthing task's boxes as used: a TLGN chart is laid out from the XML, so its layout box is left out."""
+    """The berthing task's boxes as used: a TLGN chart is laid out from the XML, so its layout box is left out, and
+    so are the boxes the periods' layout does not use."""
     files = list(files)
+    if o.mode == "cwn_periods":
+        used = period_rows(o.cwn_tools.get("layout"))
+        files = [f if i in used else "" for i, f in enumerate(files)]
     if o.mode in LAYOUT_ROW and o.berth_operator != "SNGX":
         files[LAYOUT_ROW[o.mode]] = ""
     return files
@@ -162,7 +166,10 @@ def berthing(o: Options, files: Sequence[str]) -> str:
                                         else True)
         if problem:
             return _at({"files": "berth:0", "compare": "berth:1"}.get(where, f"pl_{where}"), problem)
-    if o.mode == "cwn_periods":
+    if o.mode == "cwn_periods" and o.cwn_tools.get("layout") == OWN_TABS:
+        if not files[2]:
+            return _at("berth:2", "Choose the Attune XML the CWN was made from: its diagrams give the date splits.")
+    elif o.mode == "cwn_periods":
         later = [p for p in files[1].split(";") if p.strip()]
         if not later and not files[2]:
             return _at("berth:1", "Choose the later periods' CWNs, or the Attune XML for its date splits.")

@@ -54,9 +54,12 @@ A CWN made from the XML for one week, in TRENT's layout; the VPT gives reversals
 
 ```
 TrainPlanningTools-cli cwn-periods BASE_CWN.xlsx [LATER_CWN.xlsx ... | --xml PLAN.xml [--vpt PLAN.vpt]] [--all-changes [--vpts BASE.vpt LATER.vpt ...]] [--layout merged|separate] [--changes-only] [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order] [--names NAME ...] [--name NAME] [--out FOLDER]
+TrainPlanningTools-cli cwn-periods CWN.xlsx --xml PLAN.xml --layout own [--stp STP.xml] [--colour Yellow|RRGGBB] [--short-weeks] [--each-split] [--calendar] [--only-changed] [--name NAME] [--out FOLDER]
 ```
 
 The CWNs of timetable periods together, or the XML's date-split parts laid onto the first week's CWN: each later period's changes, added trains and trains that no longer run, day by day; `--all-changes` also marks changes the CWN does not show.
+
+`--layout own` splits one CWN by date: its own tabs, each one a date split changes with a copy for each part beside it, or a copy of the CWN for each part with `--each-split`; names kept in the app are used; short weeks and small splits left out unless `--short-weeks`; `--calendar` adds a Calendar tab of the parts; `--only-changed` marks only the changed words.
 
 ## cwn-split
 
@@ -64,7 +67,7 @@ The CWNs of timetable periods together, or the XML's date-split parts laid onto 
 TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER] [--short-weeks] [--each-split] [--calendar] [--only-changed]
 ```
 
-A tab for each date split, or a copy for each with `--each-split`; names kept in the app are used; short weeks and small splits left out unless `--short-weeks`; `--calendar` adds a Calendar tab of the parts; `--only-changed` marks only the changed words.
+The earlier name of `cwn-periods --layout own`. It still works for now.
 
 ## merge-check
 

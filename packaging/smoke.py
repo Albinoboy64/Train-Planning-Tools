@@ -344,6 +344,12 @@ RUNS: Tuple[Run, ...] = (
         'exe did not split a CWN by date',
     ),
     Run(
+        ['cwn-periods', 'smoke\\split_cwn.xlsx', '--xml', 'smoke\\split.xml', '--layout', 'own', '--calendar',
+         '--only-changed', '--short-weeks', '--out', 'smoke', '--name', 'cwn_own_tabs'],
+        ['smoke\\cwn_own_tabs.xlsx'],
+        "exe did not split a CWN's own tabs by date",
+    ),
+    Run(
         ['berthing', '--compare', 'smoke\\berth_layout.xlsx', 'smoke\\berth.xlsx', '--out', 'smoke', '--name',
          'berth_cmp'],
         ['smoke\\berth_cmp – Change Report.xlsx'],

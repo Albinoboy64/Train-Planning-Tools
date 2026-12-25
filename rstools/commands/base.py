@@ -11,7 +11,7 @@ from typing import Iterable, NoReturn
 EXAMPLES = {
     "": '--original "SX Dec 26.xlsx" --updated "SX May 27.xlsx" --name "SX May 27 comparison"',
     "reorder": '"SX May 27.xlsx" --by-time',
-    "cwn-split": '"SX May 27.xlsx" --xml "May 27.xml" --colour Yellow',
+    "cwn-split": '"SX May 27.xlsx" --xml "May 27.xml"',
     "cwn-build": '"May 27.xml" --vpt "May 27.vpt" --days SX --week 2027-05-17',
     "cwn-periods": '"SX Dec 26.xlsx" "SX Feb 27.xlsx" --layout merged',
     "date-splits": '"May 27.xml" --operators SNGX,TLGN',

@@ -279,7 +279,9 @@
 - **A task taken into another is carried over quietly** (5.0.48, the owner's choice of 25 Dec 2026): `rstools/retired.py`
   maps the old task's key to the one that does its work now, for saved settings and the task last used; its old
   command line still works for now and says on stderr which one to use (`timetable --base-prints`, `running`). Where the old task's choices had keys of their own they are read into the
-  new one's (`choices._from_running`, 5.0.49). A second name of
+  new one's (`choices._from_running`, 5.0.49). *Split a CWN by date* is the *Own tabs* layout of combining periods
+  (5.0.50): its engine is still `cwn_compare/datesplit.py`, its boxes and layout are put across by
+  `retired.carried_over`, and `stock_state.task_key` gives the layout its own files on the Timetable line. A second name of
   an option is taken out instead. `tests/test_carry_over.py` loads the files 5.0.47 wrote
   (`tests/settings_5_0_47.py`): a setting may go only when that test says so.
 - **One output folder:** every save (tool runs, the track map's reports and exports, Side by side's export and

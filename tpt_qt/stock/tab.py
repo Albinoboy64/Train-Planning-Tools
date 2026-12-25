@@ -162,7 +162,7 @@ class StockTab(RunPage, QWidget):
         self.task_box.activated.connect(lambda _i: self._task_picked())
         outer.addWidget(page_header("Stock Tools", ABOUT, self.task_box, self))
         from tpt_qt.ttline import TimetableLine, padded
-        self.timetable_line = TimetableLine(self.window_, "stock", self.mode, self.box_texts, self.fill_boxes)
+        self.timetable_line = TimetableLine(self.window_, "stock", self._task_key, self.box_texts, self.fill_boxes)
         outer.addWidget(padded(self.timetable_line))
         # two columns side by side when they fit, else one above the other (widgets.TwoColumns); every form on the
         # page shares one label column, so every box starts on one line whichever task is shown
@@ -863,6 +863,11 @@ class StockTab(RunPage, QWidget):
     def mode(self) -> str:
         return self._mode
 
+    def _task_key(self) -> str:
+        """The task as the Timetable line's lists name it."""
+        return stock_state.task_key(self._mode, {"layout": self.period_layout.currentData()} if hasattr(
+            self, "period_layout") else None)
+
     def _fields(self) -> stock_state.Fields:
         mode = self.mode()
         return stock_state.Fields(
@@ -1105,7 +1110,7 @@ class StockTab(RunPage, QWidget):
 
     def _operator_changed(self) -> None:
         mode, op = self.mode(), self.operator.value() or "SNGX"
-        card = stock_state.berth_card(mode, op)
+        card = stock_state.berth_card(mode, op, {"layout": self.period_layout.currentData()})
         rows = self.berth_rows.get(mode, [])
         for i in range(len(rows) // 2):
             for w in rows[2 * i:2 * i + 2]:
@@ -1142,8 +1147,10 @@ class StockTab(RunPage, QWidget):
             w.setVisible(mode in BERTH_MODES and card.next_ops)
         self.extra_row.setVisible(mode in BERTH_MODES and (card.calendar or card.next_ops))
         self.build_row.setVisible(mode in BERTH_MODES and card.cwn_build)
-        for w in self.period_rows:
-            w.setVisible(mode in BERTH_MODES and card.periods)
+        for n, w in enumerate(self.period_rows):
+            w.setVisible(mode in BERTH_MODES and card.periods and (n == 0 or not card.own))   # (the layout itself)
+        self.period_only.setVisible(not card.own)
+        self.colour_row.setVisible(stock_state.layout(mode).colour or card.own)
         self.acts_row.setVisible(mode in BERTH_MODES and (card.marks or card.acts))
         self.depots_row.setVisible(mode in BERTH_MODES and (card.marks or card.acts))
         self.rules_row.setVisible(mode in BERTH_MODES and (card.rules or card.acts))
@@ -1165,10 +1172,12 @@ class StockTab(RunPage, QWidget):
         self.build_row = form.add_full(_row(_beside("Days"), self.build_days))
         self.period_layout = QComboBox()
         self.period_layout.setAccessibleName("Layout")
-        for key, shown in (("merged", "Merged: each period's version under the first one's"),
-                           ("separate", "Separate: a tab for each period beside each tab")):
+        for key, shown in stock_specs.PERIOD_LAYOUTS:
             self.period_layout.addItem(shown, key)
-        self.period_layout.currentIndexChanged.connect(lambda _i: self._periods_changed())
+        self.period_layout.setToolTip("Own tabs: where the Attune XML's diagrams change part way through the "
+                                      "timetable, each of the CWN's tabs that changes gets a copy for each part "
+                                      "beside it, with that part's diagrams.")
+        self.period_layout.currentIndexChanged.connect(lambda _i: self._layout_changed())
         self.period_only = QCheckBox("Only the trains a period changes")
         self.period_only.setToolTip("Separate layout: a period's tab lists only the trains it changes or adds.")
         self.period_mark = QCheckBox("Highlight changes")
@@ -1268,6 +1277,14 @@ class StockTab(RunPage, QWidget):
                                           "show": ",".join(self.pl_show.chosen()),
                                           "ops": ",".join(self.pl_ops.chosen()),
                                           "real": self.pl_real.value() or "none"})
+
+    def _layout_changed(self) -> None:
+        """The periods' layout decides the boxes and choices shown, and which files the timetable set fills."""
+        self._periods_changed()
+        if self.mode() == "cwn_periods" and hasattr(self, "action_bar"):
+            self._operator_changed()
+            self._place_cards()
+            self.offer_samples()
 
     def _periods_changed(self) -> None:
         set_enabled(self.period_only, self.period_layout.currentData() == "separate", "Choose the separate layout "
@@ -1768,8 +1785,11 @@ class StockTab(RunPage, QWidget):
 
             def takes(e):
                 return lambda p: p.lower().endswith(e)
+            shown = (stock_specs.period_rows(self.period_layout.currentData()) if mode == "cwn_periods"
+                     else range(len(self.berth_boxes[mode])))            # (never into a box its layout does not use)
             slots = [Slot(box.text(), takes(stock_drop.BOX_TYPES[kind]), multi=box.multi, key=box)
-                     for box, (_l, kind) in zip(self.berth_boxes[mode], BERTH_MODES[mode][1])]
+                     for i, (box, (_l, kind)) in enumerate(zip(self.berth_boxes[mode], BERTH_MODES[mode][1]))
+                     if i in shown]
             _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.key is target), None),
                                        join=stock_state.others_text)       # (a box of several files adds them)
             self._fill(slots)

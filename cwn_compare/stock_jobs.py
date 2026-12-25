@@ -11,6 +11,7 @@ from rstools.naming import plural
 
 from .loader import LoadError
 from .options import Options, colour_name
+from .stock_specs import OWN_TABS
 
 if TYPE_CHECKING:                      # the berthing engine itself is imported only when a task runs
     from rstools.berthing.engine import Result
@@ -129,12 +130,12 @@ def _dated_chart(files: List[str], o: Options, others: List[str], log, prog) -> 
                           depots_done=o.berth_depots_done)
 
 
-def _split_cwn_job(files: List[str], o: Options, log, prog) -> Result:
-    """A CWN laid out by the XML's date splits."""
+def _own_tabs_cwn(files: List[str], o: Options, log, prog) -> Result:
+    """A CWN's own tabs split by the XML's date splits (the periods' Own tabs layout)."""
     from rstools.berthing import engine
     from rstools.datesplit import load_names
     from .datesplit import split_cwn
-    done = split_cwn(files[0], [p for p in files[1:3] if p], o.output_dir, o.output_name, o.colour,
+    done = split_cwn(files[0], [p for p in (files[2], files[4]) if p], o.output_dir, o.output_name, o.colour,
                      load_names(), log, prog, o.berth_short_weeks, o.berth_split_files,
                      calendar=o.berth_calendar, only_changed=o.berth_only_changed)
     notes = list(done.get("notes", []))
@@ -161,6 +162,8 @@ def _periods_cwn(files: List[str], o: Options, log, prog) -> Result:
     from rstools.berthing import engine
     from .periods import combine
     t = o.cwn_tools
+    if t.get("layout") == OWN_TABS:
+        return _own_tabs_cwn(files, o, log, prog)
     later, vpts = _split(files[1]), _split(files[3])
     names = [n.strip() for n in str(t.get("names", "")).split(";")]
     many = bool(later)
@@ -258,8 +261,6 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             except dated.DatedError as exc:
                 q.put(("error", str(exc)))
                 return
-        elif mode == "cwn_split":
-            res = _split_cwn_job(files, o, log, prog)
         elif mode == "berth_next":
             res = _next_day_list(files, o, log, prog)
         elif mode == "cwn_build":

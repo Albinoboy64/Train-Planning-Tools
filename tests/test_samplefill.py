@@ -23,7 +23,8 @@ def test_every_task_and_box_named_is_one_the_page_has():
     from rstools.timetable import choices as tt
     stock_modes = {m for m, _t in stock_specs.STOCK_TASKS}
     for mode, boxes in F.SAMPLES["stock"].items():
-        assert mode in stock_modes, mode
+        mode, _colon, layout = mode.partition(":")                       # (a layout with its own files)
+        assert mode in stock_modes and layout in ("", "own"), mode
         for box in boxes:
             if box.startswith("berth:"):
                 assert int(box[6:]) < len(stock_specs.BERTH_MODES[mode][1]), (mode, box)

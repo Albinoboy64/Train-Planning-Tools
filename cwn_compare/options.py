@@ -285,6 +285,8 @@ class Options:
         try:
             if not isinstance(d, dict):    # 'null', a list...: the defaults
                 return o
+            from rstools.retired import carried_over
+            d = carried_over(d)
             defaults = cls()
             for k, v in d.items():         # ignore unknown keys and values of the wrong type
                 if k != "categories" and hasattr(o, k) and isinstance(v, type(getattr(defaults, k))):

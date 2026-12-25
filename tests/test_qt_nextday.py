@@ -19,17 +19,18 @@ from tpt_qt.stock.nextday_dialogs import DateSplitsDialog, RoadEndsDialog
 
 def test_the_controls_show_for_the_tasks_that_use_them(tab):
     tab.more_chart.button.setChecked(True)                  # (the rarely changed ones are folded)
-    for mode in ("berth_make", "berth_next", "berth_round", "cwn_split", "berth_blank", "berth_compare",
+    for mode in ("berth_make", "berth_next", "berth_round", "cwn_periods", "berth_blank", "berth_compare",
                  "date_check"):
         tab.set_mode(mode)
-        card = stock_state.berth_card(mode, "SNGX")
+        tab.period_layout.setCurrentIndex(tab.period_layout.findData("own"))     # (a CWN split by date)
+        card = stock_state.berth_card(mode, "SNGX", {"layout": "own"})
         assert tab.next_from.isVisibleTo(tab) == card.next_day == (mode in ("berth_make", "berth_next",
                                                                             "berth_round")), mode
         assert tab.road_ends.isVisibleTo(tab) == card.next_day, mode
         assert tab.split.isVisibleTo(tab) == card.split == (mode in ("berth_make", "berth_next")), mode
-        assert tab.name_splits.isVisibleTo(tab) == (mode in ("berth_make", "berth_next", "cwn_split",
+        assert tab.name_splits.isVisibleTo(tab) == (mode in ("berth_make", "berth_next", "cwn_periods",
                                                              "date_check")), mode
-        parts = mode in ("berth_make", "berth_next", "cwn_split")
+        parts = mode in ("berth_make", "berth_next", "cwn_periods")
         assert tab.short_weeks.isVisibleTo(tab) == tab.split_files.isVisibleTo(tab) == parts, mode
         assert tab.mark_acts.isVisibleTo(tab) == tab.mark_splits.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.mark_rules.isVisibleTo(tab) == (mode == "berth_make"), mode
@@ -37,8 +38,8 @@ def test_the_controls_show_for_the_tasks_that_use_them(tab):
         notes = mode in ("berth_make", "berth_round", "berth_next", "work_berth")   # (4.37.31: next-day, workings)
         assert all(t.isVisibleTo(tab) == notes for t in tab.cell_notes.values()), mode
         assert tab.only_changed.isVisibleTo(tab) == (mode in ("berth_make", "berth_round", "berth_compare",
-                                                              "cwn_split")), mode
-        assert tab.calendar.isVisibleTo(tab) == (mode in ("berth_make", "cwn_split")), mode
+                                                              "cwn_periods")), mode
+        assert tab.calendar.isVisibleTo(tab) == (mode in ("berth_make", "cwn_periods")), mode
         assert tab.next_ops.isVisibleTo(tab) == (mode == "berth_next"), mode
 
 

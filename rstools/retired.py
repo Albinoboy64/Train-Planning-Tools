@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
-# tool ('timing', or 'live' for Side by side) -> the task an earlier version saved -> the task now
+# tool ('stock', 'timing', or 'live' for Side by side) -> the task an earlier version saved -> the task now
 TASKS: Dict[str, Dict[str, str]] = {
+    # 5.0.50: a CWN split by date is one of the layouts of combining periods (its boxes and layout: carried_over)
+    "stock": {"cwn_split": "cwn_periods"},
     # 5.0.48: a timetable checked against a train list is one task with the check against train prints
     # 5.0.49: running against the plan is the delay check between two stations (its choices: choices._from_running)
     "timing": {"list_tt": "print_tt", "running": "delays"},
@@ -16,6 +18,29 @@ TASKS: Dict[str, Dict[str, str]] = {
 def task_now(tool: str, mode: Any) -> Any:
     """The task that does a saved task's work now (the same one unless it was taken into another)."""
     return TASKS.get(tool, {}).get(mode, mode) if isinstance(mode, str) else mode
+
+
+def carried_over(s: Dict[str, Any]) -> Dict[str, Any]:
+    """Stock Tools' settings (settings.json, or saved settings) with those of Split a CWN by date put on Combine the
+    CWNs of timetable periods, in its Own tabs layout: its CWN, XML and STP XML in that task's boxes. Its ticks and
+    colour are shared settings, so they stay as they are. With another task chosen, files that task has are kept."""
+    boxes = s.get("berth_files")
+    was = s.get("mode") == "cwn_split"
+    if not was and not (isinstance(boxes, dict) and "cwn_split" in boxes):
+        return s
+    held = dict(boxes) if isinstance(boxes, dict) else {}
+    old = held.pop("cwn_split", None)
+    files = [p if isinstance(p, str) else "" for p in old] if isinstance(old, list) else []
+    cwn, xml, stp = (files + ["", "", ""])[:3]
+    there = held.get("cwn_periods")
+    out = {**s, "berth_files": held}
+    if was or any(files) and not (isinstance(there, list) and any(there)):
+        held["cwn_periods"] = [cwn, "", xml, "", stp]
+        tools = s.get("cwn_tools")
+        out["cwn_tools"] = {**(tools if isinstance(tools, dict) else {}), "layout": "own"}
+    if was:
+        out["mode"] = task_now("stock", "cwn_split")
+    return out
 
 
 class Moved(NamedTuple):

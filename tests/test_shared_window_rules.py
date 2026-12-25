@@ -857,7 +857,7 @@ def test_stock_tools_groups_and_side_by_sides_order():
         ("Compare", ["compare", "batch", "cumulative"]),
         ("Checks", ["work_check", "date_check", "merges"]),
         ("Platform workings", ["work_berth", "add_others"]),
-        ("Make and arrange CWNs", ["cwn_build", "cwn_split", "cwn_periods", "reorder"]),
+        ("Make and arrange CWNs", ["cwn_build", "cwn_periods", "reorder"]),
         ("Berthing charts", ["berth_make", "berth_dated", "berth_next", "berth_blank", "berth_round",
                              "berth_compare"]),
         ("Station books and train lists", ["station", "places"]),
