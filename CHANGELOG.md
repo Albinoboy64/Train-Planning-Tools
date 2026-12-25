@@ -6,6 +6,12 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.48** - One task checks a timetable against train prints or a train list
+* **Timing Tools and Side by side:** *Check a timetable against train prints* and *Check a timetable against an Attune train list* are now one task. Put either in the reference box and the files say which it is. Saved settings and the task last used open the new one with the same files and choices, and Side by side's checking progress is kept.
+* **Command line:** `timetable --reference` takes either kind. `--base-prints` and `--base-list` still work and say which option to use.
+* **Older names gone:** `tovr` (use `changes-sheet`), `day-merge` (use `merge-check`), `timetable --s4-check` (use `section4`), and the second names of options: `--seats-group`, `--seats-corridor`, `--seats-from` and `--seats-to` (`--capacity-...`), `--operator` (`--chart-operator` for a berthing chart, `--title-operator` for a station working book), `--merge-xml` and `--others` (`--merge`) for a station working book, and `--other` and `--others` (`--other-vpt`) for the Section 4 check.
+* **For developers:** code that read settings from before 4.37 and Network Rail's 2023 track model is gone. No output has changed.
+
 **5.0.47** - The CWN comparison no longer stops at a merged cell
 * **CWN comparison:** where a change falls inside a merged cell, the merged cell is coloured and the change is in the change report. The comparison stopped with an error before.
 * **Closing the app:** a map window closed as the app ends is put away before the rest is tidied. Without this the project's own tests ended with a Windows crash after finishing; the app itself has no such crash on record.

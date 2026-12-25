@@ -168,6 +168,8 @@ def _runs() -> List[Run]:
             "Section 4 check"),
         Run("tpr-check", ["timetable", "--tpr-check", "{xml_full}", "--tpr-pdf", "{tpr_pdfs/tpr *.pdf}", "--name",
                           "tpr"] + o, "TPR check"),
+        Run("tpr-check-on", ["timetable", "--tpr-check", "{xml_full}", "--tpr-pdf", "{tpr_pdfs/tpr *.pdf}",
+                             "--station-checks", "--name", "tpr"] + o, "TPR check with its station checks"),
         Run("associations", ["associations", "--base", "{assoc_base}", "--xml", "{xml_new}", "--vpt", "{vpt_new}",
                              "--name", "assoc"] + o, "associations check"),
         Run("rsid-check", ["rsid-check", "{vpt_new}", "--name", "rsids"] + o, "RSID check"),
@@ -178,6 +180,8 @@ def _runs() -> List[Run]:
                           "--records", "{live_records}", "--late-daily", "--sections", "--dwells", "--every-run",
                           "--compare", "{live_dates}", "--operators", "SNGX", "--name", "delays"] + o,
             "delay check, every option"),
+        Run("late-running", ["late-running", "--records", "{live_records}", "--name", "late"] + o,
+            "late running report"),
     ]
 
 

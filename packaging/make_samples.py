@@ -41,8 +41,9 @@ def _out(path: str) -> str:
 
 
 # runs added to the smoke list after the berthing chart with every option was numbered (4.39.0): numbered after it,
-# so every earlier sample keeps its number and two PCs' reports from different versions still compare
-AFTER_BIG_CHART = ("change-summary", "change-check", "crowding", "robustness")
+# so every earlier sample keeps its number and two PCs' reports from different versions still compare. 5.0.52's runs
+# go after those
+AFTER_BIG_CHART = ("change-summary", "change-check", "crowding", "robustness", "late-running", "stretch-seats")
 
 
 def sample_runs() -> List[Dict[str, Any]]:
@@ -50,7 +51,7 @@ def sample_runs() -> List[Dict[str, Any]]:
     runs: List[Dict[str, Any]] = []
     later = []
     for r in smoke.RUNS:
-        if r.args[0] in AFTER_BIG_CHART:
+        if r.args[0] in AFTER_BIG_CHART or "--station-checks" in r.args:
             later.append(r)
             continue
         if r.fails or r.args[:1] == ["selftest"] or not r.outs:

@@ -243,12 +243,6 @@ RUNS: Tuple[Run, ...] = (
         'exe did not check an XML against the TPRs',
     ),
     Run(
-        ['timetable', '--tpr-check', 'smoke\\stations.xml', '--tpr-pdf', 'smoke\\stations_tpr.pdf',
-         '--station-checks', '--out', 'smoke', '--name', 'tprstations'],
-        ['smoke\\tprstations.xlsx'],
-        "exe did not check turnarounds, platforms and train lengths against the TPRs",
-    ),
-    Run(
         ['section4', '--xml', 'smoke\\s4plan.xml', '--pdf', 'smoke\\s4_old.pdf', '--out', 'smoke', '--name',
          's4check'],
         ['smoke\\s4check.xlsx'],
@@ -753,6 +747,12 @@ RUNS: Tuple[Run, ...] = (
         ['crew-cancellations', '--dates', '2026-12-14:2026-12-18', '--out', 'smoke', '--name', 'crew_cancels'],
         ['smoke\\crew_cancels.xlsx'],
         'exe did not list the crew cancellations',
+    ),
+    Run(
+        ['timetable', '--tpr-check', 'smoke\\stations.xml', '--tpr-pdf', 'smoke\\stations_tpr.pdf',
+         '--station-checks', '--out', 'smoke', '--name', 'tprstations'],
+        ['smoke\\tprstations.xlsx'],
+        "exe did not check turnarounds, platforms and train lengths against the TPRs",
     ),
     Run(
         ['late-running', '--records', 'smoke\\robust\\records', '--out', 'smoke', '--name', 'late_running'],
