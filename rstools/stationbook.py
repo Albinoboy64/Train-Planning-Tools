@@ -310,6 +310,19 @@ class Row:
     sort: Tuple
     cells: List[str]            # A..G without the day note
     note: str = ""              # the hover note on the train (Builder.note_kinds; 4.37.31)
+    train: Optional[Train] = None                # the train and the call it leaves from, and the calendar day it runs
+    call: int = 0                                # on (0 = Monday): for comparing two books (rstools.bookchanges)
+    cal: int = 0
+
+
+@dataclass
+class SheetRow:
+    """A row of a day type's sheet: the days that share it, and each day's own row."""
+    cells: List[str]                             # as on the sheet, the day note included
+    days: List[int]
+    rows: List[Tuple[int, Row]]
+    note: str = ""                               # the hover note (a note that differs by day says the days)
+    day_note: str = ""                           # 'Runs Monday only' ('' when it runs every day of the sheet)
 
 
 class Builder:
@@ -379,7 +392,9 @@ class Builder:
                         continue
                     if self.platforms and c.plat not in self.platforms and road_of(c.plat) not in self.platforms:
                         continue
-                    rows.append(self._row(t, i, day))
+                    row = self._row(t, i, day)
+                    row.train, row.call, row.cal = t, i, cal
+                    rows.append(row)
         rows.sort(key=lambda r: r.sort)
         return rows
 
@@ -612,11 +627,9 @@ def _lines(text: str, width: int) -> int:
     return total
 
 
-def sheet_rows(builder: Builder, days: Sequence[int], notes: Optional[List[str]] = None
-               ) -> Tuple[List[List[str]], Set[int]]:
+def sheet_rows(builder: Builder, days: Sequence[int]) -> Tuple[List[SheetRow], Set[int]]:
     """The rows of one sheet (a day type): each day's rows, merged where identical, with 'Runs ... only'
-    added to a row that does not run on every day of the sheet. Returns (rows, days without diagrams); `notes`
-    is given each row's hover note in the same order (a note that differs by day says the days)."""
+    added to a row that does not run on every day of the sheet. Returns (rows, days without diagrams)."""
     seen: Dict[tuple, dict] = {}
     no_diagrams = set()
     for d in days:
@@ -625,34 +638,37 @@ def sheet_rows(builder: Builder, days: Sequence[int], notes: Optional[List[str]]
             no_diagrams.add(d)                     # trains run, but the XML has no unit diagrams that day
         for r in built:
             key = tuple(r.cells)
-            entry = seen.setdefault(key, {"sort": r.sort, "days": set(), "cells": r.cells, "notes": {}})
+            entry = seen.setdefault(key, {"sort": r.sort, "days": set(), "cells": r.cells, "notes": {}, "rows": []})
             entry["days"].add(d)
+            entry["rows"].append((d, r))
             if r.note:
                 entry["notes"].setdefault(r.note, []).append(d)
             entry["sort"] = min(entry["sort"], r.sort)
     out = []
     for entry in sorted(seen.values(), key=lambda e: (e["sort"], min(e["days"]))):
-        cells = list(entry["cells"])
+        cells, day_note = list(entry["cells"]), ""
         if len(days) > 1 and entry["days"] != set(days):
             lines = max(len(cells[0].split("\n")), len(cells[1].split("\n")))
             pad = max(lines - len(cells[6].split("\n")), 1)
-            cells[6] = cells[6] + "\n" * pad + "Runs " + days_phrase(sorted(entry["days"]))
-        out.append(cells)
-        if notes is not None:
-            by = entry["notes"]
-            notes.append(next(iter(by)) if len(by) == 1 else
-                         "\n".join(f"{days_phrase(sorted(ds))}:\n{text}" for text, ds in by.items()))
+            day_note = "Runs " + days_phrase(sorted(entry["days"]))
+            cells[6] = cells[6] + "\n" * pad + day_note
+        by = entry["notes"]
+        note = (next(iter(by)) if len(by) == 1 else
+                "\n".join(f"{days_phrase(sorted(ds))}:\n{text}" for text, ds in by.items()))
+        out.append(SheetRow(cells, sorted(entry["days"]), entry["rows"], note, day_note))
     return out, no_diagrams
 
 
 def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str,
-               notes: Optional[List[List[str]]] = None):
+               notes: Optional[List[List[str]]] = None, changes=None):
     """The book's workbook: a sheet for each day type; `notes`: each sheet's hover notes, one for each row, put
-    on the train's cell (column B; 4.37.31)."""
+    on the train's cell (column B; 4.37.31). `changes` (rstools.bookchanges.Changes): what changed since an earlier
+    timetable, marked in the rows and listed on a tab of its own."""
     import openpyxl
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from rstools.timetable.xlstyle import print_setup
     from rstools.fsutil import clean_cell, plain_text, sheet_title
+    from rstools.richmark import marked_pieces
     wb = openpyxl.Workbook()
     wb.properties.creator = wb.properties.lastModifiedBy = "Train Planning Tools"
     wb.remove(wb.active)
@@ -663,6 +679,7 @@ def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str
     left = Alignment(horizontal="left", vertical="top", wrap_text=True)
     head_fill = PatternFill("solid", fgColor="FF99CCFF")
     for n_sheet, (title, rows) in enumerate(sheets):
+        marks = changes.marks[n_sheet] if changes is not None else {}
         ws = wb.create_sheet(sheet_title(title, wb.sheetnames))
         for col, w in WIDTHS.items():
             ws.column_dimensions[col].width = w
@@ -682,6 +699,9 @@ def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str
                     cell.alignment = left if c == 7 else centre
                     cell.border = border
                     looks[c] = copy(cell._style)
+                places = marks.get((r - 2, c - 1))
+                if places:
+                    cell.value = marked_pieces(clean_cell(text), places, changes.colour, italic if c == 1 else normal)
                 n = max(n, _lines(text or "", WRAP["ABCDEFG"[c - 1]]))
             ws.row_dimensions[r].height = n * LINE_HEIGHT
         if notes:
@@ -693,6 +713,8 @@ def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str
         ws.freeze_panes = "A2"                      # (the heading stays in view as the rows scroll)
         ws.oddHeader.center.text = page_header(header)
         plain_text(ws)
+    if changes is not None:
+        changes.add_tab(wb)
     from rstools.xlsave import save_workbook
     save_workbook(wb, path)
 
@@ -762,8 +784,10 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
               progress: Callable[[float, str], None] = lambda f, m: None,
               merge_xml: Sequence[str] = (), book_operator: str = "",
               other_operators: Optional[Sequence[str]] = None,
-              cell_notes: Sequence[str] = ()) -> Tuple[str, List[str], str]:
-    """Write the Station Working Book (cell_notes: hover notes on each train, 'units' and/or 'trains', 4.37.31).
+              cell_notes: Sequence[str] = (), earlier: str = "", colour: str = "") -> Tuple[str, List[str], str]:
+    """Write the Station Working Book (cell_notes: hover notes on each train, 'units' and/or 'trains', 4.37.31;
+    `earlier`: an earlier timetable's file, what changed since it marked in a darker shade of `colour` and listed on a
+    Changes tab: rstools.bookchanges).
     Returns (path, warnings, summary). `merge_xml`: other operators' files
     (Attune XML, VPT or F3 print) whose trains are added to the book (marked with their operator).
     `book_operator`: 'TLGN' / 'SNGX' (only that operator's own trains, by unit diagram depot - see train_groups)
@@ -790,9 +814,17 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     if group:
         operator = operator.strip() or BOOK_OPERATORS[group][0]
         services = services.strip() or BOOK_OPERATORS[group][1]
+    if earlier:
+        from rstools import bookchanges
+        bookchanges.check_file(xml, earlier)
     log(f"Reading {os.path.basename(xml)}")
     progress(0.03, "Reading the XML...")
     plan = plan_of(xml)
+    was = None
+    if earlier:
+        log(f"Reading {os.path.basename(earlier)}")
+        progress(0.25, "Reading the earlier XML...")
+        was = plan_of(earlier)
     read_notes: List[str] = list(plan.warnings)
     if merge_xml:
         others = []
@@ -841,18 +873,32 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     # the other GTR operator's trains there (an SNGX XML read for a TLGN book, say): said, not left out silently
     other = {"TLGN": "SNGX", "SNGX": "TLGN"}.get(group, "") if by_depot else ""
     theirs = sorted({t.id for t in here if groups.get(t.id) == {other}}) if other else []
-    sheets, warnings, total = [], list(read_notes), 0
+    sheets: List[Tuple[str, List[List[str]]]] = []
+    warnings, total = list(read_notes), 0
+    found: List[List[SheetRow]] = []
     builder.note_kinds = tuple(k for k in cell_notes if k in ("units", "trains"))
-    sheet_notes: List[List[str]] = []
     missing_days: Set[int] = set()
     for n, (dt, days) in enumerate(day_groups):
         progress(0.45 + 0.4 * n / len(day_groups), f"{station.strip()}: {dt} departures...")
-        sheet_notes.append([])
-        rows, no_diag = sheet_rows(builder, days, sheet_notes[-1])
+        rows, no_diag = sheet_rows(builder, days)
+        found.append(rows)
         missing_days |= no_diag
         log(f"{dt}: {plural(len(rows), 'row')}")
         total += len(rows)
-        sheets.append((day_sheet_title(label, dt), rows))
+        sheets.append((day_sheet_title(label, dt), [r.cells for r in rows]))
+    changes = None
+    if was is not None:
+        progress(0.86, "Comparing with the earlier timetable...")
+        old_tips = Stations(was.locations).find(station.strip())
+        if not old_tips:
+            raise StationBookError(f"'{station}' is not a location in the earlier XML ({os.path.basename(earlier)}), "
+                                   "so there is nothing to compare the book with.")
+        before = Builder(was, old_tips, shown, plats, cars=cars)
+        old_groups = train_groups(was) if by_depot else {}
+        before.keep = lambda t: not by_depot or group in old_groups.get(t.id, ())
+        changes = bookchanges.compare(before, builder, [(dt, days) for dt, days in day_groups], found, colour)
+        warnings += changes.warnings
+        log(changes.summary)
     vpts = [os.path.basename(p) for p in merge_xml
             if p.lower().endswith((".vpt", ".cif", ".mca", ".pdf", ".docx", ".docm"))]
     if vpts:
@@ -898,11 +944,13 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     path = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")
     progress(0.88, "Saving...")
     from rstools.fsutil import save_output
-    save_output(lambda: write_book(path, sheets, header, sheet_notes if builder.note_kinds else None), path,
-                StationBookError)   # plain message if it fails
+    notes = [[r.note for r in rows] for rows in found] if builder.note_kinds else None
+    save_output(lambda: write_book(path, sheets, header, notes, changes), path, StationBookError)   # (plain message)
     log(f"Saved: {path}")
     progress(1.0, "Done")
     summary = f"{plural(total, 'departure row')} on {plural(len(sheets), 'sheet')} for {station.strip()}."
+    if changes is not None:
+        summary += f" {changes.summary}"
     return path, warnings, summary
 
 
@@ -1124,7 +1172,8 @@ def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", 
                log: Callable[[str], None] = lambda m: None,
                progress: Callable[[float, str], None] = lambda f, m: None,
                merge_xml: Sequence[str] = (), book_operator: str = "",
-               other_operators: Optional[Sequence[str]] = None, cell_notes: Sequence[str] = ()) -> List[tuple]:
+               other_operators: Optional[Sequence[str]] = None, cell_notes: Sequence[str] = (),
+               earlier: str = "", colour: str = "") -> List[tuple]:
     """A Station Working Book for each (station, platforms), one file each, shared over the CPU cores (each
     helper reads the XML once). Returns [(station, path, warnings, summary, error)] in the order given; a
     station that cannot be made gives its error, the others are still made."""
@@ -1132,10 +1181,13 @@ def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", 
     entries = list(dict.fromkeys((s.strip(), p.strip()) for s, p in entries if s.strip()))   # each book once
     if not entries:
         raise StationBookError("Choose the stations.")
+    if earlier:
+        from rstools.bookchanges import check_file
+        check_file(xml, earlier)
     kw = dict(out_dir=out_dir, operator=operator, timetable=timetable, services=services, day_types=tuple(day_types),
               merge_xml=tuple(merge_xml), book_operator=book_operator,
               other_operators=None if other_operators is None else tuple(other_operators),
-              cell_notes=tuple(cell_notes))
+              cell_notes=tuple(cell_notes), earlier=earlier, colour=colour)
     import multiprocessing
     done: Dict[int, tuple] = {}
     from rstools import cores

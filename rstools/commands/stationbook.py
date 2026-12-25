@@ -2,7 +2,7 @@
 
 import sys
 
-from rstools.commands.base import _fail, _local_out, _parser
+from rstools.commands.base import _colour, _fail, _local_out, _parser
 
 
 def stationbook_cli(argv):
@@ -35,11 +35,25 @@ def stationbook_cli(argv):
     ap.add_argument("--cell-notes", nargs="+", default=[], choices=["units", "trains"], metavar="KIND",
                     help="a note on each train showing its unit diagrams and units (units) and the train each works "
                          "next (trains)")
+    ap.add_argument("--earlier", default="", metavar="XML",
+                    help="an earlier timetable's Attune XML: what changed since it is marked (changed words bold, in a "
+                         "darker shade of the highlight colour) and listed on a Changes tab")
+    ap.add_argument("--colour", default="", help="with --earlier, the highlight colour: a name (Yellow, "
+                                                 "\"Light green\", Orange...) or an RRGGBB code (default Yellow)")
     a = _local_out(ap, ap.parse_args(argv))
+    if a.colour and not a.earlier:
+        ap.error("--colour is for the changes marked: give the earlier timetable with --earlier")
+    a.colour = _colour(ap, a.colour)
     if a.other_operators is not None and not a.merge:
         ap.error("--other-operators chooses among the merged operators: give their files with --merge")
     from rstools.days import DAY_CODES
-    from rstools.stationbook import DAY_GROUPS, SINGLE_DAYS
+    from rstools.stationbook import DAY_GROUPS, SINGLE_DAYS, StationBookError
+    if a.earlier:
+        from rstools.bookchanges import check_file
+        try:
+            check_file(a.xml, a.earlier)
+        except StationBookError as exc:
+            ap.error(f"--earlier: {exc}")
     known = {k.casefold(): k for k in [*DAY_GROUPS, *SINGLE_DAYS]}       # any case; SuO as Su (rstools.days)
     known.update({code.casefold(): next(k for k, v in SINGLE_DAYS.items() if v == (i,))
                   for i, code in enumerate(DAY_CODES)})
@@ -49,7 +63,7 @@ def stationbook_cli(argv):
         ap.error(f"--sheets: {'unknown ' + ', '.join(bad) if bad else 'none given'} (use any of "
                  f"{', '.join(dict.fromkeys([*DAY_GROUPS, *SINGLE_DAYS]))})")
     others = None if a.other_operators is None else [o.strip() for o in a.other_operators.split(",") if o.strip()]
-    from rstools.stationbook import StationBookError, make_book, make_books, parse_platforms, parse_station_list
+    from rstools.stationbook import make_book, make_books, parse_platforms, parse_station_list
     try:
         parse_platforms(a.platforms)         # a range too wide is a usage mistake, refused before any read
     except StationBookError as exc:
@@ -64,7 +78,7 @@ def stationbook_cli(argv):
         try:
             results = make_books(a.xml, entries, a.out, a.operator, a.timetable, a.services, sheets, log=print,
                                  merge_xml=a.merge, book_operator=a.book_operator, other_operators=others,
-                                 cell_notes=a.cell_notes)
+                                 cell_notes=a.cell_notes, earlier=a.earlier, colour=a.colour)
         except StationBookError as exc:
             _fail(exc)
         for station, path, warnings, summary, error in results:
@@ -84,7 +98,7 @@ def stationbook_cli(argv):
         path, warnings, summary = make_book(a.xml, station, a.out, a.name, a.operator, a.timetable, a.services,
                                             a.label, platforms, sheets, log=print, merge_xml=a.merge,
                                             book_operator=a.book_operator, other_operators=others,
-                                            cell_notes=a.cell_notes)
+                                            cell_notes=a.cell_notes, earlier=a.earlier, colour=a.colour)
     except StationBookError as exc:
         _fail(exc)
     for w in warnings:

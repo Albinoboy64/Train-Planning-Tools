@@ -67,6 +67,8 @@ class Options:
     book_timetable: str = ""
     book_services: str = ""          # '' -> the operator's ('Thameslink and Great Northern services only')
     book_label: str = ""
+    book_compare: bool = False       # station book: mark what changed since an earlier timetable (book_earlier)
+    book_earlier: str = ""           # the earlier timetable's Attune XML
     book_merge: str = ""             # other operators' files merged into the book ('a.xml; b.vpt'; other_files)
     book_days: List[str] = field(default_factory=lambda: ["SX", "SO", "Su"])
     berth_files: Dict[str, List[str]] = field(default_factory=dict)   # berthing chart mode -> its file boxes

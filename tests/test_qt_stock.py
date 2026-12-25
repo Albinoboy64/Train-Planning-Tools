@@ -576,3 +576,37 @@ def test_the_largest_text_fits_a_small_window(tab, qtbot):
     window.set_text_size("normal")
     window.show_tool("timing")
     qtbot.waitUntil(lambda: "\n" not in tick.text(), timeout=3000)
+
+
+def test_a_station_book_with_the_changes_marked_is_the_same_as_the_command_gives(tab, qtbot, tmp_path):
+    """Mark the changes since an earlier timetable (5.0.55): off until ticked, its box shown while it is, and the page's
+    book stationbook --earlier's own."""
+    import TrainPlanningTools as app
+    import test_bookchanges as bc
+    from test_outputs import _values
+    old, new = bc.write_pair(tmp_path)
+    tab.set_mode("station")
+    assert not tab.book_compare.isChecked() and tab.book_compare.isVisibleTo(tab)
+    assert not tab.earlier_row.isVisibleTo(tab)
+    tab.util.set_text(new)
+    tab.book["station"].setText("Alpha")
+    tab.book_group.setCurrentText("All GTR")
+    tab.book_compare.setChecked(True)
+    assert tab.earlier_row.isVisibleTo(tab)
+    tab.run()
+    assert "Choose the earlier timetable's Attune XML" in result_text(tab) and not tab.running
+    tab._earlier_dropped([old])
+    out, direct = tmp_path / "qt", tmp_path / "direct"
+    out.mkdir()
+    direct.mkdir()
+    tab.out_dir.set_text(str(out))
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running, timeout=60000)
+    app.main(["stationbook", "--xml", new, "--station", "Alpha", "--book-operator", "GTR", "--earlier", old, "--out",
+              str(direct)])
+    (a,), (b,) = os.listdir(out), os.listdir(direct)
+    assert a == b and _values(str(out / a)) == _values(str(direct / b))
+    kept = tab.get_state()
+    assert kept["book_compare"] is True and kept["book_earlier"] == old
+    tab.set_mode("reorder")
+    assert not tab.book_compare.isVisibleTo(tab) and not tab.earlier_row.isVisibleTo(tab)

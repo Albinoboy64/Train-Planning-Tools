@@ -57,13 +57,14 @@ def reorder(o: Options, q) -> None:
 def station_books(o: Options, entries: list, merge: List[str], others: Optional[List[str]], q) -> None:
     """One station working book ('book_done') or several ('books_done'). With one entry, `o` takes its station."""
     from rstools.stationbook import StationBookError, make_book, make_books
+    earlier = o.book_earlier if o.book_compare else ""
     try:
         if len(entries) > 1:
             results = make_books(o.original, entries, o.output_dir, "", o.book_timetable,
                                  o.book_services, o.book_days, log=_log(q),
                                  progress=_prog(q), merge_xml=merge,
                                  book_operator=o.book_group, other_operators=others,
-                                 cell_notes=o.book_notes)
+                                 cell_notes=o.book_notes, earlier=earlier, colour=o.colour)
             q.put(("books_done", results))
             return
         if entries:
@@ -73,7 +74,7 @@ def station_books(o: Options, entries: list, merge: List[str], others: Optional[
             o.book_services, o.book_label, o.book_platforms, o.book_days,
             log=_log(q), progress=_prog(q),
             merge_xml=merge, book_operator=o.book_group, other_operators=others,
-            cell_notes=o.book_notes)
+            cell_notes=o.book_notes, earlier=earlier, colour=o.colour)
         q.put(("book_done", path, warnings, summary))
     except StationBookError as exc:
         q.put(("error", str(exc)))

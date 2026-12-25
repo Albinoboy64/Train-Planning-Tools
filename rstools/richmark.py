@@ -3,7 +3,8 @@ a changed cell keeps its own look and its changed words are bold in a darker sha
 no fill. Excel can colour part of a cell's text (rich text), but only fill a whole cell."""
 from __future__ import annotations
 
-from typing import Optional, Sequence
+import re
+from typing import List, Optional, Sequence, Set
 
 
 def shade(colour: str) -> str:
@@ -45,4 +46,41 @@ def rich(text: str, words: Optional[Sequence[int]], plain, mark):
             runs[-1] = TextBlock(f, runs[-1].text + piece)
         elif piece:
             runs.append(TextBlock(f, piece))
+    return CellRichText(runs)
+
+
+def pieces(text: str) -> List[str]:
+    """A cell's text in the pieces a station working book's marks count: words, with the spaces and line breaks
+    between them as pieces of their own (a time over its platform is two words; a time written '05 34' is one, and so
+    is a name and its time kept together with non-breaking spaces)."""
+    return re.findall(r"\d\d \d\d(?!\d)|[^ \n]+|[ \n]+", text or "")
+
+
+def changed_pieces(old: str, new: str) -> Set[int]:
+    """The places of the pieces of `new` that are not in `old` where they stand."""
+    from difflib import SequenceMatcher
+    a, b = pieces(old), pieces(new)
+    out: Set[int] = set()
+    for op, _i1, _i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op in ("replace", "insert"):
+            out |= {j for j in range(j1, j2) if b[j].strip(" \n")}
+    return out
+
+
+def marked_pieces(text: str, places: Set[int], colour: str, font=None):
+    """`text` as Excel rich text, the pieces at `places` bold in the shade of `colour`, the rest in `font` (as
+    marked_text)."""
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
+    base = dict(rFont=getattr(font, "name", None) or None, sz=getattr(font, "sz", None) or None,
+                i=getattr(font, "i", None) or None)
+    plain, mark = InlineFont(**base), InlineFont(**base, b=True, color="FF" + shade(colour))
+    runs: list = []
+    for n, piece in enumerate(pieces(text)):
+        # (spaces and line breaks go with what is before them, so a run of changed words is one run)
+        look = runs[-1].font if runs and not piece.strip(" \n") else mark if n in places else plain
+        if runs and runs[-1].font is look:
+            runs[-1] = TextBlock(look, runs[-1].text + piece)
+        else:
+            runs.append(TextBlock(look, piece))
     return CellRichText(runs)

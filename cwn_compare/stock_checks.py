@@ -200,6 +200,17 @@ def station_book(o: Options) -> Tuple[str, List[Tuple[str, str]]]:
             return _at("platforms", f"{station}: {exc}"), []
     if not o.book_days:
         return _at("sheets", "Tick at least one sheet (SX, SO or Su)."), []
+    if o.book_compare:
+        if not o.book_earlier:
+            return _at("earlier", "Choose the earlier timetable's Attune XML, or untick Mark the changes since an "
+                                  "earlier timetable."), []
+        from rstools.bookchanges import check_file
+        try:
+            check_file(o.original, o.book_earlier)
+        except StationBookError as exc:
+            return _at("earlier", str(exc)), []
+        if os.path.normcase(os.path.abspath(o.original)) == os.path.normcase(os.path.abspath(o.book_earlier)):
+            return _at("earlier", "The earlier timetable is the same file as the book's. Choose the earlier one."), []
     return "", entries
 
 

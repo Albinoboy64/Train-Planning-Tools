@@ -5,7 +5,8 @@ from rstools.timetable.choices import PL_BOXES
 # the settings that are Stock Tools' own: what its Saved settings keep and put back (every other setting, another
 # tool's or the window's, is left as it is)
 STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merge_berths", "merge_berth_diagrams",
-              "book_station", "book_platforms", "book_list", "book_group", "book_notes", "book_hidden_ops",
+              "book_station", "book_platforms", "book_list", "book_group", "book_notes", "book_compare",
+              "book_earlier", "book_hidden_ops",
               "book_timetable",
               "book_services", "book_label", "book_merge", "book_days", "berth_files", "berth_issue", "berth_counts",
               "berth_summary", "berth_maint", "berth_box_rows", "berth_depots_done", "berth_notes", "berth_timetable",
@@ -203,3 +204,8 @@ def xml_rows(mode: str) -> tuple:
 # the berthing tasks' 'Other operators' box (kind 'other'): each shows the one shared list (Options.other_files)
 OTHER_ROW = {mode: i for mode, spec in BERTH_MODES.items() for i, (_label, kind) in enumerate(spec[1])
              if kind == "other"}
+
+BOOK_COMPARE = "Mark the changes since an earlier timetable"           # the station book's tick (book_compare)
+BOOK_COMPARE_TIP = ("Marks what changed in the book since the earlier timetable (changed words bold, in a darker shade "
+                    "of the highlight colour) and adds a Changes tab, trains taken out included.")
+BOOK_EARLIER_TIP = "The earlier timetable's Attune XML. The same station, platforms, operator and sheets are used."

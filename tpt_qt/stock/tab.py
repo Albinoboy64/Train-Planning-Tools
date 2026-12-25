@@ -196,7 +196,8 @@ class StockTab(RunPage, QWidget):
         right.addStretch(1)
         outer.addWidget(self._build_run())
         self.file_keys(self.out_dir)
-        enter_runs(self.run, self.orig, self.upd, self.util, *[b for bs in self.berth_boxes.values() for b in bs],
+        enter_runs(self.run, self.orig, self.upd, self.util, self.earlier,
+                   *[b for bs in self.berth_boxes.values() for b in bs],
                    self.issue, self.timetable, self.out_dir, self.out_name, self.book["timetable"],
                    self.book["services"], self.book["label"], self.merge_box)
 
@@ -251,6 +252,16 @@ class StockTab(RunPage, QWidget):
         self.util.dropped.connect(lambda p: self.take_files(p, self.util))
         self.util.changed.connect(lambda _t: self._later("book", 400, self._read_book_xml))
         self.util_lbl = self.util_form.add_row("CWN", self.util, key="util")
+        self.book_compare = QCheckBox(stock_specs.BOOK_COMPARE)            # (the station book's only)
+        self.book_compare.setToolTip(stock_specs.BOOK_COMPARE_TIP)
+        self.book_compare.toggled.connect(lambda _on: self._show_earlier())
+        self.util_form.add_full(self.book_compare)
+        self.earlier_row, form = self._sub_form()
+        self.earlier = self._file_box("Earlier XML", self._recent("util", (".xml",), "xml"), self._choose_earlier)
+        self.earlier.dropped.connect(self._earlier_dropped)
+        self.earlier.edit.setToolTip(stock_specs.BOOK_EARLIER_TIP)
+        form.add_row("Earlier XML", self.earlier, key="earlier")
+        self.util_form.add_full(self.earlier_row)
 
     def _build_berthing(self) -> None:
         self.berth_card = _card("Input", "v")
@@ -834,6 +845,8 @@ class StockTab(RunPage, QWidget):
         self._marks_changed()
         for key in ("station", "platforms", "timetable", "services", "label"):
             self.book[key].setText(f.book[key])
+        self.earlier.set_text(f.book["earlier"])
+        self.book_compare.setChecked(f.book_compare)
         self._set_list("list", f.book["list"])
         self._set_list("merge", f.book["merge"])
         self.book_group.setCurrentText(stock_state.book_group_shown(f.book_group))
@@ -912,9 +925,10 @@ class StockTab(RunPage, QWidget):
             output_dir=self.out_dir.text(), output_name=self.out_name.text(),
             days=self.chosen_days() if mode in DAY_MODES else [], categories=self.cat_grid.values(),
             book={**{k: self.book[k].text() for k in ("station", "platforms", "timetable", "services", "label")},
-                  **self.book_lists},
+                  **self.book_lists, "earlier": self.earlier.text()},
             book_group=stock_state.book_group_key(self.book_group.currentText()),
             book_notes=[k for k, _w in stock_state.BOOK_NOTES if k in self.book_notes.chosen()],
+            book_compare=self.book_compare.isChecked(),
             book_hidden_ops=list(self.book_hidden_ops), book_days=self.sheets.chosen(),
             other_files=self._other_paths())
 
@@ -948,8 +962,8 @@ class StockTab(RunPage, QWidget):
 
     def clear_inputs(self) -> None:
         """The boxes back to empty (and the station book's sheets to all three); options kept."""
-        for box in (self.orig, self.upd, self.util, self.out_dir, *[b for bs in self.berth_boxes.values()
-                                                                    for b in bs]):
+        for box in (self.orig, self.upd, self.util, self.earlier, self.out_dir,
+                    *[b for bs in self.berth_boxes.values() for b in bs]):
             box.set_text("")
         for w in (self.out_name, self.timetable, self.cover_dates, self.period, self.period_names,
                   *self.pl_texts.values(), *self.book.values()):
@@ -1000,6 +1014,7 @@ class StockTab(RunPage, QWidget):
         self._last[stock_state.section_of(mode)] = mode
         self.cmp_card.setVisible("compare" in look.cards)
         self.util_card.setVisible("util" in look.cards)
+        self._show_earlier()
         self.berth_card.setVisible("berth" in look.cards)
         self.order_box.setVisible("order" in look.cards)
         self.book_card.setVisible("book" in look.cards)
@@ -1372,6 +1387,30 @@ class StockTab(RunPage, QWidget):
                      else "Choose the original CWN" if first else "Choose the updated CWN")
             return QFileDialog.getOpenFileName(parent, title, start, CWN_FILTER)[0]
         return choose
+
+    def _show_earlier(self) -> None:
+        """The station book's tick for changes, and its box while ticked."""
+        book = self.mode() == "station"
+        self.book_compare.setVisible(book)
+        self.earlier_row.setVisible(book and self.book_compare.isChecked())
+
+    def _earlier_dropped(self, paths: Sequence[str]) -> None:
+        """An XML (or a VPT) dropped on the station book's earlier box."""
+        if self.drops_wait():
+            return
+        found = [p for p in paths if p.lower().endswith((".xml", ".vpt"))]
+        if not found:
+            self.say_problem("Drop the earlier timetable's Attune XML (.xml).")
+            return
+        keep(found[:1])
+        self.earlier.set_text(found[0])
+        if len(found) > 1:
+            self.drop_note(stock_drop.more_than_boxes(len(found) - 1))
+
+    def _choose_earlier(self, parent: QWidget) -> str:
+        from PySide6.QtWidgets import QFileDialog
+        start = os.path.dirname(self.earlier.text() or self.util.text())
+        return QFileDialog.getOpenFileName(parent, "Choose the earlier timetable's Attune XML", start, BOOK_FILTER)[0]
 
     def _choose_util(self, parent: QWidget) -> str:
         from PySide6.QtWidgets import QFileDialog
@@ -1874,18 +1913,19 @@ class StockTab(RunPage, QWidget):
 
     # ================================================================================================ runs
     def file_box(self, key: str) -> Optional[FileBox]:
-        """A file box by its key: 'original', 'updated', 'util', or 'berth:0', 'berth:1'... (the berthing task's
-        boxes in the order BERTH_MODES lists them; rstools.sidebyside.crosslinks uses the same keys)."""
+        """A file box by its key: 'original', 'updated', 'util', 'earlier' (the station book's), or 'berth:0',
+        'berth:1'... (the berthing task's boxes in the order BERTH_MODES lists them; rstools.sidebyside.crosslinks
+        uses the same keys)."""
         if key.startswith("berth:"):
             boxes = self.berth_boxes.get(self.mode(), [])
             i = int(key.split(":")[1])
             return boxes[i] if i < len(boxes) else None
-        return {"original": self.orig, "updated": self.upd, "util": self.util}.get(key)
+        return {"original": self.orig, "updated": self.upd, "util": self.util, "earlier": self.earlier}.get(key)
 
     def box_texts(self) -> Dict[str, str]:
         """The task's file boxes by key (file_box), for Side by side's button after a run."""
-        keys = ["original", "updated", "util"] + [f"berth:{i}" for i in range(len(self.berth_boxes.get(self.mode(),
-                                                                                                       [])))]
+        keys = ["original", "updated", "util", "earlier"] + [
+            f"berth:{i}" for i in range(len(self.berth_boxes.get(self.mode(), [])))]
         return {k: box.text() for k in keys if (box := self.file_box(k)) is not None}
 
     def fill_boxes(self, files: Dict[str, str]) -> None:
@@ -1922,6 +1962,7 @@ class StockTab(RunPage, QWidget):
         if key == "categories":
             self._show_cats(True)
         found = {"original": self.orig.edit, "updated": self.upd.edit, "util": self.util.edit,
+                 "earlier": self.earlier.edit,
                  "categories": self.cat_grid, "station": self.station, "platforms": self.book["platforms"],
                  "cover_dates": self.cover_dates, "period": self.period,
                  "pl_places": self.pl_texts["places"], "pl_d1": self.pl_texts["d1"],
@@ -2010,7 +2051,7 @@ class StockTab(RunPage, QWidget):
             if self._warn(unknown):
                 return
             others = stock_state.shown_operators(self._book_ops, self.book_hidden_ops) if merge else None
-            self.window_.add_recent("util", o.original)
+            self.window_.add_recent("util", o.original, *([o.book_earlier] if o.book_compare else []))
             if merge:
                 self.window_.add_recent("berth_other", *merge)
             self._begin(o, "Making the station working book...",

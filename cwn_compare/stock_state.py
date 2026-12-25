@@ -18,7 +18,7 @@ CELL_NOTES = tuple(k for k, _words in CELL_NOTE_TICKS)
 BOOK_NOTES = (("units", "Unit numbers"), ("trains", "Next trains"))     # the station book's hover notes (4.37.31)
 COMPARE_WORDS = "Compare two CWNs or platform workings"      # the run button of the task of the same name
 MODES = ("compare", "cumulative", "batch", "reorder", "station", *BERTH_MODES)
-BOOK_KEYS = ("station", "platforms", "list", "timetable", "services", "label", "merge")
+BOOK_KEYS = ("station", "platforms", "list", "timetable", "services", "label", "earlier", "merge")
 
 
 @dataclass
@@ -86,6 +86,7 @@ class Fields:
     categories: Dict[str, Dict[str, bool]] = field(default_factory=dict)
     book: Dict[str, str] = field(default_factory=dict)      # BOOK_KEYS -> text
     book_group: str = "TLGN"                                # the operator's key (TLGN, SNGX, GTR)
+    book_compare: bool = False                              # changes since an earlier timetable marked
     book_notes: List[str] = field(default_factory=list)     # hover notes: units, trains (4.37.31)
     book_hidden_ops: List[str] = field(default_factory=list)
     book_days: List[str] = field(default_factory=list)
@@ -156,6 +157,7 @@ def collect(f: Fields, current: Options) -> Options:
         setattr(o, f"book_{k}", f.book.get(k, "").strip())
     o.book_group = f.book_group
     o.book_notes = [k for k, _w in BOOK_NOTES if k in f.book_notes]
+    o.book_compare, o.book_earlier = bool(f.book_compare), _clean(f.book.get("earlier", ""))
     o.book_hidden_ops = list(f.book_hidden_ops)
     o.book_days = list(f.book_days)
     if f.other_files is not None:
@@ -224,6 +226,8 @@ def _without_samples(o: Options, before: Options) -> Options:
         keep += ["original", "updated"]
         if o.mode == "station":
             keep += [f"book_{k}" for k in ("station", "platforms", "list", "timetable", "group")]
+    if any_sample([o.book_earlier]):
+        keep.append("book_earlier")
     files = {m: list(v) for m, v in o.berth_files.items()}
     was = before.berth_files if isinstance(before.berth_files, dict) else {}
     for mode, paths in files.items():
@@ -885,6 +889,7 @@ def fields_from(o: Options) -> Fields:
                   book_group=o.book_group if o.book_group in dict(BOOK_GROUPS) else BOOK_GROUPS[0][0],
                   book_hidden_ops=[x for x in (o.book_hidden_ops or []) if isinstance(x, str)],
                   book_notes=[k for k, _w in BOOK_NOTES if k in (o.book_notes or [])],
+                  book_compare=o.book_compare is True,
                   book_days=[x for x in (o.book_days or []) if isinstance(x, str)],
                   other_files=others)
 
