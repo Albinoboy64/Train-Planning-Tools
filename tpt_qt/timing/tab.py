@@ -125,6 +125,7 @@ class TimingTab(RunPage, QWidget):
         self._build_rsids(left)
         self._build_reliefs(left)
         self._build_cancels(left)
+        self._build_late(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right_col.hide()                # (its gap would hold the cards' edge in)
@@ -703,6 +704,27 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.KC_NOTE)
         left.addWidget(self.kc_card)
 
+    def _build_late(self, left: QVBoxLayout) -> None:
+        """Report late running: the dates and days of the real times kept (no files)."""
+        self.lr_card = _card("Input")
+        form = Form(self.lr_card, self.labels)
+        self.lr_dates = {k: self._date_box(n, choices.LR_DATES_TIP)
+                         for k, n in zip(choices.LR_DATES, ("First date", "Last date"))}
+        self._lr_every = ("", "")                    # the dates shown for 'every day kept' (_apply): kept as blank
+        form.add_row("Dates from", _pair(self.lr_dates["lr_d1"], self.lr_dates["lr_d2"]), key="lr_dates",
+                     tip=choices.LR_DATES_TIP)
+        form.label("lr_dates").setBuddy(self.lr_dates["lr_d1"])
+        self.lr_days = Pills(choices.DL_DAYS, label="Days")
+        form.add_row("Days", self.lr_days, key="lr_days")
+        form.add_note(choices.LR_NOTE)
+        left.addWidget(self.lr_card)
+
+    def _late_dates(self) -> Dict[str, str]:
+        """The late running report's dates as kept: blank while they are the ones shown for every day kept, so the
+        next days kept are taken in too."""
+        shown = tuple(d.date().toString(DATE_FORMAT) for d in self.lr_dates.values())
+        return dict(zip(choices.LR_DATES, ("", "") if shown == self._lr_every else shown))
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -862,7 +884,8 @@ class TimingTab(RunPage, QWidget):
                 "kr_days": "".join(self.kr_days.chosen()), "kr_least": self.kr_least.value(),
                 "kr_ops": ",".join(self.kr_ops.chosen()),
                 **{k: d.date().toString(DATE_FORMAT) for k, d in self.kc_dates.items()},
-                "kc_days": "".join(self.kc_days.chosen())}
+                "kc_days": "".join(self.kc_days.chosen()), **self._late_dates(),
+                "lr_days": "".join(self.lr_days.chosen())}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -960,6 +983,16 @@ class TimingTab(RunPage, QWidget):
             for d, day in zip(self.kc_dates.values(), kc_dates):
                 d.setDate(QDate(day.year, day.month, day.day))
             self.kc_days.set_chosen(list(st.get("kc_days") or "0123456"))
+            try:
+                lr_dates = choices.late_dates(st)
+            except ValueError:
+                lr_dates = None
+            every = lr_dates is None
+            for d, day in zip(self.lr_dates.values(), lr_dates or choices.late_span()):
+                d.setDate(QDate(day.year, day.month, day.day))
+            shown = [d.date().toString(DATE_FORMAT) for d in self.lr_dates.values()]
+            self._lr_every = (shown[0], shown[1]) if every else ("", "")
+            self.lr_days.set_chosen(list(st.get("lr_days") or "0123456"))
         finally:
             self._quiet = quiet
 
@@ -1088,6 +1121,7 @@ class TimingTab(RunPage, QWidget):
         self.rs_card.setVisible(look.section == "rsids")
         self.kr_card.setVisible(look.section == "crewreliefs")
         self.kc_card.setVisible(look.section == "crewcancels")
+        self.lr_card.setVisible(look.section == "laterunning")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -1319,10 +1353,11 @@ class TimingTab(RunPage, QWidget):
             elif mode == choices.CHANGES:
                 files = choices.changes_inputs(state)
                 problem = choices.check_changes(files)
-            elif mode in (choices.WORK, choices.RSID, choices.RELIEFS, choices.CANCELS):
+            elif mode in (choices.WORK, choices.RSID, choices.RELIEFS, choices.CANCELS,
+                          choices.LATE):
                 problem = {choices.WORK: choices.check_work, choices.RSID: choices.check_rsids,
                            choices.RELIEFS: choices.check_reliefs,
-                           choices.CANCELS: choices.check_cancels}[mode](state)
+                           choices.CANCELS: choices.check_cancels, choices.LATE: choices.check_late}[mode](state)
             elif mode in HSP_SOURCE:
                 look = {choices.DELAYS: choices.check_delays, choices.CHECK: choices.check_check,
                         choices.CROWDING: choices.check_crowding,
@@ -1367,6 +1402,8 @@ class TimingTab(RunPage, QWidget):
             work = self._job_reliefs(state, out_dir, name)
         elif mode == choices.CANCELS:
             work = self._job_cancels(state, out_dir, name)
+        elif mode == choices.LATE:
+            work = self._job_late(state, out_dir, name)
         elif mode == choices.TOVR:
             work = self._job_tovr(state, files, out_dir, name)
         elif mode == choices.ASSOC:
@@ -1601,6 +1638,23 @@ class TimingTab(RunPage, QWidget):
                                   progress=lambda f, m: q.put(("prog", f, m)))
                 q.put(("crewdone", res.path, res.summary))
             except CrewCancelsError as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_late(self, state: Dict[str, Any], out_dir: str, name: str) -> Callable[[], None]:
+        """The late running report's work for the helper thread."""
+        q = self.q
+        dates, days = choices.late_dates(state), choices.late_days(state)
+
+        def work() -> None:
+            from rstools.livefeed.report import LateRunningError, run as run_late
+            try:
+                res = run_late(out_dir, name, dates, days, log=lambda m: q.put(("log", m, None)),
+                               progress=lambda f, m: q.put(("prog", f, m)))
+                q.put(("crewdone", res.path, res.summary))
+            except LateRunningError as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
                 q.put(("error", choices.readable_error(exc)))

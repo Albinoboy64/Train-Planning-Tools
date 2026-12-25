@@ -312,6 +312,14 @@ TrainPlanningTools-cli delays --from BTN --to VIC --times 0700-1000 --dates 2026
 
 Delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; `--records` reads Live records from another folder. `--from`, `--to` and `--times` take every train between two stations from HSP alone, with no XML (`--operators` is then Darwin's codes). `--dwells` adds the time stood at each stop and `--every-run` each run's stops with their booked and actual times.
 
+## late-running
+
+```
+TrainPlanningTools-cli late-running [--dates FIRST:LAST] [--days SX] [--records FOLDER] [--out FOLDER] [--name NAME]
+```
+
+How late trains ran at each location and by hour, train, service group and day of the week, from the real times kept on this PC while Live trains was on: every day kept, or only those between two dates. The track map's *Reports > Late running report* saves the same for every day.
+
 ## running
 
 ```
@@ -329,6 +337,22 @@ TrainPlanningTools-cli trains-at PLAN.xml [PLAN_STP.xml OTHER.vpt ...] --places 
 ```
 
 The trains at each location on a date or dates, a tab each; `--compare` / `--compare-date` pair them with another timetable or date; `--real` adds real dwells.
+
+## map-coverage
+
+```
+TrainPlanningTools-cli map-coverage --xml PLAN.xml [--day Mon] [--out FOLDER] [--name NAME]
+```
+
+The track map's *Reports > Track map coverage report*: each location units stand at on the day, the page of the track maps added that shows it, and the platforms and roads it does not show.
+
+## stretch-seats
+
+```
+TrainPlanningTools-cli stretch-seats --xml PLAN.xml [OTHER.xml ...] --from Brighton --to "Haywards Heath" [--day Mon] [--between 07:00-09:59] [--format xlsx|pdf|docx] [--out FOLDER] [--name NAME]
+```
+
+The track map's *Reports > Seats on a stretch...*: the trains, seats and standing room each hour each way between two locations, and each train. A location is its name in the XML, its TIPLOC or its CRS code; `--between` takes the trains passing the first location they reach in those times. Other operators' trains shown on the map are not counted.
 
 ## change-summary
 

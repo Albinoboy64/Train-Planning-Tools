@@ -357,7 +357,7 @@ def not_checked(res: StationChecks) -> List[List[str]]:
         out.append(["Train lengths", f"{plural(len(res.no_length), 'platform')}, as the TPRs give no length: "
                                      f"{', '.join(sorted(res.no_length))}"])
     if res.no_units:
-        out.append(["Train lengths", "Trains with a unit that has no length in Settings > Fleet: "
+        out.append(["Train lengths", "Trains with a unit that has no length in Settings > Fleet data: "
                                      f"{', '.join(sorted(res.no_units))}"])
     return out
 

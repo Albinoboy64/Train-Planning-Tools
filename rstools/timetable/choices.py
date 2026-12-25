@@ -61,7 +61,9 @@ WORK = "work"                   # how much work each timetable change was (rstoo
 RSID = "rsids"                  # every passenger train's RSID against the RSID rules (rstools.rsid)
 RELIEFS = "crewreliefs"         # where units stand long enough for a crew change (rstools.crewstands)
 CANCELS = "crewcancels"         # trains cancelled for a crew reason, by turn and depot (rstools.crewcancels)
-SPECIAL = (S4, ASSOC, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS)   # own boxes
+LATE = "laterunning"            # late running from the real times kept on this PC (rstools.livefeed.report)
+SPECIAL = (S4, ASSOC, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS,
+           LATE)   # own boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_STATION_KEYS = ("dl_from", "dl_to", "dl_t1", "dl_t2", "dl_tocs")    # ...and those for two stations, with no XML
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_dwells", "dl_runs", "dl_compare")     # its tick boxes (off by default)
@@ -268,6 +270,11 @@ KC_DATES_TIP = "The days to look at, up to today. Days when Live trains was off 
 KC_NOTE = ("Lists the trains cancelled for a crew reason in the running record kept on this PC while Live trains was "
            "on, traced to the turns and depots of the crew prints read under Settings > Crew rules. Saved as Excel.")
 KC_DROP = "This task takes no files: choose the dates and run it."
+LR_DATES = ("lr_d1", "lr_d2")
+LR_DATES_TIP = "The days to look at: every day kept to start with. Days when Live trains was off are missing."
+LR_NOTE = ("Shows how late trains ran at each location, hour, train, service group and day of the week, from the real "
+           "times kept on this PC while Live trains was on. The track map's Reports > Late running report saves the "
+           "same for every day kept. Saved as Excel.")
 TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
 TOVR_MULTI = ("previous",)                           # boxes that take several files
 TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
@@ -316,7 +323,8 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes 
                                                        ("tprs", MODE_TEXT["tprs"][0])]),
     ("How the plan ran", [(DELAYS, "Check delays for chosen services (past trains, from HSP and Live records)"),
                           (CROWDING, "Check crowding and performance"),
-                          (ROBUST, "Check how robust the plan is")]),
+                          (ROBUST, "Check how robust the plan is"),
+                          (LATE, "Report late running")]),
     ("Crew", [(RELIEFS, "List crew reliefs and their walks"), (CANCELS, "List crew cancellations")]),
     ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report"),
                            (CHANGES, "Summarise the changes between two timetables"),
@@ -351,13 +359,14 @@ DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finish
                CHECK: "Change check finished", CROWDING: "Crowding check finished",
                ROBUST: "Robustness check finished", WORK: "Work measured",
                RSID: "RSID check finished", RELIEFS: "Crew reliefs listed",
-               CANCELS: "Crew cancellations listed"}
+               CANCELS: "Crew cancellations listed", LATE: "Late running report created"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
                  WORK: "Work not measured", RSID: "RSID check failed",
-                 RELIEFS: "Crew reliefs not listed", CANCELS: "Crew cancellations not listed"}
+                 RELIEFS: "Crew reliefs not listed", CANCELS: "Crew cancellations not listed",
+                 LATE: "Late running report not created"}
 
 
 def settings_path() -> str:
@@ -392,15 +401,16 @@ def layout(mode: str, last_cmp: str) -> Look:
     section = {S4: "s4", ASSOC: "assoc", TOVR: "tovr", DELAYS: "delays",
                CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding",
                ROBUST: "robustness", WORK: "work", RSID: "rsids", RELIEFS: "crewreliefs",
-               CANCELS: "crewcancels"}.get(mode, "compare")
+               CANCELS: "crewcancels", LATE: "laterunning"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", TOVR: "Create changes sheet",
                 DELAYS: "Check delays", CHANGES: "Summarise changes", CHECK: "Check the changes worked",
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
                 WORK: "Measure work", RSID: "Check RSIDs", RELIEFS: "List crew reliefs",
-                CANCELS: "List cancellations"}.get(mode, MODE_TEXT[cmp][1])
+                CANCELS: "List cancellations", LATE: "Report late running"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"), cmp == "tprcheck",
                 cmp not in ("print_tt", "tprcheck"), mode not in (ASSOC, TOVR, DELAYS, CHANGES, CHECK,
-                                                                  CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS),
+                                                                  CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS,
+                                                                  LATE),
                 run_text)
 
 
@@ -450,6 +460,9 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         from rstools.crewstands import default_name as kr_name
         chosen = split_paths(str((running or {}).get("kr_xml", "") or ""))[:1]
         return kr_name(chosen[0] if chosen else "[XML name]")
+    if mode == LATE:
+        from rstools.livefeed.report import STEM
+        return STEM
     if mode == CANCELS:
         from rstools.crewcancels import default_name as kc_name
         try:
@@ -592,7 +605,7 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "rsids"
     if mode == ROBUST and paths and not on_s4:
         return "robustness"
-    if mode in (RELIEFS, CANCELS) and paths and not on_s4:
+    if mode in (RELIEFS, CANCELS, LATE) and paths and not on_s4:
         return "crew"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
         return "files"                                 # (its own boxes: the XML and the route TPRs)
@@ -712,7 +725,8 @@ def place_rsids(paths: Sequence[str], box: str = "", filled: Sequence[str] = ())
 
 
 def place_crew(paths: Sequence[str], mode: str) -> Placed:
-    """Files dropped for a crew task: the Attune XMLs to the crew reliefs' box. The cancellations take none."""
+    """Files dropped for a crew task: the Attune XMLs to the crew reliefs' box. The cancellations and the late
+    running report take none."""
     fits = [p for p in dict.fromkeys(paths) if p.lower().endswith(".xml")] if mode == RELIEFS else []
     if not fits:
         return Placed(warning=KR_DROP if mode == RELIEFS else KC_DROP)
@@ -906,7 +920,8 @@ def defaults() -> Dict[str, Any]:
             **{k: "" for k in WK_TEXTS},
             **{f"rs_{k}": "" for k, *_r in RS_BOXES},
             **{f"kr_{k}": "" for k, *_r in KR_BOXES}, "kr_days": "01234", "kr_least": KR_LEAST[2], "kr_ops": "",
-            **{k: "" for k in KC_DATES}, "kc_days": "0123456"}
+            **{k: "" for k in KC_DATES}, "kc_days": "0123456",
+            **{k: "" for k in LR_DATES}, "lr_days": "0123456"}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
@@ -1017,10 +1032,10 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["rb_source"] = s["rb_source"]
     if s.get("rb_check") in dict(RB_CHECKS):
         out["rb_check"] = s["rb_check"]
-    for key in (*WK_TEXTS, *KC_DATES):
+    for key in (*WK_TEXTS, *KC_DATES, *LR_DATES):
         if isinstance(s.get(key), str):
             out[key] = s[key]
-    for key in ("kr_days", "kc_days"):
+    for key in ("kr_days", "kc_days", "lr_days"):
         days = s.get(key)
         if isinstance(days, str) and days and set(days) <= set(dict(DL_DAYS)):
             out[key] = "".join(sorted(set(days)))
@@ -1095,9 +1110,10 @@ def _check_settings(state: Dict[str, Any]) -> Dict[str, Any]:
             **{k: str(state.get(k, "") or "").strip() for k in RB_DATES},
             "rb_days": state.get("rb_days", "01234"), "rb_source": state.get("rb_source", "live"),
             "rb_check": state.get("rb_check", "turnarounds"),
-            **{k: str(state.get(k, "") or "").strip() for k in (*WK_TEXTS, *KC_DATES)},
+            **{k: str(state.get(k, "") or "").strip() for k in (*WK_TEXTS, *KC_DATES, *LR_DATES)},
             "kr_days": state.get("kr_days", "01234"), "kr_least": state.get("kr_least", KR_LEAST[2]),
-            "kr_ops": ",".join(delay_operators(state.get("kr_ops", ""))), "kc_days": state.get("kc_days", "0123456")}
+            "kr_ops": ",".join(delay_operators(state.get("kr_ops", ""))), "kc_days": state.get("kc_days", "0123456"),
+            "lr_days": state.get("lr_days", "0123456")}
 
 
 def delay_operators(text: Any) -> List[str]:
@@ -1132,7 +1148,7 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in RS_BOXES for p in split_paths(s.get(f"rs_{key}", ""))]
     if s.get("mode") == RELIEFS:
         return [p for key, *_r in KR_BOXES for p in split_paths(s.get(f"kr_{key}", ""))]
-    if s.get("mode") == CANCELS:
+    if s.get("mode") in (CANCELS, LATE):
         return []
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
@@ -1147,7 +1163,7 @@ def saved_others(s: Any) -> List[str]:
 def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
     """Settings > Clear remembered inputs: every file box, typed box and date, the folder and the name emptied;
     options kept."""
-    typed = (*DL_KEYS, *DL_STATION_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, *KC_DATES, "wk_periods",
+    typed = (*DL_KEYS, *DL_STATION_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, *KC_DATES, *LR_DATES, "wk_periods",
              "cs_groups")
     return {**state, **{k: "" for k in (*FILE_KEYS, *typed)}, "output_dir": "", "output_name": "", "last_dir": ""}
 
@@ -1681,18 +1697,28 @@ def check_reliefs(state: Dict[str, Any]) -> str:
     return "" if get["weekdays"] else "Choose at least one day."
 
 
-def cancel_dates(state: Dict[str, Any], today: Optional[_dt.date] = None) -> Tuple[_dt.date, _dt.date]:
-    """The crew cancellations' first and last dates: those kept, else the four weeks to yesterday. ValueError in
-    plain words when one cannot be read."""
+def _typed_dates(state: Dict[str, Any], keys: Sequence[str]) -> Optional[Tuple[_dt.date, _dt.date]]:
+    """A task's first and last dates as kept (None when both are blank). ValueError in plain words when one cannot be
+    read."""
     from rstools.statspack.period import PeriodError, parse_date
-    first, last = (str(state.get(k, "") or "").strip() for k in KC_DATES)
+    first, last = (str(state.get(k, "") or "").strip() for k in keys)
     if not first and not last:
-        end = (today or _dt.date.today()) - _dt.timedelta(days=1)
-        return end - _dt.timedelta(days=27), end
+        return None
     try:
         return parse_date(first, "first date"), parse_date(last, "last date")
     except PeriodError as exc:
         raise ValueError(str(exc)) from None
+
+
+def _weeks_to_yesterday(today: Optional[_dt.date] = None) -> Tuple[_dt.date, _dt.date]:
+    end = (today or _dt.date.today()) - _dt.timedelta(days=1)
+    return end - _dt.timedelta(days=27), end
+
+
+def cancel_dates(state: Dict[str, Any], today: Optional[_dt.date] = None) -> Tuple[_dt.date, _dt.date]:
+    """The crew cancellations' first and last dates: those kept, else the four weeks to yesterday. ValueError in
+    plain words when one cannot be read."""
+    return _typed_dates(state, KC_DATES) or _weeks_to_yesterday(today)
 
 
 def cancel_days(state: Dict[str, Any]) -> Tuple[int, ...]:
@@ -1708,6 +1734,34 @@ def check_cancels(state: Dict[str, Any]) -> str:
     if first > last:
         return DATES_WRONG_WAY
     return "" if cancel_days(state) else "Choose at least one day."
+
+
+def late_dates(state: Dict[str, Any]) -> Optional[Tuple[_dt.date, _dt.date]]:
+    """The late running report's first and last dates (None: every day kept). ValueError in plain words when one
+    cannot be read."""
+    return _typed_dates(state, LR_DATES)
+
+
+def late_span() -> Tuple[_dt.date, _dt.date]:
+    """The dates shown when none are chosen: the first and last days kept on this PC, else the four weeks to
+    yesterday."""
+    from rstools.livefeed.report import kept_dates
+    return kept_dates() or _weeks_to_yesterday()
+
+
+def late_days(state: Dict[str, Any]) -> Tuple[int, ...]:
+    return _weekdays(state.get("lr_days"))
+
+
+def check_late(state: Dict[str, Any]) -> str:
+    """What stops the late running report ('' when it can be made)."""
+    try:
+        dates = late_dates(state)
+    except ValueError as exc:
+        return str(exc)
+    if dates is not None and dates[0] > dates[1]:
+        return DATES_WRONG_WAY
+    return "" if late_days(state) else "Choose at least one day."
 
 
 def tovr_inputs(state: Dict[str, Any]) -> Dict[str, str]:

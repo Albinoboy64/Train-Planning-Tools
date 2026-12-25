@@ -49,10 +49,10 @@ def tallies(stop: Callable[[], bool] = lambda: False) -> Tuple[Dict[str, object]
                 return
             for m in day:
                 yield m
-    places, _hours, days = report._tally(movements(), None)
-    seen = [f"{d[8:10]}/{d[5:7]}/{d[:4]}" for d in sorted(days)]
+    got = report.tally(movements())
+    seen = [f"{d[8:10]}/{d[5:7]}/{d[:4]}" for d in sorted(got.days)]
     span = f"{seen[0]} to {seen[-1]}" if len(seen) > 1 else (seen[0] if seen else "")
-    return dict(places), span
+    return dict(got.places), span
 
 
 def summary(shown: List[Stretch], places: Dict[str, object], days: str, lost: int) -> str:

@@ -1,9 +1,9 @@
-"""The commands on real running: live-learn, delays and running (its earlier name for two stations)."""
+"""The commands on real running: live-learn, delays, late-running and running (its earlier name for two stations)."""
 
 import os
 import sys
 
-from rstools.commands.base import _fail, _local_out, _operators, _parser
+from rstools.commands.base import _date_span, _fail, _local_out, _operators, _parser
 from rstools.naming import plural
 
 
@@ -53,6 +53,37 @@ def live_learn_cli(argv):
     if res.score:
         print(res.score)
     print("Saved:", res.report)
+
+
+def late_running_cli(argv):
+    ap = _parser(prog="TrainPlanningTools late-running",
+                 description="Save how late trains ran at each location, hour, train, service group and day of the "
+                             "week, from the real times kept on this PC while Live trains was on (the track map's "
+                             "Reports > Late running report). Saved as Excel")
+    ap.add_argument("--dates", default="", metavar="FIRST:LAST",
+                    help="only the days between two dates, e.g. 2026-11-02:2026-11-27 (default: every day kept)")
+    ap.add_argument("--days", default="", help="the days of the week as a days-run code, e.g. SX, SO, SuO "
+                    "(default: every day)")
+    ap.add_argument("--records", default="", help="a folder of real times kept (default: this PC's)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools.days import days_of_code
+    dates = _date_span(ap, a.dates, "--dates") if a.dates else None
+    if dates and dates[0] > dates[1]:
+        ap.error("--dates: the dates are the wrong way round: put the earlier date first")
+    weekdays = tuple(sorted(days_of_code(a.days))) if a.days else tuple(range(7))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    if a.records and not os.path.isdir(a.records):
+        ap.error(f"--records: this folder could not be found: {a.records}")
+    from rstools.livefeed import report
+    try:
+        res = report.run(a.out, a.name, dates, weekdays, folder=a.records or None)
+    except report.LateRunningError as exc:
+        _fail(exc)
+    print(res.summary)
+    print(f"Saved {res.path}")
 
 
 def running_cli(argv):

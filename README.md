@@ -179,8 +179,11 @@ Every option of every command, with examples, is in [COMMANDS.md](https://github
 * `associations`: associations and RSIDs against the tracker
 * `changes-sheet`: a changes sheet from Attune's report
 * `delays`: delays for chosen trains, or between two stations
+* `late-running`: how late trains ran, from Live records
 * `running`: the earlier name of `delays` between two stations
 * `trains-at`: the trains at chosen locations
+* `map-coverage`: the track maps' coverage of a timetable
+* `stretch-seats`: seats each hour between two locations
 * `change-summary`: the changes between two timetables, in Word
 * `change-check`: whether those changes worked
 * `robustness`: where the plan is fragile

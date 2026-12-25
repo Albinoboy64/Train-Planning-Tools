@@ -723,14 +723,14 @@ def coverage(xml_path: str, day: int, map_name: str = ALL_MAPS, progress=None) -
     return rows
 
 
-def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0) -> str:
+def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0, name: str = "") -> str:
     """The coverage list as a workbook in the output folder (never over an existing file); its path."""
     from openpyxl import Workbook
     from openpyxl.styles import Font
     from rstools.fsutil import clean_cell, output_folder, save_output, unique_stem
     from rstools.xlsave import save_workbook
     out = output_folder(folder)
-    path = os.path.join(out, unique_stem(out, f"Track map coverage – {DAY_NAMES[day]}") + ".xlsx")
+    path = os.path.join(out, unique_stem(out, name or f"Track map coverage – {DAY_NAMES[day]}") + ".xlsx")
     wb = Workbook()
     ws = wb.active
     ws.title = "Coverage"

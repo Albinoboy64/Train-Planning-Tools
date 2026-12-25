@@ -754,6 +754,23 @@ RUNS: Tuple[Run, ...] = (
         ['smoke\\crew_cancels.xlsx'],
         'exe did not list the crew cancellations',
     ),
+    Run(
+        ['late-running', '--records', 'smoke\\robust\\records', '--out', 'smoke', '--name', 'late_running'],
+        ['smoke\\late_running.xlsx'],
+        'exe did not save the late running report',
+    ),
+    Run(
+        ['stretch-seats', '--xml', 'smoke\\crowd\\plan.xml', '--from', 'Brighton', '--to', 'HYWRDSH', '--between',
+         '07:00-09:59', '--out', 'smoke', '--name', 'stretch_seats'],
+        ['smoke\\stretch_seats.xlsx'],
+        'exe did not save the seats on a stretch',
+    ),
+    Run(
+        ['map-coverage', '--xml', 'smoke\\crowd\\plan.xml', '--out', 'smoke', '--name', 'map_coverage'],
+        [],
+        'exe did not say that no track map has been added',
+        fails=1, says='No track map has been added yet',
+    ),
 )
 
 

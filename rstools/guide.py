@@ -2287,6 +2287,21 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'track map). Put Yes under Confirmed for each row that is right, and add or correct rows. A fix '
              'waiting on a row you have not confirmed is listed apart, with the reason.'),
         ]),
+        ('Report late running', [
+            ('• What it shows: how late trains really ran, from the real times kept on this PC while Live trains was '
+             'on (Network Rail\'s train movements, TRUST). For each location, hour, train, service group and day of '
+             'the week: the reports and trains counted, the share on time, those up to 5 minutes late and more, and '
+             'the average and most minutes late.'),
+            ('• How to run it: Timing Tools > How the plan ran > Report late running. It starts with every day kept; '
+             'choose other dates or days of the week to see part of it, such as before and after a change. It needs '
+             'no files.'),
+            ('• By train and By service group list the latest first. Operators use the same headcodes, so each row '
+             "gives TRUST's code for the train's operator (GTR is 88). A service group is the first two characters of "
+             'the headcode.'),
+            ('• Days when Live trains was off are missing, and times are kept for the days set in Settings > Accounts '
+             "and keys (90 by default). The track map's Reports > Late running report saves the same workbook for "
+             'every day kept.'),
+        ]),
         ('Check how robust the plan is', [
             ('• What it does: finds where the plan is fragile, from how it really ran. Task: How the plan ran > '
              'Check how robust the plan is. Choose one of five checks; each saves a Word report and a workbook.'),
@@ -3250,8 +3265,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'restrictions elsewhere are not shown.'),
             ('• Real times kept: while Live trains is on, the train movements are kept on this PC, one file a day, '
              'for the days set in Settings > Accounts and keys (90 by default). Reports > Late running report saves '
-             "an Excel report of each location's late running and of each hour's, as evidence for a timetable "
-             'change, in the folder set in Settings > General > Save outputs to (Downloads if blank).'),
+             'an Excel report of late running by location, hour, train, service group and day of the week, as '
+             'evidence for a timetable change (Timing Tools > Report late running gives it for chosen dates), in the '
+             'folder set in Settings > General > Save outputs to (Downloads if blank).'),
         ]),
         ('Signals and track sections', [
             ("• Signals and track circuits: the train describer also sends each area's signalling as numbered bits, "
@@ -3697,6 +3713,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '--days weekday'),
             'TrainPlanningTools-cli delays "Dec 26.xml" --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 --days SX',
             'TrainPlanningTools-cli trains-at "May 27.xml" --places "Brighton; HHE" --dates 2027-05-17',
+            'TrainPlanningTools-cli late-running --dates 2026-11-02:2026-11-27 --days SX',
+            'TrainPlanningTools-cli map-coverage --xml "May 27.xml" --day Sat',
+            ('TrainPlanningTools-cli stretch-seats --xml "May 27.xml" --from Brighton --to "Haywards Heath" --between '
+             '07:00-09:59'),
             'TrainPlanningTools-cli live-learn --hours 2',
             'TrainPlanningTools-cli crew-rules --prints "Crew print.docx" --xml "May 27.xml"',
             'TrainPlanningTools-cli crew-changes --old "Dec 26.xml" --new "May 27.xml" --prints "Crew print.docx"',
@@ -3753,6 +3773,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "s4docs": "Compare two sets of Section 4 documents", "tprs": "Compare two sets of Timetable Planning Rules",
             "delays": "Check delays for chosen services",
             "crowding": "Check crowding and performance", "robustness": "Check how robust the plan is",
+            "laterunning": "Report late running",
             "tovr": "Create a changes sheet from an Attune changes report",
             "changesum": "Summarise the changes between two timetables",
             "changecheck": "Check whether timetable changes worked",

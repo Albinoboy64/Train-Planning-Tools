@@ -7,9 +7,11 @@ splits or joins on the way is counted with its whole formation. The Stats Pack's
 a train; this is the quick look."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 from rstools.clock import DAY_SECONDS as DAY
+from rstools.days import DAY_NAMES
 
 NOT_KNOWN = "fleet not known"       # (in a train's unknown fleets: a unit whose fleet the plan does not give)
 
@@ -168,3 +170,57 @@ def write(path: str, a_name: str, b_name: str, start: int, end: int, rows: Seque
                   [22] + [12] * (len(sec.headers) - 1), heading=sec.title, note=sec.note)
     save(wb, path, secs[0].title, secs)
     return path
+
+
+def save(folder: str, a_name: str, b_name: str, start: int, end: int, rows: Sequence[Passing], ext: str = ".xlsx",
+         name: str = "") -> str:
+    """The stretch's seats saved in the output folder as a new file (the map's window and the stretch-seats command
+    alike); its path."""
+    from rstools.fsutil import output_folder, unique_stem
+    from rstools.trackmap.engine import clock
+    folder = output_folder(folder)
+    os.makedirs(folder, exist_ok=True)
+    stem = unique_stem(folder, name or f"Seats {a_name} – {b_name}", (ext,))
+    return write(os.path.join(folder, stem + ext), a_name, b_name, start, end, rows, clock)
+
+
+class StretchError(Exception):
+    """A plain-words reason the seats could not be listed."""
+
+
+@dataclass
+class Stretch:
+    a: str                              # the two places' TIPLOCs and names
+    b: str
+    a_name: str
+    b_name: str
+    rows: List[Passing]
+
+
+def on_stretch(xmls: Sequence[str], a: str, b: str, day: int, start: int, end: int) -> Stretch:
+    """The trains of Attune XMLs between two typed locations (names, TIPLOCs or CRS codes) on a day, as the track map
+    lists them. A name with several TIPLOCs (London Victoria's two sides) is the pair the most trains run between."""
+    from rstools.network.model import merged
+    from rstools.placelist import PlaceListError, places_of
+    from rstools.statspack.fleet import FleetTable
+    from rstools.trackmap.route import trains_on
+    routes = merged(*(trains_on(p, day) for p in xmls))
+    names: Dict[str, str] = {}
+    for r in routes:
+        for p in r.points:
+            names.setdefault(p.loc, p.name or p.loc)
+    if not routes:
+        raise StretchError(f"No trains run on {DAY_NAMES[day]} in the timetable given.")
+    try:
+        (_l, firsts), (_m, seconds) = places_of((a, b), names)
+    except PlaceListError as exc:
+        raise StretchError(str(exc)) from None
+    if firsts & seconds:
+        raise StretchError("The two locations are the same: give two different ones.")
+    fleet = FleetTable.load()
+    tried = [(x, y, passing(routes, x, y, names, fleet, start, end, day)) for x in sorted(firsts)
+             for y in sorted(seconds)]
+    x, y, rows = max(tried, key=lambda t: len(t[2]))
+    if not rows:
+        raise StretchError("No train runs between these two locations in this time.")
+    return Stretch(x, y, names.get(x, x), names.get(y, y), rows)

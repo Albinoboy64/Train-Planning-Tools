@@ -2,7 +2,6 @@
 trains, seats and standing room, saved as Excel, PDF or Word."""
 from __future__ import annotations
 
-import os
 from typing import Callable, Optional, Sequence
 
 from PySide6.QtCore import QTime
@@ -111,17 +110,13 @@ class StretchSeats(QDialog):
                                             "times.")
 
     def save(self, ext: str) -> Optional[str]:
-        from rstools.fsutil import output_folder, unique_stem
+        from rstools.fsutil import output_folder
         from rstools.mapdata import seats
-        from rstools.trackmap.engine import clock
         a, b = self.names.get(self.a, self.a), self.names.get(self.b, self.b)
         start, end = self.span()
         folder = output_folder(self.folder())
         try:
-            os.makedirs(folder, exist_ok=True)
-            stem = unique_stem(folder, f"Seats {a} – {b}", (ext,))
-            path = os.path.join(folder, stem + ext)
-            seats.write(path, a, b, start, end, self.rows, clock)
+            path = seats.save(folder, a, b, start, end, self.rows, ext)
         except OSError as exc:
             from rstools import errorlog
             errorlog.note_once("Seats on a stretch", exc)

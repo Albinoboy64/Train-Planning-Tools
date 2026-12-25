@@ -39,6 +39,13 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                            (where units stand long enough for a crew change, with the walks)
     TrainPlanningTools-cli crew-cancellations --dates FIRST:LAST [--days SX]
                            (trains cancelled for a crew reason, by turn and depot)
+    TrainPlanningTools-cli late-running [--dates FIRST:LAST] [--days SX] [--records FOLDER]
+                           (late running by location, hour, train, service group and day, from Live records)
+    TrainPlanningTools-cli map-coverage --xml PLAN.xml [--day Sat]
+                           (the locations units stand at that are on the track maps)
+    TrainPlanningTools-cli stretch-seats --xml PLAN.xml --from Brighton --to "Haywards Heath" [--day Sat]
+                           [--between 07:00-09:59] [--format xlsx|pdf|docx]
+                           (the trains and seats each hour each way between two locations)
     TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml --new NEW.xml
                            --before FIRST:LAST --after FIRST:LAST [--days SX] [--source both|hsp|live]
                            (whether the changes a change summary gives reasons for worked, as a Word document)
@@ -64,7 +71,8 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                                     [--other-vpt OTHER.vpt ...] [--out DIR] [--name NAME] [--format xlsx|pdf|docx]
     TrainPlanningTools-cli timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...] [--highlight-pdfs]
     TrainPlanningTools-cli timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...] [--highlight-pdfs]
-    TrainPlanningTools-cli timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]   (headways and BPLAN running times)
+    TrainPlanningTools-cli timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...] [--station-checks]
+                           (headways and BPLAN running times; turnarounds, platforms and train lengths too)
     TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
     TrainPlanningTools-cli statspack --xml NEW.xml [--old-xml OLD.xml] --timetable-summary   (no TRENT print needed)
     TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
@@ -119,12 +127,13 @@ from rstools.commands.crew import (crew_cancellations_cli, crew_changes_cli, cre
                                    crew_rules_cli)
 from rstools.commands.cwn import (cli, cwn_build_cli, cwn_periods_cli, cwn_split_cli,  # noqa: E402
                                   other_trains_cli, reorder_cli)
-from rstools.commands.live import delays_cli, live_learn_cli, running_cli  # noqa: E402
+from rstools.commands.live import delays_cli, late_running_cli, live_learn_cli, running_cli  # noqa: E402
 from rstools.commands.stationbook import stationbook_cli  # noqa: E402
 from rstools.commands.statspack import merge_check_cli, rsid_check_cli, statspack_cli  # noqa: E402
 from rstools.commands.system import check_pc_cli, exchange_cli, stp_macro_cli  # noqa: E402
 from rstools.commands.timetable import (associations_cli, changes_sheet_cli,  # noqa: E402
                                         section4_cli, timetable_cli, timetable_set_cli, timetable_work_cli)
+from rstools.commands.trackmap import map_coverage_cli, stretch_seats_cli  # noqa: E402
 from rstools.naming import plural      # noqa: E402
 
 # A windowed (no console) build has no stdout/stderr - avoid crashes on print(). A command shows them in the
@@ -196,7 +205,8 @@ def _runners() -> dict:
             "other-trains": other_trains_cli,
             "associations": associations_cli, "changes-sheet": changes_sheet_cli,
             "running": running_cli, "delays": delays_cli, "trains-at": trains_at_cli,
-            "live-learn": live_learn_cli,
+            "live-learn": live_learn_cli, "late-running": late_running_cli,
+            "map-coverage": map_coverage_cli, "stretch-seats": stretch_seats_cli,
             "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
             "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
             "timetable-work": timetable_work_cli, "rsid-check": rsid_check_cli,

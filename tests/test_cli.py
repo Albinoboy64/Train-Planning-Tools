@@ -145,6 +145,9 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000", "--dates", "2026-11-02:2026-11-06"],
     ["delays", "a.xml", "--trains", "1F", "--dates", "2026-11-02:2026-11-06"],
     ["trains-at", "a.xml", "--places", "Brighton", "--dates", "2026-11-02"],
+    ["late-running"],
+    ["map-coverage", "--xml", "a.xml"],
+    ["stretch-seats", "--xml", "a.xml", "--from", "BTN", "--to", "HHE"],
     ["check-pc"],
     ["stp-macro"],
 ])
@@ -165,7 +168,8 @@ def test_every_command_with_files_takes_out():
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "check-pc",
                                               "trains-at", "stp-macro", "timetable-work", "rsid-check",
-                                              "workings-check", "changes-sheet"}
+                                              "workings-check", "changes-sheet", "late-running",
+                                              "map-coverage", "stretch-seats"}
 
 
 # --------------------------------------------------------------------------- #

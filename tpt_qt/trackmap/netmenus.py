@@ -306,26 +306,20 @@ def stretch_seats(self: MapPage, a: str, b: str):
 
 
 def late_running(self: MapPage) -> None:
-    """The late running report from the real times kept (rstools.livefeed.report), read and saved as Excel in
-    the output folder in a helper thread (the kept days are read one at a time), then opened."""
+    """The late running report from the real times kept (rstools.livefeed.report.run, as Timing Tools' task and the
+    late-running command save it), made in a helper thread, then opened."""
     names = dict(self.network.net.names) if self.network is not None else {}
     out = self.save_folder()
     self.status.setText("Making the late running report...")
 
     def work() -> None:
-        from rstools.fsutil import output_folder, unique_stem
-        from rstools.livefeed import model, report
+        from rstools.fsutil import output_folder
+        from rstools.livefeed import report
         folder = output_folder(out)
         try:
-            if not any(day for day in model.kept_by_day()):     # (any kept at all? stops at the first day
-                #                                                  with reports, not reading every day twice)
-                self.q.put(("late", "", "No live times are kept yet: switch Live trains on, and the real times are "
-                                        "kept as trains run."))
-                return
-            os.makedirs(folder, exist_ok=True)
-            path = os.path.join(folder, unique_stem(folder, "Late running", (".xlsx",)) + ".xlsx")
-            report.write(path, (m for day in model.kept_by_day() for m in day), lambda tip: names.get(tip, tip))
-            self.q.put(("late", path, ""))
+            self.q.put(("late", report.run(folder, names=names).path, ""))
+        except report.LateRunningError as exc:
+            self.q.put(("late", "", str(exc)))
         except OSError as exc:
             from rstools import errorlog
             errorlog.note_once("Late running report", exc)

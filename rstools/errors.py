@@ -32,6 +32,7 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.mapdata.floods import FloodError
     from rstools.mapdata.kb import KbError
     from rstools.mapdata.metoffice import WeatherError
+    from rstools.mapdata.seats import StretchError
     from rstools.mapdata.usage import UsageError
     from rstools.others import OthersError
     from rstools.timetable.cif import CifError
@@ -44,6 +45,7 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.statspack.compare import PackReadError
     from rstools.statspack.engine import StatsPackError
     from rstools.livefeed.delays import DelayError
+    from rstools.livefeed.report import LateRunningError
     from rstools.statspack.merges import MergeError
     from rstools.changesummary import SummaryError
     from rstools.changecheck import CheckError
@@ -76,7 +78,7 @@ def user_errors() -> Tuple[type, ...]:
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError,
             CrewChangesError, CrewStandsError, CrewCancelsError, SetError, DatedError, PlaceListError, RsidError,
-            MacroError, WorkError, CompendiumError, CrewPrintError)
+            LateRunningError, StretchError, MacroError, WorkError, CompendiumError, CrewPrintError)
 
 
 def file_and_web_words() -> Tuple[type, ...]:

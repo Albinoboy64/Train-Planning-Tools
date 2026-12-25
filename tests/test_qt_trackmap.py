@@ -1692,7 +1692,8 @@ def test_live_keys_unit_day_live_off_and_plain_errors_on_the_network(page, qtbot
     assert _told(page).startswith("The page could not be shown:") and "failed" not in _told(page)
 
     from rstools.livefeed import model, report
-    monkeypatch.setattr(model, "kept_by_day", lambda: iter([[object()]]))
+    one = model.Movement("871A01MB01", "1A01", "TESTA", "1", "arrival", 1765100000, 1765100000, 0)
+    monkeypatch.setattr(model, "kept_by_day", lambda *a, **k: iter([[one]]))
 
     def full(*_a, **_k):
         raise OSError(errno.ENOSPC, "No space left on device")
@@ -2422,15 +2423,15 @@ def test_audit4_the_late_running_report_reads_each_kept_day_once(page, qtbot, mo
     read: list = []
 
     def kept_by_day(folder=None, *, stop=lambda: False):
-        for day in (["a"], ["b"], ["c"]):
-            read.append(day[0])
-            yield day
+        for day in "abc":
+            read.append(day)
+            yield [model.Movement(f"871A0{day}MB01", "1A01", "TESTA", "1", "arrival", 1765100000, 1765100000, 0)]
     monkeypatch.setattr(model, "kept_by_day", kept_by_day)
-    monkeypatch.setattr(report, "write", lambda path, movements, names=None, **k: list(movements))
+    monkeypatch.setattr(report, "write", lambda path, secs: path)
     monkeypatch.setattr(page.window_, "open_outputs", lambda *a, **k: None)
     page.late_running()
     qtbot.waitUntil(lambda: page.status.text().startswith("Saved to"), timeout=10000)
-    assert read == ["a", "a", "b", "c"]                     # (the first day says some are kept; then the report)
+    assert read == ["a", "b", "c"]
 
 
 def test_audit4_a_printed_map_is_headed_with_the_time_as_a_clock_shows_it(page, qtbot, world):
@@ -2598,7 +2599,8 @@ def test_overhaul_a_report_not_saved_names_the_output_folder_in_settings(page, q
     import errno
 
     from rstools.livefeed import model, report
-    monkeypatch.setattr(model, "kept_by_day", lambda *a, **k: iter([[object()]]))
+    one = model.Movement("871A01MB01", "1A01", "TESTA", "1", "arrival", 1765100000, 1765100000, 0)
+    monkeypatch.setattr(model, "kept_by_day", lambda *a, **k: iter([[one]]))
 
     def fail(*a, **k):
         raise OSError(errno.EIO, "Input/output error")

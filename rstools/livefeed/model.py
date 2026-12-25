@@ -946,6 +946,11 @@ def kept_by_day(folder: Optional[str] = None, *, stop: Callable[[], bool] = lamb
         yield list(out.values())
 
 
+def kept_days(folder: Optional[str] = None) -> List[str]:
+    """The days with TRUST reports kept (2026-12-01), oldest first."""
+    return sorted({_kept_day(os.path.basename(p)) for p in _kept_files(folder, None)})
+
+
 def _kept_files(folder: Optional[str], since: Optional[float]) -> List[str]:
     """The kept day files, oldest first (a day's plain file before its packed one)."""
     folder = folder or store_dir()

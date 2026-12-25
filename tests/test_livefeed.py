@@ -493,14 +493,63 @@ def test_late_running_by_place_and_hour(tmp_path):
           model.Movement("873C67MZ07", "3C67", "TESTB", "2", "arrival", day + 120, day, 3),
           model.Movement("874D89MZ07", "4D89", "", "3", "pass", day, day, 2),          # (no place: left out)
           model.Movement("875E01MZ07", "5E01", "TESTB", "2", "pass", day, None, None)]  # (no lateness)
-    places, hours = report.tallies(ms)
+    got = report.tally(ms)
+    places, hours = got.places, got.hours
     assert places["TESTA"].row() == [2, 2, "50%", 0, 1, 4.5, 9]
     assert places["TESTB"].row() == [1, 1, "0%", 1, 0, 3.0, 3]
     assert sum(t.reports for t in hours.values()) == 3
-    secs = report.sections(ms, {"TESTA": "Test A"}.get)
+    secs = report.sections(got, {"TESTA": "Test A"}.get)
     assert secs[0].rows[0][:2] == ["Test A", "TESTA"]
-    path = report.write(str(tmp_path / "late.xlsx"), ms, lambda t: t)
+    path = report.write(str(tmp_path / "late.xlsx"), secs)
     assert os.path.getsize(path) > 0
+
+
+def _kept(folder, day, rows):
+    """A day's kept reports: (train ID, headcode, TIPLOC, hour, minutes late, operator)."""
+    os.makedirs(folder, exist_ok=True)
+    noon = time.mktime((*day, 12, 0, 0, 0, 0, -1))
+    with open(os.path.join(folder, "trust-%04d-%02d-%02d.jsonl" % day), "w", encoding="utf-8") as fh:
+        for tid, head, tip, hour, late, toc in rows:
+            at = int(noon) + (hour - 12) * 3600
+            fh.write(json.dumps(vars(model.Movement(tid, head, tip, "1", "arrival", at + late * 60, at, late, "",
+                                                    toc))) + "\n")
+
+
+def test_late_running_by_train_service_group_and_day(tmp_path):
+    """5.0.52: three tabs after the two there were, which stay as they are; dates and days choose the reports."""
+    import datetime as dt
+
+    import openpyxl
+    from rstools.livefeed import report
+    kept = str(tmp_path / "kept")
+    _kept(kept, (2026, 12, 7), [("871A01MB07", "1A01", "BRGHTN", 8, 4, "88"),
+                                ("841A01MB07", "1A01", "SURBITN", 8, 0, "84"),
+                                ("871A03MB07", "1A03", "BRGHTN", 9, 10, "88")])
+    _kept(kept, (2026, 12, 8), [("871A01MB08", "1A01", "BRGHTN", 8, 0, "88")])
+    got = report.run(str(tmp_path), folder=kept)
+    assert got.summary == "4 reports from 2 days at 2 locations, 2 of them late."
+    wb = openpyxl.load_workbook(got.path)
+    assert wb.sheetnames == ["By place", "By hour", "By train", "By service group", "By day of the week"]
+
+    def rows(sheet, first):
+        said = [[c.value for c in r] for r in wb[sheet].iter_rows()]
+        return said[next(i for i, r in enumerate(said) if r[0] == first) + 1:]
+    assert [r[:5] for r in rows("By train", "Train")] == [
+        ["1A03", "GTR (88)", 1, 1, "0%"], ["1A01", "GTR (88)", 2, 2, "50%"], ["1A01", "84", 1, 1, "100%"]]
+    assert [(r[0], r[1], r[2], r[7]) for r in rows("By service group", "Service group")] == [
+        ("1A", "GTR (88)", 3, 4.7), ("1A", "84", 1, 0)]
+    assert [(r[0], r[1]) for r in rows("By day of the week", "Day")] == [("Monday", 3), ("Tuesday", 1)]
+    assert rows("By place", "Place")[0][:2] == ["Brighton", "BRGHTN"]
+    one = report.run(str(tmp_path), dates=(dt.date(2026, 12, 8), dt.date(2026, 12, 9)), folder=kept)
+    assert one.path != got.path and one.summary.startswith("1 report from 1 day at 1 location, 0 of them late")
+    assert report.run(str(tmp_path), weekdays=[0], folder=kept).summary.startswith("3 reports from 1 day")
+    assert report.kept_dates(kept) == (dt.date(2026, 12, 7), dt.date(2026, 12, 8))
+    for more, said in (({"weekdays": [6]}, "for the dates and days chosen"), ({"weekdays": []}, "at least one day"),
+                       ({"dates": (dt.date(2026, 12, 9), dt.date(2026, 12, 8))}, "wrong way round")):
+        with pytest.raises(report.LateRunningError, match=said):
+            report.run(str(tmp_path), folder=kept, **more)
+    with pytest.raises(report.LateRunningError, match="No live times are kept yet"):
+        report.run(str(tmp_path), folder=str(tmp_path / "none"))
 
 
 # ------------------------------------------------------------------------------------------- the timetable

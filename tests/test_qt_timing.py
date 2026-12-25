@@ -939,6 +939,74 @@ def test_the_crew_cancellations_are_the_same_as_the_command_gives(tab, qtbot, mo
     assert "crew cancellation" in tab.action_bar.result.text.text()
 
 
+def test_late_running_is_the_same_as_the_command_and_the_map_give(tab, qtbot, monkeypatch, tmp_path):
+    """Report late running (5.0.52), on made-up kept times: the page's workbook is late-running's own, cell for cell,
+    for every day kept (which is what the track map's menu saves) and for chosen dates and days."""
+    from PySide6.QtCore import QDate
+    import TrainPlanningTools as app
+    import test_robust as tr
+    from rstools.livefeed import model
+    kept = str(tmp_path / "kept")
+    tr.write_records(kept)
+    monkeypatch.setattr(model, "store_dir", lambda: kept)
+    first, last = tr.DAYS[0], tr.DAYS[-1]
+    tab.set_state({**choices.defaults(), "mode": choices.LATE})
+    assert tab.lr_card.isVisibleTo(tab) and not tab.kc_card.isVisibleTo(tab)
+    assert [d.date().toPython() for d in tab.lr_dates.values()] == [first, last]
+    assert (tab.get_state()["lr_d1"], tab.get_state()["lr_d2"]) == ("", "")          # (every day kept)
+    assert tab.out_name.placeholderText() == "Late running"
+    for n, (chosen, days, flags) in enumerate((
+            (None, "0123456", []), ((first, tr.DAYS[1]), "0123456", ["--dates", f"{first}:{tr.DAYS[1]}"]),
+            ((first, last), str(first.weekday()), ["--days", ("MO", "TO", "WO", "ThO", "FO", "SO", "SuO")[
+                first.weekday()]]))):
+        qt_out, direct_out = str(tmp_path / f"qt{n}"), str(tmp_path / f"direct{n}")
+        os.makedirs(qt_out)
+        os.makedirs(direct_out)
+        for d, day in zip(tab.lr_dates.values(), chosen or ()):
+            d.setDate(QDate(day.year, day.month, day.day))
+        tab.lr_days.set_chosen(list(days))
+        tab.out_dir.set_text(qt_out)
+        _run(tab, qtbot)
+        app.main(["late-running", "--out", direct_out, *flags])
+        assert os.listdir(qt_out) == os.listdir(direct_out) == ["Late running.xlsx"]
+        assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    tab.lr_dates["lr_d1"].setDate(QDate(last.year, last.month, last.day))
+    tab.lr_dates["lr_d2"].setDate(QDate(first.year, first.month, first.day))
+    tab.run()
+    assert "wrong way round" in _said(tab) and not tab.running
+    assert choices.check_late({**choices.defaults(), "lr_days": ""}) == "Choose at least one day."
+    assert "date" in choices.check_late({"lr_d1": "x", "lr_d2": "02/12/2026"})
+    assert choices.from_settings({"mode": "laterunning", "lr_days": "9", "lr_d1": "01/12/2026"})["lr_days"] == "0123456"
+
+
+def test_the_station_checks_tick_gives_the_command_lines_report(tab, qtbot, tmp_path, monkeypatch):
+    """The TPR check's Station checks (5.0.52): shown for that task only, off to start with, and kept."""
+    import TrainPlanningTools as app
+    import test_tprstations as ts
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    ts.make_smoke(str(tmp_path))
+    xml, pdf = str(tmp_path / "stations.xml"), str(tmp_path / "stations_tpr.pdf")
+    tab.set_mode("tprs")
+    assert not tab.tpr_stations.isVisibleTo(tab)
+    tab.set_mode("tprcheck")
+    assert tab.tpr_stations.isVisibleTo(tab) and not tab.tpr_stations.isChecked()
+    for box, path in zip(tab.cmp_boxes.values(), (xml, pdf)):
+        box.set_text(path)
+    for on, flags in ((False, []), (True, ["--station-checks"])):
+        qt_out, direct_out = str(tmp_path / f"qt{on}"), str(tmp_path / f"direct{on}")
+        os.makedirs(qt_out)
+        os.makedirs(direct_out)
+        tab.tpr_stations.setChecked(on)
+        tab.out_dir.set_text(qt_out)
+        _run(tab, qtbot)
+        app.main(["timetable", "--tpr-check", xml, "--tpr-pdf", pdf, "--out", direct_out, *flags])
+        assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    state = tab.get_state()
+    tab.tpr_stations.setChecked(False)
+    tab.set_state(state)
+    assert tab.tpr_stations.isChecked()
+
+
 def test_the_crew_tasks_choices_are_kept_and_checked():
     import datetime as dt
     kept = choices.from_settings({"mode": "crewreliefs", "kr_least": 12, "kr_days": "65", "kr_ops": "tlgn,x",
