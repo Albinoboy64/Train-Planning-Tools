@@ -63,6 +63,7 @@ class Period:
     assumed: bool = False               # its days had to be assumed (days.coverage)
     week: Optional[datetime.date] = None        # the Monday of the week the app made it for from an XML
     heads: Dict[str, List[str]] = field(default_factory=dict)   # tab -> its heading row, where a heading is not known
+    titles: Dict[str, str] = field(default_factory=dict)        # tab -> the location's name, in its first cell
     without: Dict[str, Set[int]] = field(default_factory=dict)  # tab -> the base's columns this period's has not
 
 
@@ -120,7 +121,8 @@ def _period_of(path: str, wb, model, coverage) -> Period:
             cover = coverage(model, path)[0]
     _times_as_text(model)
     return Period(path, name or os.path.splitext(os.path.basename(path))[0], dates, model, wb, cover,
-                  assumed=guessed, week=week, heads=_heads(wb, model))
+                  assumed=guessed, week=week, heads=_heads(wb, model),
+                  titles={k: str(wb[sm.title].cell(1, 1).value or "") for k, sm in model.sheets.items()})
 
 
 def _times_as_text(model) -> None:
@@ -517,7 +519,7 @@ def full_changes(before: Runs, after: Runs, days: Set[int]) -> Dict[str, List[Tu
 # --------------------------------------------------------------------------- #
 # Periods from the XML, laid onto TRENT's CWN of the first week
 # --------------------------------------------------------------------------- #
-def _monday_in(span) -> "datetime.date":
+def monday_in(span) -> "datetime.date":
     """The Monday of a week in the part: its first whole week where it has one, else the week it starts in."""
     import datetime as dt
     first = span.start + dt.timedelta(days=(7 - span.start.weekday()) % 7)
@@ -526,7 +528,7 @@ def _monday_in(span) -> "datetime.date":
     return span.start - dt.timedelta(days=span.start.weekday())
 
 
-def _cover_dates(base: Period) -> Any:
+def cover_dates(base: Period) -> Any:
     """The dates the base CWN is for (a datesplit.Span): the week the app made it for, else those on its cover; None
     without any that can be read."""
     from rstools import datesplit as DS
@@ -587,7 +589,7 @@ def _part_of(base: Period, spans: Sequence[Any], week: Callable[[Any], Any], log
     """The part of the XML the base CWN is for: the only one its dates touch; else the one its trains agree with
     clearly more than with any other (`week` builds a part's week from the XML); else, where nothing speaks against
     it, the one its dates start in. PartNotKnown when none of these tells."""
-    dates = _cover_dates(base)
+    dates = cover_dates(base)
     near = [s for s in spans if dates is not None and s.start <= dates.end and s.end >= dates.start]
     if len(near) == 1:
         return near[0]
@@ -1261,17 +1263,61 @@ def _elsewhere(sm, found: List[Diff], changes: Dict[str, List[Tuple[Set[int], st
     return out
 
 
+def read_plan(xml_path: str, vpt_path: str = "") -> Tuple[Any, Any]:
+    """(the Attune XML, its VPT's activities or None): PeriodsError when one cannot be read."""
+    from rstools.berthing.xmlread import BerthingError, read_xml
+    try:
+        xml = read_xml(xml_path)
+    except BerthingError as exc:
+        raise PeriodsError(str(exc)) from exc
+    if not vpt_path:
+        return xml, None
+    from rstools.timetable import vpt as V
+    from rstools.timetable.prints import PrintError
+    try:
+        return xml, V.activities(vpt_path)
+    except PrintError as exc:
+        raise PeriodsError(str(exc)) from exc
+
+
+class XmlWeeks:
+    """The weeks of an Attune XML as CWNs, made with a TRENT CWN's own names, tabs and route lines and in its columns,
+    each part's built once (combining periods, and checking the CWN against the XML: cwn_compare.xmlcheck)."""
+
+    def __init__(self, base: Period, xml_path: str, xml: Any, acts: Any, spans: Sequence[Any], log: Log,
+                 progress: Callable[[float, str], None]):
+        from . import fromxml as X
+        self.base, self.path, self.xml, self.acts, self.spans = base, xml_path, xml, acts, spans
+        self.log, self.progress = log, progress
+        self.crs = X._crs()
+        self.learned = X.learn(base.model, xml, base.titles, self.crs)
+        self.done: Dict[Any, Period] = {}
+
+    def week(self, s: Any) -> Period:
+        """A part's week built from the XML (built once)."""
+        from . import fromxml as X
+        if s not in self.done:
+            monday = monday_in(s)
+            self.log(f"Building {s.label()} (the week of {monday:%d/%m/%Y}) from the XML")
+            self.progress(0.3 + 0.3 * len(self.done) / len(self.spans), f"Building {s.label()} from the XML...")
+            cover = frozenset(self.base.cover)
+            tabs = X.build(self.xml, self.acts, self.learned, monday, cover, self.crs)
+            model = X.read_built([t for t in tabs if t.blocks], cover)
+            self.done[s] = Period(self.path, s.label(), s.dates(), model, None, set(self.base.cover))
+            _line_up(self.base, self.done[s])
+        return self.done[s]
+
+    def part(self, log: Log) -> Any:
+        """The part the CWN is for (_part_of; PartNotKnown when it cannot be told)."""
+        return _part_of(self.base, self.spans, lambda s: self.week(s).model, log)
+
+
 def _xml_periods(base: Period, xml_path: str, vpt_path: str, all_changes: bool, log: Log,
                  progress: Callable[[float, str], None], warnings: List[str]) -> list:
     """The date-split parts of the XML after the base CWN's: for each, (the part's period: its week built from
     the XML, the base part's week built the same way, its full changes or {})."""
     from rstools.berthing.engine import left_out_rows, shown_parts
-    from rstools.berthing.xmlread import BerthingError, read_xml
-    from . import fromxml as X
-    try:
-        xml = read_xml(xml_path)
-    except BerthingError as exc:
-        raise PeriodsError(str(exc)) from exc
+    xml, acts = read_plan(xml_path, vpt_path)
     spans, hidden = shown_parts([xml])
     left_out = "; ".join(f"{title}: {dates}" for title, dates in left_out_rows(hidden))
     if len(spans) < 2:
@@ -1281,35 +1327,12 @@ def _xml_periods(base: Period, xml_path: str, vpt_path: str, all_changes: bool, 
     if left_out:
         lost = any(s.kind in ("crossover", "short") for s in hidden)      # (what they run is in no part shown)
         warnings.append(f"{'' if lost else 'Note: '}{left_out}.")
-    acts = None
-    if vpt_path:
-        from rstools.timetable import vpt as V
-        from rstools.timetable.prints import PrintError
-        try:
-            acts = V.activities(vpt_path)
-        except PrintError as exc:
-            raise PeriodsError(str(exc)) from exc
-    else:
+    if not vpt_path:
         warnings.append("No VPT was given, so where a train reverses, attaches or detaches is not known in the "
                         "weeks built from the XML.")
-    crs = X._crs()
-    titles = {k: str(base.wb[sm.title].cell(1, 1).value or "") for k, sm in base.model.sheets.items()}
-    learned = X.learn(base.model, xml, titles, crs)
-    out = []
-    done: Dict[Any, Period] = {}
-
-    def week(s) -> Period:
-        """A part's week built from the XML, in the base CWN's columns (built once)."""
-        if s not in done:
-            monday = _monday_in(s)
-            log(f"Building {s.label()} (the week of {monday:%d/%m/%Y}) from the XML")
-            progress(0.3 + 0.3 * len(done) / len(spans), f"Building {s.label()} from the XML...")
-            tabs = X.build(xml, acts, learned, monday, frozenset(base.cover), crs)
-            model = X.read_built([t for t in tabs if t.blocks], frozenset(base.cover))
-            done[s] = Period(xml_path, s.label(), s.dates(), model, None, set(base.cover))
-            _line_up(base, done[s])
-        return done[s]
-    first = _part_of(base, spans, lambda s: week(s).model, log)
+    weeks = XmlWeeks(base, xml_path, xml, acts, spans, log, progress)
+    week, out = weeks.week, []
+    first = weeks.part(log)
     later = [s for s in spans if s.start > first.start]
     if not later:
         raise PeriodsError(f"The first period's CWN is for the last part of the Attune XML ({first.dates()}), so "

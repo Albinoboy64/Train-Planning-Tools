@@ -52,6 +52,8 @@ STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries")    #
 FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, label, file types, several?
     "cwn": [("a", "Original CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
     "cwn_round": [("a", "Earlier comparison CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
+    "cwn_check": [("a", "CWN:", _CWN, False), ("xa", "Attune XML:", (".xml",), False),
+                  ("xb", "VPT (optional):", (".vpt",), False)],
     "berth_round": [("a", "Berthing chart:", _XL, False), ("xa", "Original Attune XMLs:", (".xml",), True),
                     ("xb", "Updated Attune XMLs:", (".xml",), True),
                     ("tb", "Other operators (optional):", _BERTH_OTHERS, True)],
@@ -106,11 +108,12 @@ OTHERS_TIP = ("Other operators' files, read with the plan. The same list as on S
 OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # boxes that may be left blank
             ("units", "xa"), ("units", "xb"), ("berth_round", "tb"), ("berth_next", "xb"), ("date_check", "xb"),
             ("changes", "xa"), ("changes", "xb"), ("changes", "tb"), ("sp_merges", "xb"),
-            ("sp_merges", "tb")}
+            ("sp_merges", "tb"), ("cwn_check", "xb")}
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "prints")      # where header / timing differences can be switched
 # a check of one set of files (or one query): nothing paired
-UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "changes", "berth_next", "date_check", "sp_merges")
+UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "changes", "berth_next", "date_check", "sp_merges",
+                  "cwn_check")
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

@@ -618,6 +618,24 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Diagram numbers (DIAG, AM and PM cells) are not links in the copy: clicking one stays on the cell, '
              'so its each-day values (the ▼ box) can be read. Tab links on headcodes are kept and follow their rows.'),
         ]),
+        ('Check a CWN against the XML', [
+            'Choose Check a CWN against the Attune XML, then the CWN and the Attune XML of the same proof.',
+            ("The CWN is made again from the XML, with the CWN's own place names, tabs and route lines, and the two "
+             'are compared day by day. A difference is something the CWN and the XML do not agree on: a train only one '
+             'of them has, a time, a platform, where a train starts or ends, its units and unit diagrams, its inward '
+             'working, where its units berth and what they work next, and CET, WASH and FUEL REQUIRED.'),
+            ("• By Train has a row for each train with a difference, and Differences every one of them, with what the "
+             'CWN has and what the XML has. One retiming shows at every location the train is on.'),
+            ('• Use the XML of the same proof: a train retimed in Attune after the CWN was printed is a difference '
+             'too.'),
+            ("• Only the days the XML gives most trains their units on are checked, and the Summary says which were "
+             "not. With date splits, the part the CWN's cover or its trains are for is used."),
+            ("• Give the timetable's VPT to compare LOC (S, C and P) as well: without it, where trains reverse is not "
+             'known.'),
+            ('• Not compared, as the XML does not hold them: the AM column, the letters TRENT adds to some diagram '
+             'numbers (19A), the route in FROM, (via ...), and notes typed in TRENT. Trains only the XML has are left '
+             'out, and counted in Notes, when they have no unit diagram or units of a type the CWN has none of.'),
+        ]),
         ('Check the date splits', [
             ('A date split is a part of a timetable: diagrams that run only between some dates, as Attune exports '
              "them. This task reports the parts of the XML's timetable."),
@@ -2599,11 +2617,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ]),
     ('Side by side', [
         ('Compare side by side', [
-            ("Side by side shows the other tools' comparisons and checks inside the window, train by train (or row "
-             'by row), so each difference can be looked at and confirmed. Its Task list has a group for each tool.'),
+            ("Side by side shows the other tools' comparisons and checks in the window, train by train (or row by "
+             'row), so each difference can be confirmed. Its Task list has a group for each tool.'),
             ('Stock Tools: two CWNs or platform workings, a new round on an earlier comparison CWN (only what '
-             'changed since that comparison), next-day diagram numbers from an Attune XML, the date splits check, '
-             'the merge check, two berthing charts, and a round of changes to a '
+             'changed since that comparison), a CWN against its Attune XML, next-day diagram numbers from an '
+             'Attune XML, the date splits check, the merge check, two berthing charts, and a round of changes to a '
              "berthing chart (as Stock Tools' task highlights them). Stats Pack: two plans, two stats pack files, "
              'the unit reports or the capacity report of two plans and two timetable summaries.'),
             ('Timing Tools: the GTR timetable against Network Rail, a timetable against train prints or an Attune '
@@ -2621,7 +2639,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'CWNs Side by side has the same day tickboxes as Stock Tools, and follows its Ignore differences only '
              "in spacing or punctuation and Count unit diagram changes ticks. Other operators boxes show the "
              "app's one list of other operators' "
-             "files, the same list as the other tools'."),
+             "files, the other tools' list too."),
             ('• After a run, Make the report in Stock Tools... (or Stats Pack..., Timing Tools...) beside Refresh '
              'when a file is saved shows that tool with the same task chosen and the same files in the same boxes, '
              'ready to press its run button. Its options are its own, as you left them there. For the unit reports '
@@ -3741,6 +3759,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             'TrainPlanningTools-cli reorder "SX May 27.xlsx" --by-time',
             'TrainPlanningTools-cli cwn-split "SX May 27.xlsx" --xml "May 27.xml"',
             'TrainPlanningTools-cli cwn-build "May 27.xml" --vpt "May 27.vpt" --days SX --week 2027-05-17',
+            'TrainPlanningTools-cli cwn-check "SX May 27.xlsx" "May 27.xml" --vpt "May 27.vpt"',
             'TrainPlanningTools-cli cwn-periods "SX Dec 26.xlsx" "SX Feb 27.xlsx" --layout merged',
             'TrainPlanningTools-cli date-splits "May 27.xml" --operators SNGX,TLGN',
             'TrainPlanningTools-cli merge-check "May 27.xml" --vpt "May 27.vpt"',
@@ -3797,6 +3816,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
         ("Stock Tools", "CWNs", {
             "compare": "Compare two CWNs or platform workings", "batch": "Compare two folders of CWNs",
             "cumulative": "Add a new round to an earlier comparison", "cwn_build": "Create a CWN from the XML",
+            "cwn_check": "Check a CWN against the XML",
             "cwn_periods": "Combine the CWNs of timetable periods",
             "reorder": "Put day variants in order", "date_check": "Check the date splits", "merges": "Merge check"}),
         ("Stock Tools", "Platform workings and station lists", {
@@ -3832,7 +3852,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "changecheck": "Check whether timetable changes worked",
             "work": "Measure the work of each timetable change"}),
         ("Side by side", "Side by side", {
-            **dict.fromkeys(("cwn", "cwn_round", "sp_merges", "sp_plans", "sp_packs", "units", "capacity",
+            **dict.fromkeys(("cwn", "cwn_round", "cwn_check", "sp_merges", "sp_plans", "sp_packs", "units", "capacity",
                              "sp_summaries", "timetables", "print_tt", "associations", "prints", "lists",
                              "tprcheck", "s4docs", "tprs"), "Compare side by side"),     # (one section for them all)
             "berth_next": "Next-day diagram numbers", "date_check": "Date splits",

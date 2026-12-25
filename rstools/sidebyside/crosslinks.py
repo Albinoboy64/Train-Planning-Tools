@@ -33,6 +33,7 @@ _TWO = (("a", "a"), ("b", "b"))
 LINKS: Tuple[Link, ...] = (
     Link("cwn", "stock", "compare", (("a", "original"), ("b", "updated"))),
     Link("cwn_round", "stock", "cumulative", (("a", "original"), ("b", "updated"))),
+    Link("cwn_check", "stock", "cwn_check", (("a", "berth:0"), ("xa", "berth:1"), ("xb", "berth:2"))),
     Link("berth_next", "stock", "berth_next", (("xa", "berth:0"), ("xb", "berth:1"))),
     Link("date_check", "stock", "date_check", (("xa", "berth:0"), ("xb", "berth:1"))),
     Link("berthing", "stock", "berth_compare", (("a", "berth:0"), ("b", "berth:1"))),

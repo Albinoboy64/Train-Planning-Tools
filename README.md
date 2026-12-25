@@ -170,6 +170,7 @@ Every option of every command, with examples, is in [COMMANDS.md](https://github
 
 * `reorder`: day variants in order
 * `cwn-build`: a CWN made from the XML
+* `cwn-check`: a CWN checked against the XML
 * `cwn-periods`: CWNs of timetable periods together, or a CWN split by date
 * `cwn-split`: the earlier name of `cwn-periods --layout own`
 * `merge-check`: day versions that could be one

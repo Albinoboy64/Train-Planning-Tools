@@ -126,7 +126,7 @@ from rstools.commands.changes import (change_check_cli, change_summary_cli, crow
                                       robustness_cli)
 from rstools.commands.crew import (crew_cancellations_cli, crew_changes_cli, crew_check_cli, crew_reliefs_cli,  # noqa: E402
                                    crew_rules_cli)
-from rstools.commands.cwn import (cli, cwn_build_cli, cwn_periods_cli, cwn_split_cli,  # noqa: E402
+from rstools.commands.cwn import (cli, cwn_build_cli, cwn_check_cli, cwn_periods_cli, cwn_split_cli,  # noqa: E402
                                   other_trains_cli, reorder_cli)
 from rstools.commands.live import delays_cli, late_running_cli, live_learn_cli, running_cli  # noqa: E402
 from rstools.commands.stationbook import stationbook_cli  # noqa: E402
@@ -196,7 +196,8 @@ def _runners() -> dict:
     """Each command's function, by the name it is run with (rstools/commands holds them, by area). Made only when a
     command runs: the window opens without loading them."""
     return {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
-            "cwn-split": cwn_split_cli, "cwn-build": cwn_build_cli, "date-splits": date_splits_cli,
+            "cwn-split": cwn_split_cli, "cwn-build": cwn_build_cli, "cwn-check": cwn_check_cli,
+            "date-splits": date_splits_cli,
             "cwn-periods": cwn_periods_cli, "merge-check": merge_check_cli,
             "change-summary": change_summary_cli, "change-check": change_check_cli,
             "crowding": crowding_cli, "robustness": robustness_cli, "timetable": timetable_cli,

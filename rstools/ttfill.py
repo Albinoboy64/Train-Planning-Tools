@@ -46,6 +46,8 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
         "cwn_periods:own": {"berth:0": (THIS, "cwns", False), "berth:2": (THIS, "xmls", False),
                             "berth:4": (THIS, "stp_xmls", False)},          # (the periods on the CWN's own tabs)
         "cwn_build": {"berth:0": (THIS, "xmls", False), "berth:1": (THIS, "vpts", False)},
+        "cwn_check": {"berth:0": (THIS, "cwns", False), "berth:1": (THIS, "xmls", False),
+                      "berth:2": (THIS, "vpts", False)},
         "merges": {"berth:0": (THIS, "xmls", False), "berth:1": (THIS, "vpts", False)},
     },
     "stats": {
@@ -78,6 +80,7 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
         "kr_xml": (THIS, "xmls+stp", True)}},
     "live": {
         "cwn": {"a": (EARLIER, "cwns", False), "b": (THIS, "cwns", False)},
+        "cwn_check": {"a": (THIS, "cwns", False), "xa": (THIS, "xmls", False), "xb": (THIS, "vpts", False)},
         "capacity": _LIVE_PLANS, "sp_plans": _LIVE_PLANS, "units": _LIVE_PLANS,
         "sp_summaries": {"xa": (EARLIER, "xmls", False), "xb": (THIS, "xmls", False)},
         "sp_merges": {"xa": (THIS, "xmls", False), "tb": (THIS, "vpts", False)},

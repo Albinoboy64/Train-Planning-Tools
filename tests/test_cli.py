@@ -121,6 +121,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["stationbook", "--xml", "a.xml", "--station", "Alpha"],
     ["reorder", "a.xlsx"],
     ["cwn-split", "a.xlsx", "--xml", "a.xml"],
+    ["cwn-check", "a.xlsx", "a.xml"],
     ["date-splits", "a.xml"],
     ["merge-check", "a.xml"],
     ["change-summary", "--old", "a.xml", "--new", "b.xml"],
@@ -163,9 +164,9 @@ def test_every_command_with_files_takes_out():
     folder's lists; exchange get and timetable-set check take --out after their action, tested in
     tests/test_exchange.py and tests/test_ttset.py)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules", "exchange", "timetable-set"}
-    assert saving <= {"stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "date-splits", "merge-check",
-                      "change-summary", "crew-changes", "crew-reliefs", "crew-cancellations", "crew-check",
-                      "change-check", "crowding", "robustness", "statspack",
+    assert saving <= {"stationbook", "reorder", "cwn-split", "cwn-build", "cwn-check", "cwn-periods", "date-splits",
+                      "merge-check", "change-summary", "crew-changes", "crew-reliefs", "crew-cancellations",
+                      "crew-check", "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "check-pc",
                                               "trains-at", "stp-macro", "timetable-work", "rsid-check",

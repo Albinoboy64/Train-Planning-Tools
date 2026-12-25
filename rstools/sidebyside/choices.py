@@ -468,7 +468,7 @@ def problem_box(mode: str, boxes: Dict[str, str]) -> str:
 def recent_type(mode: str, key: str) -> Optional[str]:
     """The shared file type a box offers recent files of (rstools.recent_types), where its kind does not say it:
     a CWN box, a TRENT print box; None leaves it to the box's extensions."""
-    if mode in ("cwn", "cwn_round"):
+    if mode in ("cwn", "cwn_round") or (mode, key) == ("cwn_check", "a"):
         return "cwn"
     if trent_box(mode, key):
         return "trent"
@@ -485,7 +485,7 @@ def count_text(shown: int, total: int, listed: int) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------ words
-TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "prints", "lists")   # trains
+TRAIN_MODES = ("cwn", "cwn_round", "cwn_check", "timetables", "print_tt", "prints", "lists")   # trains
 
 
 def items_word(mode: str) -> str:

@@ -351,7 +351,8 @@ TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumula
               "work_berth": "Berthing arrangements",
               "work_check": "Platform workings check",
               "add_others": "Other operators' trains", "date_check": "Date splits check",
-              "cwn_build": "CWN from the XML", "cwn_periods": "Combined CWNs", "stp_macro": "STP macro workbook",
+              "cwn_build": "CWN from the XML", "cwn_check": "CWN check",
+              "cwn_periods": "Combined CWNs", "stp_macro": "STP macro workbook",
               "merges": "Merge check", "places": "Trains at locations"}
 
 
@@ -366,6 +367,7 @@ def berth_status(mode: str) -> str:
             else "Working out the next-day diagram numbers..." if mode == "berth_next"
             else "Making the CWN from the XML..." if mode == "cwn_build"
             else "Combining the periods..." if mode == "cwn_periods"
+            else "Checking the CWN against the XML..." if mode == "cwn_check"
             else "Checking the date splits..." if mode == "date_check"
             else "Checking for merges..." if mode == "merges"
             else "Listing the trains..." if mode == "places"
@@ -426,6 +428,9 @@ def default_output_name(f: Fields) -> str:
         if mode == "add_others":
             from .other_trains import default_stem as others_stem
             return others_stem(files[0])
+        if mode == "cwn_check":
+            from .xmlcheck import default_stem as cwn_check_stem
+            return cwn_check_stem(files[0] or "[CWN]")
         if mode == "cwn_build":
             from .fromxml import default_stem as build_stem
             return build_stem(files[0], str(cwn_tools(f.cwn_tools)["days"])) if files[0] else \
@@ -651,7 +656,7 @@ def berth_card(mode: str, operator: str, tools=None) -> BerthCard:
     if mode == "cwn_periods":
         rows = list(period_rows(cwn_tools(tools)["layout"]))
     chart = mode in ("berth_make", "berth_round", "berth_blank", "berth_dated")
-    files_only = ("work_berth", "work_check", "add_others", "date_check", "cwn_build", "cwn_periods",
+    files_only = ("work_berth", "work_check", "add_others", "date_check", "cwn_build", "cwn_check", "cwn_periods",
                   "stp_macro", "merges", "places")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank", "berth_next"), mode == "berth_blank",

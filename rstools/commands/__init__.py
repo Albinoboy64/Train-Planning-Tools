@@ -2,7 +2,8 @@
 function). A command checks its options before any input is read, imports its engine only then, and ends a failed
 run through base._fail."""
 
-COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "date-splits",
+COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-check", "cwn-periods",
+            "date-splits",
             "merge-check", "change-summary",
             "change-check",
             "crowding", "robustness", "statspack",

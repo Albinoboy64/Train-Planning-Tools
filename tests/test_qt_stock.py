@@ -152,6 +152,7 @@ def _tasks(f: dict, d: str):
                                                            berth_depots_done=True)),
              ("cwn_periods", [f["split_cwn"], "", f["split"], "", ""], dict(cwn_tools={"layout": "own"})),
              ("cwn_build", [f["split"], "", f["split_cwn"]], {}),
+             ("cwn_check", [f["split_cwn"], f["split"], ""], {}),
              ("cwn_periods", [f["a"], f["b"], "", "", ""], {}),
              ("merges", [f["berth"], "", ""], {}),
              ("places", [f["berth"], ""], dict(places={"places": "Brighton", "d1": "14/12/2026", "d2": "15/12/2026"})),

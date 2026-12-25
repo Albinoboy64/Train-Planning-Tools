@@ -17,6 +17,7 @@ from rstools.naming import plural
 MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the order of that tab's own list
     ("Stock Tools", [("cwn", "Compare two CWNs or platform workings"),
                      ("cwn_round", "Add a new round to an earlier CWN comparison"),
+                     ("cwn_check", "Check a CWN against the Attune XML"),
                      ("date_check", "Check the date splits"),
                      ("sp_merges", "Check unit diagrams and trains for possible merges"),
                      ("berth_next", "Create next-day diagram numbers from an Attune XML"),
@@ -57,6 +58,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
         return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log, **(split or {}))
+    if mode == "cwn_check":
+        return cwn_check(files["a"][0], files["xa"][0], (files.get("xb") or [""])[0], log)
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round",
                    diagrams=diagrams)
@@ -349,9 +352,8 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
         loose: bool = True, previous: bool = False, diagrams: bool = False) -> SideResult:
     """Two CWNs train by train; with `previous`, `orig` is an earlier comparison CWN and the new round's changes
     (against the clean CWN kept inside it) are shown, as 'Add a new round' highlights them."""
-    from cwn_compare.compare import DIAGRAM, unit_key, compare_models, match_blocks
+    from cwn_compare.compare import compare_models, match_blocks
     from cwn_compare.days import coverage, filter_model, label as day_label
-    from cwn_compare.model import FIELD_LABELS
     from rstools.timetable.engine import read_jobs
 
     from cwn_compare.meta import is_comparison_output
@@ -401,41 +403,7 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
             if passenger_only and _passes(o) and _passes(n):
                 continue
             mine = by_block.get((sk, blk.key, n is None), [])
-            fields_changed = {c.field for c in mine if c.target == "main"}
-            if n is not None and n.units and any(c.category == DIAGRAM and c.target_key == unit_key(n, n.units[0])
-                                                 for c in mine):       # (the first unit's is on the main row)
-                fields_changed.add("diag")
-            other_changed = any(c.target != "main" for c in mine)
-            rows: List[SideRow] = []
-            for f in cols:
-                a = o.raw.get(f, "") if o else ""
-                b = n.raw.get(f, "") if n else ""
-                if not a and not b:
-                    continue
-                state = ADDED if o is None else REMOVED if n is None else (CHANGED if f in fields_changed else SAME)
-                rows.append(SideRow([FIELD_LABELS.get(f, f), str(a), str(b)], state))
-            # extra rows, highlighted as the comparison judged them: notes and next-day workings are compared
-            # as sets (order and day codes are not changes), so a line is marked only when that kind of change
-            # was reported for the train and the line has no match on the other side
-            for kind, get, key, reported in (
-                    ("Unit", lambda x: [(_unit_text(u), _unit_text(u)) for u in x.units[1:]],     # unit 1 = main
-                     lambda t: " ".join(t.split()).casefold(),
-                     lambda c: c.target == "unit" or (c.target == "block_end" and c.field == "unit")),
-                    ("Note", lambda x: [(t[2], t[1]) for t in x.notes], lambda t: t,
-                     lambda c: c.field == "note"),
-                    ("Next-day working", lambda x: [(t[2], t[1]) for t in x.nw], lambda t: t,
-                     lambda c: c.target == "nw" or (c.target == "block_end" and c.field == "dest"))):
-                left, right = (get(o) if o else []), (get(n) if n else [])
-                odd_left: set = set()
-                odd_right: set = set()
-                if o is not None and n is not None and other_changed and any(reported(c) for c in mine):
-                    odd_left, odd_right = _unmatched([key(k) for _t, k in left], [key(k) for _t, k in right])
-                for i in range(max(len(left), len(right))):
-                    a = left[i][0] if i < len(left) else ""
-                    b = right[i][0] if i < len(right) else ""
-                    state = (ADDED if o is None else REMOVED if n is None else
-                             CHANGED if i in odd_left or i in odd_right else SAME)
-                    rows.append(SideRow([f"{kind} {i + 1}" if max(len(left), len(right)) > 1 else kind, a, b], state))
+            rows = _train_rows(cols, o, n, mine)
             if o is None:
                 state, status = ADDED, (mine[0].description if mine else "Added")
             elif n is None:
@@ -451,6 +419,74 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
             _footer_item(items, sk, title, so, sn, by_block)
     return SideResult(f"{os.path.basename(orig)} vs {os.path.basename(upd)}",
                       ["Field", "Original", "Updated"], items, warnings)
+
+
+def _train_rows(cols: Iterable[str], o, n, mine: Sequence) -> List[SideRow]:
+    """One train at one location in two CWNs (`o` or `n` None when one has not got it): its columns, then its other
+    units, notes and next-day workings, marked as its changes `mine` (compare_models) judged them."""
+    from cwn_compare.compare import DIAGRAM, unit_key
+    from cwn_compare.model import FIELD_LABELS
+    other_changed = any(c.target != "main" for c in mine)
+    fields_changed = {c.field for c in mine if c.target == "main"}
+    if n is not None and n.units and any(c.category == DIAGRAM and c.target_key == unit_key(n, n.units[0])
+                                         for c in mine):       # (the first unit's is on the main row)
+        fields_changed.add("diag")
+    rows: List[SideRow] = []
+    for f in cols:
+        a = o.raw.get(f, "") if o else ""
+        b = n.raw.get(f, "") if n else ""
+        if not a and not b:
+            continue
+        state = ADDED if o is None else REMOVED if n is None else (CHANGED if f in fields_changed else SAME)
+        rows.append(SideRow([FIELD_LABELS.get(f, f), str(a), str(b)], state))
+    # extra rows, highlighted as the comparison judged them: notes and next-day workings are compared
+    # as sets (order and day codes are not changes), so a line is marked only when that kind of change
+    # was reported for the train and the line has no match on the other side
+    for kind, get, key, reported in (
+            ("Unit", lambda x: [(_unit_text(u), _unit_text(u)) for u in x.units[1:]],     # unit 1 = main
+             lambda t: " ".join(t.split()).casefold(),
+             lambda c: c.target == "unit" or (c.target == "block_end" and c.field == "unit")),
+            ("Note", lambda x: [(t[2], t[1]) for t in x.notes], lambda t: t,
+             lambda c: c.field == "note"),
+            ("Next-day working", lambda x: [(t[2], t[1]) for t in x.nw], lambda t: t,
+             lambda c: c.target == "nw" or (c.target == "block_end" and c.field == "dest"))):
+        left, right = (get(o) if o else []), (get(n) if n else [])
+        odd_left: set = set()
+        odd_right: set = set()
+        if o is not None and n is not None and other_changed and any(reported(c) for c in mine):
+            odd_left, odd_right = _unmatched([key(k) for _t, k in left], [key(k) for _t, k in right])
+        for i in range(max(len(left), len(right))):
+            a = left[i][0] if i < len(left) else ""
+            b = right[i][0] if i < len(right) else ""
+            state = (ADDED if o is None else REMOVED if n is None else
+                     CHANGED if i in odd_left or i in odd_right else SAME)
+            rows.append(SideRow([f"{kind} {i + 1}" if max(len(left), len(right)) > 1 else kind, a, b], state))
+    return rows
+
+
+def cwn_check(path: str, xml: str, vpt: str, log: Log) -> SideResult:
+    """A CWN against the one made from its Attune XML, train by train: the same check as Stock Tools'
+    (cwn_compare.xmlcheck.survey)."""
+    from cwn_compare import xmlcheck as X
+    try:
+        got = X.survey(path, xml, vpt, log)
+    except X.CwnCheckError as exc:
+        raise SideError(str(exc)) from None
+    items: List[SideItem] = []
+    for e in got.entries:
+        blk = e.cwn or e.xml
+        assert blk is not None                      # (each entry has the train on one side or both)
+        rows = _train_rows(e.cols, e.xml, e.cwn, e.changes)
+        found = X.differences([e])
+        if e.no_units:
+            rows = [SideRow(r.cells, CHANGED) if r.cells[0].startswith("Unit") and r.cells[2] else r for r in rows]
+        state = SAME if not found else ADDED if e.xml is None else REMOVED if e.cwn is None else CHANGED
+        status = ", ".join(dict.fromkeys(d.what for d in found)) or "No difference"
+        said = [f"{d.field}: the CWN has {d.cwn or 'nothing'}, the XML {d.xml or 'nothing'}" if d.field else d.what
+                for d in found]
+        items.append(SideItem(e.key, e.tab, blk.label(), state, status, rows, said, len(items), where=(e.tab,)))
+    return SideResult(f"{os.path.basename(path)} against {os.path.basename(xml)}",
+                      ["Field", "The XML has", "The CWN has"], items, [*got.warnings, *got.notes])
 
 
 def _footer_item(items: List[SideItem], sk: str, title: str, so, sn, by_block):

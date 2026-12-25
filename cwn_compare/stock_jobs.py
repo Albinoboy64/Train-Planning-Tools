@@ -230,6 +230,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
     from .other_trains import OtherTrainsError
     from .periods import PeriodsError
     from .workings_berthing import WorkingsError
+    from .xmlcheck import CwnCheckError
     log, prog = _log(q), _prog(q)
     try:
         mine = (lambda i: _split(files[i]) if o.use_others and i < len(files) else [])
@@ -269,6 +270,10 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             done = create_cwn(files[0], files[1], files[2], str(t.get("days", "SX")), "", o.output_dir,
                               o.output_name, log=log, progress=prog)
             res = engine.Result(done["path"], "", done["summary"], done["warnings"])
+        elif mode == "cwn_check":
+            from .xmlcheck import run as check_cwn
+            path, summary, check = check_cwn(files[0], files[1], files[2], o.output_dir, o.output_name, log, prog)
+            res = engine.Result(path, "", summary, check.warnings, check=bool(check.found))
         elif mode == "cwn_periods":
             res = _periods_cwn(files, o, log, prog)
         elif mode == "date_check":
@@ -296,7 +301,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                         only_changed=o.berth_only_changed, colour_key=o.berth_colour_key)
         q.put(("berth_done", res))
     except (BerthingError, WorkingsError, OtherTrainsError, SplitError, BuildError, PeriodsError, MacroError,
-            MergeError, PlaceListError, DelayError) as exc:
+            MergeError, PlaceListError, DelayError, CwnCheckError) as exc:
         q.put(("stopped",) if getattr(q, "stopping", False) else ("error", str(exc)))
     except Exception as exc:
         q.put(("error", errorlog.describe(exc)))

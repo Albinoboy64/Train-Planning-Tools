@@ -855,7 +855,7 @@ def test_stock_tools_groups_and_side_by_sides_order():
     from rstools.sidebyside.adapters import MODE_GROUPS
     assert [(g, [m for m, _t in tasks]) for g, tasks in STOCK_GROUPS] == [
         ("Compare", ["compare", "batch", "cumulative"]),
-        ("Checks", ["work_check", "date_check", "merges"]),
+        ("Checks", ["cwn_check", "work_check", "date_check", "merges"]),
         ("Platform workings", ["work_berth", "add_others"]),
         ("Make and arrange CWNs", ["cwn_build", "cwn_periods", "reorder"]),
         ("Berthing charts", ["berth_make", "berth_dated", "berth_next", "berth_blank", "berth_round",

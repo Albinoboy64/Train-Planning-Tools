@@ -50,6 +50,14 @@ TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER
 
 A CWN made from the XML for one week, in TRENT's layout; the VPT gives reversals, attaching and detaching; an earlier CWN gives names, tabs and route lines.
 
+## cwn-check
+
+```
+TrainPlanningTools-cli cwn-check CWN.xlsx PLAN.xml [--vpt PLAN.vpt] [--name NAME] [--out FOLDER]
+```
+
+A CWN checked against the Attune XML: the CWN is made again from the XML and the differences are listed by train and by location, on the days the XML has unit diagrams for. The AM column, the letters TRENT adds to diagram numbers and notes typed in TRENT are not compared; with the VPT, S, C and P are.
+
 ## cwn-periods
 
 ```

@@ -89,6 +89,11 @@ BERTH_MODES = {
                     "period's: the trains a period changes, adds or no longer runs, compared day by day. Choose the "
                     "later periods' CWNs, or the Attune XML to lay its date splits onto the first week's CWN. To split "
                     "one CWN by date, choose the Own tabs layout and the Attune XML."),
+    "cwn_check": ("Check a CWN against the Attune XML",
+                  [("CWN:", "xlsx"), ("Attune XML:", "xml"), ("VPT (optional):", "vpt")],
+                  "Check CWN", "Makes the CWN again from the Attune XML and lists where the two differ: trains, times, "
+                  "platforms, units, diagrams, inward and next workings, and CET, wash and fuel. What the XML does not "
+                  "hold (the AM column, typed notes) is left out. The VPT adds S, C and P."),
     "date_check": ("Check the date splits",
                    [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml")],
                    "Check date splits", "Lists the parts of the timetable where the diagrams change: the main part, "
@@ -148,7 +153,8 @@ STOCK_GROUPS = [            # (24 Dec 2026, the owner: the checks and the STP ma
     ("Compare", [("compare", "Compare two CWNs or platform workings"),
                  ("batch", "Compare two folders of CWNs or workings (batch)"),
                  ("cumulative", "Add a new round to an earlier CWN comparison")]),
-    ("Checks", [(mode, BERTH_MODES[mode][0]) for mode in ("work_check", "date_check", "merges")]),
+    ("Checks", [(mode, BERTH_MODES[mode][0]) for mode in ("cwn_check", "work_check", "date_check",
+                                                               "merges")]),
     ("Platform workings", [(mode, BERTH_MODES[mode][0]) for mode in ("work_berth", "add_others")]),
     ("Make and arrange CWNs", [("cwn_build", BERTH_MODES["cwn_build"][0]),
                                ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
@@ -175,7 +181,8 @@ OPENABLE = (".xlsx", ".xlsm", ".xls", ".pdf", ".docx", ".csv", ".txt", ".log")
 MANY_ROWS = {("berth_dated", 0), ("berth_round", 1), ("berth_round", 2), ("cwn_periods", 1), ("cwn_periods", 3),
              ("places", 0), ("places", 1)}
 # each berthing task's Attune XML boxes, for the Timetable line (the updated ones when adding a round)
-XML_ROWS = {"berth_round": (2,), "cwn_periods": (2, 4), "cwn_build": (0,), "berth_dated": (0,)}
+XML_ROWS = {"berth_round": (2,), "cwn_periods": (2, 4), "cwn_build": (0,), "cwn_check": (1,),
+            "berth_dated": (0,)}
 
 
 def takes_many(mode: str, row: int) -> bool:

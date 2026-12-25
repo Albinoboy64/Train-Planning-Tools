@@ -30,6 +30,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "add_others": {"berth:0": ["wk_a.xlsx"], "berth:1": ["se.cif"]},
         "cwn_periods": {"berth:0": ["periods-may.xlsx"], "berth:1": ["periods-sep.xlsx"]},
         "cwn_periods:own": {"berth:0": ["split_cwn.xlsx"], "berth:2": ["split.xml"]},
+        "cwn_check": {"berth:0": ["cwncheck.xlsx"], "berth:1": ["cwnbuild.xml"], "berth:2": ["cwnbuild.vpt"]},
         "cwn_build": {"berth:0": ["cwnbuild.xml"], "berth:1": ["cwnbuild.vpt"]},
         "berth_make": {"berth:0": ["berth.xml"], "berth:2": ["berth_layout.xlsx"]},
         "berth_dated": {"berth:0": ["berth.xml"]},
@@ -70,6 +71,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "s4docs": {"a": ["s4_old.pdf"], "b": ["s4_new.pdf"]},
         "tprs": {"a": ["tpr_old.pdf"], "b": ["tpr_new.pdf"]},
         "date_check": {"xa": ["split.xml"]},
+        "cwn_check": {"a": ["cwncheck.xlsx"], "xa": ["cwnbuild.xml"], "xb": ["cwnbuild.vpt"]},
     },
     "trackmap": {"": {"xml": ["berth.xml"]}},
 }

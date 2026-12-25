@@ -44,7 +44,7 @@ def _out(path: str) -> str:
 # so every earlier sample keeps its number and two PCs' reports from different versions still compare. 5.0.52's runs
 # go after those
 AFTER_BIG_CHART = ("change-summary", "change-check", "crowding", "robustness", "late-running", "stretch-seats",
-                   "crew-check")
+                   "crew-check", "cwn-check")
 
 
 def sample_runs() -> List[Dict[str, Any]]:

@@ -221,6 +221,27 @@ def _own_tabs(ap, a, cwn, xmls):
         print("Note:", n)
 
 
+def cwn_check_cli(argv):
+    ap = _parser(prog="TrainPlanningTools cwn-check",
+                 description="Check a CWN against the Attune XML: the CWN is made again from the XML and the "
+                             "differences are listed, less what the XML does not hold")
+    ap.add_argument("cwn", help="the CWN (.xlsx) from TRENT")
+    ap.add_argument("xml", help="the Attune XML of the same timetable, with its unit diagrams")
+    ap.add_argument("--vpt", default="", help="the timetable's VPT: with it, S, C and P are compared as well")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    for path in (a.cwn, a.xml, a.vpt):
+        if path and not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    from cwn_compare.xmlcheck import CwnCheckError, run
+    try:
+        _path, text, _res = run(a.cwn, a.xml, a.vpt, a.out, a.name, log=print)
+    except CwnCheckError as exc:
+        _fail(exc)
+    print(text)
+
+
 def cwn_build_cli(argv):
     ap = _parser(prog="TrainPlanningTools cwn-build",
                  description="Create a CWN from the Attune XML: a tab for each location with every train that "

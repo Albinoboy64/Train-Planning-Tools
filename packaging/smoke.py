@@ -777,6 +777,12 @@ RUNS: Tuple[Run, ...] = (
         'exe did not say that no track map has been added',
         fails=1, says='No track map has been added yet',
     ),
+    Run(
+        ['cwn-check', 'smoke\\cwncheck.xlsx', 'smoke\\cwnbuild.xml', '--vpt', 'smoke\\cwnbuild.vpt', '--out', 'smoke',
+         '--name', 'cwn_check'],
+        ['smoke\\cwn_check.xlsx'],
+        'exe did not check a CWN against the Attune XML',
+    ),
 )
 
 

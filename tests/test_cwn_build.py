@@ -156,12 +156,27 @@ def test_bad_choices_are_refused(tmp_path):
 
 
 def make_smoke(folder):
-    """The exe smoke test's files: cwnbuild.xml and cwnbuild.vpt, for a CWN made from the XML."""
+    """The exe smoke test's files: cwnbuild.xml and cwnbuild.vpt, for a CWN made from the XML, and cwncheck.xlsx, a
+    CWN to check against them, with a time and a platform that differ."""
     import pathlib
     os.makedirs(folder, exist_ok=True)
     src = plan_xml(pathlib.Path(folder))
     os.replace(src, os.path.join(folder, "cwnbuild.xml"))
     write_vpt(os.path.join(folder, "cwnbuild.vpt"))
+    a_cwn_to_check(folder)
+
+
+def a_cwn_to_check(folder, changes=(("BTN", "05.20", "05.21"), ("WRTHING", "3", "4"))):
+    """The CWN of cwnbuild.xml in `folder` as cwncheck.xlsx, with each (tab, a cell's text, its text instead)."""
+    folder = os.path.abspath(folder)
+    made = FX.create_cwn(os.path.join(folder, "cwnbuild.xml"), os.path.join(folder, "cwnbuild.vpt"), "", "SX",
+                         "2026-12-14", folder, "cwncheck")["path"]
+    wb = openpyxl.load_workbook(made)
+    for tab, old, new in changes:
+        cell = next(c for row in wb[tab].iter_rows() for c in row if c.value == old)
+        cell.value = new
+    wb.save(made)
+    return made
 
 
 
