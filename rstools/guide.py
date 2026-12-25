@@ -150,7 +150,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• What was compared: a workbook that has no summary of its own opens on a Summary sheet saying what '
              'was read, its dates, the choices that change the result and what was found: the changes sheet, the '
              'associations tracker, the Stats Pack (before its Glossary) and the unit reports, the delay, crowding '
-             'and robustness checks, crew changes, crew cancellations and the crew print check. The CWN, '
+             'and robustness checks, crew changes, crew cancellations, the crew print check and the '
+             "check against Network Rail's timetable. The CWN, "
              'train print and berthing comparisons, the Section 4 check and the capacity report keep their own '
              'summary, and the station working book has none.'),
             ('• When it was made: every Excel report has a Made line with the date, the time and the version of '
@@ -892,6 +893,23 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'into Stations to make (Remove takes off the ones picked, Clear empties it). Each station gets its own '
              'book (named after the station), made on several CPU cores at once; a station that cannot be found is '
              'reported and the others are still made. With the list empty, one book is made for the station chosen.'),
+        ]),
+        ('Station working book: what changed since an earlier timetable', [
+            ('Tick Mark the changes since an earlier timetable, under the Attune XML, and choose the Earlier XML. The '
+             'book is made as before, with two additions:'),
+            ("• In the book, what changed is bold in a darker shade of the highlight colour: a time, a platform, the "
+             'stock, a calling point. Every word of a new train is marked.'),
+            ('• A Changes tab at the end lists each train that changed, was added or was removed, on which days, and '
+             'what changed. A train taken out of the timetable shows only here, as the book has no row for it.'),
+            ("The earlier book is worked out with the same station, platforms, operator and sheets. A train that has "
+             'moved off the platforms chosen is listed with the platform it leaves from now, and a renumbered train '
+             'at the same times is one train, not one removed and one added.'),
+            ('Only what the book shows is compared, so a change to working times alone is not marked on a passenger '
+             "train. Other operators' trains are not compared."),
+            ('On a day when one of the XMLs has no unit diagrams, stock, inward workings and dividing trains are not '
+             'compared, and on a day when one has no trains at all nothing is. The run and the Changes tab say so. '
+             'Export both XMLs with every day and its diagrams.'),
+            ('Several stations at once are each compared. Two VPTs can be compared too, but not a VPT with an XML.'),
         ]),
         ('Station working book: what each column shows', [
             ('The book has the TRACS-RS layout: one row per train leaving the station, in departure order by stock '
@@ -1925,6 +1943,30 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Audit Totals (NR timing cells in scope = compared + not compared; never "Complete" while any cell is '
              'not compared). Empty sheets say None identified.'),
         ]),
+        ("Check an Attune XML against Network Rail's timetable", [
+            ("Compares the trains of an Attune XML with Network Rail's own timetable (SCHEDULE) on one date, to find "
+             'bids that did not go in as planned. The workbook has three tabs:'),
+            ('• Summary: the date compared, how many of the XML\'s trains had a schedule to compare with, how many '
+             'differ and in what way, and what was not compared.'),
+            ("• Trains: a line for each train only one of them has, and for each that differs in its times, route, "
+             'stops, platforms or headcode, with what differs in words.'),
+            ('• Locations: every difference location by location, the XML beside Network Rail.'),
+            ("Network Rail's timetable: leave the SCHEDULE file blank to use the one Live trains fetches each day and "
+             'keeps on this PC. If Live trains has never been on here, turn it on once under Track map, or choose a '
+             'file. The file holds every operator, and has nothing for dates before its own, so a past date cannot be '
+             'compared.'),
+            ('The date: left blank, the first Wednesday that both cover. Choose a Saturday or Sunday to check those, '
+             'as only the trains of the one date are compared.'),
+            ("Include short-term (STP) changes: left clear, the XML's LTP trains are compared with Network Rail's "
+             'long-term timetable. Ticked, each side is taken as its STP changes leave it on that date: add the STP '
+             'XMLs to the Attune XML box. Without them, every change made for engineering work that day is listed.'),
+            ("Trains are paired by headcode and times. A train with another headcode at the same times all the way is "
+             'one train renumbered, not one missing and one extra. Only the operators whose trains the XML holds are '
+             'looked for, and the notes name any of GTR\'s left out.'),
+            ("Not compared: short-notice (VSTP) trains, which are not in the file; public times; buses; and a time or "
+             'platform that only one side gives. A platform the two write differently (13 and 13F) is listed.'),
+            ('Side by side has the same check, call by call. It uses the date and the STP tick chosen here.'),
+        ]),
         ('Check a timetable against train prints or a train list', [
             ('• Reference: train prints or an Attune train list go in the same box, and the files say which: any '
              'number of Attune Single Train Report prints (PDF or Word), or one train list (Excel or CSV).'),
@@ -2624,7 +2666,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Attune XML, the date splits check, the merge check, two berthing charts, and a round of changes to a '
              "berthing chart (as Stock Tools' task highlights them). Stats Pack: two plans, two stats pack files, "
              'the unit reports or the capacity report of two plans and two timetable summaries.'),
-            ('Timing Tools: the GTR timetable against Network Rail, a timetable against train prints or an Attune '
+            ("Timing Tools: the GTR timetable or an Attune XML against Network Rail's, "
+             'a timetable against train prints or an Attune '
              'train list, two sets of train prints or VPT exports, two Attune train lists, the Section 4 check '
              '(watching the XML as you correct it), the TPR check, two sets of Section 4 documents or TPRs, the '
              'associations check and the changes sheet.'),
@@ -2637,9 +2680,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Check timetable...). The Stats Pack tasks use that tool's days, operators, fleets, "
              'unit reports, mileage flag and capacity choices (group, corridor or stations, and time window). For '
              'CWNs Side by side has the same day tickboxes as Stock Tools, and follows its Ignore differences only '
-             "in spacing or punctuation and Count unit diagram changes ticks. Other operators boxes show the "
-             "app's one list of other operators' "
-             "files, the other tools' list too."),
+             "in spacing or punctuation and Count unit diagram changes ticks. The check of an XML against Network "
+             "Rail's timetable uses Timing Tools' date and STP tick. Other operators boxes show the app's one list."),
             ('• After a run, Make the report in Stock Tools... (or Stats Pack..., Timing Tools...) beside Refresh '
              'when a file is saved shows that tool with the same task chosen and the same files in the same boxes, '
              'ready to press its run button. Its options are its own, as you left them there. For the unit reports '
@@ -2649,11 +2691,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'time in Excel, say) and the comparison runs again, usually within a second or two, reading only the '
              'saved file. The selected train stays selected, trains changed by the save are marked * in bold, and '
              'Show: Updated by the last refresh lists just those. Changing the days or an option compares again '
-             'without marking anything. If a compared file is moved or deleted, the note above the list says so, '
-             'and the list stays as it was compared.'),
+             'without marking anything. If a file is moved or deleted, the note above the list says so.'),
             ('• The task, its files, the Show choice and the ticks are kept for the next time the app is opened. A '
              'file that has gone since stays in its box and is named in the status line.'),
-            ('Side by side uses exactly the same reading and matching as the other tools, so it always agrees with '
+            ('Side by side uses exactly the same reading and matching as the other tools, so it agrees with '
              'their reports. Every comparison task has a Side by side task except Compare two folders of CWNs '
              '(batch), whose pairs can be compared here one at a time. Side by side never changes the files it '
              'compares: it saves only your confirmed marks (in the settings folder), the progress files you save '
@@ -3792,6 +3833,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             'TrainPlanningTools-cli crew-changes --old "Dec 26.xml" --new "May 27.xml" --prints "Crew print.docx"',
             'TrainPlanningTools-cli crew-reliefs --xml "May 27.xml" --days SX --least 5',
             'TrainPlanningTools-cli crew-check --xml "May 27.xml" --prints "Crew print.docx"',
+            'TrainPlanningTools-cli schedule-check --xml "May 27.xml" --date 2027-06-16',
             'TrainPlanningTools-cli crew-cancellations --dates 2026-11-02:2026-11-27 --days SX',
             'TrainPlanningTools-cli timetable-work "Dec 26.xml" "May 27.xml" --prints "Crew print.docx"',
             'TrainPlanningTools-cli rsid-check "May 27.vpt" --earlier "Dec 26.vpt"',
@@ -3837,6 +3879,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "crewreliefs": "Relief points, walks and travel by PASS or taxi", "crewcancels": "Crew cancellations"}),
         ("Timing Tools", "Timing Tools", {
             "timetables": "Check the GTR timetable against Network Rail",
+            "schedule": "Check an Attune XML against Network Rail's timetable",
             "print_tt": "Check a timetable against train prints or a train list",
             "associations": "Check associations and RSIDs against the tracker",
             "rsids": "Check every passenger train's RSID",
@@ -3853,8 +3896,9 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "work": "Measure the work of each timetable change"}),
         ("Side by side", "Side by side", {
             **dict.fromkeys(("cwn", "cwn_round", "cwn_check", "sp_merges", "sp_plans", "sp_packs", "units", "capacity",
-                             "sp_summaries", "timetables", "print_tt", "associations", "prints", "lists",
-                             "tprcheck", "s4docs", "tprs"), "Compare side by side"),     # (one section for them all)
+                             "sp_summaries", "timetables", "schedule", "print_tt", "associations", "prints",
+                             "lists", "tprcheck", "s4docs", "tprs"),
+                            "Compare side by side"),                                    # (one section for them all)
             "berth_next": "Next-day diagram numbers", "date_check": "Date splits",
             "berthing": "Berthing charts and the Section 4 check",
             "berth_round": "Berthing charts and the Section 4 check",

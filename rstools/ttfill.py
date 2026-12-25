@@ -29,7 +29,7 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
     "stock": {
         "compare": {"original": (EARLIER, "cwns", False), "updated": (THIS, "cwns", False)},
         "cumulative": {"updated": (THIS, "cwns", False)},
-        "station": {"util": (THIS, "xmls", False)},
+        "station": {"util": (THIS, "xmls", False), "earlier": (EARLIER, "xmls", False)},
         "places": {"berth:0": (THIS, "xmls+stp", True)},
         "berth_make": _XML_STP, "berth_next": _XML_STP, "date_check": _XML_STP,
         "berth_dated": {"berth:0": (THIS, "xmls+stp", True)},
@@ -77,6 +77,7 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
         "rs_file": (THIS, "vpts", False), "rs_earlier": (EARLIER, "vpts", False),
         "wk_xml": (BOTH, "xmls+stp", True), "wk_prints": (BOTH, "crew_prints", True),
         "ck_xml": (THIS, "xmls", False), "ck_prints": (THIS, "crew_prints", True),
+        "nr_xml": (THIS, "xmls+stp", True),
         "kr_xml": (THIS, "xmls+stp", True)}},
     "live": {
         "cwn": {"a": (EARLIER, "cwns", False), "b": (THIS, "cwns", False)},
@@ -84,7 +85,7 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
         "capacity": _LIVE_PLANS, "sp_plans": _LIVE_PLANS, "units": _LIVE_PLANS,
         "sp_summaries": {"xa": (EARLIER, "xmls", False), "xb": (THIS, "xmls", False)},
         "sp_merges": {"xa": (THIS, "xmls", False), "tb": (THIS, "vpts", False)},
-        "s4docs": _SECTION4, "tprs": _TPRS,
+        "s4docs": _SECTION4, "tprs": _TPRS, "schedule": {"xa": (THIS, "xmls+stp", True)},
         "tprcheck": {"xa": (THIS, "xmls", False), "a": (THIS, "tprs", True)},
         "s4check": {"xa": (THIS, "xmls", False), "a": (THIS, "section4", True), "xb": (THIS, "vpts", False)},
         "associations": {"a": (THIS, "trackers", False), "xa": (THIS, "xmls", False), "xb": (THIS, "vpts", False)},

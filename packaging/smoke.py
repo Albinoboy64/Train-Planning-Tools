@@ -62,6 +62,8 @@ FIXTURES: Tuple[str, ...] = (
         "[s.replace('377/4', '377/1').replace('05.40', '05.38') for s in t.plan_lines(12.0)])"
     ),
     "import test_stationbook as t; t.write_xml('smoke/swb.xml')",
+    "import test_bookchanges as t; t.write_pair('smoke')",
+    "import test_schedulecheck as t; t.make_smoke('smoke')",
     "import os; import test_timetable as t; t._books(os.path.abspath('smoke'))",
     (
         "from rstools.docexport import Section as S, write_pdf, write_docx; h=['Location','Arr','Dep']; "
@@ -782,6 +784,18 @@ RUNS: Tuple[Run, ...] = (
          '--name', 'cwn_check'],
         ['smoke\\cwn_check.xlsx'],
         'exe did not check a CWN against the Attune XML',
+    ),
+    Run(
+        ['schedule-check', '--xml', 'smoke\\nrcheck.xml', '--schedule', 'smoke\\nrcheck.json.gz', '--date',
+         '2027-05-19', '--out', 'smoke', '--name', 'schedule_check'],
+        ['smoke\\schedule_check.xlsx'],
+        "exe did not check the XML against Network Rail's timetable",
+    ),
+    Run(
+        ['stationbook', '--xml', 'smoke\\swb_after.xml', '--earlier', 'smoke\\swb_before.xml', '--station', 'Alpha',
+         '--book-operator', 'GTR', '--out', 'smoke', '--name', 'swb_changes'],
+        ['smoke\\swb_changes.xlsx'],
+        'exe did not mark what changed in a station working book',
     ),
 )
 

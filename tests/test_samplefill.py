@@ -29,7 +29,7 @@ def test_every_task_and_box_named_is_one_the_page_has():
             if box.startswith("berth:"):
                 assert int(box[6:]) < len(stock_specs.BERTH_MODES[mode][1]), (mode, box)
             else:
-                assert box in ("original", "updated", "util"), box
+                assert box in ("original", "updated", "util") or (mode, box) == ("station", "earlier"), box
     for mode, boxes in F.SAMPLES["stats"].items():
         assert set(boxes) <= {k for k, _l in sp.FILES[mode]}, mode
     for mode, boxes in F.SAMPLES["live"].items():
@@ -37,10 +37,10 @@ def test_every_task_and_box_named_is_one_the_page_has():
     timing = {f"{p}_{k}" for p, rows in (("s4", tt.S4_BOXES), ("as", tt.ASSOC_BOXES), ("tv", tt.TOVR_BOXES),
                                          ("cs", tt.CS_BOXES), ("cc", tt.CC_BOXES), ("cr", tt.CR_BOXES),
                                          ("rb", tt.RB_BOXES), ("wk", tt.WK_BOXES), ("rs", tt.RS_BOXES),
-                                         ("kr", tt.KR_BOXES), ("ck", tt.CK_BOXES))
+                                         ("kr", tt.KR_BOXES), ("ck", tt.CK_BOXES), ("nr", tt.NR_BOXES))
               for k, *_r in rows} | {"dl_xml", "a", "b"}
     modes = set(tt.MODE_TEXT) | {tt.S4, tt.ASSOC, tt.TOVR, tt.CHANGES, tt.CHECK, tt.CROWDING, tt.ROBUST, tt.WORK,
-                                 tt.RSID, tt.RELIEFS, tt.CREWCHECK}
+                                 tt.RSID, tt.RELIEFS, tt.CREWCHECK, tt.SCHED}
     for mode, boxes in F.SAMPLES["timing"].items():
         assert mode in modes and set(boxes) <= timing, mode
         assert set(boxes) <= {"a", "b"} or mode not in tt.MODE_TEXT, mode

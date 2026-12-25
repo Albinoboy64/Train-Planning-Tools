@@ -44,7 +44,7 @@ def _out(path: str) -> str:
 # so every earlier sample keeps its number and two PCs' reports from different versions still compare. 5.0.52's runs
 # go after those
 AFTER_BIG_CHART = ("change-summary", "change-check", "crowding", "robustness", "late-running", "stretch-seats",
-                   "crew-check", "cwn-check")
+                   "crew-check", "cwn-check", "schedule-check")
 
 
 def sample_runs() -> List[Dict[str, Any]]:
@@ -52,7 +52,8 @@ def sample_runs() -> List[Dict[str, Any]]:
     runs: List[Dict[str, Any]] = []
     later = []
     for r in smoke.RUNS:
-        if r.args[0] in AFTER_BIG_CHART or "--station-checks" in r.args:
+        if r.args[0] in AFTER_BIG_CHART or "--station-checks" in r.args or (
+                r.args[0] == "stationbook" and "--earlier" in r.args):
             later.append(r)
             continue
         if r.fails or r.args[:1] == ["selftest"] or not r.outs:

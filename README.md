@@ -196,6 +196,7 @@ Every option of every command, with examples, is in [COMMANDS.md](https://github
 * `robustness`: where the plan is fragile
 * `workings-check`: platform workings checked
 * `timetable-work`: the work of each timetable change
+* `schedule-check`: an Attune XML against Network Rail's own timetable
 * `rsid-check`: every passenger train's RSID
 * `crowding`: the worst trains for crowding and delays
 * `crew-changes`: timetable changes from the crew side

@@ -215,10 +215,12 @@ Section 4 check.
 TrainPlanningTools-cli stationbook --xml PLAN.xml --station "London Kings Cross" [--book-operator TLGN|SNGX|GTR]
                [--platforms 10-15] [--sheets SX,SO,Su] [--label NAME] [--title-operator TITLE] [--timetable Dec26]
                [--services TEXT] [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
-               [--cell-notes units trains]
+               [--cell-notes units trains] [--earlier EARLIER.xml [--colour COLOUR]]
 ```
 
 `--cell-notes`: a hover note on each train: its unit diagrams and units, and the train each works next.
+
+`--earlier`: what changed since an earlier timetable: the changed words in bold in a darker shade of `--colour` (Yellow unless given), and a *Changes* tab with every train changed, added or removed.
 
 ```
 TrainPlanningTools-cli stationbook --xml PLAN.xml --station "Cambridge; London Bridge [10-15]"
@@ -394,6 +396,14 @@ Where the plan is fragile, from real running: tight unit turnarounds, connection
 ```
 TrainPlanningTools-cli workings-check WORKINGS.xlsx [--margin MINUTES] [--out FOLDER] [--name NAME]
 ```
+
+## schedule-check
+
+```
+TrainPlanningTools-cli schedule-check --xml PLAN.xml [STP.xml ...] [--date 2027-06-16] [--stp] [--schedule SCHEDULE.json.gz] [--out FOLDER] [--name NAME]
+```
+
+An Attune XML against Network Rail's own timetable on one date: the trains only one of them has, and those with other times, routes, stops, platforms or headcodes. `--schedule` is the file Live trains keeps on this PC unless given, and `--date` the first Wednesday both cover. `--stp` compares the date with both sides' short-term changes, in place of the long-term timetables. Short-notice (VSTP) trains are not in the file, and a date before the file's own is refused.
 
 ## timetable-work
 

@@ -162,6 +162,9 @@ def _runs() -> List[Run]:
         Run("stationbook-on", ["stationbook", "--xml", "{xml_full}", "--station", "Brighton", "--book-operator",
                                "SNGX", "--cell-notes", "units", "trains", "--name", "swb"] + o,
             "station book, notes on each train"),
+        Run("stationbook-changes", ["stationbook", "--xml", "{xml_new}", "--earlier", "{xml_old}", "--station",
+                                    "Brighton", "--book-operator", "SNGX", "--name", "swb"] + o,
+            "station book, what changed since an earlier timetable"),
         # berthing chart
         Run("berthing", ["berthing", "--xml", "{xml_full}", "--name", "chart"] + o, "berthing chart",
             ["crew-rules"]),

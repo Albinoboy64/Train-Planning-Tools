@@ -210,7 +210,14 @@
   - Comparing two timetables train by train (added, removed, renumbered, retimed, rerouted, turned short,
     platforms, calls, formation, unit type): `rstools/trainchange.py` (4.37.28), used by the date splits report's
     Train changes, crew and other tabs (`rstools/berthing/splitcrew.py`, `splitother.py`), the change summary
-    and the delay check.
+    and the delay check. Two whole timetables' trains are paired with `trainchange.matched` (5.0.55: identical journeys
+    first, then under another headcode, then the nearest), used by the two below.
+  - An Attune XML against Network Rail's SCHEDULE on one date: `rstools/schedulecheck.py` (5.0.55), reading the file with
+    `rstools/livefeed/schedule.py` (`day_records`, `made_on`, `full_path`). Live keeps the whole national file, dated the
+    day it was fetched: nothing in it for earlier dates, and no VSTP trains. It always says the date compared and how
+    many trains had a schedule, so silence is never read as agreement.
+  - What changed in a station working book since an earlier timetable: `rstools/bookchanges.py` (5.0.55), an option of the
+    book. Only the cells the book shows are compared, day by day, never on a day one of the files lacks.
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
     measures On Time, T3, T15, PPM and CaSL, minutes lost by section): `rstools/livefeed/delays.py` (4.37.30), the
     engine later stages build on; between two stations with no XML it reads HSP through

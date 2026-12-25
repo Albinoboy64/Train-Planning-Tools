@@ -23,7 +23,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "compare": {"original": ["a.xlsx"], "updated": ["b.xlsx"]},
         "batch": {"original": ["bo"], "updated": ["bu"]},                    # (two folders)
         "reorder": {"util": ["multi.xlsx"]},
-        "station": {"util": ["swb.xml"]},
+        "station": {"util": ["swb_after.xml"], "earlier": ["swb_before.xml"]},
         "places": {"berth:0": ["swb.xml"]},
         "work_berth": {"berth:0": ["wk_a.xlsx"], "berth:1": ["berth.xml"]},
         "work_check": {"berth:0": ["wk_a.xlsx"]},
@@ -46,6 +46,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
     },
     "timing": {
         "timetables": {"a": ["gtr.xlsx"], "b": ["nr.xlsx"]},
+        "schedule": {"nr_xml": ["nrcheck.xml"], "nr_file": ["nrcheck.json.gz"]},
         "print_tt": {"a": ["attune.pdf"], "b": ["tt_check.xlsx"]},
         "prints": {"a": ["p1.pdf"], "b": ["p2.docx"]},
         "lists": {"a": ["l1.csv"], "b": ["l2.csv"]},
@@ -71,6 +72,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "s4docs": {"a": ["s4_old.pdf"], "b": ["s4_new.pdf"]},
         "tprs": {"a": ["tpr_old.pdf"], "b": ["tpr_new.pdf"]},
         "date_check": {"xa": ["split.xml"]},
+        "schedule": {"xa": ["nrcheck.xml"], "b": ["nrcheck.json.gz"]},
         "cwn_check": {"a": ["cwncheck.xlsx"], "xa": ["cwnbuild.xml"], "xb": ["cwnbuild.vpt"]},
     },
     "trackmap": {"": {"xml": ["berth.xml"]}},
