@@ -811,7 +811,7 @@ class SideTab(RunPage, QWidget):
         """The note saying which other page's choices the task follows (Stock Tools' spacing tick, the Stats Pack
         page's days, fleets and reports), with a button to that page."""
         text, key = choices.uses_note(self.mode(), self._ignore_spacing(), self._next_day_from(),
-                                      self._split_choices(), self._count_diagrams())
+                                      self._split_choices(), self._count_diagrams(), self._schedule_choices())
         self.uses_note.setText(text)
         self._uses_page = key
         from rstools.sidebyside.crosslinks import TOOL_NAMES
@@ -1092,7 +1092,7 @@ class SideTab(RunPage, QWidget):
             seats, pack = sp.seat_state(stats._state()), stats.pack_state()
         extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack,
                                     self._next_day_from(), self._split_choices(), self._show_maint(),
-                                    self._count_diagrams())
+                                    self._count_diagrams(), self._schedule_choices())
         known_needed = mode == "cwn" and not self._days_known
         q = self.q
 
@@ -1137,6 +1137,17 @@ class SideTab(RunPage, QWidget):
         return {"show_staggers": bool(getattr(o, "split_staggers", False)),
                 "operators": list(getattr(o, "split_operators", []) or []),
                 "merge_days": getattr(o, "merge_days", "neighbours")}
+
+    def _schedule_choices(self) -> dict:
+        """Timing Tools' date and STP tick for the check against Network Rail's timetable, as shown now (else as
+        saved)."""
+        if self.mode() != "schedule":
+            return {}
+        timing = getattr(self.window_, "made", {}).get("timing")
+        if timing is not None and hasattr(timing, "nr_day"):
+            return choices.schedule_choices({"nr_day": timing.nr_day.text(), "nr_stp": timing.nr_stp.isChecked()})
+        from rstools.timetable.choices import saved_choices
+        return choices.schedule_choices(saved_choices())
 
     def _ignore_spacing(self) -> bool:
         """Stock Tools' 'Ignore differences only in spacing or punctuation' as it is shown now (else as saved)."""

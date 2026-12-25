@@ -252,6 +252,39 @@ def changes(before: Sequence[Run], after: Sequence[Run], name: Name = lambda t: 
     return sorted(out, key=lambda c: (c.headcode, c.run.dep if c.run.dep is not None else -1))
 
 
+def matched(before: Sequence[Run], after: Sequence[Run], name: Name = lambda t: t
+            ) -> List[Tuple[Optional[Run], Optional[Run], Tuple[Tuple[str, str], ...]]]:
+    """Every run of either side beside the one it is on the other (None: only one side has it), with what changed.
+    The same journey at the same times under the same headcode is matched first, then under another: a line of trains
+    each given the next one's headcode would otherwise be paired by headcode, half an hour apart. The rest are paired
+    as in `changes`."""
+    def start(r: Run) -> int:
+        return r.dep if r.dep is not None else -1
+
+    def way(r: Run) -> tuple:
+        return (r.headcode, *((c.loc, c.dep if c.dep is not None else c.arr) for c in r.calls))
+    before, after = sorted(before, key=start), sorted(after, key=start)       # (paired in the order given)
+    out: List[Tuple[Optional[Run], Optional[Run], Tuple[Tuple[str, str], ...]]] = []
+    for skip in (0, 1):
+        waiting: Dict[tuple, List[Run]] = defaultdict(list)
+        for r in after:
+            waiting[way(r)[skip:]].append(r)
+        left, used = [], set()
+        for a in before:
+            same = waiting.get(way(a)[skip:])
+            if same:
+                b = same.pop(0)
+                used.add(id(b))
+                renumbered = ((RENUMBERED, f"was {a.headcode}"),) if skip else ()
+                out.append((a, b, (*renumbered, *compare(a, b, name))))
+            else:
+                left.append(a)
+        before, after = left, [b for b in after if id(b) not in used]
+    paired, gone, new = pairs(before, after)
+    out += [(a, b, tuple(compare(a, b, name))) for a, b in paired]
+    return out + [(a, None, ((REMOVED, ""),)) for a in gone] + [(None, b, ((ADDED, ""),)) for b in new]
+
+
 @dataclass(frozen=True)
 class Row:
     """A train's change in a part, on the weekdays it changes the same way."""

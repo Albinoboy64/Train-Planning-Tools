@@ -519,3 +519,29 @@ def test_a_small_window_gives_the_boxes_the_room_other_tasks_labels_held(tab, qt
     wide = tab.label_column.width
     tab.set_mode("changesum")
     assert tab.label_column.width == wide > small
+
+
+def test_the_check_against_network_rail_follows_timing_tools_date_and_tick(tab, qtbot, tmp_path):
+    """An Attune XML against Network Rail's timetable (5.0.55): the list is the report's own, on the date and with
+    the STP choice of the Timing Tools page, which the note names."""
+    import datetime as dt
+
+    import test_schedulecheck as ts
+    from rstools.sidebyside.adapters import compute
+    xml, nr = ts.write_xml(tmp_path / "plan.xml"), ts.write_schedule(tmp_path / "nr.json.gz")
+    timing = tab.window_.page("timing")
+    timing.nr_day.setText("19/05/2027")
+    timing.nr_stp.setChecked(True)
+    tab.set_mode("schedule")
+    assert tab.uses_note.text() == ("Follows Timing Tools' date and STP tick: 19/05/2027, with short-term (STP) "
+                                    "changes.")
+    tab.fill_boxes({"xa": xml, "b": nr})
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running, timeout=60000)
+    assert tab.result is not None, tab.said
+    want = compute("schedule", {"xa": [xml], "b": [nr]}, schedule={"day": dt.date(2027, 5, 19), "short": True})
+    assert [(i.key, i.state, i.status) for i in tab.result.items] == [(i.key, i.state, i.status) for i in want.items]
+    timing.nr_day.setText("")
+    timing.nr_stp.setChecked(False)
+    tab._show_uses()
+    assert "the first Wednesday both cover, long-term timetables only" in tab.uses_note.text()

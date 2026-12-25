@@ -29,6 +29,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                     ("capacity", "Compare the capacity reports of two plans"),
                     ("sp_summaries", "Compare two timetable summaries")]),
     ("Timing Tools", [("timetables", "Check the GTR timetable against Network Rail"),
+                      ("schedule", "Check an Attune XML against Network Rail's timetable"),
                       ("print_tt", "Check a timetable against train prints or an Attune train list"),
                       ("associations", "Check associations and RSIDs against the tracker"),
                       ("prints", "Compare two sets of train prints or VPT exports"),
@@ -46,18 +47,21 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
             log: Log = lambda m: None, passenger_only: bool = False, loose: bool = True,
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
             pack: Optional[dict] = None, next_day: str = "attune", split: Optional[dict] = None,
-            maint: bool = False, diagrams: bool = False) -> SideResult:
+            maint: bool = False, diagrams: bool = False, schedule: Optional[dict] = None) -> SideResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
     timing differences are checked (train prints and timetables). seats / pack: the Stats Pack tab's capacity
     choices and its days, operators, fleets, unit reports and mileage flag (StatsTab.pack_state), so a Stats Pack
     task compares what its report would. next_day: Stock Tools' 'Next-day workings from' ('attune' or 'berths');
-    maint: Stock Tools' 'Show MAINT units'."""
+    maint: Stock Tools' 'Show MAINT units'. schedule: Timing Tools' date and STP tick for the check against Network
+    Rail's timetable (day, short)."""
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
         return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log, **(split or {}))
+    if mode == "schedule":
+        return schedule_check(files["xa"], (files.get("b") or [""])[0], log, **(schedule or {}))
     if mode == "cwn_check":
         return cwn_check(files["a"][0], files["xa"][0], (files.get("xb") or [""])[0], log)
     if mode in ("cwn", "cwn_round"):
@@ -227,6 +231,39 @@ def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> SideResult:
     said = [n.replace(" (see 'Not checked').", ".") for n in notes(res)]     # (the report's sheet: not listed here)
     return SideResult(title, ["Rule", "Days", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items,
                       said)
+
+
+def schedule_check(xmls: Sequence[str], path: str, log: Log, day=None, short: bool = False) -> SideResult:
+    """An Attune XML against Network Rail's timetable on a date, train by train and call by call: the same check as
+    Timing Tools' (rstools.schedulecheck.survey). Added: only Network Rail has it; removed: only the XML."""
+    from rstools import schedulecheck as C
+    got = C.survey(xmls, path, day, short, log)
+
+    def cell(c) -> str:
+        if c is None:
+            return ""
+        times = [C.time_text(t) for t in dict.fromkeys((c.arr, c.dep)) if t is not None]
+        return " – ".join(times) + ("" if c.stops else " pass") + (f"  platform {c.plat}" if c.plat else "")
+    items: List[SideItem] = []
+    seen: Dict[str, int] = {}
+    for e in got.entries:
+        a, b = e.xml, e.nr
+        calls = (C.side_by_side(a, b) if a is not None and b is not None
+                 else [(c, None) for c in a.calls] if a is not None else [(None, c) for c in b.calls] if b else [])
+        ends = (calls[0], calls[-1])
+        rows = [SideRow([got.name((x or y).loc), cell(x), cell(y)],                          # type: ignore[union-attr]
+                        ADDED if a is None else REMOVED if b is None
+                        else CHANGED if C.differences(x, y, (x, y) in ends) else SAME) for x, y in calls]
+        state = SAME if not e.kinds else ADDED if a is None else REMOVED if b is None else CHANGED
+        frm, dep, to, _arr = C.ends_of(e.run)
+        base = f"{e.headcode}|{frm}|{dep}"
+        seen[base] = seen.get(base, 0) + 1
+        items.append(SideItem(base if seen[base] == 1 else f"{base}#{seen[base]}", f"Class {e.headcode[:1]}",
+                              f"{e.headcode}  {dep} {got.name(frm)} to {got.name(to)}", state,
+                              ", ".join(e.kinds) or "No difference", rows, e.notes, len(items),
+                              where=tuple(dict.fromkeys(r.loc for r in e.calls))))
+    return SideResult(C.covered(got), ["Location", "Attune XML", "Network Rail"], items,
+                      [C.covered(got), *C.notes(got)])
 
 
 def changes_sheet(report: str, xml: str, vpt: str, previous: Sequence[str], log: Log) -> SideResult:

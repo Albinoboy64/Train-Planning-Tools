@@ -87,7 +87,7 @@ class TimingTab(RunPage, QWidget):
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
-        self._apply(self._load_settings())
+        self._apply(choices.saved_choices())
         self._quiet = False
         changed = getattr(window, "option_changed", None)
         if changed is not None:                      # (settings every tool shares: shown here as they change)
@@ -123,6 +123,7 @@ class TimingTab(RunPage, QWidget):
         self._build_robust(left)
         self._build_work(left)
         self._build_rsids(left)
+        self._build_schedule(left)
         self._build_crewcheck(left)
         self._build_reliefs(left)
         self._build_cancels(left)
@@ -139,7 +140,8 @@ class TimingTab(RunPage, QWidget):
                    *self.cr_boxes.values(), *self.cr_dates.values(), *self.rb_boxes.values(),
                    *self.rb_dates.values(),
                    *self.wk_boxes.values(), *self.wk_texts.values(), *self.rs_boxes.values(),
-                   *self.ck_boxes.values(), *self.kr_boxes.values(), self.kr_least.lineEdit(), self.out.folder,
+                   *self.nr_boxes.values(), self.nr_day, *self.ck_boxes.values(), *self.kr_boxes.values(),
+                   self.kr_least.lineEdit(), self.out.folder,
                    self.out.name)
 
     def _fit_column(self) -> None:
@@ -667,6 +669,33 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.RS_NOTE)
         left.addWidget(self.rs_card)
 
+    def _build_schedule(self, left: QVBoxLayout) -> None:
+        """Check an Attune XML against Network Rail's timetable: the XML, a SCHEDULE file (blank: Live's), the date
+        and whether short-term changes are taken in."""
+        self.nr_card = _card("Input")
+        form = Form(self.nr_card, self.labels)
+        self.nr_boxes: Dict[str, FileBox] = {}
+        for key, text, exts, ft in choices.NR_BOXES:
+            many = key in choices.NR_MULTI
+            box = self._file_box(text, f"nr_{key}", partial(self._choose_many if many else self._choose_assoc,
+                                                            text=text, types=ft), partial(tuple, exts), multi=many,
+                                 target=f"nr_{key}")
+            form.add_row(text, box, key=key, optional=key in choices.NR_OPTIONAL)
+            box.setToolTip(choices.NR_XML_TIP if key == "xml" else choices.NR_FILE_TIP)
+            self.nr_boxes[key] = box
+        self.nr_day = QLineEdit()
+        self.nr_day.setAccessibleName("Date to compare")
+        self.nr_day.setPlaceholderText("dd/mm/yyyy")
+        self.nr_day.setToolTip(choices.NR_DAY_TIP)
+        self.nr_day.setFixedWidth(self.fontMetrics().horizontalAdvance("00/00/0000") + 24)
+        self.nr_day.textChanged.connect(lambda _t: self._update_name_hint())
+        form.add_row("Date", self.nr_day, optional=True, key="nr_day", tip=choices.NR_DAY_TIP)
+        self.nr_stp = QCheckBox(choices.NR_STP_TEXT)
+        self.nr_stp.setToolTip(choices.NR_STP_TIP)
+        form.add_full(self.nr_stp, under_label=True)
+        form.add_note(choices.NR_NOTE)
+        left.addWidget(self.nr_card)
+
     def _build_crewcheck(self, left: QVBoxLayout) -> None:
         """Check crew prints against the timetable: its XML and its TRENT crew prints."""
         self.ck_card = _card("Input")
@@ -843,7 +872,8 @@ class TimingTab(RunPage, QWidget):
                 **{f"cc_{k}": b for k, b in self.cc_boxes.items()}, **{f"cr_{k}": b for k, b in self.cr_boxes.items()},
                 **{f"rb_{k}": b for k, b in self.rb_boxes.items()},
                 **{f"wk_{k}": b for k, b in self.wk_boxes.items()}, **{f"rs_{k}": b for k, b in self.rs_boxes.items()},
-                **{f"kr_{k}": b for k, b in self.kr_boxes.items()}, **{f"ck_{k}": b for k, b in self.ck_boxes.items()}}
+                **{f"kr_{k}": b for k, b in self.kr_boxes.items()}, **{f"ck_{k}": b for k, b in self.ck_boxes.items()},
+                **{f"nr_{k}": b for k, b in self.nr_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -904,6 +934,8 @@ class TimingTab(RunPage, QWidget):
                 **{f"rs_{k}": b.text() for k, b in self.rs_boxes.items()},
                 **{f"kr_{k}": b.text() for k, b in self.kr_boxes.items()},
                 **{f"ck_{k}": b.text() for k, b in self.ck_boxes.items()},
+                **{f"nr_{k}": b.text() for k, b in self.nr_boxes.items()}, "nr_day": self.nr_day.text(),
+                "nr_stp": self.nr_stp.isChecked(),
                 "kr_days": "".join(self.kr_days.chosen()), "kr_least": self.kr_least.value(),
                 "kr_ops": ",".join(self.kr_ops.chosen()),
                 **{k: d.date().toString(DATE_FORMAT) for k, d in self.kc_dates.items()},
@@ -999,6 +1031,10 @@ class TimingTab(RunPage, QWidget):
                 b.set_text(st.get(f"kr_{k}", ""))
             for k, b in self.ck_boxes.items():
                 b.set_text(st.get(f"ck_{k}", ""))
+            for k, b in self.nr_boxes.items():
+                b.set_text(st.get(f"nr_{k}", ""))
+            self.nr_day.setText(str(st.get("nr_day") or ""))
+            self.nr_stp.setChecked(st.get("nr_stp") is True)
             self.kr_days.set_chosen(list(st.get("kr_days") or "01234"))
             self.kr_least.setValue(int(st.get("kr_least") or choices.KR_LEAST[2]))
             self.kr_ops.set_chosen(choices.delay_operators(st.get("kr_ops", "")))
@@ -1048,16 +1084,6 @@ class TimingTab(RunPage, QWidget):
         inside = across - 2 * (theme.PAGE_PAD + theme.CARD_PAD) - 3 * theme.GAP
         self.labels.fit(LABEL_MOST, inside, max(t.sizeHint().width() for t in ticks) + theme.GAP)
         wrap_ticks(ticks, inside - self.labels.width - theme.GAP)
-
-    def _load_settings(self) -> Dict[str, Any]:
-        """timetable.json (the defaults when there is none or it cannot be read)."""
-        for path in (choices.settings_path(),):
-            try:
-                from rstools.fsutil import read_json
-                return choices.from_settings(read_json(path, "SETTINGS_MAX_BYTES"))
-            except (OSError, ValueError, TypeError, AttributeError):
-                continue
-        return choices.defaults()
 
     def save_settings(self) -> None:
         from rstools.fsutil import write_json
@@ -1145,6 +1171,7 @@ class TimingTab(RunPage, QWidget):
         self.rb_card.setVisible(look.section == "robustness")
         self.wk_card.setVisible(look.section == "work")
         self.rs_card.setVisible(look.section == "rsids")
+        self.nr_card.setVisible(look.section == "schedule")
         self.ck_card.setVisible(look.section == "crewcheck")
         self.kr_card.setVisible(look.section == "crewreliefs")
         self.kc_card.setVisible(look.section == "crewcancels")
@@ -1286,6 +1313,13 @@ class TimingTab(RunPage, QWidget):
             for k, text in placed.files.items():
                 box = self.ck_boxes[k]
                 box.set_text(choices.join(box.text(), split_paths(text)) if k in choices.CK_MULTI else text)
+        elif route == "schedule":
+            placed = choices.place_schedule(found, key[3:] if key and key.startswith("nr_") else "")
+            if placed.warning:
+                self.say_problem(placed.warning)
+            for k, text in placed.files.items():
+                box = self.nr_boxes[k]
+                box.set_text(choices.join(box.text(), split_paths(text)) if k in choices.NR_MULTI else text)
         elif route == "crew":
             placed = choices.place_crew(found, self._mode)
             if placed.warning:
@@ -1388,9 +1422,10 @@ class TimingTab(RunPage, QWidget):
                 files = choices.changes_inputs(state)
                 problem = choices.check_changes(files)
             elif mode in (choices.WORK, choices.RSID, choices.RELIEFS, choices.CANCELS,
-                          choices.CREWCHECK, choices.LATE):
+                          choices.CREWCHECK, choices.SCHED, choices.LATE):
                 problem = {choices.WORK: choices.check_work, choices.RSID: choices.check_rsids,
                            choices.RELIEFS: choices.check_reliefs, choices.CREWCHECK: choices.check_crewcheck,
+                           choices.SCHED: choices.check_schedule,
                            choices.CANCELS: choices.check_cancels, choices.LATE: choices.check_late}[mode](state)
             elif mode in HSP_SOURCE:
                 look = {choices.DELAYS: choices.check_delays, choices.CHECK: choices.check_check,
@@ -1438,6 +1473,8 @@ class TimingTab(RunPage, QWidget):
             work = self._job_cancels(state, out_dir, name)
         elif mode == choices.CREWCHECK:
             work = self._job_crewcheck(state, out_dir, name)
+        elif mode == choices.SCHED:
+            work = self._job_schedule(state, out_dir, name)
         elif mode == choices.LATE:
             work = self._job_late(state, out_dir, name)
         elif mode == choices.TOVR:
@@ -1657,6 +1694,26 @@ class TimingTab(RunPage, QWidget):
                                 progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
                 q.put(("crewdone", res.path, res.summary, choices.plain_warnings(res.warnings)))
             except CrewCheckError as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_schedule(self, state: Dict[str, Any], out_dir: str, name: str) -> Callable[[], None]:
+        """The files of the check against Network Rail's timetable remembered, and its work for the helper thread."""
+        q = self.q
+        get, day, short = choices.schedule_inputs(state), choices.schedule_day(state), bool(state["nr_stp"])
+        for k, paths in get.items():
+            self.window_.add_recent(f"nr_{k}", *paths[:1])
+
+        def work() -> None:
+            from rstools.schedulecheck import ScheduleCheckError, run as run_check
+            try:
+                res = run_check(get["xml"], out_dir, (get["file"] or [""])[0], day, short, name,
+                                log=lambda m: q.put(("log", m, None)), progress=lambda f, m: q.put(("prog", f, m)),
+                                stop=lambda: q.stopping)
+                q.put(("crewdone", res.path, res.summary, []))
+            except ScheduleCheckError as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
                 q.put(("error", choices.readable_error(exc)))

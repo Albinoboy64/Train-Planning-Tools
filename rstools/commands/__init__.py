@@ -12,6 +12,6 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-check", "cw
             "associations", "changes-sheet", "running",
             "delays", "late-running", "trains-at", "map-coverage", "stretch-seats", "live-learn",
             "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations", "crew-check",
-            "timetable-work", "rsid-check",
+            "schedule-check", "timetable-work", "rsid-check",
             "check-pc", "stp-macro",
             "timetable-set", "exchange", "selftest")

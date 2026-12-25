@@ -16,6 +16,7 @@ import datetime as dt
 import gzip
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, Iterator, List, Optional, Tuple
@@ -24,6 +25,7 @@ from rstools import clock, limits
 from rstools.livefeed.download import SCHEDULE_URL as FULL_URL
 
 STP_RANK = {"C": 3, "N": 2, "O": 2, "P": 1}  # which schedule of a train counts on a day (the highest)
+FULL_NAME = "timetable-full.json.gz"         # the whole file, as fetched
 
 
 @dataclass(slots=True)
@@ -180,6 +182,64 @@ def day_plans(objects: Iterable[dict], day: dt.date, stop: Callable[[], bool] = 
     return [plan for _uid, (_rank, plan) in sorted(best.items()) if plan is not None]
 
 
+_KEPT_START = re.compile(rb'"schedule_start_date"\s*:\s*"([0-9-]{10})')
+_KEPT_END = re.compile(rb'"schedule_end_date"\s*:\s*"([0-9-]{10})')
+_CANCELLED = re.compile(rb'"CIF_stp_indicator"\s*:\s*"C"')
+
+
+def day_records(path: str, day: dt.date, operators: Iterable[str],
+                stop: Callable[[], bool] = lambda: False) -> List[dict]:
+    """From a full timetable file: the schedules of `operators` (ATOC codes) that run on `day`, with every
+    cancellation for it (one names no operator), as day_plans takes them. Each line is looked at before it is read as
+    JSON, as most are other operators' or other dates'."""
+    limits.check_size(path, "LIVE_SCHEDULE_MAX_BYTES", "timetable file")
+    import zlib
+    codes = "|".join(re.escape(o) for o in operators)
+    ours = re.compile(rb'"atoc_code"\s*:\s*"(?:' + codes.encode("ascii") + rb')"')
+    on = day.isoformat().encode("ascii")
+    out: List[dict] = []
+    opener = gzip.open if _gzipped(path) else open
+    try:
+        with opener(path, "rb") as fh:
+            for n, line in enumerate(fh):
+                if n % 20000 == 0 and stop():
+                    break
+                start, end = _KEPT_START.search(line), _KEPT_END.search(line)
+                if start is None or end is None or not start[1] <= on <= end[1] or not (
+                        ours.search(line) or _CANCELLED.search(line)):
+                    continue
+                try:
+                    got = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
+                s = got.get("JsonScheduleV1") if isinstance(got, dict) else None
+                if isinstance(s, dict) and _runs_on(s, day):
+                    out.append(got)
+    except (zlib.error, EOFError):
+        raise OSError(f"{os.path.basename(path)} is damaged, so it cannot be read.") from None
+    return out
+
+
+def made_on(path: str) -> Optional[dt.date]:
+    """The date a full timetable file was made, from its first line (JsonTimetableV1's timestamp); None when it does
+    not say. It has every schedule for that date and later, and none that had ended before it."""
+    import zlib
+    opener = gzip.open if _gzipped(path) else open
+    try:
+        with opener(path, "rb") as fh:
+            line = fh.readline(100_000)
+        return dt.date.fromtimestamp(int(json.loads(line)["JsonTimetableV1"]["timestamp"]))
+    except (zlib.error, EOFError, gzip.BadGzipFile):
+        raise OSError(f"{os.path.basename(path)} is damaged, so it cannot be read.") from None
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        return None
+
+
+def full_path(folder: Optional[str] = None) -> str:
+    """The full timetable file as Live last fetched it (fetch)."""
+    return os.path.join(folder or store_dir(), FULL_NAME)
+
+
 def vstp_plan(body: dict, day: dt.date) -> Optional[Plan]:
     """A short-notice train from the VSTP feed, if it runs on `day` (None for a deletion or another day)."""
     msg = body.get("VSTPCIFMsgV1") if isinstance(body, dict) else None
@@ -268,7 +328,7 @@ def fetch(email: str, password: str, folder: Optional[str] = None, url: str = ""
     """Download the full daily timetable with the account (rstools.livefeed.download); the path."""
     from rstools.livefeed import download
     try:
-        return download.fetch(email, password, url or FULL_URL, "timetable-full.json.gz", folder or store_dir(),
+        return download.fetch(email, password, url or FULL_URL, FULL_NAME, folder or store_dir(),
                               "LIVE_SCHEDULE_MAX_BYTES", progress, stop)
     except OSError as exc:
         if "refused" in str(exc):

@@ -62,9 +62,10 @@ RSID = "rsids"                  # every passenger train's RSID against the RSID 
 RELIEFS = "crewreliefs"         # where units stand long enough for a crew change (rstools.crewstands)
 CANCELS = "crewcancels"         # trains cancelled for a crew reason, by turn and depot (rstools.crewcancels)
 CREWCHECK = "crewcheck"         # the crew prints against the timetable (rstools.crewcheck)
+SCHED = "schedule"              # an Attune XML against Network Rail's SCHEDULE (rstools.schedulecheck)
 LATE = "laterunning"            # late running from the real times kept on this PC (rstools.livefeed.report)
 SPECIAL = (S4, ASSOC, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS,
-           CREWCHECK, LATE)   # own boxes
+           CREWCHECK, SCHED, LATE)   # own boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_STATION_KEYS = ("dl_from", "dl_to", "dl_t1", "dl_t2", "dl_tocs")    # ...and those for two stations, with no XML
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_dwells", "dl_runs", "dl_plats",
@@ -285,6 +286,20 @@ CK_NOTE = ("Lists the trains no driver's turn works, and the trains in the crew 
            "or are timed differently there, on the dates both cover. Trains a crew only travels on, prepares or puts "
            "away are left out. Saved as Excel.")
 CK_DROP = "Drop the timetable's Attune XML (.xml) and its crew prints (.docx)."
+NR_BOXES = (("xml", "Attune XML:", (".xml",), _XML_TYPES),
+            ("file", "SCHEDULE file:", (".gz", ".json"), dialog_filter("schedule")))
+NR_MULTI, NR_OPTIONAL = ("xml",), ("file",)
+NR_XML_TIP = "The timetable's LTP Attune XML, with any STP XMLs of it."
+NR_FILE_TIP = ("Network Rail's whole timetable (SCHEDULE). Leave blank for the file Live trains fetches each day and "
+               "keeps on this PC.")
+NR_DAY_TIP = ("The date to compare. Leave blank for the first Wednesday that both the XML and Network Rail's file "
+              "cover. Dates before the file's own cannot be compared.")
+NR_STP_TEXT = "Include short-term (STP) changes"
+NR_STP_TIP = ("Compares the date as each side's STP changes and cancellations leave it. Left clear, the XML's LTP "
+              "trains are compared with Network Rail's long-term timetable.")
+NR_NOTE = ("Lists the trains only one of them has, and the times, platforms, stops and routes that differ, on one "
+           "date. Short-notice (VSTP) trains, public times and buses are not compared. Saved as Excel.")
+NR_DROP = "Drop the Attune XML (.xml), or Network Rail's SCHEDULE file (.json.gz)."
 LR_DATES = ("lr_d1", "lr_d2")
 LR_DATES_TIP = "The days to look at: every day kept to start with. Days when Live trains was off are missing."
 LR_NOTE = ("Shows how late trains ran at each location, hour, train, service group and day of the week, from the real "
@@ -328,7 +343,9 @@ TOVR_ABOUT = ("Saved as a changes sheet (SX, Sat and Sun tabs), worded as the pl
 TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT (.vpt) and Attune XML (.xml) of the "
              "same plan and the tracker to add to (.xlsx). Drop the previous plan's files on their own box.")
 TASK_GROUPS = [          # the Task list: each group in the order the work goes (regrouped 18 Dec 2026)
-    ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
+    ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]),
+                          (SCHED, "Check an Attune XML against Network Rail's timetable"),
+                          ("print_tt", MODE_TEXT["print_tt"][0]),
                           (ASSOC, "Check associations and RSIDs against the tracker"),
                           (RSID, "Check every passenger train's RSID")]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
@@ -376,6 +393,7 @@ DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finish
                ROBUST: "Robustness check finished", WORK: "Work measured",
                RSID: "RSID check finished", RELIEFS: "Crew reliefs listed",
                CANCELS: "Crew cancellations listed", CREWCHECK: "Crew print check finished",
+               SCHED: "Network Rail timetable check finished",
                LATE: "Late running report created"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
@@ -383,7 +401,7 @@ FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
                  WORK: "Work not measured", RSID: "RSID check failed",
                  RELIEFS: "Crew reliefs not listed", CANCELS: "Crew cancellations not listed",
-                 CREWCHECK: "Crew print check failed",
+                 CREWCHECK: "Crew print check failed", SCHED: "Network Rail timetable check failed",
                  LATE: "Late running report not created"}
 
 
@@ -419,17 +437,19 @@ def layout(mode: str, last_cmp: str) -> Look:
     section = {S4: "s4", ASSOC: "assoc", TOVR: "tovr", DELAYS: "delays",
                CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding",
                ROBUST: "robustness", WORK: "work", RSID: "rsids", RELIEFS: "crewreliefs",
-               CANCELS: "crewcancels", CREWCHECK: "crewcheck", LATE: "laterunning"}.get(mode, "compare")
+               CANCELS: "crewcancels", CREWCHECK: "crewcheck", SCHED: "schedule",
+               LATE: "laterunning"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", TOVR: "Create changes sheet",
                 DELAYS: "Check delays", CHANGES: "Summarise changes", CHECK: "Check the changes worked",
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
                 WORK: "Measure work", RSID: "Check RSIDs", RELIEFS: "List crew reliefs",
                 CANCELS: "List cancellations", CREWCHECK: "Check crew prints",
+                SCHED: "Check against Network Rail",
                 LATE: "Report late running"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"), cmp == "tprcheck",
                 cmp not in ("print_tt", "tprcheck"), mode not in (ASSOC, TOVR, DELAYS, CHANGES, CHECK,
                                                                   CROWDING, ROBUST, WORK, RSID, RELIEFS, CANCELS,
-                                                                  CREWCHECK, LATE),
+                                                                  CREWCHECK, SCHED, LATE),
                 run_text)
 
 
@@ -482,6 +502,13 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
     if mode == CREWCHECK:
         from rstools.crewcheck import default_name as ck_name
         return ck_name(str((running or {}).get("ck_xml", "") or "").strip().strip('"') or "[XML name]")
+    if mode == SCHED:
+        from rstools.schedulecheck import default_name as nr_name
+        chosen = split_paths(str((running or {}).get("nr_xml", "") or ""))[:1]
+        try:
+            return nr_name(chosen[0] if chosen else "[XML name]", schedule_day(running or {}))
+        except ValueError:                              # (a date still being typed)
+            return nr_name(chosen[0] if chosen else "[XML name]")
     if mode == LATE:
         from rstools.livefeed.report import STEM
         return STEM
@@ -629,6 +656,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "robustness"
     if mode == CREWCHECK and paths and not on_s4:
         return "crewcheck"
+    if mode == SCHED and paths and not on_s4:
+        return "schedule"
     if mode in (RELIEFS, CANCELS, LATE) and paths and not on_s4:
         return "crew"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
@@ -781,6 +810,19 @@ def place_crewcheck(paths: Sequence[str], box: str = "") -> Placed:
             out[key] = SEP.join(found) if key in CK_MULTI else found[0]
             more = more or key not in CK_MULTI and len(found) > 1
     return (Placed(mode=CREWCHECK, files=out, warning=ONE_FILE if more else "") if out else Placed(warning=CK_DROP))
+
+
+def place_schedule(paths: Sequence[str], box: str = "") -> Placed:
+    """Files dropped for the check against Network Rail's timetable: XMLs to their box and a SCHEDULE file to its own
+    (on a box, only the files it takes)."""
+    out: Dict[str, str] = {}
+    more = False
+    for key, _text, exts, _ft in NR_BOXES:
+        found = [p for p in dict.fromkeys(paths) if p.lower().endswith(exts) and box in ("", key)]
+        if found:
+            out[key] = SEP.join(found) if key in NR_MULTI else found[0]
+            more = more or key not in NR_MULTI and len(found) > 1
+    return (Placed(mode=SCHED, files=out, warning=ONE_FILE if more else "") if out else Placed(warning=NR_DROP))
 
 
 def place_crowding(paths: Sequence[str], box: str = "") -> Placed:
@@ -959,6 +1001,7 @@ def defaults() -> Dict[str, Any]:
             **{f"kr_{k}": "" for k, *_r in KR_BOXES}, "kr_days": "01234", "kr_least": KR_LEAST[2], "kr_ops": "",
             **{k: "" for k in KC_DATES}, "kc_days": "0123456",
             **{f"ck_{k}": "" for k, *_r in CK_BOXES},
+            **{f"nr_{k}": "" for k, *_r in NR_BOXES}, "nr_day": "", "nr_stp": False,
             **{k: "" for k in LR_DATES}, "lr_days": "0123456"}
 
 
@@ -968,7 +1011,7 @@ FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as
     f"cr_{k}" for k, *_r in CR_BOXES) + tuple(f"rb_{k}" for k, *_r in RB_BOXES) + tuple(
     f"wk_{k}" for k, *_r in WK_BOXES) + tuple(
     f"rs_{k}" for k, *_r in RS_BOXES) + tuple(f"kr_{k}" for k, *_r in KR_BOXES) + tuple(
-    f"ck_{k}" for k, *_r in CK_BOXES)
+    f"ck_{k}" for k, *_r in CK_BOXES) + tuple(f"nr_{k}" for k, *_r in NR_BOXES)
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -1071,9 +1114,11 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["rb_source"] = s["rb_source"]
     if s.get("rb_check") in dict(RB_CHECKS):
         out["rb_check"] = s["rb_check"]
-    for key in (*WK_TEXTS, *KC_DATES, *LR_DATES):
+    for key in (*WK_TEXTS, *KC_DATES, *LR_DATES, "nr_day"):
         if isinstance(s.get(key), str):
             out[key] = s[key]
+    if isinstance(s.get("nr_stp"), bool):
+        out["nr_stp"] = s["nr_stp"]
     for key in ("kr_days", "kc_days", "lr_days"):
         days = s.get(key)
         if isinstance(days, str) and days and set(days) <= set(dict(DL_DAYS)):
@@ -1083,6 +1128,15 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
     least = s.get("kr_least")
     if isinstance(least, int) and not isinstance(least, bool) and KR_LEAST[0] <= least <= KR_LEAST[1]:
         out["kr_least"] = least
+
+
+def saved_choices() -> Dict[str, Any]:
+    """timetable.json as kept (the defaults when there is none or it cannot be read)."""
+    from rstools.fsutil import read_json
+    try:
+        return from_settings(read_json(settings_path(), "SETTINGS_MAX_BYTES"))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return defaults()
 
 
 def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
@@ -1149,7 +1203,8 @@ def _check_settings(state: Dict[str, Any]) -> Dict[str, Any]:
             **{k: str(state.get(k, "") or "").strip() for k in RB_DATES},
             "rb_days": state.get("rb_days", "01234"), "rb_source": state.get("rb_source", "live"),
             "rb_check": state.get("rb_check", "turnarounds"),
-            **{k: str(state.get(k, "") or "").strip() for k in (*WK_TEXTS, *KC_DATES, *LR_DATES)},
+            **{k: str(state.get(k, "") or "").strip() for k in (*WK_TEXTS, *KC_DATES, *LR_DATES, "nr_day")},
+            "nr_stp": bool(state.get("nr_stp")),
             "kr_days": state.get("kr_days", "01234"), "kr_least": state.get("kr_least", KR_LEAST[2]),
             "kr_ops": ",".join(delay_operators(state.get("kr_ops", ""))), "kc_days": state.get("kc_days", "0123456"),
             "lr_days": state.get("lr_days", "0123456")}
@@ -1189,6 +1244,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in KR_BOXES for p in split_paths(s.get(f"kr_{key}", ""))]
     if s.get("mode") == CREWCHECK:
         return [p for key, *_r in CK_BOXES for p in split_paths(s.get(f"ck_{key}", ""))]
+    if s.get("mode") == SCHED:
+        return [p for key, *_r in NR_BOXES for p in split_paths(s.get(f"nr_{key}", ""))]
     if s.get("mode") in (CANCELS, LATE):
         return []
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
@@ -1204,7 +1261,7 @@ def saved_others(s: Any) -> List[str]:
 def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
     """Settings > Clear remembered inputs: every file box, typed box and date, the folder and the name emptied;
     options kept."""
-    typed = (*DL_KEYS, *DL_STATION_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, *KC_DATES, *LR_DATES, "wk_periods",
+    typed = (*DL_KEYS, *DL_STATION_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, *KC_DATES, *LR_DATES, "wk_periods", "nr_day",
              "cs_groups")
     return {**state, **{k: "" for k in (*FILE_KEYS, *typed)}, "output_dir": "", "output_name": "", "last_dir": ""}
 
@@ -1758,6 +1815,45 @@ def check_crewcheck(state: Dict[str, Any]) -> str:
                 return (f"The {what} should be {' / '.join(exts)} files:\n{p}" if key in CK_MULTI else
                         f"The {what} should be a {' / '.join(exts)} file:\n{p}")
     return "Choose one Attune XML: the timetable's LTP." if len(files["xml"]) > 1 else ""
+
+
+def schedule_day(state: Dict[str, Any]) -> Optional[_dt.date]:
+    """The date typed for the check against Network Rail's timetable (None when blank). ValueError in plain words
+    when it cannot be read."""
+    from rstools.statspack.period import PeriodError, parse_date
+    text = str(state.get("nr_day", "") or "").strip()
+    try:
+        return parse_date(text, "date") if text else None
+    except PeriodError as exc:
+        raise ValueError(str(exc)) from None
+
+
+def schedule_inputs(state: Dict[str, Any]) -> Dict[str, List[str]]:
+    """The files of the check against Network Rail's timetable, by box."""
+    return {key: unique(split_paths(str(state.get(f"nr_{key}", "") or ""))) for key, *_r in NR_BOXES}
+
+
+def check_schedule(state: Dict[str, Any]) -> str:
+    """What stops the check against Network Rail's timetable ('' when it can run): Network Rail's file is on this PC
+    only when Live trains has fetched it or one is given."""
+    from rstools.schedulecheck import ScheduleCheckError, source
+    files = schedule_inputs(state)
+    if not files["xml"]:
+        return "Choose the Attune XML."
+    for key, text, exts, _ft in NR_BOXES:
+        for p in files[key]:
+            if not os.path.isfile(p):
+                return no_file(p)
+            if not p.lower().endswith(exts):
+                return f"The {file_label(text)} should be a {' / '.join(exts)} file:\n{p}"
+    if len(files["file"]) > 1:
+        return "Choose one SCHEDULE file."
+    try:
+        source((files["file"] or [""])[0])
+        schedule_day(state)
+    except (ScheduleCheckError, ValueError) as exc:
+        return str(exc)
+    return ""
 
 
 def _typed_dates(state: Dict[str, Any], keys: Sequence[str]) -> Optional[Tuple[_dt.date, _dt.date]]:

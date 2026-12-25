@@ -270,6 +270,44 @@ def changes_sheet_cli(argv):
     print(res.summary)
 
 
+def schedule_check_cli(argv):
+    ap = _parser(prog="TrainPlanningTools schedule-check",
+                 description="Check an Attune XML against Network Rail's own timetable (its SCHEDULE file) on one "
+                             "date, and save a workbook of the trains only one of them has and the times, "
+                             "platforms, stops and routes that differ")
+    ap.add_argument("--xml", nargs="+", required=True, help="the timetable's LTP Attune XML, with any STP XMLs of it")
+    ap.add_argument("--schedule", default="", help="Network Rail's SCHEDULE file (.json.gz; default: the one Live "
+                                                   "trains keeps on this PC)")
+    ap.add_argument("--date", default="", help="the date to compare, e.g. 2027-01-13 (default: the first Wednesday "
+                                               "both cover; none before the SCHEDULE file's own date)")
+    ap.add_argument("--stp", action="store_true", help="include short-term (STP) changes and cancellations on both "
+                                                       "sides (default: the long-term timetables)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    for paths, exts, what in ((a.xml, (".xml",), "an Attune XML"),
+                              ([a.schedule] if a.schedule else [], (".gz", ".json"), "a SCHEDULE file")):
+        for path in paths:
+            if not path.lower().endswith(exts):
+                ap.error(f"{os.path.basename(path)} is not {what} ({' / '.join(exts)})")
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+    day = None
+    if a.date:
+        from rstools.statspack.period import PeriodError, parse_date
+        try:
+            day = parse_date(a.date, "date")
+        except PeriodError as exc:
+            ap.error(f"--date: {exc}")
+    from rstools import schedulecheck
+    try:
+        res = schedulecheck.run(a.xml, a.out, a.schedule, day, a.stp, a.name, log=print)
+    except schedulecheck.ScheduleCheckError as exc:
+        _fail(exc)
+    print(res.summary)
+    print(f"Saved {res.path}")
+
+
 def timetable_work_cli(argv):
     ap = _parser(prog="TrainPlanningTools timetable-work",
                  description="Save a workbook of how much work each timetable change was: for timetables in date "

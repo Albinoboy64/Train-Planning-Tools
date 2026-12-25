@@ -57,6 +57,7 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.crewcancels import CrewCancelsError
     from rstools.crewcheck import CrewCheckError
     from rstools.crewstands import CrewStandsError
+    from rstools.schedulecheck import ScheduleCheckError
     from rstools.crowding import CrowdingError
     from rstools.robust import RobustError
     from rstools.rsid import RsidError
@@ -81,6 +82,7 @@ def user_errors() -> Tuple[type, ...]:
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError,
             CwnCheckError, CrewChangesError, CrewStandsError, CrewCheckError, CrewCancelsError, SetError,
             DatedError, PlaceListError, RsidError, LateRunningError, StretchError, MacroError, WorkError,
+            ScheduleCheckError,
             CompendiumError, CrewPrintError)
 
 

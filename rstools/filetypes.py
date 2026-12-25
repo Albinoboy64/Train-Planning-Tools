@@ -31,6 +31,7 @@ KINDS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "compendium": ("Crew diagram compendium (Word, or PDF for walking times)", (".docx", ".pdf")),
     "signalling": ("Signalling tables", (".html", ".htm", ".txt", ".csv")),
     "station_usage": ("Station usage", (".ods", ".xlsx", ".csv")),
+    "schedule": ("Network Rail SCHEDULE file", (".gz", ".json")),
     "delay_files": ("Delay files", (".csv", ".zip")),
 }
 ALL_FILES = "All files (*.*)"

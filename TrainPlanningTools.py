@@ -38,8 +38,11 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli crew-reliefs --xml PLAN.xml [STP.xml] [--days SX] [--least 5] [--operators SNGX,TLGN]
                            (where units stand long enough for a crew change, with the walks)
     TrainPlanningTools-cli crew-cancellations --dates FIRST:LAST [--days SX]
-    TrainPlanningTools-cli crew-check --xml PLAN.xml --prints PRINT.docx [PRINT.docx ...]
                            (trains cancelled for a crew reason, by turn and depot)
+    TrainPlanningTools-cli crew-check --xml PLAN.xml --prints PRINT.docx [PRINT.docx ...]
+                           (the crew prints against the timetable)
+    TrainPlanningTools-cli schedule-check --xml PLAN.xml [STP.xml] [--date 2027-06-16] [--stp] [--schedule FILE]
+                           (an Attune XML against Network Rail's own timetable on a date)
     TrainPlanningTools-cli late-running [--dates FIRST:LAST] [--days SX] [--records FOLDER]
                            (late running by location, hour, train, service group and day, from Live records)
     TrainPlanningTools-cli map-coverage --xml PLAN.xml [--day Sat]
@@ -132,7 +135,7 @@ from rstools.commands.live import delays_cli, late_running_cli, live_learn_cli, 
 from rstools.commands.stationbook import stationbook_cli  # noqa: E402
 from rstools.commands.statspack import merge_check_cli, rsid_check_cli, statspack_cli  # noqa: E402
 from rstools.commands.system import check_pc_cli, exchange_cli, stp_macro_cli  # noqa: E402
-from rstools.commands.timetable import (associations_cli, changes_sheet_cli,  # noqa: E402
+from rstools.commands.timetable import (associations_cli, changes_sheet_cli, schedule_check_cli,  # noqa: E402
                                         section4_cli, timetable_cli, timetable_set_cli, timetable_work_cli)
 from rstools.commands.trackmap import map_coverage_cli, stretch_seats_cli  # noqa: E402
 from rstools.naming import plural      # noqa: E402
@@ -211,7 +214,7 @@ def _runners() -> dict:
             "map-coverage": map_coverage_cli, "stretch-seats": stretch_seats_cli,
             "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
             "crew-cancellations": crew_cancellations_cli, "crew-check": crew_check_cli, "check-pc": check_pc_cli,
-            "timetable-work": timetable_work_cli, "rsid-check": rsid_check_cli,
+            "schedule-check": schedule_check_cli, "timetable-work": timetable_work_cli, "rsid-check": rsid_check_cli,
             "stp-macro": stp_macro_cli,
             "exchange": exchange_cli, "timetable-set": timetable_set_cli,
             "selftest": selftest_cli}

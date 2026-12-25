@@ -230,7 +230,7 @@ def days_note(known: Optional[Set[int]]) -> str:
 # ------------------------------------------------------------------------------------------------------ the run
 def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[dict],
                 pack: Optional[dict], next_day: str = "attune", split: Optional[dict] = None,
-                maint: bool = False, diagrams: bool = False) -> Dict[str, Any]:
+                maint: bool = False, diagrams: bool = False, schedule: Optional[dict] = None) -> Dict[str, Any]:
     """adapters.compute's options for a task: the tab's ticks (only those the task shows), Stock Tools' 'Ignore
     spacing', 'Next-day workings from', 'Show MAINT units' (`maint`), 'Count unit diagram changes' (`diagrams`) and
     date splits report choices (`split`: show_staggers, operators), and the Stats Pack tab's capacity and pack choices
@@ -252,11 +252,24 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         got = split or {}
         extra["split"] = {"show_staggers": bool(got.get("show_staggers")),
                           "operators": [str(o) for o in got.get("operators") or []]}
+    if mode == "schedule":             # (Timing Tools' date and STP tick: schedule_choices)
+        extra["schedule"] = dict(schedule or {})
     if mode == "sp_merges":            # (Stock Tools' merge check choices: its day groups, the operators shared)
         got = split or {}
         extra["pack"] = {"merge_days": got.get("merge_days") or "neighbours",
                          "operators": [str(o) for o in got.get("operators") or []]}
     return extra
+
+
+def schedule_choices(state: Dict[str, Any]) -> Dict[str, Any]:
+    """The date and STP tick of Timing Tools' check against Network Rail's timetable from its page's state (a date
+    that cannot be read is left out: the date compared is said over the list)."""
+    from rstools.timetable.choices import schedule_day
+    try:
+        day = schedule_day(state)
+    except ValueError:
+        day = None
+    return {"day": day, "short": state.get("nr_stp") is True}
 
 
 COMPARED, REFRESHED, RERUN = "compared", "refreshed", "rerun"     # why a run was made (loaded_text)
@@ -418,10 +431,11 @@ def find_hint(mode: str) -> str:
 
 
 def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[dict] = None,
-              diagrams: bool = False) -> Tuple[str, str]:
+              diagrams: bool = False, schedule: Optional[dict] = None) -> Tuple[str, str]:
     """(the note saying which other page's choices a task follows, that page's key) or ('', '') (flow 8: Side by side
     used them without saying so). `loose`: Stock Tools' spacing tick; `next_day`: its Next-day workings from;
-    `split`: its date splits report choices; `diagrams`: its unit diagram tick."""
+    `split`: its date splits report choices; `diagrams`: its unit diagram tick; `schedule`:
+    Timing Tools' date and STP tick (schedule_choices)."""
     if mode in ("cwn", "cwn_round"):
         how = "ignored" if loose else "shown"
         return (f"Follows Stock Tools' spacing and punctuation tick: differences only in spacing or punctuation are "
@@ -431,6 +445,12 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
                else "from Attune's notes, checked against the berths")
         return (f"Follows Stock Tools' Next-day workings from: next-day workings {how}. The whole timetable is "
                 "listed (no date splits).", "stock")
+    if mode == "schedule":
+        got = schedule or {}
+        return ("Follows Timing Tools' date and STP tick: "
+                + (f"{got['day']:%d/%m/%Y}" if got.get("day") else "the first Wednesday both cover")
+                + (", with short-term (STP) changes." if got.get("short") else ", long-term timetables only."),
+                "timing")
     if mode == "sp_merges":
         got = split or {}
         ops = list(got.get("operators") or [])
@@ -485,7 +505,7 @@ def count_text(shown: int, total: int, listed: int) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------ words
-TRAIN_MODES = ("cwn", "cwn_round", "cwn_check", "timetables", "print_tt", "prints", "lists")   # trains
+TRAIN_MODES = ("cwn", "cwn_round", "cwn_check", "timetables", "schedule", "print_tt", "prints", "lists")   # trains
 
 
 def items_word(mode: str) -> str:

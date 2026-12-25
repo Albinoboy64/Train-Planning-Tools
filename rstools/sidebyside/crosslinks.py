@@ -46,6 +46,7 @@ LINKS: Tuple[Link, ...] = (
     Link("sp_summaries", "stats", "summaries", (("xa", "xml_a"), ("xb", "xml_b"))),
     Link("sp_merges", "stock", "merges", (("xa", "berth:0"), ("tb", "berth:1"), ("xb", "berth:2"))),
     Link("timetables", "timing", "timetables", _TWO),
+    Link("schedule", "timing", "schedule", (("xa", "nr_xml"), ("b", "nr_file"))),
     Link("print_tt", "timing", "print_tt", _TWO),
     Link("prints", "timing", "prints", _TWO),
     Link("lists", "timing", "lists", _TWO),

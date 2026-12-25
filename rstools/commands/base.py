@@ -44,6 +44,7 @@ EXAMPLES = {
     "crew-reliefs": '--xml "May 27.xml" --days SX --least 5',
     "crew-cancellations": '--dates 2026-11-02:2026-11-27 --days SX',
     "crew-check": '--xml "May 27.xml" --prints "Crew print.docx"',
+    "schedule-check": '--xml "May 27.xml" --date 2027-06-16',
     "timetable-work": '"Dec 26.xml" "May 27.xml" --prints "Crew print.docx"',
     "rsid-check": '"May 27.vpt" --earlier "Dec 26.vpt"',
     "check-pc": '--samples-only',

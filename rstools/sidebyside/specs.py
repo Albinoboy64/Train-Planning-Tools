@@ -39,7 +39,7 @@ _BERTH_OTHERS = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm
 _S4_OTHERS = (".vpt", ".xml", ".pdf", ".docx", ".docm", ".cif", ".mca")
 _TYPE_NAMES = {".xlsx": "Excel", ".xlsm": "Excel", ".xls": "Excel", ".xlsb": "Excel", ".xltx": "Excel",
                ".xltm": "Excel", ".csv": "CSV", ".pdf": "PDF", ".docx": "Word", ".docm": "Word", ".xml": "Attune XML",
-               ".vpt": "Attune VPT export"}
+               ".vpt": "Attune VPT export", ".gz": "Network Rail SCHEDULE", ".json": "Network Rail SCHEDULE"}
 
 
 def type_words(exts: Sequence[str]) -> str:
@@ -71,6 +71,8 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                   ("tb", "VPT (optional):", (".vpt",), False),
                   ("xb", "Attune XML after the merges (optional):", (".xml",), False)],
     "timetables": [("a", "GTR timetable:", _XL, False), ("b", "Network Rail timetable:", _XL, False)],
+    "schedule": [("xa", "Attune XML:", (".xml",), True),
+                 ("b", "SCHEDULE file (optional):", (".gz", ".json"), False)],
     "print_tt": [("a", "Train prints or Attune train list (reference):", _PR + _LI, True),
                  ("b", "Timetable to check:", _XL, False)],
     "prints": [("a", "Original train prints or VPT:", _PV, True), ("b", "Updated train prints or VPT:", _PV, True)],
@@ -108,12 +110,12 @@ OTHERS_TIP = ("Other operators' files, read with the plan. The same list as on S
 OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # boxes that may be left blank
             ("units", "xa"), ("units", "xb"), ("berth_round", "tb"), ("berth_next", "xb"), ("date_check", "xb"),
             ("changes", "xa"), ("changes", "xb"), ("changes", "tb"), ("sp_merges", "xb"),
-            ("sp_merges", "tb"), ("cwn_check", "xb")}
+            ("sp_merges", "tb"), ("cwn_check", "xb"), ("schedule", "b")}
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "prints")      # where header / timing differences can be switched
 # a check of one set of files (or one query): nothing paired
 UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "changes", "berth_next", "date_check", "sp_merges",
-                  "cwn_check")
+                  "cwn_check", "schedule")
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

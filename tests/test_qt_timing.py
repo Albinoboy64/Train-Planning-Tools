@@ -1066,3 +1066,47 @@ def test_the_crew_print_check_is_the_same_as_the_command_gives(tab, qtbot, monke
     tab.set_state(state)
     assert tab.mode() == choices.CREWCHECK and tab.ck_boxes["xml"].text() == plan
     assert "one Attune XML" in choices.check_crewcheck({**state, "ck_xml": f"{plan}; {tr.write_plan(str(tmp_path))}"})
+
+
+def test_the_check_against_network_rails_timetable_is_the_same_as_the_command_gives(tab, qtbot, monkeypatch, tmp_path):
+    """Check an Attune XML against Network Rail's timetable (5.0.55): the page's workbook is schedule-check's own, cell
+    for cell; the files go to their boxes, and what is missing or cannot be read is said before anything is read."""
+    import TrainPlanningTools as app
+    import test_schedulecheck as ts
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    plan, nr = ts.write_xml(tmp_path / "plan.xml"), ts.write_schedule(tmp_path / "nr.json.gz")
+    tab.set_mode(choices.SCHED)
+    assert tab.nr_card.isVisibleTo(tab) and not tab.ck_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    tab.run()
+    assert "Choose the Attune XML" in _said(tab) and not tab.running
+    tab._take_found([str(tmp_path / "x.csv")], None)
+    assert _said(tab).startswith(choices.NR_DROP)
+    tab._take_found([plan], None)
+    tab.run()                                                  # (no Live trains here, so no file is kept)
+    assert "Turn on Live trains once" in _said(tab) and not tab.running
+    tab._take_found([nr], None)
+    assert (tab.nr_boxes["xml"].text(), tab.nr_boxes["file"].text()) == (plan, nr)
+    tab.nr_day.setText("19/05/27x")
+    tab.run()
+    assert "date" in _said(tab) and not tab.running
+    tab.nr_day.setText("19/05/2027")
+    tab.nr_stp.setChecked(True)
+    name = "Attune XML against Network Rail's timetable \u2013 plan 19-05-2027"
+    assert tab.out_name.placeholderText() == name
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    app.main(["schedule-check", "--xml", plan, "--schedule", nr, "--date", "2027-05-19", "--stp", "--out", direct_out])
+    assert os.listdir(qt_out) == os.listdir(direct_out) == [name + ".xlsx"]
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    state = tab.get_state()
+    assert choices.files_in_state(state) == [plan, nr]
+    kept = choices.from_settings(choices.settings_of(tab._state()))
+    assert (kept["nr_day"], kept["nr_stp"]) == ("19/05/2027", True)
+    tab.set_mode("timetables")
+    tab.nr_boxes["xml"].set_text("")
+    tab.nr_stp.setChecked(False)
+    tab.set_state(state)
+    assert tab.mode() == choices.SCHED and tab.nr_boxes["xml"].text() == plan and tab.nr_stp.isChecked()
