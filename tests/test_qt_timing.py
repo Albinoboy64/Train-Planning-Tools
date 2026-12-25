@@ -851,3 +851,104 @@ def test_stage14_the_work_measure_gives_the_same_workbook_as_its_engine(tab, qtb
     tab.set_mode("timetables")
     tab.set_state(state)
     assert tab.mode() == choices.WORK and tab.wk_texts["wk_weights"].text() == "trains=1, diagrams=2"
+
+
+def test_the_crew_reliefs_are_the_same_as_the_command_gives(tab, qtbot, monkeypatch, tmp_path):
+    """List crew reliefs and their walks (5.0.51): the page's workbook is crew-reliefs' own, cell for cell, with the
+    choices as the command starts with and changed; what is missing is said before anything is read."""
+    import TrainPlanningTools as app
+    import test_robust as tr
+    from rstools.crew import compendium
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    tr.write_plan(str(tmp_path))
+    plan = str(tmp_path / "plan.xml")
+    tab.set_mode(choices.RELIEFS)
+    assert tab.kr_card.isVisibleTo(tab) and not tab.kc_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    tab.run()
+    assert "Choose the Attune XML" in _said(tab) and not tab.running
+    tab._take_found([str(tmp_path / "print.docx")], None)
+    assert _said(tab).startswith(choices.KR_DROP)
+    tab._take_found([plan], None)
+    assert tab.kr_boxes["xml"].text() == plan
+    assert tab.out_name.placeholderText() == "Relief points and walking \u2013 plan"
+    tab.run()                                              # (no crew prints read: said, with what to do)
+    qtbot.waitUntil(lambda: not tab.running, timeout=60000)
+    assert "No relief points have been worked out" in _said(tab)
+    compendium.save({"relief_points": [{"Place": "Victoria", "TIPLOC": "VICTRIC", "Source": "Crew prints"}],
+                     "walking": [{"From": "Victoria Platforms", "To": "Victoria Taxi Point", "Minutes": "6"}]},
+                    str(tmp_path / "data" / "crew_rules"))
+    for n, (least, days, ops, flags) in enumerate((
+            (5, "01234", [], []), (6, "05", ["SNGX", "TLGN"], ["--least", "6", "--days", "MSO",
+                                                               "--operators", "SNGX,TLGN"]))):
+        qt_out, direct_out = str(tmp_path / f"qt{n}"), str(tmp_path / f"direct{n}")
+        os.makedirs(qt_out)
+        os.makedirs(direct_out)
+        tab.kr_least.setValue(least)
+        tab.kr_days.set_chosen(list(days))
+        tab.kr_ops.set_chosen(ops)
+        tab.out_dir.set_text(qt_out)
+        _run(tab, qtbot)
+        app.main(["crew-reliefs", "--xml", plan, "--out", direct_out, *flags])
+        assert os.listdir(qt_out) == os.listdir(direct_out) == ["Relief points and walking \u2013 plan.xlsx"]
+        assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.kr_least.setValue(20)
+    tab.set_state(state)
+    assert (tab.mode(), tab.kr_least.value(), tab.kr_ops.chosen()) == (choices.RELIEFS, 6, ["SNGX", "TLGN"])
+    assert choices.files_in_state(state) == [plan]
+
+
+def test_the_crew_cancellations_are_the_same_as_the_command_gives(tab, qtbot, monkeypatch, tmp_path):
+    """List crew cancellations (5.0.51), on the made-up record of tests/test_crewcancels.py: the page's workbook is
+    crew-cancellations' own, cell for cell, for every day and for some."""
+    from PySide6.QtCore import QDate
+    import TrainPlanningTools as app
+    import test_crewcancels as tc
+    from rstools.crew import compendium
+    from rstools.livefeed import runrecord
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    kept = tc.make_record(tmp_path)
+    monkeypatch.setattr(runrecord, "folder", lambda: kept)
+    compendium.save({"crew_work": tc.WORK}, str(tmp_path / "data" / "crew_rules"))
+    tab.set_mode(choices.CANCELS)
+    assert tab.kc_card.isVisibleTo(tab) and not tab.kr_card.isVisibleTo(tab)
+    tab._take_found([str(tmp_path / "plan.xml")], None)
+    assert _said(tab).startswith(choices.KC_DROP) and tab.mode() == choices.CANCELS
+
+    def dates(first, last):
+        for d, day in zip(tab.kc_dates.values(), (first, last)):
+            d.setMaximumDate(QDate(2030, 1, 1))
+            d.setDate(QDate(day.year, day.month, day.day))
+    dates(tc.TUE, tc.MON)
+    tab.run()
+    assert "wrong way round" in _said(tab) and not tab.running
+    dates(tc.MON, tc.TUE)
+    name = "Crew cancellations \u2013 14-12-2026 to 15-12-2026"
+    assert tab.out_name.placeholderText() == name
+    for n, (days, flags) in enumerate((("0123456", []), ("1", ["--days", "TO"]))):
+        qt_out, direct_out = str(tmp_path / f"qt{n}"), str(tmp_path / f"direct{n}")
+        os.makedirs(qt_out)
+        os.makedirs(direct_out)
+        tab.kc_days.set_chosen(list(days))
+        tab.out_dir.set_text(qt_out)
+        _run(tab, qtbot)
+        app.main(["crew-cancellations", "--dates", "2026-12-14:2026-12-15", "--out", direct_out, *flags])
+        assert os.listdir(qt_out) == os.listdir(direct_out) == [name + ".xlsx"]
+        assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    assert "crew cancellation" in tab.action_bar.result.text.text()
+
+
+def test_the_crew_tasks_choices_are_kept_and_checked():
+    import datetime as dt
+    kept = choices.from_settings({"mode": "crewreliefs", "kr_least": 12, "kr_days": "65", "kr_ops": "tlgn,x",
+                                  "kc_d1": "01/12/2026", "kc_d2": "02/12/2026", "kc_days": "9"})
+    assert (kept["mode"], kept["kr_least"], kept["kr_days"], kept["kr_ops"], kept["kc_days"]) == (
+        "crewreliefs", 12, "56", "TLGN", "0123456")
+    assert choices.cancel_dates(kept) == (dt.date(2026, 12, 1), dt.date(2026, 12, 2))
+    assert choices.cancel_dates({}, dt.date(2026, 12, 25)) == (dt.date(2026, 11, 27), dt.date(2026, 12, 24))
+    assert choices.from_settings({"kr_least": 500})["kr_least"] == 5
+    assert "date" in choices.check_cancels({"kc_d1": "x", "kc_d2": "02/12/2026"})
+    assert choices.check_cancels({**choices.defaults(), "kc_days": ""}) == "Choose at least one day."
+    assert choices.cleared(kept)["kc_d1"] == ""
+    assert choices.settings_of({**choices.defaults(), **kept})["kr_least"] == 12

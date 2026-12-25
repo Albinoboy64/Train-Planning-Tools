@@ -29,6 +29,10 @@ WORK = [{"Print": "SNGX DVR", "Depot": "BTN", "Turn": "101", "Days": "SX", "Trai
 
 @pytest.fixture
 def record(tmp_path):
+    return make_record(tmp_path)
+
+
+def make_record(tmp_path):
     where = str(tmp_path / "record")
     runrecord._write_month(os.path.join(where, "running-2026-12.json.gz"), {"version": 1, "days": {"2026-12-14": {
         "872C11MZ14": ["2C11", [], ["AT ORIGIN", "TG", "BRGHTN"]],

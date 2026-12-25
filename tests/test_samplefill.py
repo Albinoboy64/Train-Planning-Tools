@@ -36,10 +36,11 @@ def test_every_task_and_box_named_is_one_the_page_has():
         assert set(boxes) <= {k for k, *_r in specs.FILES[mode]}, mode
     timing = {f"{p}_{k}" for p, rows in (("s4", tt.S4_BOXES), ("as", tt.ASSOC_BOXES), ("tv", tt.TOVR_BOXES),
                                          ("cs", tt.CS_BOXES), ("cc", tt.CC_BOXES), ("cr", tt.CR_BOXES),
-                                         ("rb", tt.RB_BOXES), ("wk", tt.WK_BOXES), ("rs", tt.RS_BOXES))
+                                         ("rb", tt.RB_BOXES), ("wk", tt.WK_BOXES), ("rs", tt.RS_BOXES),
+                                         ("kr", tt.KR_BOXES))
               for k, *_r in rows} | {"dl_xml", "a", "b"}
     modes = set(tt.MODE_TEXT) | {tt.S4, tt.ASSOC, tt.TOVR, tt.CHANGES, tt.CHECK, tt.CROWDING, tt.ROBUST, tt.WORK,
-                                 tt.RSID}
+                                 tt.RSID, tt.RELIEFS}
     for mode, boxes in F.SAMPLES["timing"].items():
         assert mode in modes and set(boxes) <= timing, mode
         assert set(boxes) <= {"a", "b"} or mode not in tt.MODE_TEXT, mode

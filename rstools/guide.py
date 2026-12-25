@@ -208,12 +208,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Timetables', [
         ('Timetable sets', [
             ("What it is for – a timetable set is one period's files, chosen once: the Attune XMLs, VPT, TRENT unit "
-             'prints, crew prints, compendiums, CWNs, loadings, Section 4 PDFs and the associations tracker. '
+             'prints, crew prints, compendiums, CWNs, loadings, Section 4 PDFs, route TPRs, the associations '
+             'tracker, platform workings, the berthing chart and the changes report. '
              'Nothing is copied: the set only remembers where the files are. Ctrl+T opens the page.'),
             ('Sets – New timetable set... names a set (e.g. May 27 Proof 1); Rename... and Remove... change or '
              'forget it (Remove... asks first, and leaves its files as they are). Choose the files in each box with '
-             'Add..., or drop them on it. XMLs, VPTs, prints, compendiums and Section 4 PDFs can be dropped '
-             'anywhere on the page and go to their own box; a workbook is dropped on the box it belongs in. A box '
+             'Add..., or drop them on it. XMLs, VPTs, prints, compendiums, Section 4 PDFs and route TPRs can be '
+             'dropped anywhere on the page and go to their own box; a workbook is dropped on the box it belongs in, '
+             'and a changes report on its own. A box '
              'takes several files, separated by semicolons. Earlier timetable is the set this one is compared with.'),
             ('Last check – when Check everything last ran for the set and what it found; Open checklist opens its '
              'checklist.'),
@@ -231,11 +233,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Check everything for this timetable', [
             ("What it does – runs every ticked check the set's files allow, one after another, into a new folder "
-             'named after the set and the date (e.g. May 27 Proof 1 – checks 16-12-2026): the date splits report, '
-             'the merge check, the Section 4 check (with the Section 4 PDFs), associations (with one XML, its VPT '
-             'and the tracker), and against the earlier timetable the change summary and crew changes, with the '
-             "loadings and crew prints of the earlier timetable's set (the timetable that ran). Each check saves "
-             'its own report as it would on its own page.'),
+             'named after the set and the date (e.g. May 27 Proof 1 – checks 16-12-2026). Each check saves its own '
+             'report as it would on its own page.'),
+            ('• From the XML: the date splits report, the merge check, next-day workings, the berthing rules and '
+             'missing activities (the last three are read from one next-day workings list, so they share its '
+             'workbook), and with their files the Section 4 check (the Section 4 PDFs), the TPR check (the route '
+             'TPRs) and associations (one XML, its VPT and the tracker).'),
+            ("• From the VPT: the RSID check, against the earlier timetable's VPT where each set has one."),
+            ('• Against the earlier timetable: the change summary and crew changes, with the loadings and crew '
+             "prints of the earlier timetable's set (the timetable that ran)."),
             ('Checks – tick the checks Check everything runs for the set; the choice is kept with it. The files the '
              'ticked checks need have no (optional) after their label, and the lines under the ticks say which '
              'checks can run now and which files the others are waiting for. Clearing a check makes its files '
@@ -254,6 +260,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("Timetable – the line under a tool page's title picks a set. Choosing one fills the page's empty boxes "
              "from it; a box you have filled is left alone. Fill from the set again puts the set's files in every "
              "box, replacing what is there. The line also lists the set's date split parts."),
+            ('Boxes it fills – every box whose kind of file is in the set, on the side it belongs: the earlier '
+             "timetable's files go in the earlier or original boxes. Robustness takes the earlier timetable's XML "
+             'and TPRs, as the timetable that ran, and the work of each change takes both timetables. After changing '
+             'the task, use Fill from the set again. Still chosen by hand: the berthing chart whose layout to copy, '
+             "later periods' CWNs, a previous plan, lists of trains and other operators' files."),
             ('Try it with sample files, at the end of the line, puts made-up sample files (the ones Help > Check '
              "this PC... uses) in the task's boxes, so you can see what a task does before choosing your own. In the "
              'Stats Pack only the days those files have are ticked; your own days come back with your own files.'),
@@ -1406,15 +1417,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'why it is not known:'),
             ('• Reliefs after midnight are placed on their own day, and a walk is estimated from the map only up to '
              '15 minutes. A longer one is left for the compendium or your own row to give.'),
-            ('This job runs from the command line only: TrainPlanningTools-cli crew-reliefs --xml "Dec 26 SNGX.xml" '
-             '--days SX --least 5'),
+            ('• How to run it: Timing Tools > Crew > List crew reliefs and their walks. Choose the Attune XML, the '
+             'days, the least stand to count (5 minutes unless you change it) and, if you like, the operators.'),
+            ('• Before the first run, read the crew prints under Settings > Crew rules: they give the relief points '
+             'and the turns. A crew compendium adds the walking times and signing-on points.'),
         ]),
         ('Crew cancellations', [
             ('• What it finds: trains TRUST cancelled for a crew reason (driver, conductor, rostering or diagram) '
              'in the running record kept while Live trains was on, traced to the crew turns and depots of the crew '
-             'prints, by turn, depot, day and hour, and whether each was cancelled before the train ran:'),
-            ('This job runs from the command line only: TrainPlanningTools-cli crew-cancellations --dates '
-             '2026-12-01:2026-12-14 --days SX'),
+             'prints, by turn, depot, day and hour, and whether each was cancelled before the train ran.'),
+            ('• How to run it: Timing Tools > Crew > List crew cancellations. Choose the dates (the last four weeks '
+             'to start with) and the days. It needs no files.'),
+            ('• Days when Live trains was off are missing from the record. With no crew prints read under Settings > '
+             'Crew rules, the cancellations are listed without their turns.'),
         ]),
     ]),
     ('Stats Pack', [
@@ -1808,7 +1823,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Choosing a task and its files', [
             ('Choose the Task at the top. The list is grouped: Timetable checks (associations and RSIDs included), '
              'Train prints and lists, Section 4 and Timetable Planning Rules (TPRs), How the plan ran (delays, '
-             'crowding and robustness) and Timetable changes (the changes sheet, the change summary, the '
+             'crowding and robustness), Crew (reliefs and cancellations) and Timetable changes (the changes sheet, the change summary, the '
              'change check and the work of each change). Under Input choose its files (or drag and drop them on '
              'that card, or anywhere on the tool: the comparison type and the boxes are picked from the files), '
              'then press its run button (or F5).'),
@@ -3713,6 +3728,8 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "packs": "Compare two stats packs", "units": "Unit reports", "seats": "Capacity report",
             "units_compare": "Compare unit or capacity reports", "seats_compare": "Compare unit or capacity reports",
             "summary": "Timetable summary", "summaries": "Timetable summary"}),
+        ("Timing Tools", "Crew", {
+            "crewreliefs": "Relief points, walks and travel by PASS or taxi", "crewcancels": "Crew cancellations"}),
         ("Timing Tools", "Timing Tools", {
             "timetables": "Check the GTR timetable against Network Rail",
             "print_tt": "Check a timetable against train prints or a train list",

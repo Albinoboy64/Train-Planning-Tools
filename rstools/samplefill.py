@@ -57,6 +57,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "work": {"wk_xml": ["work/May 26.xml", "work/Dec 26.xml", "work/May 27.xml"]},
         "rsids": {"rs_file": ["rsids.csv"], "rs_earlier": ["rsids_before.csv"]},
         "crowding": {"cr_xml": ["crowd/plan.xml"], "cr_loads": ["crowd/loads.xlsx"]},
+        "crewreliefs": {"kr_xml": ["robust/plan.xml"]},
         "robustness": {"rb_xml": ["robust/plan.xml"], "rb_new": ["robust/new.xml"]},
     },
     "live": {
@@ -92,7 +93,8 @@ WHY_NONE: Dict[str, Dict[str, str]] = {
               "berth_compare": "This task has no sample files: it needs two berthing charts this app has made."},
     "stats": {"packs": "This task has no sample files: it needs two stats packs this app has made."},
     "timing": {"delays": "This task has no sample files: it needs trains that have really run.",
-               "changecheck": "This task has no sample files: it needs trains that have really run."},
+               "changecheck": "This task has no sample files: it needs trains that have really run.",
+               "crewcancels": "This task needs no files: choose the dates and run it."},
 }
 
 

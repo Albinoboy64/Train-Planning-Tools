@@ -16,8 +16,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from PySide6.QtCore import QDate, QEvent, QStringListModel, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QCompleter, QDateEdit, QFileDialog, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+                               QHeaderView, QLabel, QLineEdit, QPushButton, QSpinBox, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.run_texts import informs, warned
 from rstools import run_texts
@@ -83,6 +83,7 @@ class TimingTab(RunPage, QWidget):
             "rbdone": self._cr_done,
             "wkdone": self._report_done,
             "rsdone": self._report_done,
+            "crewdone": self._report_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -122,6 +123,8 @@ class TimingTab(RunPage, QWidget):
         self._build_robust(left)
         self._build_work(left)
         self._build_rsids(left)
+        self._build_reliefs(left)
+        self._build_cancels(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right_col.hide()                # (its gap would hold the cards' edge in)
@@ -133,7 +136,8 @@ class TimingTab(RunPage, QWidget):
                    *self.dl_boxes.values(), *self.cs_boxes.values(), *self.cc_boxes.values(),
                    *self.cr_boxes.values(), *self.cr_dates.values(), *self.rb_boxes.values(),
                    *self.rb_dates.values(),
-                   *self.wk_boxes.values(), *self.wk_texts.values(), *self.rs_boxes.values(), self.out.folder,
+                   *self.wk_boxes.values(), *self.wk_texts.values(), *self.rs_boxes.values(),
+                   *self.kr_boxes.values(), self.kr_least.lineEdit(), self.out.folder,
                    self.out.name)
 
     def _fit_column(self) -> None:
@@ -654,6 +658,48 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.RS_NOTE)
         left.addWidget(self.rs_card)
 
+    def _build_reliefs(self, left: QVBoxLayout) -> None:
+        """List crew reliefs and their walks: the timetable's XMLs, the days, the least stand and the operators."""
+        self.kr_card = _card("Input")
+        form = Form(self.kr_card, self.labels)
+        self.kr_boxes: Dict[str, FileBox] = {}
+        for key, text, exts, ft in choices.KR_BOXES:
+            box = self._file_box(text, f"kr_{key}", partial(self._choose_many, text=text, types=ft),
+                                 partial(tuple, exts), multi=True, target=f"kr_{key}")
+            form.add_row(text, box, key=key)
+            box.setToolTip(choices.KR_XML_TIP)
+            self.kr_boxes[key] = box
+        self.kr_days = Pills(choices.DL_DAYS, label="Days")
+        form.add_row("Days", self.kr_days, key="kr_days")
+        self.kr_least = QSpinBox()
+        self.kr_least.setRange(*choices.KR_LEAST[:2])
+        self.kr_least.setValue(choices.KR_LEAST[2])
+        self.kr_least.setSuffix(" minutes")
+        self.kr_least.setAccessibleName("Least stand")
+        self.kr_least.setToolTip(choices.KR_LEAST_TIP)
+        self.kr_least.setMaximumWidth(140)
+        form.add_row("Least stand", self.kr_least, key="kr_least", tip=choices.KR_LEAST_TIP)
+        from rstools.statspack.model import OPERATORS
+        self.kr_ops = Pills([(k, k) for k in OPERATORS], label="Operators")
+        self.kr_ops.setToolTip(choices.KR_OPS_TIP)
+        form.add_row("Operators", self.kr_ops, key="kr_ops")
+        form.add_note(choices.KR_NOTE)
+        left.addWidget(self.kr_card)
+
+    def _build_cancels(self, left: QVBoxLayout) -> None:
+        """List crew cancellations: the dates and days of the running record (no files)."""
+        self.kc_card = _card("Input")
+        form = Form(self.kc_card, self.labels)
+        self.kc_dates = {k: self._date_box(n, choices.KC_DATES_TIP)
+                         for k, n in zip(choices.KC_DATES, ("First date", "Last date"))}
+        form.add_row("Dates from", _pair(self.kc_dates["kc_d1"], self.kc_dates["kc_d2"]), key="kc_dates",
+                     tip=choices.KC_DATES_TIP)
+        form.label("kc_dates").setBuddy(self.kc_dates["kc_d1"])
+        self.kc_days = Pills(choices.DL_DAYS, label="Days")
+        form.add_row("Days", self.kc_days, key="kc_days")
+        form.add_note(choices.KC_NOTE)
+        left.addWidget(self.kc_card)
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -750,7 +796,8 @@ class TimingTab(RunPage, QWidget):
                 "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()},
                 **{f"cc_{k}": b for k, b in self.cc_boxes.items()}, **{f"cr_{k}": b for k, b in self.cr_boxes.items()},
                 **{f"rb_{k}": b for k, b in self.rb_boxes.items()},
-                **{f"wk_{k}": b for k, b in self.wk_boxes.items()}, **{f"rs_{k}": b for k, b in self.rs_boxes.items()}}
+                **{f"wk_{k}": b for k, b in self.wk_boxes.items()}, **{f"rs_{k}": b for k, b in self.rs_boxes.items()},
+                **{f"kr_{k}": b for k, b in self.kr_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -806,7 +853,12 @@ class TimingTab(RunPage, QWidget):
                 "rb_check": self.rb_check.value() or "turnarounds",
                 **{f"wk_{k}": b.text() for k, b in self.wk_boxes.items()},
                 **{k: line.text() for k, line in self.wk_texts.items()},
-                **{f"rs_{k}": b.text() for k, b in self.rs_boxes.items()}}
+                **{f"rs_{k}": b.text() for k, b in self.rs_boxes.items()},
+                **{f"kr_{k}": b.text() for k, b in self.kr_boxes.items()},
+                "kr_days": "".join(self.kr_days.chosen()), "kr_least": self.kr_least.value(),
+                "kr_ops": ",".join(self.kr_ops.chosen()),
+                **{k: d.date().toString(DATE_FORMAT) for k, d in self.kc_dates.items()},
+                "kc_days": "".join(self.kc_days.chosen())}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -891,6 +943,18 @@ class TimingTab(RunPage, QWidget):
                 line.setText(st.get(k, ""))
             for k, b in self.rs_boxes.items():
                 b.set_text(st.get(f"rs_{k}", ""))
+            for k, b in self.kr_boxes.items():
+                b.set_text(st.get(f"kr_{k}", ""))
+            self.kr_days.set_chosen(list(st.get("kr_days") or "01234"))
+            self.kr_least.setValue(int(st.get("kr_least") or choices.KR_LEAST[2]))
+            self.kr_ops.set_chosen(choices.delay_operators(st.get("kr_ops", "")))
+            try:
+                kc_dates = choices.cancel_dates(st)
+            except ValueError:                       # (kept text that is no longer a date: the usual four weeks)
+                kc_dates = choices.cancel_dates({})
+            for d, day in zip(self.kc_dates.values(), kc_dates):
+                d.setDate(QDate(day.year, day.month, day.day))
+            self.kc_days.set_chosen(list(st.get("kc_days") or "0123456"))
         finally:
             self._quiet = quiet
 
@@ -1014,6 +1078,8 @@ class TimingTab(RunPage, QWidget):
         self.rb_card.setVisible(look.section == "robustness")
         self.wk_card.setVisible(look.section == "work")
         self.rs_card.setVisible(look.section == "rsids")
+        self.kr_card.setVisible(look.section == "crewreliefs")
+        self.kc_card.setVisible(look.section == "crewcancels")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -1143,6 +1209,13 @@ class TimingTab(RunPage, QWidget):
             for k, text in placed.files.items():
                 box = self.wk_boxes[k]
                 box.set_text(choices.join(box.text(), split_paths(text)))
+        elif route == "crew":
+            placed = choices.place_crew(found, self._mode)
+            if placed.warning:
+                self.say_problem(placed.warning)
+            for k, text in placed.files.items():
+                box = self.kr_boxes[k]
+                box.set_text(choices.join(box.text(), split_paths(text)))
         elif route == "rsids":
             placed = choices.place_rsids(found, key[3:] if key and key.startswith("rs_") else "",
                                          [k for k, b in self.rs_boxes.items() if b.text().strip()])
@@ -1237,8 +1310,10 @@ class TimingTab(RunPage, QWidget):
             elif mode == choices.CHANGES:
                 files = choices.changes_inputs(state)
                 problem = choices.check_changes(files)
-            elif mode in (choices.WORK, choices.RSID):
-                problem = (choices.check_work if mode == choices.WORK else choices.check_rsids)(state)
+            elif mode in (choices.WORK, choices.RSID, choices.RELIEFS, choices.CANCELS):
+                problem = {choices.WORK: choices.check_work, choices.RSID: choices.check_rsids,
+                           choices.RELIEFS: choices.check_reliefs,
+                           choices.CANCELS: choices.check_cancels}[mode](state)
             elif mode in HSP_SOURCE:
                 look = {choices.DELAYS: choices.check_delays, choices.CHECK: choices.check_check,
                         choices.CROWDING: choices.check_crowding,
@@ -1279,6 +1354,10 @@ class TimingTab(RunPage, QWidget):
             work = self._job_work(state, out_dir, name)
         elif mode == choices.RSID:
             work = self._job_rsids(state, out_dir, name)
+        elif mode == choices.RELIEFS:
+            work = self._job_reliefs(state, out_dir, name)
+        elif mode == choices.CANCELS:
+            work = self._job_cancels(state, out_dir, name)
         elif mode == choices.TOVR:
             work = self._job_tovr(state, files, out_dir, name)
         elif mode == choices.ASSOC:
@@ -1477,6 +1556,42 @@ class TimingTab(RunPage, QWidget):
                                 progress=lambda f, m: q.put(("prog", f, m)))
                 q.put(("rsdone", res.path, res.summary, choices.plain_warnings(res.warnings), bool(res.issues)))
             except RsidError as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_reliefs(self, state: Dict[str, Any], out_dir: str, name: str) -> Callable[[], None]:
+        """The crew reliefs' first XML remembered, and their work for the helper thread."""
+        q = self.q
+        get = choices.relief_inputs(state)
+        self.window_.add_recent("kr_xml", *get["xmls"][:1])
+
+        def work() -> None:
+            from rstools.crewstands import CrewStandsError, run as run_reliefs
+            try:
+                res = run_reliefs(get["xmls"], out_dir, name, get["weekdays"], get["operators"], get["least"],
+                                  log=lambda m: q.put(("log", m, None)),
+                                  progress=lambda f, m: q.put(("prog", f, m)))
+                q.put(("crewdone", res.path, res.summary, choices.plain_warnings(res.warnings)))
+            except CrewStandsError as exc:
+                q.put(("stopped",) if q.stopping else ("error", str(exc)))
+            except Exception as exc:          # shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        return work
+
+    def _job_cancels(self, state: Dict[str, Any], out_dir: str, name: str) -> Callable[[], None]:
+        """The crew cancellations' work for the helper thread."""
+        q = self.q
+        dates, days = choices.cancel_dates(state), choices.cancel_days(state)
+
+        def work() -> None:
+            from rstools.crewcancels import CrewCancelsError, run as run_cancels
+            try:
+                res = run_cancels(dates, out_dir, name, days, log=lambda m: q.put(("log", m, None)),
+                                  progress=lambda f, m: q.put(("prog", f, m)))
+                q.put(("crewdone", res.path, res.summary))
+            except CrewCancelsError as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
                 q.put(("error", choices.readable_error(exc)))
