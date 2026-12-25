@@ -81,10 +81,17 @@ def _in_libreoffice(job: Dict[str, Any], folder: str, timeout: float) -> Dict[st
     path = os.path.join(work, "job.json")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(job, fh)
+    # (the macros keep their step file and working copies in Temp: in the PC's own, the next real run would say this
+    # one never ended. A Temp folder the test made in its own folder is used as it is.)
+    temp = os.environ.get("TEMP", "")
+    if Path(os.path.abspath(folder)) not in Path(temp).parents:
+        temp = os.path.join(work, "temp")
+        os.makedirs(temp)
     office = subprocess.Popen(
         [SOFFICE, "-env:UserInstallation=" + Path(work, "profile").as_uri(), "--headless", "--invisible",
          "--norestore", "--nologo", START],
-        env={**os.environ, "TPT_LO_JOB": path}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        env={**os.environ, "TPT_LO_JOB": path, "TEMP": temp, "TMP": temp},
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         code = office.wait(timeout)
     except subprocess.TimeoutExpired:           # (soffice.exe only starts soffice.bin: both are ended)

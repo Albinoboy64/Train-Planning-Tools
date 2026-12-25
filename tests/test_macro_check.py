@@ -56,6 +56,7 @@ def test_how_libreoffice_ended_and_the_step_it_was_on_are_said(monkeypatch, tmp_
     program = tmp_path / "office.py"
     program.write_text("import json, os, sys\njob = os.environ['TPT_LO_JOB']\n"
                        "open(job + '.step', 'w').write('Berthing.BerthingFor')\n"
+                       "open(os.path.join(os.environ['TEMP'], 'tpt-macro-step.txt'), 'w').close()\n"
                        "if sys.argv[1] == 'ends':\n    os._exit(5)\n"
                        "json.dump({'results': [7], 'error': '', 'step': 'closing'}, open(job + '.out', 'w'))\n")
     real, how = subprocess.Popen, ["ends"]
@@ -64,6 +65,7 @@ def test_how_libreoffice_ended_and_the_step_it_was_on_are_said(monkeypatch, tmp_
     job = {"modules": [], "calls": [], "convert": []}
     assert macro_check._in_libreoffice(job, str(tmp_path), 60)["ended"] == (
         "LibreOffice ended (exit code 0x00000005) in the middle of Berthing.BerthingFor")
+    assert (tmp_path / "lo-run" / "temp" / "tpt-macro-step.txt").exists()       # (not in the PC's own Temp folder)
     how[0] = "answers"
     got = macro_check._in_libreoffice(job, str(tmp_path), 60)
     assert (got["results"], got["ended"]) == ([7], "") and not (tmp_path / "lo-run").exists()
