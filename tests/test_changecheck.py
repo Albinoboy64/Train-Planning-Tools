@@ -316,23 +316,6 @@ def test_the_word_report_says_the_verdict_and_what_it_rests_on(tmp_path):
         assert words in doc, words
 
 
-def test_side_by_side_lists_each_reasons_verdict(tmp_path):
-    from rstools.sidebyside import adapters
-    from rstools.sidebyside.model import ADDED, CHANGED
-    filled, old, new = filled_summary(str(tmp_path), ("To improve punctuality at Haywards Heath", "Driver request"))
-
-    def gain(head, d):
-        return (1.0 if after_change(d) else 3.0) if head in ("1A01", "1A03") else 1.5
-    query = {"summary": filled, "old": [old], "new": [new], "periods": PERIODS, "source": "hsp", "key": ""}
-    res = adapters.change_check(query, lambda m: None, read=made_up_runs(gain))
-    first, unread = res.items
-    assert (first.group, first.label, first.state, first.status) == (
-        "Weekdays", "1A retimed 2 min later from Haywards Heath", ADDED, "Improved")
-    assert first.notes[2] == "Weekdays: Improved." and [r.cells[0] for r in first.rows] == [
-        "Changed", "Changed", "Comparison", "Comparison"]
-    assert (unread.group, unread.state, unread.notes[0]) == ("Not understood", CHANGED, "Reason: Driver request")
-
-
 def test_timing_tools_places_and_checks_the_change_checks_files(tmp_path):
     from rstools.timetable import choices as tt
     filled, old, new = filled_summary(str(tmp_path))

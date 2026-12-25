@@ -79,3 +79,38 @@ def test_side_by_side_refuses_a_mixed_reference(tmp_path):
     p, lst, tt = (str(tmp_path / n) for n in ("p.pdf", "l.xlsx", "tt.xlsx"))
     assert side.files_for_run("print_tt", {"a": f"{p} ; {lst}", "b": tt}) == ({}, reference.ONE_KIND)
     assert side.files_for_run("print_tt", {"a": lst, "b": tt}) == ({"a": [lst], "b": [tt]}, "")
+
+
+# ------------------------------------------------------ Side by side's tasks moved to their own tool (5.0.49)
+def test_every_task_taken_out_of_side_by_side_leads_to_a_tools_own_task():
+    from cwn_compare.stock_state import layout
+    for old, to in retired.FROM_SIDE_BY_SIDE.items():
+        assert old not in side.FILES and retired.moved(old) == to
+        assert to.mode in timing.MODES_ALL if to.tool == "timing" else layout(to.mode).run_text
+    assert retired.moved("cwn") is None and retired.moved(None) is None
+    files = {"xa": "C:/x/old.xml", "xb": "C:/x/new.xml", "a": "C:/x/other.xlsx"}
+    assert retired.moved_files(retired.FROM_SIDE_BY_SIDE["changesum"], files) == {
+        "cs_old": "C:/x/old.xml", "cs_new": "C:/x/new.xml"}
+    assert retired.moved_files(retired.FROM_SIDE_BY_SIDE["crowding"], None) == {}
+
+
+def test_a_saved_side_by_side_setting_or_progress_for_one_opens_the_tools_task(main_window, tmp_path):
+    pytest.importorskip("PySide6")
+    old, new = str(tmp_path / "old.xml"), str(tmp_path / "new.xml")
+    for p in (old, new):
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("<x/>")
+    state = {"mode": "changesum", "files": {"xa": old, "xb": new}, "auto": True}
+    window = main_window()
+    window.opts.saved["mine"] = {"tab": 3, "name": "Mine", "state": state}
+    window.load_saved("mine", run=False)
+    page = window.page("timing")
+    assert window.current_tool() == "timing" and page.mode() == "changesum"
+    assert (page._state()["cs_old"], page._state()["cs_new"]) == (old, new)
+    page.set_mode("prints")
+    path = str(tmp_path / "progress.json")
+    assert progress.save(path, "crowding", {}, {"x": "y"}, {"mode": "crowding", "files": {}}, set())
+    live = window.page("live")
+    window.show_tool("live")
+    live.load_progress(path)
+    assert window.current_tool() == "timing" and page.mode() == "crowding" and live.mode() == "cwn"

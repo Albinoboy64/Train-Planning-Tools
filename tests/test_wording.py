@@ -134,6 +134,6 @@ def test_side_by_sides_run_button_says_what_the_task_does_as_on_its_own_tab():
     assert words["cwn"] == "Compare two CWNs or platform workings"
     assert words["sp_plans"] == STATS_MODES["plans"][1] == "Compare plans"
     assert words["units"] == STATS_MODES["units_compare"][1] and words["capacity"] == STATS_MODES["seats_compare"][1]
-    assert words["timetables"] == "Check against Network Rail" and words["running"] == "Check running"
+    assert words["timetables"] == "Check against Network Rail"
     assert words["berth_next"] == "Create next-day diagram numbers"
     assert all(w.startswith("Check") for m, w in words.items() if tasks[m].startswith("Check"))

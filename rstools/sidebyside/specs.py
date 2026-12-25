@@ -94,14 +94,6 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                 ("tb", "Previous plan (optional):", _S4_OTHERS, True)],
     "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "date_check": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
-    "changesum": [("xa", "Earlier timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), True),
-                  ("xb", "New timetable (Attune XMLs, VPT optional):", (".xml", ".vpt"), True)],
-    "running": [],                  # (no files: Timing Tools' stations, times, dates and operators, and the HSP key)
-    "delays": [],                   # (no files: Timing Tools' XML, trains, dates, days, source and options)
-    "changecheck": [],              # (no files: Timing Tools' change summary, timetables, dates, days and source)
-    "crowding": [],                 # (no files: Timing Tools' XML, loading files, days, source and dates)
-    "robustness": [],               # (no files: Timing Tools' timetables, check, days, source and dates)
-    "places": [],                   # (no files: Stock Tools' timetable, locations, dates and choices)
 }
 DROP_EXTS = {("s4check", "tb"): (".vpt",),   # ...where a dropped PDF belongs in another box (the Section 4 PDFs),
              ("berth_round", "tb"): (".xml", ".vpt", ".cif", ".mca", ".txt"),   # (and no prints dropped there)
@@ -118,8 +110,7 @@ OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # b
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "prints")      # where header / timing differences can be switched
 # a check of one set of files (or one query): nothing paired
-UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "changes", "berth_next", "date_check", "sp_merges",
-                  "running", "delays", "changesum", "changecheck", "crowding", "robustness", "places")
+UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "changes", "berth_next", "date_check", "sp_merges")
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

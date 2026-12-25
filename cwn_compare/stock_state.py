@@ -708,7 +708,7 @@ def earlier_places() -> Tuple[Dict[str, str], List[str]]:
 
 
 def places_state(saved, files: Sequence[str]) -> Dict[str, str]:
-    """The choices and the task's two boxes as rstools.timetable.choices.places_query and check_places read them."""
+    """The choices and the task's two boxes as rstools.timetable.choices.places_query and places_problem read them."""
     got, boxes = place_choices(saved), list(files) + ["", ""]
     return {"pl_files": boxes[0], "pl_compare": boxes[1], **{f"pl_{k}": v for k, v in got.items()}}
 

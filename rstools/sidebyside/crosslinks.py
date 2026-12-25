@@ -46,13 +46,6 @@ LINKS: Tuple[Link, ...] = (
     Link("sp_merges", "stock", "merges", (("xa", "berth:0"), ("tb", "berth:1"), ("xb", "berth:2"))),
     Link("timetables", "timing", "timetables", _TWO),
     Link("print_tt", "timing", "print_tt", _TWO),
-    Link("running", "timing", "running", ()),        # (no files: Side by side uses Timing Tools' own choices)
-    Link("delays", "timing", "delays", ()),          # (the same)
-    Link("changecheck", "timing", "changecheck", ()),    # (the same)
-    Link("crowding", "timing", "crowding", ()),          # (the same)
-    Link("robustness", "timing", "robustness", ()),      # (the same)
-    Link("places", "stock", "places", ()),               # (no files: Stock Tools' own choices, since 5.0.8)
-    Link("changesum", "timing", "changesum", (("xa", "cs_old"), ("xb", "cs_new"))),
     Link("prints", "timing", "prints", _TWO),
     Link("lists", "timing", "lists", _TWO),
     Link("s4check", "timing", "section4", (("xa", "s4_xml"), ("a", "s4_pdf"), ("xb", "s4_vpt"),
@@ -75,8 +68,8 @@ def for_live(mode: str) -> Optional[Link]:
 
 def for_tool(tool: str, mode: str) -> Optional[Link]:
     """The Side by side task that browses a tool task's comparison (None when it has none: a task that makes
-    something rather than comparing, or a unit or capacity report of one plan; the Stats Pack's comparisons of two
-    plans are tasks of their own since 4.37.0)."""
+    something rather than comparing, a check that only lists, or a unit or capacity report of one plan; the Stats
+    Pack's comparisons of two plans are tasks of their own since 4.37.0)."""
     return next((link for link in LINKS if link.tool == tool and link.mode == mode), None)
 
 

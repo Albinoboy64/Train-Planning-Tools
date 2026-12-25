@@ -95,10 +95,7 @@ def place_files(mode: str, paths: Sequence[str], boxes: Dict[str, str], key: Opt
 
 
 def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]], str]:
-    """(the files of each box, '') when a run can start, else ({}, what to choose or fix). A task with no boxes (the
-    running check: its choices are Timing Tools') has nothing to choose here: running_query checks it."""
-    if not FILES[mode]:
-        return {}, ""
+    """(the files of each box, '') when a run can start, else ({}, what to choose or fix)."""
     out: Dict[str, List[str]] = {}
     for key, label, exts, many in FILES[mode]:
         paths = _split(boxes.get(key, ""))
@@ -232,14 +229,11 @@ def days_note(known: Optional[Set[int]]) -> str:
 
 # ------------------------------------------------------------------------------------------------------ the run
 def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[dict],
-                pack: Optional[dict], running: Optional[dict] = None, next_day: str = "attune",
-                split: Optional[dict] = None, maint: bool = False,
-                changes: Optional[dict] = None) -> Dict[str, Any]:
+                pack: Optional[dict], next_day: str = "attune", split: Optional[dict] = None,
+                maint: bool = False) -> Dict[str, Any]:
     """adapters.compute's options for a task: the tab's ticks (only those the task shows), Stock Tools' 'Ignore
     spacing', 'Next-day workings from', 'Show MAINT units' (`maint`) and date splits report choices (`split`:
-    show_staggers, operators), the
-    Stats Pack tab's capacity and pack choices for the Stats Pack tasks, and the running check's query
-    (running_query); `changes`: Timing Tools' change summary choices (its cs_ keys: what the summary shows)."""
+    show_staggers, operators), and the Stats Pack tab's capacity and pack choices for the Stats Pack tasks."""
     extra: Dict[str, Any] = dict(passenger_only=mode in PASSENGER_MODES and opts["passenger_only"],
                                  header=opts["check_header"] or mode not in CHECK_MODES,
                                  timing=opts["check_timing"] or mode not in CHECK_MODES, loose=loose)
@@ -247,8 +241,6 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         extra["seats"] = seats or {}
     if mode in STATS_MODES and pack is not None:
         extra["pack"] = pack
-    if mode in QUERY_MODES:
-        extra["running"] = dict(running or {})
     if mode == "berth_next":
         extra["next_day"] = next_day if next_day in ("attune", "berths") else "attune"
     if mode == "berth_round":
@@ -257,48 +249,11 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         got = split or {}
         extra["split"] = {"show_staggers": bool(got.get("show_staggers")),
                           "operators": [str(o) for o in got.get("operators") or []]}
-    if mode == "changesum":            # (Timing Tools' Show and Service groups; its layout and order are the page's)
-        got = changes or {}
-        extra["changes"] = {k: got.get(k) for k in ("cs_pax", "cs_major", "cs_groups")}
     if mode == "sp_merges":            # (Stock Tools' merge check choices: its day groups, the operators shared)
         got = split or {}
         extra["pack"] = {"merge_days": got.get("merge_days") or "neighbours",
                          "operators": [str(o) for o in got.get("operators") or []]}
     return extra
-
-
-# no files: Timing Tools' own choices and the HSP key
-QUERY_MODES = ("running", "delays", "changecheck", "crowding", "robustness", "places")
-
-
-def running_query(state: Dict[str, Any], key: str, mode: str = "running") -> Tuple[Optional[Dict[str, Any]], str]:
-    """(the running check's or the delay check's query, '') from Timing Tools' choices (its state) and the HSP key,
-    else (None, what to fix): the same checks and words as Timing Tools' own run (rstools.timetable.choices)."""
-    from rstools.timetable import choices as timing
-    if mode == "crowding":
-        problem = timing.check_crowding(state, bool(key))
-        return (None, problem) if problem else ({"query": timing.crowding_query(state), "key": key}, "")
-    if mode == "places":
-        problem = timing.check_places(state, bool(key))
-        return (None, problem) if problem else ({"query": timing.places_query(state), "key": key}, "")
-    if mode == "robustness":
-        problem = timing.check_robust(state, bool(key))
-        return (None, problem) if problem else ({"query": timing.robust_query(state), "key": key}, "")
-    if mode == "changecheck":
-        problem = timing.check_check(state, bool(key))
-        if problem:
-            return None, problem
-        files = timing.check_inputs(state)
-        return {"summary": files["summary"][0], "old": files["old"], "new": files["new"],
-                "periods": timing.check_periods(state), "source": state.get("cc_source") or "both", "key": key,
-                "loadings": (files["old_load"], files["new_load"])}, ""
-    if mode == "delays":
-        problem = timing.check_delays(state, bool(key))
-        return (None, problem) if problem else ({"query": timing.delays_query(state), "key": key}, "")
-    problem = timing.check_running(state, bool(key))
-    if problem:
-        return None, problem
-    return dict(timing.running_inputs(state), key=key), ""
 
 
 COMPARED, REFRESHED, RERUN = "compared", "refreshed", "rerun"     # why a run was made (loaded_text)
@@ -436,8 +391,7 @@ def empty_text(mode: str, ran: bool, total: int, filter_name: str, find: str) ->
     differences, nothing under the filter chosen or nothing matching the search) and how to see more."""
     word, one = items_word(mode), items_word(mode)[:-1]
     if not ran:
-        return ("Choose the stations, times and dates on Timing Tools, then press F5." if not FILES[mode]
-                else "Choose the files above and press F5.")
+        return "Choose the files above and press F5."
     if not total:
         return (f"The check found no {word} to list." if mode in UNPAIRED_MODES
                 else f"The comparison found no {word} to list.")
@@ -456,42 +410,18 @@ def detail_hint(mode: str, ran: bool, listed: int) -> str:
     return f"Select a {one} in the list to see its differences." if listed else ""
 
 
-def files_title(mode: str) -> str:
-    """The first card's title: the task's files, or its choices for a task that takes none (the running check)."""
-    return "Files" if FILES[mode] else "Choices"
-
-
 def find_hint(mode: str) -> str:
     return f"Find {items_word(mode)} (Ctrl+F)"
 
 
-def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[dict] = None,
-              changes: Optional[dict] = None) -> Tuple[str, str]:
+def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[dict] = None) -> Tuple[str, str]:
     """(the note saying which other page's choices a task follows, that page's key) or ('', '') (flow 8: Side by side
     used them without saying so). `loose`: Stock Tools' spacing tick; `next_day`: its Next-day workings from;
-    `split`: its date splits report choices; `changes`: Timing Tools' change summary choices."""
+    `split`: its date splits report choices."""
     if mode in ("cwn", "cwn_round"):
         how = "ignored" if loose else "shown"
         return (f"Follows Stock Tools' spacing and punctuation tick: differences only in spacing or punctuation are "
                 f"{how}.", "stock")
-    if mode == "running":
-        return ("Uses Timing Tools' stations, departure times, dates, days and operators for Check running against "
-                "the plan, and the HSP key in Settings > Accounts and keys.", "timing")
-    if mode == "delays":
-        return ("Uses Timing Tools' XML, trains, dates, days, source and options for Check delays for chosen "
-                "services, and the HSP key in Settings > Accounts and keys.", "timing")
-    if mode == "crowding":
-        return ("Uses Timing Tools' XML, loading files, days, running source and dates for Check crowding and "
-                "performance, and the HSP key in Settings > Accounts and keys.", "timing")
-    if mode == "places":
-        return ("Uses Stock Tools' timetable, locations, dates, days, what to show, operators and comparison for "
-                "List the trains at chosen locations.", "stock")
-    if mode == "robustness":
-        return ("Uses Timing Tools' timetables, check, days, running source and dates for Check how robust the plan "
-                "is, and the HSP key in Settings > Accounts and keys.", "timing")
-    if mode == "changecheck":
-        return ("Uses Timing Tools' change summary, timetables, dates, days and source for Check whether timetable "
-                "changes worked, and the HSP key in Settings > Accounts and keys.", "timing")
     if mode == "berth_next":
         how = ("worked out from the berths" if next_day == "berths"
                else "from Attune's notes, checked against the berths")
@@ -509,14 +439,6 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
         return ("Follows Stock Tools' date splits choices: staggered changes "
                 + ("shown as parts of their own" if got.get("show_staggers") else "shown in the part they belong to")
                 + (f"; {', '.join(ops)} only." if ops else "; every operator."), "stock")
-    if mode == "changesum":
-        from rstools.timetable.choices import cs_view
-        view = cs_view(changes or {})
-        parts = ((["passenger trains only"] if view.passenger_only else [])
-                 + (["major changes only"] if view.major_only else [])
-                 + ([f"service groups {', '.join(view.service_groups)} only"] if view.service_groups else []))
-        return ("Follows Timing Tools' change summary choices: " + ("; ".join(parts) if parts else "every change")
-                + ".", "timing")
     if mode == "capacity":
         return ("Uses the Stats Pack page's days, operators, fleets and capacity choices (seating and loadings), so "
                 "the list matches its report.", "stats")
@@ -536,8 +458,6 @@ def problem_box(mode: str, boxes: Dict[str, str]) -> str:
             return key
         if any(not os.path.isfile(p) or not p.lower().endswith(exts) for p in paths):
             return key
-    if not FILES[mode]:
-        return ""
     return FILES[mode][0][0] if not any(_split(boxes.get(k, "")) for k in boxes_of(mode)) else ""
 
 
@@ -561,7 +481,7 @@ def count_text(shown: int, total: int, listed: int) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------ words
-TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "prints", "lists", "running", "delays")   # trains
+TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "prints", "lists")   # trains
 
 
 def items_word(mode: str) -> str:
@@ -570,8 +490,8 @@ def items_word(mode: str) -> str:
 
 
 # the tasks whose items are trains with a planned route in an Attune XML: the train comparisons, a train against the
-# rules or a possession. The running check's trains are HSP's (no headcode, no XML), so it has none.
-ROUTE_MODES = tuple(m for m in TRAIN_MODES if m not in ("running", "delays")) + ("tprcheck", "s4check")
+# rules or a possession
+ROUTE_MODES = TRAIN_MODES + ("tprcheck", "s4check")
 
 
 def route_shown(mode: str) -> bool:

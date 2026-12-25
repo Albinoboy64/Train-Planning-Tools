@@ -198,14 +198,11 @@ def test_the_word_report_and_workbook_are_written(data):
     assert os.path.basename(again.path) == "Crowding and performance – plan (2).docx"
 
 
-def test_side_by_side_lists_the_worst_trains(data):
-    from rstools.sidebyside import adapters
-    from rstools.sidebyside.model import ISSUE
-    q = _query(data)
-    res = adapters.crowding({"query": q}, lambda m: None)
-    first = res.items[0]
-    assert (first.label, first.state) == ("1A01 07:00 Brighton to London Victoria (C)", ISSUE)
-    assert first.notes[0].startswith("Capacity used (%): 97.9; Days full: 0; Standing (min): 44.0")
+def test_the_worst_trains_row_holds_its_figures(data):
+    from rstools import crowdreport as RP
+    rep = CR.run_check(_query(data), "", lambda m: None)
+    row = dict(zip(RP.WORST_HEAD, RP.worst_row(rep.found[0], rep.names)))
+    assert (row["Capacity used (%)"], row["Days full"], row["Standing (min)"]) == (97.9, 0, 44.0)
 
 
 def test_the_network_view_colours_trains_by_the_last_check(data):

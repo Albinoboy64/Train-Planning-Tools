@@ -1484,11 +1484,6 @@ def places_query(state: Dict[str, Any]):
                  "" if real == "none" else real)
 
 
-def check_places(state: Dict[str, Any], has_key: bool = True) -> str:
-    """What stops the trains at locations ('' when it can run)."""
-    return places_problem(state, has_key)[0]
-
-
 def places_problem(state: Dict[str, Any], has_key: bool = True) -> Tuple[str, str]:
     """(what stops the trains at locations, the choice it is about: files, compare, places, d1, days, show or real),
     or ('', '')."""

@@ -237,23 +237,6 @@ def test_the_run_saves_a_workbook_and_says_what_it_found(tmp_path, monkeypatch):
     assert empty.summary == "1 train." and "only days Live was on" in empty.warning
 
 
-def test_side_by_side_lists_each_train_with_its_runs(tmp_path, monkeypatch):
-    from rstools.sidebyside import adapters
-    from rstools.sidebyside.model import ISSUE, SAME
-    keep(str(tmp_path), DAY, live_rows())
-    keep(str(tmp_path), DAY + dt.timedelta(1), live_rows("871F23MB03", late_end=31 * 60))
-    monkeypatch.setattr(SB, "read_plan", lambda path: base())
-    q = D.Query("x.xml", "1F23, 2H", DAY, DAY + dt.timedelta(2), source="live")
-    res = adapters.delay_check({"query": q, "key": ""}, lambda m: None, records=str(tmp_path))
-    assert [it.label for it in res.items] == ["1F23 07:00 Brighton to London Victoria", "2H01 09:00 Brighton to "
-                                              "Gatwick Airport"]
-    fast = res.items[0]
-    assert fast.state == ISSUE and fast.status == "2 days recorded of 3; PPM 50.0%; most 31 min late"
-    assert [(r.cells[:5], r.state) for r in fast.rows] == [
-        (["02/11/2026", "Live", "4", "2", "4.0"], SAME), (["03/11/2026", "Live", "4", "2", "31.0"], ISSUE)]
-    assert res.items[1].rows == [] and res.items[1].status == "0 days recorded of 3"
-
-
 def make_smoke(folder):
     """The exe's smoke run (packaging/smoke.py): Live records in FOLDER/delay_records for 1A02 of
     test_stationbook.write_xml's plan (swb.xml), on Monday 2 November 2026."""

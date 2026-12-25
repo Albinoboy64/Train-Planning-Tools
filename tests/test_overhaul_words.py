@@ -46,7 +46,7 @@ def test_side_by_side_and_track_map_f1_keys_are_real():
     assert guide.place_for("Side by side", "s4check") == ("Side by side", "Berthing charts and the Section 4 check")
     assert guide.place_for("Side by side", "cwn") == ("Side by side", "Compare side by side")
     assert {t for t in live if ("Side by side", t) not in guide.TASK_SECTIONS} == set()       # (every task has one)
-    assert guide.place_for("Side by side", "running")[1] == "Running against the plan"
+    assert guide.place_for("Side by side", "running") == ("Side by side", None)         # (Timing Tools' only, 5.0.49)
     assert guide.place_for("Side by side", "berth_next")[1] == "Next-day diagram numbers"
     assert guide.place_for("Live View", "cwn") == (None, None)                    # (the chapter's name before 4.37)
     for view in guide.TRACKMAP_VIEWS:
@@ -107,7 +107,7 @@ def test_the_guide_reads_as_settled():
     assert "Timetable changes" in timing and "changes sheet" in timing
     live = " ".join(guide.sections("Side by side")[0][1])
     for task in ("TPR check", "associations check", "merge check", "timetable summaries",
-                 "running against the plan", "next-day diagram numbers"):
+                 "next-day diagram numbers"):
         assert task in live, task
     assert guide.sections("Live View") == []
     for old in ("Live View", "Settings > Live data", "Stock Tools' Save to folder", "Maps > Coverage report",

@@ -68,7 +68,6 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "lists": {"a": ["l1.csv"], "b": ["l2.csv"]},
         "s4docs": {"a": ["s4_old.pdf"], "b": ["s4_new.pdf"]},
         "tprs": {"a": ["tpr_old.pdf"], "b": ["tpr_new.pdf"]},
-        "changesum": {"xa": ["cs/old.xml"], "xb": ["cs/new.xml"]},
         "date_check": {"xa": ["split.xml"]},
     },
     "trackmap": {"": {"xml": ["berth.xml"]}},

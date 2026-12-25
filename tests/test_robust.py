@@ -295,21 +295,24 @@ def test_each_check_writes_a_word_report_and_a_workbook(data, check):
 
 
 @pytest.mark.parametrize("check", R.CHECKS)
-def test_side_by_side_lists_each_checks_rows(data, check):
-    """Side by side's robustness task runs the same check as the report and lists its main table's rows, the
-    worst first: the turnaround too late four days in five red, the connection missed two days in five amber."""
-    from rstools.sidebyside import adapters
-    from rstools.sidebyside.specs import UNPAIRED_MODES
-    assert "robustness" in UNPAIRED_MODES
+def test_each_check_lists_every_row_the_worst_first(data, check):
+    """The workbook's main table holds every row of the check, the worst first: the turnaround too late four days in
+    five, the connection missed two days in five."""
+    from rstools import robustreport as RP
     _crew_prints(data)
-    res = adapters.robustness({"query": _query(data, check)}, lambda m: None)
-    assert res.title.startswith(R.CHECK_TITLES[check])
+    rep = R.run_check(_query(data, check), "", lambda m: None)
+    title, table, _widths = RP.workbook_sheets(rep)[0]
     if check == "turnarounds":
-        assert res.items and res.items[0].state == "issue" and res.items[0].status == "Too late 80%"
+        assert title == "All Turnarounds" and table.rows[0][14] == 80 and len(table.rows) == len(rep.links)
     elif check == "connections":
-        assert any(i.state == "changed" and i.status == "Missed 40%" for i in res.items)
+        assert title == "All Connections" and 40 in [r[15] for r in table.rows]
+        assert len(table.rows) == len(rep.connections)
+    elif check == "crew":
+        assert title == "All Changeovers" and len(table.rows) == len(rep.links)
+    elif check == "platforms":
+        assert title == "By Station and Hour" and len(table.rows) == len(rep.platforms)
     elif check == "replay":
-        assert res.items and res.warnings
+        assert table.rows and RP.accuracy_paras(rep)
 
 
 def test_timing_tools_choices_make_the_query_and_place_dropped_files(tmp_path):

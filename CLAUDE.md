@@ -270,8 +270,10 @@
   - Call a Windows function through `rstools/winapi.py`, which holds each one's argument and result types (5.0.28;
     `tests/test_winapi.py` refuses `ctypes.windll` and a call without types).
 - **Side by side parity** (the page planners call *Side by side*; its code is `sidebyside`, but its
-  settings, its key in Saved settings and menus are still `live`, so nobody's settings are lost): expose any new comparison
-  mode in `rstools/sidebyside/adapters.py` and `tpt_qt/sidebyside/tab.py`, using the same underlying matching engine as the
+  settings, its key in Saved settings and menus are still `live`, so nobody's settings are lost): it holds the tasks that
+  compare two files or sets, and the checks watched as a file is corrected; a task that only lists or measures stays on
+  its tool's own page (the owner's choice, 5.0.49: seven were taken out, `retired.FROM_SIDE_BY_SIDE`). Expose any new
+  comparing task in `rstools/sidebyside/adapters.py` and `tpt_qt/sidebyside/tab.py`, using the same underlying matching engine as the
   reports, and give it a guide section and a `("Side by side", mode)` entry in `guide.TASK_SECTIONS`.
 - **A task taken into another is carried over quietly** (5.0.48, the owner's choice of 25 Dec 2026): `rstools/retired.py`
   maps the old task's key to the one that does its work now, for saved settings and the task last used; its old

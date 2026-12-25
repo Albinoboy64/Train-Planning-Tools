@@ -203,54 +203,6 @@ def test_export_and_progress_start_in_the_default_output_folder(tab, qtbot, tmp_
 
 
 # ------------------------------------------------------------------------- choice 11: two more tasks (the rules)
-def _query(**more):
-    import test_hsp_running as tr
-    return dict({"frm": "BTN", "to": "VIC", "t1": "0700", "t2": "0800", "d1": tr.D1, "d2": tr.D2, "days": "WEEKDAY",
-                 "tocs": [], "key": "k"}, **more)
-
-
-def test_running_against_the_plan_train_by_train_agrees_with_the_report():
-    """Each train is the report's (running.analyse, the same HSP reading): its figures in the status, and every run's
-    calls with booked and actual times under it (tests/test_hsp_running.py's made-up HSP)."""
-    import test_hsp_running as tr
-    from rstools.sidebyside.adapters import running_check
-    from rstools.sidebyside.model import CHANGED, ISSUE, SAME
-    from rstools.livefeed import hsp, running
-    res = running_check(_query(), lambda m: None, opener=tr.fake([]))
-    svcs = hsp.services("k", "BTN", "VIC", "0700", "0800", tr.D1, tr.D2, "WEEKDAY", opener=tr.fake([]))
-    got = hsp.all_details("k", [r for s in svcs for r in s.rids], opener=tr.fake([]))
-    report = running.analyse(svcs, got.runs, "BTN", "VIC", running.station_names())
-    assert [it.label.split()[0] for it in res.items] == [r[0] for r in report.by_train] == ["07:06", "07:36"]
-    first, second = res.items
-    assert first.state == ISSUE and first.status == "2 runs: 1 on time, 1 more than 5 min late; most 7 min late"
-    assert second.state == ISSUE and second.status == "2 runs: 1 on time, 1 with no arrival recorded"
-    assert res.columns[:4] == ["Date", "Station", "Booked arr", "Actual arr"]
-    late = [r for r in first.rows if r.cells[0] == "02/11/2026"]
-    assert [r.cells[6] for r in late] == ["0", "2", "7"] and [r.state for r in late] == [SAME, CHANGED, ISSUE]
-    assert late[-1].cells[7] == "A fire at a station"                      # (the delay reason in words)
-    gone = [r for r in second.rows if r.cells[0] == "03/11/2026"]
-    assert len(gone) == 1 and gone[0].state == ISSUE and gone[0].cells[7].startswith("No arrival recorded")
-    assert res.title.startswith("Running against the plan: ") and "weekdays 02/11/2026 to 03/11/2026" in res.title
-
-
-def test_the_running_check_takes_timing_tools_choices_and_says_what_is_missing():
-    from rstools.timetable import choices as tt
-    state = tt.from_settings({"mode": tt.RUNNING})
-    state.update(rn_from="Brighton (BTN)", rn_to="vic", rn_t1="07:00", rn_t2="0800", rn_d1="02/11/2026",
-                 rn_d2="03/11/2026", rn_tocs="gx")
-    query, problem = choices.running_query(state, "k")
-    assert problem == "" and query is not None
-    assert (query["frm"], query["to"], query["t1"], query["key"], query["tocs"]) == ("BTN", "VIC", "0700", "k", ["GX"])
-    none, why = choices.running_query(state, "")
-    assert none is None and why == tt.check_running(state, False) and "Settings > Accounts and keys" in why
-    assert choices.files_for_run("running", {}) == ({}, "") and choices.problem_box("running", {}) == ""
-    assert choices.files_title("running") == "Choices" and choices.files_title("cwn") == "Files"
-    assert choices.uses_note("running", True)[1] == "timing"
-    assert choices.run_options("running", {"passenger_only": False, "check_header": True, "check_timing": True},
-                               True, None, None, query)["running"] == query
-    assert choices.items_word("running") == "trains" and not choices.route_shown("running")
-
-
 def _next_day_plan(tmp_path, monkeypatch):
     import test_nextday as tn
     from rstools.berthing import nextday
@@ -290,46 +242,15 @@ def test_next_day_diagram_numbers_unit_by_unit_are_the_lists_own_rows(tmp_path, 
 
 
 def test_the_new_tasks_are_linked_to_their_tool_tasks():
-    assert crosslinks.for_live("running").mode == "running" and crosslinks.for_live("running").boxes == ()
     assert dict(crosslinks.for_live("berth_next").boxes) == {"xa": "berth:0", "xb": "berth:1"}
-    assert crosslinks.for_tool("timing", "running").live == "running"
     assert crosslinks.for_tool("stock", "berth_next").live == "berth_next"
-    assert choices.run_text("running", TASKS["running"]) == "Check running"
     groups = {g: [m for m, _l in ms] for g, ms in MODE_GROUPS}
     assert groups["Stock Tools"].index("berth_next") < groups["Stock Tools"].index("berthing")
-    timing = groups["Timing Tools"]                         # (18 Dec 2026: running first in How the plan ran)
-    assert timing.index("running") == timing.index("tprs") + 1
     assert groups["Stock Tools"].index("date_check") < groups["Stock Tools"].index("berth_next")
-    assert FILES["running"] == [] and [k for k, *_r in FILES["berth_next"]] == ["xa", "xb"]
+    assert [k for k, *_r in FILES["berth_next"]] == ["xa", "xb"]
 
 
 # ------------------------------------------------------------------------- choice 11: the window
-def test_side_by_side_checks_running_with_timing_tools_choices(tab, qtbot, monkeypatch):
-    import test_hsp_running as tr
-    import test_qt_timing
-    from rstools.sidebyside.adapters import running_check
-    from rstools.livefeed import account, running
-    timing = tab.window_.page("timing")
-    timing.set_mode("running")
-    test_qt_timing._running(timing, rn_from="btn", rn_to="London Victoria (VIC)", rn_t1="0700", rn_t2="08:00")
-    monkeypatch.setattr(account, "hsp_key", lambda *a: "")
-    tab.set_mode("running")
-    assert tab.files_card.title() == "Choices" and not any(b.isVisibleTo(tab) for b in tab.boxes.values())
-    assert tab.uses_link.text() == "Show Timing Tools" and tab.run_bar.run.text() == "Check running"
-    tab.run()
-    assert tab.result_bar.state == "warn" and not tab.running
-    assert [b.text() for b in tab.result_bar.buttons] == ["Open Settings..."]
-    monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
-    real = running.fetch
-    monkeypatch.setattr(running, "fetch", lambda *a, **k: real(*a, **dict(k, opener=tr.fake([]))))
-    tab.run()
-    qtbot.waitUntil(lambda: not tab.running and tab.result is not None, timeout=60000)
-    want = running_check(_query(), lambda m: None, opener=tr.fake([]))
-    assert [(it.key, it.state, it.status) for it in tab.result.items] == \
-        [(it.key, it.state, it.status) for it in want.items]
-    assert tab.report_button.text() == "Make the report in Timing Tools..." and tab.report_button.isVisibleTo(tab)
-
-
 def test_side_by_side_lists_next_day_numbers_with_stock_tools_choice(tab, qtbot, tmp_path, monkeypatch):
     from rstools.sidebyside.adapters import compute
     plan = _next_day_plan(tmp_path, monkeypatch)

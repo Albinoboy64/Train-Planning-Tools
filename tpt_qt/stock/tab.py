@@ -1269,11 +1269,6 @@ class StockTab(RunPage, QWidget):
                                           "ops": ",".join(self.pl_ops.chosen()),
                                           "real": self.pl_real.value() or "none"})
 
-    def places_state(self) -> Dict[str, str]:
-        """The trains at locations' question as shown now, for Side by side (stock_state.places_state)."""
-        files = [b.text() for b in self.berth_boxes["places"]]
-        return stock_state.places_state(self._places(), files)
-
     def _periods_changed(self) -> None:
         set_enabled(self.period_only, self.period_layout.currentData() == "separate", "Choose the separate layout "
                     "first.")

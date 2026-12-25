@@ -21,8 +21,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                      ("sp_merges", "Check unit diagrams and trains for possible merges"),
                      ("berth_next", "Create next-day diagram numbers from an Attune XML"),
                      ("berth_round", "Add a round of changes to a berthing chart"),
-                     ("berthing", "Compare two berthing charts"),
-                     ("places", "List the trains at chosen locations")]),
+                     ("berthing", "Compare two berthing charts")]),
     ("Stats Pack", [("sp_plans", "Compare the stats packs of two plans"),
                     ("sp_packs", "Compare two stats pack files you already have"),
                     ("units", "Compare the unit reports of two plans"),
@@ -37,13 +36,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("tprcheck", "Check an Attune XML against the Timetable Planning Rules"),
                       ("s4docs", "Compare two sets of Section 4 documents"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
-                      ("running", "Check running against the plan (past trains, from HSP)"),
-                      ("delays", "Check delays for chosen services (past trains, from HSP and Live records)"),
-                      ("crowding", "Check crowding and performance"),
-                      ("robustness", "Check how robust the plan is"),
-                      ("changes", "Create a changes sheet from an Attune changes report"),
-                      ("changesum", "Summarise the changes between two timetables"),
-                      ("changecheck", "Check whether timetable changes worked")]),
+                      ("changes", "Create a changes sheet from an Attune changes report")]),
 ]
 Log = Callable[[str], None]
 
@@ -51,35 +44,19 @@ Log = Callable[[str], None]
 def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]] = None,
             log: Log = lambda m: None, passenger_only: bool = False, loose: bool = True,
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
-            pack: Optional[dict] = None, running: Optional[dict] = None, next_day: str = "attune",
-            stop: Callable[[], bool] = lambda: False, split: Optional[dict] = None,
-            maint: bool = False, changes: Optional[dict] = None) -> SideResult:
+            pack: Optional[dict] = None, next_day: str = "attune", split: Optional[dict] = None,
+            maint: bool = False) -> SideResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
     timing differences are checked (train prints and timetables). seats / pack: the Stats Pack tab's capacity
     choices and its days, operators, fleets, unit reports and mileage flag (StatsTab.pack_state), so a Stats Pack
-    task compares what its report would. running: the running check's query (Timing Tools' choices and the HSP key:
-    choices.running_query); next_day: Stock Tools' 'Next-day workings from' ('attune' or 'berths'); stop: asked
-    between HSP's calls; maint: Stock Tools' 'Show MAINT units'."""
-    if mode == "running":
-        return running_check(running or {}, log, stop)
-    if mode == "delays":
-        return delay_check(running or {}, log, stop)
-    if mode == "changecheck":
-        return change_check(running or {}, log, stop)
-    if mode == "crowding":
-        return crowding(running or {}, log, stop)
-    if mode == "robustness":
-        return robustness(running or {}, log, stop)
-    if mode == "places":
-        return trains_at(running or {}, log, stop)
+    task compares what its report would. next_day: Stock Tools' 'Next-day workings from' ('attune' or 'berths');
+    maint: Stock Tools' 'Show MAINT units'."""
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
         return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log, **(split or {}))
-    if mode == "changesum":
-        return change_summary(files["xa"], files["xb"], log, changes)
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
     if mode == "berth_round":
@@ -120,317 +97,6 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     if mode in ("s4docs", "tprs"):
         return documents(cmp)
     return timetables(cmp, passenger_only, header, timing)
-
-
-def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> SideResult:
-    """Check running against the plan, train by train: HSP's trains between the two stations (the report's reading,
-    rstools.livefeed.running.fetch), each with the report's own figures (running.analyse: on time, up to 5 and more
-    than 5 minutes late, no arrival recorded) and, under it, every run's calls with their booked and actual times.
-    `query`: frm, to, t1, t2, d1, d2, days, tocs and key, the HSP key (choices.running_query)."""
-    from rstools.livefeed import running as R
-    from rstools.livefeed.hsp import DAY_TYPES, HspError
-    from rstools.livefeed.reasons import name as reason
-    from rstools.naming import nonzero
-    frm, to = str(query.get("frm", "")).strip().upper(), str(query.get("to", "")).strip().upper()
-    try:
-        got = R.fetch(str(query.get("key", "")), frm, to, query["t1"], query["t2"], query["d1"], query["d2"],
-                      query["days"], query.get("tocs", ()), log=log, stop=stop, opener=opener)
-    except HspError as exc:
-        raise SideError(str(exc)) from None
-    names = R.station_names()
-    res = R.analyse(got.services, got.details.runs, frm, to, names)
-    by_rid = {run.rid: run for run in got.details.runs}
-
-    def hh(t: str) -> str:
-        return f"{t[:2]}:{t[2:]}" if t else ""
-
-    def call_state(late: Optional[int], booked: str) -> str:
-        if late is None:
-            return ISSUE if booked else SAME            # (booked, but no time recorded)
-        return SAME if late <= 0 else CHANGED if late <= 5 else ISSUE   # (on time: in the booked minute or earlier)
-    items: List[SideItem] = []
-    for svc, figures in zip(got.services, res.by_train):
-        days, known, on_time, late_5, late_more, avg, most, none = figures[7:]
-        rows: List[SideRow] = []
-        for rid in svc.rids:
-            run = by_rid.get(rid)
-            when = f"{run.date:%d/%m/%Y}" if run is not None and run.date else rid
-            calls = R.calls_between(run, frm, to) if run is not None else []
-            if not calls:
-                rows.append(SideRow([when, names(to), hh(svc.pta), "", "", "", "",
-                                     "No arrival recorded (cancelled, or not recorded)"], ISSUE))
-                continue
-            for c in calls:
-                arr, dep = R.minutes_late(c.pta, c.ata), R.minutes_late(c.ptd, c.atd)
-                late, booked = (arr, c.pta) if c.pta else (dep, c.ptd)
-                rows.append(SideRow([when, names(c.crs), hh(c.pta), hh(c.ata), hh(c.ptd), hh(c.atd),
-                                     "" if late is None else str(late), reason(c.reason) if c.reason else ""],
-                                    call_state(late, booked)))
-        state = ISSUE if late_more or none else CHANGED if late_5 else SAME
-        status = plural(days, "run") + ": " + nonzero(
-            [(on_time, "on time"), (late_5, "up to 5 min late"), (late_more, "more than 5 min late"),
-             (none, "with no arrival recorded")], none="no arrivals") + (f"; most {most} min late" if most else "")
-        notes = [f"Arrivals recorded at {names(to)}: {known} of {days}."]
-        if avg is not None:
-            notes.append(f"Average {avg} min late at {names(to)}.")
-        label = f"{hh(svc.ptd)} {names(svc.origin)} to {names(svc.destination)}"
-        items.append(SideItem(f"{svc.ptd}|{svc.origin}|{svc.destination}|{svc.toc}", svc.toc or "Trains", label,
-                              state, status, rows, notes, len(items)))
-    warnings = []
-    if got.details.missing:
-        warnings.append(f"HSP gave no details for {plural(len(got.details.missing), 'run')}; they count as no "
-                        "arrival recorded.")
-    if got.details.unread:
-        warnings.append(f"{R.cut_short(len(got.details.unread))} {got.details.ended}".strip())
-    title = (f"Running against the plan: {names(frm)} to {names(to)}, {DAY_TYPES[query['days']].lower()} "
-             f"{query['d1']:%d/%m/%Y} to {query['d2']:%d/%m/%Y}")
-    return SideResult(title, ["Date", "Station", "Booked arr", "Actual arr", "Booked dep", "Actual dep", "Late (min)",
-                              "Reason"], items, warnings)
-
-
-def delay_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None,
-                records: Optional[str] = None) -> SideResult:
-    """Check delays for chosen services, train by train: the report's reading (rstools.livefeed.delays.read_days)
-    and its By Train figures, with each run under its train. `query`: {'query': delays.Query, 'key': the HSP key}
-    (choices.running_query)."""
-    from rstools.livefeed import delays as DL
-    q = query["query"]
-    try:
-        found = DL.read_days(q, q.d1, q.d2, str(query.get("key", "")), log=log, stop=stop, opener=opener,
-                             records=records)
-    except DL.DelayError as exc:
-        raise SideError(str(exc)) from None
-    runs: Dict[object, list] = {}
-    for d in found.days:
-        runs.setdefault(d.service, []).append(d)
-    measured = {(d.service, d.date, d.source) for d in DL.measured(found.days)}
-    rows_of = {(r[0], r[1], r[2], r[3]): r for r in DL.by_train(found)}
-    items: List[SideItem] = []
-    for s in sorted(found.planned, key=DL.Service.sort_key):
-        figures = rows_of[(s.headcode, DL._hm(s.dep), found.names(s.origin), found.names(s.dest))]
-        on, t3, t15, ppm, casl, avg, most = figures[9:16]
-        rows: List[SideRow] = []
-        for d in sorted(runs.get(s, []), key=lambda d: (d.date, d.source)):
-            stops = d.stops
-            on_time = sum(1 for p in stops if (p.late or 0) < 60)
-            late = "" if d.arrived is None else f"{d.arrived / 60:.1f}"
-            state = ISSUE if d.arrived is None or d.arrived >= DL.CASL_SECONDS else \
-                SAME if d.arrived < DL.PPM_SECONDS else CHANGED
-            used = "" if (d.service, d.date, d.source) in measured else "not counted: HSP has this run"
-            rows.append(SideRow([f"{d.date:%d/%m/%Y}", d.source, str(len(stops)), str(on_time),
-                                 late if late else "No arrival recorded", ", ".join(dict.fromkeys(d.reasons)), used],
-                                state))
-        bad = [r for r in rows if r.state == ISSUE]
-        state = ISSUE if bad else CHANGED if any(r.state == CHANGED for r in rows) else SAME
-        status = plural(figures[7], "day") + " recorded of " + str(figures[6]) + (
-            f"; PPM {ppm}%" if ppm is not None else "") + (f"; most {most} min late" if most else "")
-        notes = [f"{m}: {v}" for m, v in zip(DL.MEASURES, (on, t3, t15, ppm, casl, avg, most)) if v is not None]
-        label = f"{s.headcode} {DL._hm(s.dep)} {found.names(s.origin)} to {found.names(s.dest)}"
-        items.append(SideItem(f"{s.headcode}|{s.dep}|{s.origin}|{s.dest}", s.headcode[:2], label, state, status,
-                              rows, notes, len(items)))
-    title = f"Delays: {q.picks}, {q.d1:%d/%m/%Y} to {q.d2:%d/%m/%Y}"
-    return SideResult(title, ["Date", "Source", "Station stops", "On time", "Min late at destination", "Reasons",
-                              "Note"], items, list(found.notes))
-
-
-def change_summary(old: Sequence[str], new: Sequence[str], log: Log, changes: Optional[dict] = None) -> SideResult:
-    """The change summary's groups, read only (rstools.changesummary: no evidence files, no real running): each
-    group with its trains, what it leads to in the unit diagrams and its reason when an earlier summary gave one;
-    then the smaller changes, one train each."""
-    from rstools import changesummary as CS
-    from rstools.timetable.choices import cs_view
-    try:
-        s = CS.summarise(old, new, real=False, log=log, view=cs_view(changes or {}))
-    except CS.SummaryError as exc:
-        raise SideError(str(exc)) from None
-    items: List[SideItem] = []
-    kinds = {CS.ADDED: ADDED, CS.REMOVED: REMOVED}
-    for g in s.groups:
-        rows = [SideRow([str(c) for c in r[:7]], kinds.get(g.kind, CHANGED))
-                for r in CS.train_rows(g.items, s.names, None, s.fleet)]
-        notes = [g.text] + list(g.knock_on) + ([f"{CS.REASON_LABEL} {g.reason}"] if g.reason else [])
-        items.append(SideItem(g.ref, "Groups", g.heading, ISSUE if g.leads_on else kinds.get(g.kind, CHANGED),
-                              plural(len({i.headcode for i in g.items}), "train"), rows, notes, len(items)))
-    for r, it in zip(CS.train_rows(s.smaller, s.names, None, s.fleet), s.smaller):
-        items.append(SideItem(f"small|{it.headcode}|{it.days}", "Smaller changes", f"{r[0]} {r[4]} {r[2]} to {r[3]}",
-                              CHANGED, r[5], [SideRow([str(c) for c in r[:7]], CHANGED)], [r[6]] if r[6] else [],
-                              len(items)))
-    return SideResult(f"Changes: {', '.join(os.path.basename(p) for p in old)} to "
-                      f"{', '.join(os.path.basename(p) for p in new)}",
-                      ["Train", "Days", "From", "To", "Departs", "What changed", "Detail"], items, list(s.notes))
-
-
-def change_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, read=None) -> SideResult:
-    """Check whether timetable changes worked: one item a reason and day type, its verdict as the list's colour
-    (improved green, worse red, no clear change plain, not enough data yet amber) and the report's words as its
-    notes, with the trains used as its rows. `query`: Timing Tools' change check choices (choices.running_query)."""
-    from rstools import changecheck as CC
-    try:
-        rep = CC.run_check(query["summary"], query["old"], query["new"], query["periods"], query["source"],
-                           str(query.get("key", "")), loadings=query.get("loadings", ((), ())), log=log,
-                           stop=stop, read=read)
-    except CC.CheckError as exc:
-        raise SideError(str(exc)) from None
-    state_of = {CC.IMPROVED: ADDED, CC.WORSE: ISSUE, CC.NO_CLEAR: SAME, CC.NOT_ENOUGH: CHANGED,
-                CC.NO_VERDICT: CHANGED}
-    items: List[SideItem] = []
-    for j in rep.judged:
-        if j.aim is None:                         # (a judged reason always has one)
-            continue
-        for r in j.results:
-            ch = j.chosen.get(r.day_type)
-            rows = [] if ch is None else [SideRow([what, k.label(rep.names)], SAME) for what, keys in (
-                ("Changed", ch.changed_new), ("Comparison", ch.comparison), ("Just ahead or behind", ch.spill))
-                for k in keys]
-            notes = [f"Reason: {j.reason}", f"Understood as: {j.understood}."] + CC.result_lines(r, rep.names, j.aim)
-            items.append(SideItem(f"{j.ref}|{r.day_type}", CC.DAY_WORDS[r.day_type], j.heading,
-                                  state_of[r.headline.verdict], CC.VERDICT_WORDS[r.headline.verdict], rows, notes,
-                                  len(items)))
-        if j.aim.kind == CC.CROWDING:
-            items.append(SideItem(f"{j.ref}|crowding", "Crowding", j.heading, SAME, "Loads before and after",
-                                  [], [f"Reason: {j.reason}"] + j.crowding, len(items)))
-    for heading, reason in rep.unread:
-        items.append(SideItem(f"unread|{heading}", "Not understood", heading, CHANGED, "Reason not understood", [],
-                              [f"Reason: {reason}", "Write it in one of these forms: " + "; ".join(CC.FORMS) + "."],
-                              len(items)))
-    return SideResult(f"Change check: {os.path.basename(rep.summary)}", ["Used as", "Train"], items,
-                      list(rep.notes))
-
-
-def crowding(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> SideResult:
-    """Check crowding and performance: one item a train, the worst first (rstools.crowding's score), crowded trains
-    an issue (red) and those 75% full or more changed (amber); its figures, suspected reasons and fixes as its notes.
-    `query`: Timing Tools' choices (choices.running_query)."""
-    from rstools import crowding as CR, crowdreport as RP
-    try:
-        rep = CR.run_check(query["query"], str(query.get("key", "")), log, stop=stop, opener=opener)
-    except CR.CrowdingError as exc:
-        raise SideError(str(exc)) from None
-    fixes: Dict[int, List[str]] = {}
-    for fx in rep.fixes:
-        fixes.setdefault(id(fx.train), []).append(
-            f"{'Proposed' if fx.proposed else 'Waiting'}: {fx.what} (about {round(fx.relieved)} fewer standing)"
-            + ("" if fx.proposed else f"; {'; '.join(fx.problems)}"))
-    items: List[SideItem] = []
-    for c in rep.found:
-        if c.score is None:
-            continue
-        f = c.fig
-        state = ISSUE if (f.used or 0) >= CR.CROWDED else CHANGED if (f.used or 0) >= 75 else SAME
-        cells = RP.worst_row(c, rep.names)
-        figures = [f"{h}: {v}" for h, v in zip(RP.WORST_HEAD[6:], cells[6:]) if v != ""]
-        items.append(SideItem(c.train.key + "|" + c.train.part, c.train.part,
-                              f"{c.train.headcode} {CR.clock(c.train.dep)} {rep.names(c.train.origin)} to "
-                              f"{rep.names(c.train.dest)}",
-                              state, f"Score {c.score:g}", [],
-                              ["; ".join(figures)] + c.evidence + fixes.get(id(c), []), len(items)))
-    return SideResult(f"Crowding and performance: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
-                      items, list(rep.notes))
-
-
-def trains_at(query: dict, log: Log, stop: Callable[[], bool] = lambda: False) -> SideResult:
-    """List the trains at chosen locations (rstools.placelist): a group a location, an item a train there (each
-    date's own in a range); comparing, each train paired with its version on the other side, added, removed or
-    changed as the report says. `query`: Timing Tools' choices (choices.running_query)."""
-    from rstools import placelist as PL
-    try:
-        found = PL.listing(query["query"], str(query.get("key", "")), log=log, stop=stop)
-    except PL.PlaceListError as exc:
-        raise SideError(str(exc)) from None
-    name = found.name_of
-    items: List[SideItem] = []
-    states = {"Added": ADDED, "Removed": REMOVED, "Changed": CHANGED, "Same": SAME}
-    for label, tips, rows, theirs in found.tabs:
-        if found.compare:
-            for a, b in PL.pair(rows, theirs):
-                cells, status = PL.compare_cells(a, b, name)
-                r = b or a
-                assert r is not None
-                items.append(SideItem(f"{label}|{r.headcode}|{r.at}", label,
-                                      f"{r.headcode} {PL.hhmm(r.arr if r.arr is not None else r.dep)} "
-                                      f"{name(r.origin)} to {name(r.dest)}", states[status],
-                                      cells[-1] or status, [SideRow([str(c) if c is not None else "" for c in
-                                                                     cells[2:12]], states[status])],
-                                      [n for n in cells[-1].split("; ") if n], len(items), where=tuple(tips)))
-        else:
-            for r in rows:
-                cells = PL.list_cells(r, name, bool(found.q.real))
-                items.append(SideItem(f"{label}|{r.date}|{r.headcode}|{r.at}", label,
-                                      f"{r.date:%d/%m} {r.headcode} {PL.hhmm(r.arr if r.arr is not None else r.dep)} "
-                                      f"{name(r.origin)} to {name(r.dest)}", SAME, r.kind,
-                                      [SideRow([str(c) if c is not None else "" for c in cells[2:]], SAME)], [],
-                                      len(items), where=tuple(tips)))
-    q = found.q
-    when = f"{q.d1:%d/%m/%Y}" + (f" to {q.d2:%d/%m/%Y}" if q.d2 != q.d1 else "")
-    if found.compare:
-        return SideResult(f"Trains at {', '.join(t[0] for t in found.tabs)}: {when} compared with "
-                          f"{found.when_b:%d/%m/%Y}", PL.COMPARE_HEADERS[2:12], items, found.warnings + found.notes)
-    heads = PL.LIST_HEADERS[2:] + (PL.REAL_HEADERS if q.real else [])
-    return SideResult(f"Trains at {', '.join(t[0] for t in found.tabs)}: {when}", heads, items,
-                      found.warnings + found.notes)
-
-
-def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> SideResult:
-    """Check how robust the plan is (rstools.robust): one item a row of the check's main table, the worst first;
-    an issue (red) where it fails half its days or more (a turnaround too late, a connection missed, a replayed train
-    5 minutes late on average) and changed (amber) from a fifth (3 minutes for the replay). `query`: Timing Tools'
-    choices (choices.running_query)."""
-    from rstools import robust as RB, robustreport as RP
-    try:
-        rep = RB.run_check(query["query"], str(query.get("key", "")), log, stop=stop, opener=opener)
-    except RB.RobustError as exc:
-        raise SideError(str(exc)) from None
-    name = rep.names
-    check = rep.query.check
-    items: List[SideItem] = []
-
-    def state_of(share: Optional[float], amber: float = 0.2, red: float = 0.5) -> str:
-        return ISSUE if (share or 0) >= red else CHANGED if (share or 0) >= amber else SAME
-
-    def figures(head: Sequence[str], row: list, skip: int) -> str:
-        return "; ".join(f"{h}: {v}" for h, v in zip(head[skip:], row[skip:]) if v != "")
-    if check == "crew":
-        for x in RB.ranked_links(rep.links):
-            row = RP.crew_row(x, name)
-            items.append(SideItem(f"{x.inbound.key}|{x.outbound.key}|{x.loc}", ", ".join(x.units),
-                                  f"{name(x.loc)}: {x.inbound.headcode} {RB.clock(x.arr)} to {x.outbound.headcode} "
-                                  f"{RB.clock(x.dep)}", state_of(x.fail_share),
-                                  f"Too late {row[RP.CREW_HEAD.index('Too late (%)')]:g}%", [],
-                                  [figures(RP.CREW_HEAD, row, 7)], len(items)))
-    elif check == "turnarounds":
-        for x in RB.ranked_links(rep.links):
-            row = RP.link_row(x, name)
-            items.append(SideItem(f"{x.part}|{x.inbound.key}|{x.outbound.key}", x.part,
-                                  f"{name(x.loc)}: {x.inbound.headcode} {RB.clock(x.arr)} to {x.outbound.headcode} "
-                                  f"{RB.clock(x.dep)}", state_of(x.fail_share),
-                                  f"Too late {row[14]:g}%", [], [figures(RP.LINK_HEAD, row, 8)], len(items)))
-    elif check == "connections":
-        for c in RB.ranked_connections(rep.connections):
-            row = RP.conn_row(c, name)
-            items.append(SideItem(f"{c.part}|{c.a.key}|{c.b.key}|{c.station.crs}", c.part,
-                                  f"{c.station.name}: {c.a.headcode} {RB.clock(c.arr)} to {c.b.headcode} "
-                                  f"{RB.clock(c.dep)} ({name(c.b.dest)})", state_of(c.share("missed")),
-                                  f"Missed {row[15]:g}%", [], [figures(RP.CONN_HEAD, row, 9)], len(items)))
-    elif check == "platforms":
-        for r in rep.platforms:
-            if not r.held and not r.overstays:
-                continue
-            row = RP.platform_row(rep, r)
-            items.append(SideItem(f"{r.crs}|{r.hour}", row[0], f"{row[0]} {row[1]}",
-                                  ISSUE if r.held_minutes >= 10 else CHANGED if r.held else SAME,
-                                  f"Held {row[6]:g} min", [], [figures(RP.PLATFORM_HEAD, row, 2)], len(items)))
-    else:
-        results = rep.new or rep.own
-        for row in RP.train_rows([r for r in results if r.runs], name):
-            late = row[7] if isinstance(row[7], float) else 0.0
-            items.append(SideItem(f"{row[1]}|{row[0]}|{row[3]}", row[1], f"{row[0]} {row[3]} {row[4]} to {row[5]}",
-                                  ISSUE if late >= 5 else CHANGED if late >= 3 else SAME,
-                                  f"{late:g} min late", [], [figures(RP.TRAIN_HEAD, row, 6)], len(items)))
-    notes = list(rep.notes)
-    if check == "replay":
-        notes = RP.accuracy_paras(rep) + notes
-    return SideResult(f"{RB.CHECK_TITLES[check]}: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
-                      items, notes)
 
 
 def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> SideResult:

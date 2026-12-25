@@ -128,18 +128,6 @@ def test_a_date_outside_the_files_is_warned_of(tmp_path, monkeypatch):
                             "dates outside it are missing. Add the files of the timetable that covers them."]
 
 
-def test_side_by_side_lists_each_train_and_the_comparison(one):
-    from rstools.sidebyside import adapters
-    from rstools.sidebyside.model import CHANGED, SAME
-    q = PL.Query(("x.xml",), ("Three Bridges",), DAY, DAY)
-    res = adapters.trains_at({"query": q, "key": ""}, lambda m: None)
-    assert [(it.group, it.label, it.state, it.status) for it in res.items] == [
-        ("Three Bridges", "02/11 1F23 07:25½ Brighton to London Victoria", SAME, "Call")]
-    q = PL.Query(("x.xml",), ("Three Bridges",), DAY, DAY, compare_date=DAY + dt.timedelta(1))
-    res = adapters.trains_at({"query": q, "key": ""}, lambda m: None)
-    assert [(it.state, it.notes[:1]) for it in res.items] == [(CHANGED, ["Arrival 07:25½ → 07:25"])]
-
-
 def test_stock_tools_reads_its_boxes_into_the_question(tmp_path):
     """Stock Tools' task since 5.0.8 (Timing Tools' before): its choices, read with the words and checks it had."""
     from cwn_compare import stock_drop
@@ -152,9 +140,9 @@ def test_stock_tools_reads_its_boxes_into_the_question(tmp_path):
     q = C.places_query(state)
     assert (q.places, q.d1, q.d2, q.kinds, q.operators, q.real) == (
         ("Brighton", "HHE"), DAY, DAY, ("calls", "ecs"), ("SNGX",), "")
-    assert C.check_places(state) == ""
-    assert C.check_places({**state, "pl_d1": ""}).startswith("Type the date")
-    assert C.check_places({**state, "pl_real": "hsp"}, has_key=False).startswith("Add your Rail Data")
+    assert C.places_problem(state) == ("", "")
+    assert C.places_problem({**state, "pl_d1": ""})[0].startswith("Type the date")
+    assert C.places_problem({**state, "pl_real": "hsp"}, has_key=False)[0].startswith("Add your Rail Data")
     # each problem names the choice it is about, for the cursor to go there
     assert C.places_problem({**state, "pl_files": ""})[1] == "files"
     assert C.places_problem({**state, "pl_compare": str(tmp_path / "gone.xml")})[1] == "compare"

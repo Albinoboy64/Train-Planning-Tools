@@ -127,7 +127,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Files it had already finished are kept (the result says which); the one it was making is not saved. A '
              'comparison or check that makes a report as well finishes the report once its first file is saved. A run '
              'with files on a network drive first looks for them there, and Stop ends that at once.'),
-            ('After a task Side by side also has (every comparison and most checks), Browse side by side under the '
+            ('After a task Side by side also has (every comparison and some checks), Browse side by side under the '
              'result shows the same task there with the same files in the same boxes, ready for F5.'),
         ]),
         ('Where outputs are saved and how they are named', [
@@ -898,8 +898,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Real dwells (option): for dates that have run, the median and longest time each passenger call '
              'really stood, and the days recorded, from Live records, HSP or both. Useful for setting dwells in the '
              'next timetable.'),
-            ('• Side by side has the same list (List the trains at chosen locations, under Stock Tools in its Task '
-             'list), with each train as an item.'),
         ]),
     ]),
     ('Berthing charts', [
@@ -2188,8 +2186,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'data comes from. If HSP is lost part way (the network drops, say), the runs read by then are kept and '
              'the rest count as no arrival recorded; Notes and the message after the run say how many. The data may '
              'be shared, but not resold as it is.'),
-            ('• Side by side has the same check (Check running against the plan (past trains, from HSP), under '
-             'Timing Tools in its Task list), with each train as an item.'),
         ]),
         ('Check delays for chosen services', [
             ('• What it shows: how chosen trains really ran over a range of dates, measured as Network Rail '
@@ -2215,8 +2211,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'range of dates (the same trains before and after a change).'),
             ('• Operators (option): only the trains worked by the operators chosen (SNGX, TLGN, Other), by the '
              'depots of the unit diagrams that work them. None chosen: all of them.'),
-            ('• Side by side has the same check (Check delays for chosen services, under Timing Tools in its Task '
-             'list), with each train as an item.'),
             ("• Running record (Settings > Accounts and keys): Live trains keeps each day's train movements for the "
              "days you choose (90 to begin with). Once a day has ended, its GTR trains' real times and "
              'cancellations, with the reason code TRUST gives, are also added to a compact record kept for two '
@@ -2257,8 +2251,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'unit_formations (every formation the plan runs) and platform_lengths (from the TPRs added for the '
              'track map). Put Yes under Confirmed for each row that is right, and add or correct rows. A fix '
              'waiting on a row you have not confirmed is listed apart, with the reason.'),
-            ('• Side by side lists the worst trains (Check crowding and performance, under Timing Tools in its Task '
-             'list).'),
         ]),
         ('Check how robust the plan is', [
             ('• What it does: finds where the plan is fragile, from how it really ran. Task: How the plan ran > '
@@ -2295,8 +2287,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'the key in Settings > Accounts and keys) is asked about the 100 tightest turnarounds or connections '
              'only. The dates are the last 28 days unless you give others; for Replay delays, the last complete '
              'rail period. A turnaround or connection needs 3 days of running to be ranked.'),
-            ("• Side by side lists the main table's rows, the worst first (Check how robust the plan is, under "
-             'Timing Tools in its Task list).'),
         ]),
         ('Create a changes sheet from an Attune changes report', [
             ("• What it does: turns Attune's changes report into a changes sheet (once called the TOVR sheet) laid "
@@ -2436,8 +2426,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'trains, how many of those change, and the units whose next working changes or whose turnaround gets '
              'tight. Figures before and after gives the trains, unit diagrams and most units out at once on a '
              'Monday, Saturday and Sunday.'),
-            ('• Side by side has a read-only list of the same groups (Summarise the changes between two timetables, '
-             'under Timing Tools in its Task list).'),
         ]),
         ('The change summary: evidence, reasons and history', [
             ("• Evidence, each optional: both issues of the TPRs and of Section 4 (their changes at the group's "
@@ -2482,8 +2470,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'better); the first two weeks after the change, which can differ while it settles in; and a warning '
              'when the changed trains were at their worst just before the change. A verdict says what happened '
              'after the change, not that the change caused it.'),
-            ('• Side by side has the same verdicts as a list (Check whether timetable changes worked, under Timing '
-             'Tools in its Task list).'),
         ]),
         ('Measure the work of each timetable change', [
             ('• What it shows: how much work each timetable was, from what changed since the timetable before it, '
@@ -2517,17 +2503,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'by row), so each difference can be looked at and confirmed. Its Task list has a group for each tool.'),
             ('Stock Tools: two CWNs or platform workings, a new round on an earlier comparison CWN (only what '
              'changed since that comparison), next-day diagram numbers from an Attune XML, the date splits check, '
-             'the merge check, the trains at chosen locations, two berthing charts, and a round of changes to a '
+             'the merge check, two berthing charts, and a round of changes to a '
              "berthing chart (as Stock Tools' task highlights them). Stats Pack: two plans, two stats pack files, "
              'the unit reports or the capacity report of two plans and two timetable summaries.'),
             ('Timing Tools: the GTR timetable against Network Rail, a timetable against train prints or an Attune '
-             'train list, running against the plan, delays for chosen services, two sets of train prints or VPT '
-             'exports, two Attune train lists, the Section 4 check (watching the XML as you correct it), the TPR '
-             'check, two sets of Section 4 documents or TPRs, the associations check, the changes sheet, the change '
-             'summary, the change check, crowding and robustness.'),
+             'train list, two sets of train prints or VPT exports, two Attune train lists, the Section 4 check '
+             '(watching the XML as you correct it), the TPR check, two sets of Section 4 documents or TPRs, the '
+             'associations check and the changes sheet.'),
+            ('Checks that have nothing to set side by side are on their own tool only: the trains at chosen '
+             'locations (Stock Tools), and delays, crowding, robustness, the change summary and the change check '
+             '(Timing Tools). A saved setting or progress file made for one of them in Side by side before 5.0.49 '
+             'opens it there.'),
             ('• Choose the task and its files (or drag them onto the tool), then press its run button or F5. The '
              "run button says what the tool's own page says for the same task (Compare, Add round, Compare plans, "
-             "Check timetable, Check running...). The Stats Pack tasks use that tool's days, operators, fleets, "
+             "Check timetable...). The Stats Pack tasks use that tool's days, operators, fleets, "
              'unit reports, mileage flag and capacity choices (group, corridor or stations, and time window). For '
              'CWNs Side by side has the same day tickboxes as Stock Tools, and follows its Ignore differences only '
              "in spacing or punctuation tick. Other operators boxes show the app's one list of other operators' "
@@ -2693,31 +2682,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'main part, changed, or not running). Search for a diagram number to see it at once. With Refresh when '
              'a file is saved ticked, the list follows a new export as soon as it is saved.'),
         ]),
-        ('Changes between two timetables', [
-            ('Summarise the changes between two timetables (under Timing Tools in the Task list) shows the change '
-             "summary's groups, read only: one item each, with its trains, what it leads to in the unit diagrams "
-             "and its reason when an earlier summary gave one, then the smaller changes. Choose each timetable's "
-             "Attune XMLs. Evidence and Reason lines are in the Word document from Timing Tools' task."),
-            ("• A group whose unit's next working changes is an issue (red); trains added are green and removed "
-             'trains grey, as elsewhere.'),
-        ]),
-        ('Did the changes work', [
-            ("Check whether timetable changes worked (under Timing Tools in the Task list) lists each reason's "
-             'verdict for each kind of day: improved green, worse red, not enough data yet amber, no clear change '
-             "plain. It uses Timing Tools' change summary, timetables, dates, days and source, and the HSP key. "
-             "Each item's notes are the report's words for it, and its rows the trains used."),
-        ]),
-        ('The worst trains', [
-            ('Check crowding and performance (under Timing Tools in the Task list) lists the worst trains, the '
-             "worst first: crowded trains red, those 75% full or more amber. It uses Timing Tools' XML, loading "
-             "files, days and running source. Each item's notes are its figures, suspected reasons and fixes."),
-        ]),
-        ('Where the plan is fragile', [
-            ('Check how robust the plan is (under Timing Tools in the Task list) lists the rows of the chosen '
-             'check, the worst first: those failing half their days or more red, a fifth or more amber (for Replay '
-             "delays, 5 and 3 minutes late on average). It uses Timing Tools' timetables, check, days, running "
-             "source and dates. Each item's notes are its figures."),
-        ]),
         ('The changes sheet', [
             ('Create a changes sheet from an Attune changes report (under Timing Tools in the Task list) shows the '
              'rows the changes sheet will have, one item each, under Amended, Additional, Cancelled, Day splits and '
@@ -2731,36 +2695,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• A train back as NR have it (changed and changed back, or added since and now cancelled) is an issue '
              '(red): nothing need be sent for it, and its tracker rows can come off.'),
             "• Notes, rewording and rows left off are made on Timing Tools' Rows and notes, which the sheet uses.",
-        ]),
-        ('Running against the plan', [
-            ('Check running against the plan (past trains, from HSP), under Timing Tools in the Task list, shows '
-             "the running check train by train. It takes no files: it uses Timing Tools' own stations, times, "
-             'dates, days and operators for the task, and the HSP key in Settings > Accounts and keys. Its run '
-             'button is Check running.'),
-            ('• Each item is one booked train, with the figures of the Running by Train sheet. Its details list '
-             "every run (a train on one day): each call's booked and actual times, minutes late and any delay "
-             'reasons.'),
-            ('• A call is on time when it was in its booked minute or earlier; up to 5 minutes late is changed '
-             '(amber); more than 5 minutes late, or no arrival recorded, is an issue (red).'),
-            ('• HSP is asked a question at a time, as for the report, so a long query takes a while. Stop is '
-             'noticed between its calls.'),
-        ]),
-        ('Delays for chosen services', [
-            ('Check delays for chosen services, under Timing Tools in the Task list, shows the delay check train by '
-             "train. It takes no files here: it uses Timing Tools' own XML, trains, dates, days, source and options "
-             'for the task, and the HSP key in Settings > Accounts and keys. Its run button is Check delays.'),
-            ('• Each item is one train, with its runs (a train on one day) under it: the date, where the figures '
-             'come from, the station stops recorded and how many were on time, and the minutes late at the '
-             'destination.'),
-            ('• A run less than 5 minutes late at its destination is the same (green); 5 to 29 minutes late is '
-             'changed (amber); 30 minutes or more, or no arrival recorded, is an issue (red).'),
-        ]),
-        ('List the trains at chosen locations', [
-            ('List the trains at chosen locations, under Stock Tools in the Task list, shows the same list train by '
-             "train. It takes no files here: it uses Stock Tools' own files, locations, dates, days, show, "
-             'operators and compare choices. Its run button is List trains.'),
-            ('• Each item is one train at one location, with its times, dwell, platform and stock. Compared, each '
-             'is marked the same, changed (with what changed), added or removed.'),
         ]),
     ]),
     ('Track map', [
@@ -3794,10 +3728,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "berthing": "Berthing charts and the Section 4 check",
             "berth_round": "Berthing charts and the Section 4 check",
             "s4check": "Berthing charts and the Section 4 check",
-            "changesum": "Changes between two timetables", "changecheck": "Did the changes work",
-            "crowding": "The worst trains", "robustness": "Where the plan is fragile", "changes": "The changes sheet",
-            "running": "Running against the plan", "delays": "Delays for chosen services",
-            "places": "List the trains at chosen locations"}),
+            "changes": "The changes sheet"}),
         ("Track map", "Track map", {"place": "Locations and pages"}),
         ("Track map", "The network and Live trains", {"network": "The network view", "live": "Reading Live trains"}),
     )

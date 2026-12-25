@@ -215,19 +215,6 @@ def test_two_real_xmls_give_a_word_summary(tmp_path):
     assert res.summary.startswith("2 groups of changes found (3 trains)")
 
 
-def test_side_by_side_lists_the_same_groups(tmp_path):
-    """Side by side's read-only list: one item per group, with its trains, as the document has them."""
-    from rstools.sidebyside import adapters
-    from rstools.sidebyside.model import ADDED
-    old, new = write_pair(str(tmp_path))
-    res = adapters.compute("changesum", {"xa": [old], "xb": [new]})
-    s = CS.summarise([old], [new], real=False)
-    assert [i.label for i in res.items if i.group == "Groups"] == [g.heading for g in s.groups]
-    added = [i for i in res.items if i.state == ADDED]
-    assert added and added[0].rows[0].cells[0].startswith("2H05")
-    assert res.columns[:2] == ["Train", "Days"]
-
-
 def test_changes_of_different_sizes_share_a_group_by_their_direction():
     """A retime or section change is grouped by where it is and which way it goes, its minutes given as a range;
     trains added one to a time band are put together by service group and days."""
@@ -431,10 +418,9 @@ def test_the_simple_view_gives_a_line_a_service_group(tmp_path):
     assert os.path.isfile(path)
 
 
-def test_polish_after_5_0_13_history_side_by_side_vpts_and_blank_unit_types(tmp_path, monkeypatch):
-    """The review after 5.0.13: a narrowed summary keeps no history; Side by side follows Timing Tools' Show and
-    Service groups; a VPT for one timetable only is refused everywhere; a diagram with no unit type adds none."""
-    from rstools.sidebyside import adapters, choices as live
+def test_polish_after_5_0_13_history_views_vpts_and_blank_unit_types(tmp_path, monkeypatch):
+    """The review after 5.0.13: a narrowed summary keeps no history; one service group's
+    changes on their own; a VPT for one timetable only is refused everywhere; a diagram with no unit type adds none."""
     old, new = write_pair(str(tmp_path / "in"))
     kept = []
     monkeypatch.setattr(CS, "keep_history", lambda s, log=None: kept.append(s))
@@ -448,15 +434,9 @@ def test_polish_after_5_0_13_history_side_by_side_vpts_and_blank_unit_types(tmp_
     assert "No train changes of the kind chosen between the two timetables" in doc
     CS.run([old], [new], str(tmp_path), real=False, reasons_file=str(tmp_path / "none.json"))
     assert len(kept) == 1
-    # Side by side: the same view as Timing Tools, and a note saying so
-    got = adapters.change_summary([old], [new], lambda m: None, {"cs_groups": "2H"})
-    assert [it.label for it in got.items] == ["1 train added in the morning peak: 2H"]
-    assert live.run_options("changesum", {"passenger_only": False, "check_header": True, "check_timing": True},
-                            True, None, None, changes={"cs_pax": True, "cs_layout": "simple"})["changes"] == {
-        "cs_pax": True, "cs_major": None, "cs_groups": None}
-    assert live.uses_note("changesum", True, changes={"cs_pax": True, "cs_groups": "1a"}) == (
-        "Follows Timing Tools' change summary choices: passenger trains only; service groups 1A only.", "timing")
-    assert live.uses_note("changesum", True, changes={})[0].endswith("every change.")
+    # one service group: only its changes
+    got = CS.summarise([old], [new], real=False, view=CS.View(service_groups=("2H",)))
+    assert [g.heading for g in got.groups] == ["1 train added in the morning peak: 2H"]
     # one VPT only
     vpt = tmp_path / "in" / "old.vpt"
     vpt.write_text("x")

@@ -26,13 +26,13 @@ from rstools.sidebyside.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marke
 from rstools.sidebyside.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, NAME, OTHERS, OTHERS_TIP, POLL_MS, READY,
                                 SEP, STATS_MODES, TITLE, type_words)
 from rstools.naming import file_label
-from rstools.retired import task_now
+from rstools.retired import moved, moved_files, task_now
 from tpt_qt import workers
 from tpt_qt import theme
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import (LABEL_MOST, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
-                            open_settings_at, page_header, search_box, seems_file, set_enabled, start_folder)
+                            page_header, search_box, seems_file, set_enabled, start_folder)
 from tpt_qt.widgets import SteadyScroll, note as _small, remote, share_other_files, typing_in
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
@@ -745,7 +745,6 @@ class SideTab(RunPage, QWidget):
         self.window_.opts.live_mode = mode
         self.result_bar.hide()                       # (the last run's result is another task's)
         self.run_bar.set_run_text(choices.run_text(mode, self.task_name()))
-        self.files_card.setTitle(choices.files_title(mode))
         spec = {s[0]: s for s in FILES[mode]}
         order = [s[0] for s in FILES[mode]] + [k for k in ALL_BOXES if k not in spec]
         for r, key in enumerate(order):                     # the boxes in the task's own order
@@ -811,7 +810,7 @@ class SideTab(RunPage, QWidget):
         """The note saying which other page's choices the task follows (Stock Tools' spacing tick, the Stats Pack
         page's days, fleets and reports), with a button to that page."""
         text, key = choices.uses_note(self.mode(), self._ignore_spacing(), self._next_day_from(),
-                                      self._split_choices(), self._change_choices())
+                                      self._split_choices())
         self.uses_note.setText(text)
         self._uses_page = key
         from rstools.sidebyside.crosslinks import TOOL_NAMES
@@ -1049,23 +1048,16 @@ class SideTab(RunPage, QWidget):
         self._share_others()                             # (typed in the box and not yet in the shared list)
         boxes = self._boxes()
         texts = [str(v) for v in boxes.values()]
-        query: Tuple[Dict[str, Any], str] = ({}, "")
-        if mode in choices.QUERY_MODES:                  # (Timing Tools' choices and the HSP key)
-            query = self._running_state(mode)
-            texts += [v for v in query[0].values() if isinstance(v, str)]
 
-        def check() -> Tuple[Dict[str, List[str]], str, str, Any, Dict[str, watch.Stamp]]:
-            """The files, what stops the run and its box, the running query, and each file as it is now."""
+        def check() -> Tuple[Dict[str, List[str]], str, str, Dict[str, watch.Stamp]]:
+            """The files, what stops the run and its box, and each file as it is now."""
             files, problem = choices.files_for_run(mode, boxes)
-            running = None
-            if not problem and mode in choices.QUERY_MODES:
-                running, problem = choices.running_query(*query, mode)
             if problem:
-                return files, problem, choices.problem_box(mode, boxes), None, {}
-            return files, "", "", running, {p: watch.stamp(p) for ps in files.values() for p in ps}
+                return files, problem, choices.problem_box(mode, boxes), {}
+            return files, "", "", {p: watch.stamp(p) for ps in files.values() for p in ps}
         self.look_first(texts, check, lambda found: self._start(mode, kind, *found))
 
-    def _start(self, mode: str, kind: str, files: Dict[str, List[str]], problem: str, key: str, running: Any,
+    def _start(self, mode: str, kind: str, files: Dict[str, List[str]], problem: str, key: str,
                stamps: Dict[str, watch.Stamp]) -> None:
         """The run itself, once its checks are done (run): what they found."""
         if mode != self.mode():                          # (another task chosen while a network drive was looked at)
@@ -1075,13 +1067,11 @@ class SideTab(RunPage, QWidget):
         if problem:
             self._again = ""
             if kind == choices.COMPARED:                # said on the page, the cursor put in the box at fault
-                from rstools.run_texts import NOT_RUN, problem_parts, settings_page_in
+                from rstools.run_texts import NOT_RUN, problem_parts
                 self._clear()                               # (the list was another run's)
                 self.status.setText(NOT_RUN)
                 first, rest = problem_parts(problem)
-                page = settings_page_in(problem)                 # (the HSP key: Settings > Accounts and keys)
-                acts = [("Open Settings...", lambda: open_settings_at(self, page))] if page else []
-                self.result_bar.say(first, rest, state="warn", actions=acts)
+                self.result_bar.say(first, rest, state="warn")
                 if key in self.boxes:
                     self.boxes[key].edit.setFocus()
             return
@@ -1099,9 +1089,8 @@ class SideTab(RunPage, QWidget):
             from rstools.statspack import choices as sp
             stats = self.window_.page("stats")
             seats, pack = sp.seat_state(stats._state()), stats.pack_state()
-        extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack, running,
-                                    self._next_day_from(), self._split_choices(), self._show_maint(),
-                                    self._change_choices())
+        extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack,
+                                    self._next_day_from(), self._split_choices(), self._show_maint())
         known_needed = mode == "cwn" and not self._days_known
         q = self.q
 
@@ -1110,7 +1099,7 @@ class SideTab(RunPage, QWidget):
             from rstools.errors import user_errors
             from rstools.sidebyside.adapters import compute
             try:
-                res = compute(mode, files, days, log=lambda m: q.put(("step", m)), stop=lambda: q.stopping, **extra)
+                res = compute(mode, files, days, log=lambda m: q.put(("step", m)), **extra)
                 sigs = {it.key: it.signature() for it in res.items}      # (here: slow for a big comparison)
                 known = None
                 if known_needed:
@@ -1118,20 +1107,9 @@ class SideTab(RunPage, QWidget):
                     known = days_of_files(files[key][0] for key in ("a", "b"))
                 q.put(("done", mode, res, kind, stamps, known, files, sigs))
             except Exception as exc:              # readable messages from the readers; else logged
-                if q.stopping:                     # (HSP's query ended by Stop)
-                    q.put(("stopped",))
-                    return
                 msg = str(exc) if isinstance(exc, user_errors()) else errorlog.describe(exc)
                 q.put(("error", msg, kind == choices.REFRESHED, stamps))
         self.start_run(work)
-
-    def _running_state(self, mode: str) -> Tuple[Dict[str, Any], str]:
-        """What a live task's query is made of (choices.running_query): Timing Tools' choices (its page built if need
-        be) and the HSP key."""
-        from rstools.livefeed import account
-        if mode == "places":            # (Stock Tools' task since 5.0.8: its choices, the page built if need be)
-            return self.window_.page("stock").places_state(), account.hsp_key()
-        return self.window_.page("timing")._state(), account.hsp_key()
 
     def _next_day_from(self) -> str:
         """Stock Tools' 'Next-day workings from' as it is shown now (else as saved): 'attune' or 'berths'."""
@@ -1157,12 +1135,6 @@ class SideTab(RunPage, QWidget):
         return {"show_staggers": bool(getattr(o, "split_staggers", False)),
                 "operators": list(getattr(o, "split_operators", []) or []),
                 "merge_days": getattr(o, "merge_days", "neighbours")}
-
-    def _change_choices(self) -> dict:
-        """Timing Tools' change summary choices (Show, Service groups) for the change summary, else {}."""
-        if self.mode() != "changesum":
-            return {}
-        return self.window_.page("timing")._state()
 
     def _ignore_spacing(self) -> bool:
         """Stock Tools' 'Ignore differences only in spacing or punctuation' as it is shown now (else as saved)."""
@@ -1541,10 +1513,14 @@ class SideTab(RunPage, QWidget):
         except ValueError as exc:
             self.result_bar.fail("The progress could not be loaded.", str(exc))
             return
-        self._clear()
         state = dict(data["state"])
         state.setdefault("mode", data["mode"])
         state["files"] = {k: SEP.join(v) for k, v in data["files"].items()}
+        to = moved(state["mode"])
+        if to is not None:                           # (a task Side by side no longer lists: the tool page's own)
+            self.window_.open_task(to.tool, to.mode, moved_files(to, state["files"]))
+            return
+        self._clear()
         self.set_state(state)
         self.confirmed, self.reopened = dict(data["confirmed"]), set(data["changed"])
         self._progress_for = comparison_id(self.mode(), choices.files_now(self.mode(), self._boxes()))

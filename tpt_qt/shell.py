@@ -752,6 +752,11 @@ class MainWindow(QMainWindow):
         tool = next((k for k, t in TAB_OF.items() if t == tab), "")
         if not tool:
             return
+        from rstools import retired
+        to = retired.moved(state.get("mode")) if tool == "live" else None
+        if to is not None:                           # (a task Side by side no longer lists: the tool page's own)
+            tool = to.tool
+            tab = TAB_OF[tool]
         self.show_tool(tool)
         if not self._has_state(tool):
             return
@@ -761,7 +766,12 @@ class MainWindow(QMainWindow):
                                                  "finish (or stop it), then load the settings.")
             return
         try:
-            page.set_state(state)                                                     # type: ignore[attr-defined]
+            if to is not None:
+                state = retired.moved_files(to, state.get("files"))
+                self.open_task(tool, to.mode, state)
+                state = {**page.get_state(), **state}                                 # type: ignore[attr-defined]
+            else:
+                page.set_state(state)                                                 # type: ignore[attr-defined]
         except Exception:                            # a damaged entry must not break the app
             from rstools import errorlog
             errorlog.write(f"Saved settings '{name}' not loaded: " + errorlog.format_exc())
