@@ -129,6 +129,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.56** - Trains passing speed restrictions, where trains wait at signals, and rework in the timetable work report
+* **Timetable work report, two new options (off until used):** *Count the rework between proofs* sets each proof of a timetable against the one before it, and *Cut-off dates* counts the changes made after a date. XMLs with the same dates are taken as proofs, in the order they were exported. Without them the report is as before.
+* **Track map, Reports menu:** *Trains passing speed restrictions* lists the trains planned to pass each temporary speed restriction Live trains holds. It does not say how much time they lose: what is held of a restriction has no length, so a figure would be a guess.
+* **Track map, Reports menu:** *Where trains wait at signals* lists the signals trains were held at, by hour, from the recordings kept while Live trains is on. It says how much of the railway it covers, and warns when it has fewer than 10 days to go on.
+* **Command line:** the new commands `speed-restrictions` and `signal-waits`, and `--rework` and `--cut-off` for `timetable-work`.
+
 **5.0.55** - An XML checked against Network Rail's own timetable, and a station book's changes marked
 * **Timing Tools, Timetable checks:** the new task *Check an Attune XML against Network Rail's timetable* lists, for one date, the trains only one of them has, and those with other times, platforms, stops, routes or headcodes. It uses the timetable Live trains fetches each day, or a SCHEDULE file you choose, and always says which date it compared and how many trains had a schedule to compare with. Dates before the file's own and short-notice (VSTP) trains cannot be checked. It is in Side by side too.
 * **Station working book, a new option (off until ticked):** *Mark the changes since an earlier timetable* puts what changed in bold and adds a *Changes* tab, which also lists the trains taken out. Without it the book is as before.
@@ -148,15 +154,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Crowding and robustness checks:** turnarounds at London Bridge now use the Timetable Planning Rules' figure (10 minutes, the longest of its two). They used the 4 minutes assumed for stations with none, because the name found another entry.
 * **HSP's answers about the last few days** are asked for again until they have settled, for the details of each run as well as the list of runs. Details kept too early by earlier versions are asked for once more.
 * **Command line:** the new command `crew-check`, `delays --platforms`, and `prep` in `statspack --unit-reports`.
-
-**5.0.52** - More Timetable Planning Rules checks, and more in the late running report
-* **Check an Attune XML against the Timetable Planning Rules** can also list turnarounds below the TPR's minimum, platforms re-occupied sooner than their margin, and trains longer than their booked platform. Tick *Station checks* to add the three tabs; without it the report is as before. They use the figures the TPRs give each station. Where a TPR gives a station several turnarounds by service, the XML does not say which applies, so the shortest is used and the rest are only counted. Any note in the TPR that may allow less is shown beside the train.
-* **Late running report:** three new tabs, by train, by service group and by day of the week, after the two it had. *Report late running* is now a task too, under Timing Tools > *How the plan ran*, where you can choose the dates and days. The track map's Reports menu still saves it for every day kept. Places are named there even when the network has not been opened.
-* **Timetables page:** *RSID check* is off until you tick it, as most trains have no RSID before the December 2027 timetable.
-* **The Timetable line:** picking another task fills its boxes from the set straight away. Boxes you filled yourself are left alone.
-* **Platform workings check:** a re-occupation margin a TPR gives for *All Platforms* is now used (Epsom, Fareham and others). It was missed before.
-* **Settings lists:** a list saved by something else at the same moment as in Settings is now noticed, so *Save* asks before writing over it.
-* **Command line:** new commands `late-running`, `map-coverage` and `stretch-seats` save the track map's three reports, and `timetable --tpr-check` takes `--station-checks`.
 
 ## Command line (optional)
 
@@ -190,6 +187,8 @@ Every option of every command, with examples, is in [COMMANDS.md](https://github
 * `trains-at`: the trains at chosen locations
 * `map-coverage`: the track maps' coverage of a timetable
 * `stretch-seats`: seats each hour between two locations
+* `speed-restrictions`: the trains passing each speed restriction
+* `signal-waits`: where trains wait at signals, from recordings
 * `change-summary`: the changes between two timetables, in Word
 * `change-check`: whether those changes worked
 * `robustness`: where the plan is fragile
