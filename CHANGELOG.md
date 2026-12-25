@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.42** - The STP macros with files on a shared drive
+* **Compare two CWNs:** the earlier CWN is copied to this PC before it is opened, as the newer one and an XML already were.
+* **Last run**, on the *Trial* sheet, times the copying from and to a shared drive on its own, so a slow drive shows. Make the macro workbook again to have this.
+
 **5.0.41** - CWNs made from the XML in less time
 * **CWNs by period:** laying the XML's date splits onto a CWN takes about 60% less time.
 * **Create a CWN:** it takes about 40% less time, or 25% less when it learns from an earlier CWN. The workbooks themselves have not changed.
