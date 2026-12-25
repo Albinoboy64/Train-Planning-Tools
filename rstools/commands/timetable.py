@@ -321,6 +321,10 @@ def timetable_work_cli(argv):
                     "\"NAME: DD/MM/YYYY-DD/MM/YYYY\"")
     ap.add_argument("--weights", default="", help="weights for one overall figure, e.g. trains=1,diagrams=4,crew=3 "
                                                   "(default: none, each area on its own)")
+    ap.add_argument("--rework", action="store_true", help="also set each proof of a timetable against the one before: "
+                    "XMLs with the same dates are its proofs, in the order they were exported")
+    ap.add_argument("--cut-off", nargs="+", default=[], metavar="DD/MM/YYYY", help="also count the changes made after "
+                    "this date, from the last proof exported on or before it (one for each timetable)")
     ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
                     "Other; default: all)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
@@ -337,10 +341,13 @@ def timetable_work_cli(argv):
     try:
         workload.parse_weights(a.weights)
         workload.parse_periods(a.periods)
+        cutoffs = "; ".join(a.cut_off)
+        workload.parse_cutoffs(cutoffs)
     except workload.WorkError as exc:
         ap.error(str(exc))
     try:
-        res = workload.run(a.xml, a.out, a.name, a.prints, a.periods, a.weights, ops, log=print)
+        res = workload.run(a.xml, a.out, a.name, a.prints, a.periods, a.weights, ops, log=print,
+                           rework=a.rework, cutoffs=cutoffs)
     except workload.WorkError as exc:
         _fail(exc)
     print(res.summary)

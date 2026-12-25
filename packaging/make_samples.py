@@ -52,7 +52,7 @@ def sample_runs() -> List[Dict[str, Any]]:
     runs: List[Dict[str, Any]] = []
     later = []
     for r in smoke.RUNS:
-        if r.args[0] in AFTER_BIG_CHART or "--station-checks" in r.args or (
+        if r.args[0] in AFTER_BIG_CHART or "--station-checks" in r.args or "--rework" in r.args or (
                 r.args[0] == "stationbook" and "--earlier" in r.args):
             later.append(r)
             continue

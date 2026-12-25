@@ -709,6 +709,12 @@ RUNS: Tuple[Run, ...] = (
         'exe did not measure the work of each timetable change',
     ),
     Run(
+        ['timetable-work', 'smoke\\work\\May 26.xml', 'smoke\\work\\Dec 26.xml', 'smoke\\work\\Dec 26 proof 1.xml',
+         '--rework', '--cut-off', '01/09/2026', '--out', 'smoke', '--name', 'timetable_rework'],
+        ['smoke\\timetable_rework.xlsx'],
+        'exe did not count the rework between proofs',
+    ),
+    Run(
         ['rsid-check', 'smoke\\rsids.csv', '--earlier', 'smoke\\rsids_before.csv', '--out', 'smoke', '--name',
          'rsid_check'],
         ['smoke\\rsid_check.xlsx'],

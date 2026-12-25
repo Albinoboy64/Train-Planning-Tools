@@ -40,6 +40,7 @@ def make_smoke(folder):
     import pathlib
     out = pathlib.Path(folder) / "work"
     out.mkdir(parents=True, exist_ok=True)
+    december_proof(out)
     return three_timetables(out)
 
 
@@ -68,6 +69,100 @@ def three_timetables(tmp_path):
         p.write_text(text)
         paths.append(str(p))
     return paths
+
+
+def _made(path, day):
+    """The XML saying it was exported on `day`."""
+    path.write_text(path.read_text().replace("<diagramExchange ", f'<diagramExchange creationdate="{day}T09:00:00Z" '))
+
+
+def december_proof(folder, made="2026-08-01"):
+    """December's first proof: 1A03 not there yet, and 1A02 with a split version from 01/03/27 that the last proof
+    dropped."""
+    p = folder / "Dec 26 proof 1.xml"
+    p.write_text(_xml([_t("1A01", "1", "06:05:00", "06:15:00"),
+                       _t("1A02", "2", "07:00:00", "07:10:00", "2026-12-13", "2027-02-28"),
+                       _t("1A02", "5", "07:20:00", "07:30:00", "2027-03-01", "2027-05-15")],
+                      [_d(1, [("1A01", "1", "06:05:00", "06:15:00"), ("1A02", "2", "07:00:00", "07:10:00")],
+                          "2026-12-13", "2027-02-28"),
+                       _d(1, [("1A01", "1", "06:05:00", "06:15:00"), ("1A02", "5", "07:20:00", "07:30:00")],
+                          "2027-03-01", "2027-05-15")], "2026-12-13", "2027-05-15"))
+    _made(p, made)
+    return str(p)
+
+
+def test_rework_sets_each_proof_against_the_one_before_and_leaves_the_work_alone(tmp_path):
+    """Three proofs of December: the first against the second is 1A03 added and 1A02's split version gone; the second
+    and the last are the same. The change from May to December is the last proof's alone."""
+    paths = three_timetables(tmp_path)[1:]                          # (May 26, Dec 26)
+    first = december_proof(tmp_path)
+    second = tmp_path / "Dec 26 proof 2.xml"
+    second.write_text((tmp_path / "Dec 26.xml").read_text())
+    _made(second, "2026-09-10")
+    _made(tmp_path / "Dec 26.xml", "2026-10-01")
+    tts, steps, warnings = W.measure([paths[1], str(second), first, paths[0]], proofs=True)
+    assert not warnings and [t.name for t in tts] == ["May 26", "Dec 26"]
+    assert [p.name for p in tts[1].proofs] == ["Dec 26 proof 1", "Dec 26 proof 2"]
+    assert steps[0].areas == W.measure(paths)[1][0].areas
+    one, two = W.rework_rounds(tts)
+    t, d = one.areas["trains"], one.areas["diagrams"]
+    assert (t.changed, t.new, t.splits, t.split_items, t.work) == (1, 1, 1, 1, 2)
+    assert (d.changed, d.new, d.splits) == (1, 1, 0)                 # (BI1's split works the same trains)
+    assert two.areas["trains"].work == two.areas["diagrams"].work == 0
+    rows = W.rework_rows([one, two], steps)
+    assert [r[0] for r in rows] == [1, 2, "All"]
+    assert rows[-1][-2:] == [1.0, 1.0]                               # (2 trains of rework, 2 in the change)
+    late = W.after_cutoffs(tts, W.parse_cutoffs("10/09/2026; 09/09/2026"))
+    assert [(r.before.name, r.areas["trains"].work) for r in late] == [("Dec 26 proof 1", 2), ("Dec 26 proof 2", 0)]
+
+
+def test_a_split_version_that_stays_the_same_is_not_rework(tmp_path):
+    """May 27's split of 1A02 is in both proofs: nothing changed. Moved to other dates, it is one change."""
+    three_timetables(tmp_path)
+    old, new = tmp_path / "May 27.xml", tmp_path / "May 27 proof 2.xml"
+    new.write_text(old.read_text())
+    _made(old, "2026-11-01")
+    _made(new, "2026-12-01")
+    tts, _s, _w = W.measure([str(new), str(old)], proofs=True)
+    assert W.rework_rounds(tts)[0].areas["trains"].work == 0
+    new.write_text(new.read_text().replace("2027-09-15", "2027-09-22").replace("2027-09-16", "2027-09-23"))
+    tts, _s, _w = W.measure([str(new), str(old)], proofs=True)
+    a = W.rework_rounds(tts)[0].areas["trains"]
+    assert (a.changed, a.splits, a.work) == (0, 1, 1)
+
+
+def test_the_workbook_shows_rework_and_the_cut_off_only_when_asked(tmp_path):
+    paths = three_timetables(tmp_path)[1:]
+    first = december_proof(tmp_path)
+    _made(tmp_path / "Dec 26.xml", "2026-10-01")
+    out = tmp_path / "out"
+    out.mkdir()
+    res = W.run([*paths, first], str(out), rework=True, cutoffs="01/09/2026; 01/07/2026; 01/01/2028")
+    wb = openpyxl.load_workbook(res.path)
+    assert wb.sheetnames[-2:] == ["Rework", "After Cut-off"]
+    assert "Dec 26: 1 round of rework, 2 trains and 1 unit diagram of work." in res.summary
+    assert "Dec 26 after 01/09/2026: 2 trains and 1 unit diagram of work." in res.summary
+    said = " ".join(res.warnings)
+    assert "no XML of Dec 26 was exported on or before the cut-off date 01/07/2026" in said
+    assert "no timetable starts after the cut-off date 01/01/2028" in said
+    plain = openpyxl.load_workbook(W.run(paths, str(out)).path)
+    assert "Rework" not in plain.sheetnames and "After Cut-off" not in plain.sheetnames
+    with pytest.raises(W.WorkError, match="not a cut-off date"):
+        W.parse_cutoffs("September")
+
+
+def test_proofs_that_do_not_say_when_they_were_exported_keep_their_order(tmp_path):
+    paths = three_timetables(tmp_path)[1:]
+    late = tmp_path / "Dec 26 later.xml"
+    late.write_text((tmp_path / "Dec 26.xml").read_text())
+    said = []
+    tts = W.timetables([*paths, str(late)], said.append, proofs=True)
+    assert tts[1].name == "Dec 26 later" and "taken in the order given" in said[0]
+    tts[1].survey = tts[0].survey = None
+    assert W.after_cutoffs(tts, W.parse_cutoffs("01/09/2026"), said.append) == []
+    assert "not every XML" in said[-1]
+    W.rework_rounds(tts[:1], said.append)
+    assert "no rework to count" in said[-1]
 
 
 def test_each_change_is_counted_with_its_splits_and_set_against_the_change_before(tmp_path):

@@ -408,8 +408,10 @@ An Attune XML against Network Rail's own timetable on one date: the trains only 
 ## timetable-work
 
 ```
-TrainPlanningTools-cli timetable-work OLD.xml NEW.xml [MORE.xml ...] [--prints CREW.docx ...] [--periods "NAME: FIRST-LAST; ..."] [--weights trains=1,diagrams=4,crew=3] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
+TrainPlanningTools-cli timetable-work OLD.xml NEW.xml [MORE.xml ...] [--prints CREW.docx ...] [--periods "NAME: FIRST-LAST; ..."] [--weights trains=1,diagrams=4,crew=3] [--rework] [--cut-off 01/09/2026 ...] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
 ```
+
+The work of each timetable change. `--rework` also sets each proof of a timetable against the one before: XMLs with the same dates are its proofs, in the order they were exported. `--cut-off` counts the changes made after a date, from the last proof exported on or before it to the last proof.
 
 ## rsid-check
 

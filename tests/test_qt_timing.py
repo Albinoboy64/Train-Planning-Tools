@@ -845,23 +845,33 @@ def test_stage14_the_work_measure_gives_the_same_workbook_as_its_engine(tab, qtb
     tab._take_found(xmls[1:], None)
     assert workload.timetables(choices.work_inputs(tab.get_state())["xml"])[0].name == "May 26"
     for key, text, words in (("wk_weights", "units=2", "is not a weight"),
-                             ("wk_periods", "Blockade", "is not a scheme or period")):
+                             ("wk_periods", "Blockade", "is not a scheme or period"),
+                             ("wk_cutoffs", "September", "is not a cut-off date")):
         tab.wk_texts[key].setText(text)
         tab.run()
         assert words in _said(tab) and not tab.running, words
         tab.wk_texts[key].clear()
+    tab._take_found([tw.december_proof(tmp_path / "in")], None)
+    dec = tmp_path / "in" / "Dec 26.xml"
+    tw._made(dec, "2026-10-01")
     tab.wk_texts["wk_weights"].setText("trains=1, diagrams=2")
+    assert not tab.wk_rework.isChecked()
+    tab.wk_rework.setChecked(True)
+    tab.wk_texts["wk_cutoffs"].setText("01/09/2026")
     tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
-    done = workload.run(xmls, direct_out, weights="trains=1, diagrams=2")
+    done = workload.run(choices.work_inputs(tab.get_state())["xml"], direct_out, weights="trains=1, diagrams=2",
+                        rework=True, cutoffs="01/09/2026")
     assert done.summary in tab.action_bar.result.text.text()
     name = "Timetable work – May 26 to May 27.xlsx"
     assert os.listdir(qt_out) == os.listdir(direct_out) == [name]
     assert _book_values(os.path.join(qt_out, name)) == _book_values(done.path)
     state = tab.get_state()
     tab.set_mode("timetables")
-    tab.set_state(state)
+    tab.wk_rework.setChecked(False)
+    tab.set_state(choices.from_saved(choices.saved_state(state), choices.defaults()))
     assert tab.mode() == choices.WORK and tab.wk_texts["wk_weights"].text() == "trains=1, diagrams=2"
+    assert tab.wk_rework.isChecked() and tab.wk_texts["wk_cutoffs"].text() == "01/09/2026"
 
 
 def test_the_crew_reliefs_are_the_same_as_the_command_gives(tab, qtbot, monkeypatch, tmp_path):

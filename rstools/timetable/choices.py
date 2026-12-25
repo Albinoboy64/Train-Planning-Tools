@@ -237,7 +237,7 @@ PL_REAL_TIP = ("The real dwells recorded on the dates listed before today: Live 
 WK_BOXES = (("xml", "Timetables (Attune XMLs, LTP and STP, any order):", (".xml",), _XML_TYPES),
             ("prints", "Crew prints (optional):", (".docx", ".docm"), dialog_filter("word")))
 WK_OPTIONAL = ("prints",)
-WK_TEXTS = ("wk_periods", "wk_weights")          # the typed boxes
+WK_TEXTS = ("wk_periods", "wk_weights", "wk_cutoffs")          # the typed boxes
 WK_XML_TIP = ("Each timetable's LTP Attune XML, two or more, with any STP XMLs: they are put in date order and each "
               "STP XML with the timetable it falls in.")
 WK_PRINTS_TIP = ("TRENT crew prints (Word) of two or more of the timetables: each goes with the timetable its "
@@ -246,6 +246,11 @@ WK_PERIODS_TIP = ("Schemes or periods whose STP work to count from the STP XMLs,
                   "separated by semicolons, e.g. Brighton blockade: 01/02/2027-14/02/2027.")
 WK_WEIGHTS_TIP = ("How much a train, a diagram and a crew turn change take against each other, for one overall "
                   "figure, e.g. trains=1, diagrams=4, crew=3. Leave blank to show each area on its own.")
+WK_REWORK_TEXT = "Count the rework between proofs"
+WK_REWORK_TIP = ("Sets each proof of a timetable against the one before it. Choose every proof's Attune XML: XMLs with "
+                 "the same dates are proofs of one timetable, in the order they were exported.")
+WK_CUTOFFS_TIP = ("Counts the changes made after a date, from the last proof exported on or before it to the last "
+                  "proof, e.g. 01/09/2026. Give one for each timetable, separated by semicolons.")
 WK_NOTE = ("Counts the trains, unit diagrams and crew turns changed from each timetable to the next, each split "
            "version as a change, and sets each change against the change before (more or less work). Saved as "
            "Excel, with a chart.")
@@ -996,7 +1001,7 @@ def defaults() -> Dict[str, Any]:
             **{k: "" for k in CR_DATES}, "cr_days": "01234", "cr_source": "live",
             **{f"rb_{k}": "" for k, *_r in RB_BOXES}, **{k: "" for k in RB_DATES}, "rb_days": "01234",
             "rb_source": "live", "rb_check": "turnarounds", **{f"wk_{k}": "" for k, *_r in WK_BOXES},
-            **{k: "" for k in WK_TEXTS},
+            **{k: "" for k in WK_TEXTS}, "wk_rework": False,
             **{f"rs_{k}": "" for k, *_r in RS_BOXES},
             **{f"kr_{k}": "" for k, *_r in KR_BOXES}, "kr_days": "01234", "kr_least": KR_LEAST[2], "kr_ops": "",
             **{k: "" for k in KC_DATES}, "kc_days": "0123456",
@@ -1117,8 +1122,9 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
     for key in (*WK_TEXTS, *KC_DATES, *LR_DATES, "nr_day"):
         if isinstance(s.get(key), str):
             out[key] = s[key]
-    if isinstance(s.get("nr_stp"), bool):
-        out["nr_stp"] = s["nr_stp"]
+    for key in ("nr_stp", "wk_rework"):
+        if isinstance(s.get(key), bool):
+            out[key] = s[key]
     for key in ("kr_days", "kc_days", "lr_days"):
         days = s.get(key)
         if isinstance(days, str) and days and set(days) <= set(dict(DL_DAYS)):
@@ -1204,7 +1210,7 @@ def _check_settings(state: Dict[str, Any]) -> Dict[str, Any]:
             "rb_days": state.get("rb_days", "01234"), "rb_source": state.get("rb_source", "live"),
             "rb_check": state.get("rb_check", "turnarounds"),
             **{k: str(state.get(k, "") or "").strip() for k in (*WK_TEXTS, *KC_DATES, *LR_DATES, "nr_day")},
-            "nr_stp": bool(state.get("nr_stp")),
+            "nr_stp": bool(state.get("nr_stp")), "wk_rework": bool(state.get("wk_rework")),
             "kr_days": state.get("kr_days", "01234"), "kr_least": state.get("kr_least", KR_LEAST[2]),
             "kr_ops": ",".join(delay_operators(state.get("kr_ops", ""))), "kc_days": state.get("kc_days", "0123456"),
             "lr_days": state.get("lr_days", "0123456")}
@@ -1261,8 +1267,8 @@ def saved_others(s: Any) -> List[str]:
 def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
     """Settings > Clear remembered inputs: every file box, typed box and date, the folder and the name emptied;
     options kept."""
-    typed = (*DL_KEYS, *DL_STATION_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, *KC_DATES, *LR_DATES, "wk_periods", "nr_day",
-             "cs_groups")
+    typed = (*DL_KEYS, *DL_STATION_KEYS, *CC_DATES, *CR_DATES, *RB_DATES, *KC_DATES, *LR_DATES, "wk_periods",
+             "wk_cutoffs", "nr_day", "cs_groups")
     return {**state, **{k: "" for k in (*FILE_KEYS, *typed)}, "output_dir": "", "output_name": "", "last_dir": ""}
 
 
@@ -1739,6 +1745,7 @@ def check_work(state: Dict[str, Any]) -> str:
     try:
         periods = workload.parse_periods([str(state.get("wk_periods", "") or "")])
         workload.parse_weights(str(state.get("wk_weights", "") or ""))
+        workload.parse_cutoffs(str(state.get("wk_cutoffs", "") or ""))
     except workload.WorkError as exc:
         return str(exc)
     if len(files["xml"]) < 2 and not periods:

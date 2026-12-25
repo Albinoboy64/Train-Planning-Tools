@@ -645,13 +645,17 @@ class TimingTab(RunPage, QWidget):
         for key, name, tip, hint in (("wk_periods", "Schemes or periods", choices.WK_PERIODS_TIP,
                                       "e.g. Brighton blockade: 01/02/2027-14/02/2027"),
                                      ("wk_weights", "Weights", choices.WK_WEIGHTS_TIP,
-                                      "e.g. trains=1, diagrams=4, crew=3")):
+                                      "e.g. trains=1, diagrams=4, crew=3"),
+                                     ("wk_cutoffs", "Cut-off dates", choices.WK_CUTOFFS_TIP, "e.g. 01/09/2026")):
             line = QLineEdit()
             line.setAccessibleName(name)
             line.setToolTip(tip)
             line.setPlaceholderText(hint)
             self.wk_texts[key] = line
             form.add_row(name, line, optional=True, key=key, tip=tip)
+        self.wk_rework = QCheckBox(choices.WK_REWORK_TEXT)
+        self.wk_rework.setToolTip(choices.WK_REWORK_TIP)
+        form.add_full(self.wk_rework, under_label=True)
         form.add_note(choices.WK_NOTE)
         left.addWidget(self.wk_card)
 
@@ -930,7 +934,7 @@ class TimingTab(RunPage, QWidget):
                 "rb_days": "".join(self.rb_days.chosen()), "rb_source": self.rb_source.value() or "live",
                 "rb_check": self.rb_check.value() or "turnarounds",
                 **{f"wk_{k}": b.text() for k, b in self.wk_boxes.items()},
-                **{k: line.text() for k, line in self.wk_texts.items()},
+                **{k: line.text() for k, line in self.wk_texts.items()}, "wk_rework": self.wk_rework.isChecked(),
                 **{f"rs_{k}": b.text() for k, b in self.rs_boxes.items()},
                 **{f"kr_{k}": b.text() for k, b in self.kr_boxes.items()},
                 **{f"ck_{k}": b.text() for k, b in self.ck_boxes.items()},
@@ -1025,6 +1029,7 @@ class TimingTab(RunPage, QWidget):
                 b.set_text(st.get(f"wk_{k}", ""))
             for k, line in self.wk_texts.items():
                 line.setText(st.get(k, ""))
+            self.wk_rework.setChecked(st.get("wk_rework") is True)
             for k, b in self.rs_boxes.items():
                 b.set_text(st.get(f"rs_{k}", ""))
             for k, b in self.kr_boxes.items():
@@ -1644,14 +1649,15 @@ class TimingTab(RunPage, QWidget):
         for k, paths in wk.items():
             if paths:
                 self.window_.add_recent(f"wk_{k}", *paths[:1])
-        periods, weights = state["wk_periods"], state["wk_weights"]
+        periods, weights, cutoffs = (state[k] for k in choices.WK_TEXTS)
+        rework = bool(state["wk_rework"])
 
         def work() -> None:
             from rstools.workload import WorkError, run as run_work
             try:
                 res = run_work(wk["xml"], out_dir, name, wk["prints"], [periods], weights,
                                log=lambda m: q.put(("log", m, None)),
-                               progress=lambda f, m: q.put(("prog", f, m)))
+                               progress=lambda f, m: q.put(("prog", f, m)), rework=rework, cutoffs=cutoffs)
                 q.put(("wkdone", res.path, res.summary, choices.plain_warnings(res.warnings)))
             except WorkError as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))

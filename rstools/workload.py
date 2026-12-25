@@ -22,7 +22,17 @@ Schemes and periods: for dates the planner names, the STP trains and diagrams ru
 version, so a modified train or diagram) are counted from the STP XMLs given.
 
 Only weekdays both timetables' main parts run trains on are compared (an export of one weekday's diagrams is
-compared on that day only), and the Summary says which."""
+compared on that day only), and the Summary says which.
+
+Two options (the features plan's A20, 25 Dec 2026), both off unless asked for, read XMLs with the same dates as proofs
+of one timetable, in the order they were exported (the XML's own made date). The last proof is the timetable, so the
+work above is unchanged by the earlier ones:
+
+- Rework: each proof against the one before it. A split version counts when it is not in the earlier proof as it is.
+- Changes after a cut-off date: the last proof exported on or before the date against the last proof. A date belongs
+  to the first timetable starting after it. An XML does not say when a train was changed, only when it was exported.
+
+Crew prints do not say which proof they were made from, so neither option counts crew turns."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -61,6 +71,8 @@ class Timetable:
     stp: List[str] = field(default_factory=list)
     prints: List[str] = field(default_factory=list)
     survey: Any = None
+    made: Optional[_dt.date] = None                             # when the LTP XML was exported
+    proofs: List["Timetable"] = field(default_factory=list)     # its earlier proofs, first to last
 
     @property
     def name(self) -> str:
@@ -115,6 +127,17 @@ class Period:
     end: _dt.date
 
 
+@dataclass
+class Rework:
+    """One proof of a timetable against an earlier one: a round of rework, or everything since a cut-off date."""
+    timetable: Timetable
+    before: Timetable
+    after: Timetable
+    weekdays: Set[int]
+    areas: Dict[str, Area]
+    cutoff: Optional[_dt.date] = None
+
+
 # ----------------------------------------------------------------------------------------------- reading
 def _header(path: str) -> Dict[str, str]:
     """The export's own header (<diagramExchange>: plantype, startdate, enddate)."""
@@ -137,9 +160,10 @@ def _date(text: str) -> Optional[_dt.date]:
         return None
 
 
-def timetables(xml_paths: Sequence[str], log: Log = lambda m: None) -> List[Timetable]:
+def timetables(xml_paths: Sequence[str], log: Log = lambda m: None, proofs: bool = False) -> List[Timetable]:
     """The XMLs as timetables in date order: each LTP export one timetable, each STP export put with the LTP one
-    whose dates take in its first date (a warning when none does)."""
+    whose dates take in its first date (a warning when none does). `proofs`: LTP exports with the same dates are
+    proofs of one timetable, the last exported the timetable itself."""
     ltps: List[Timetable] = []
     stps: List[Tuple[str, _dt.date]] = []
     for p in xml_paths:
@@ -150,7 +174,9 @@ def timetables(xml_paths: Sequence[str], log: Log = lambda m: None) -> List[Time
         if head.get("plantype", "").upper() == "S":
             stps.append((p, start))
         else:
-            ltps.append(Timetable(p, start, end))
+            ltps.append(Timetable(p, start, end, made=_date(head.get("creationdate", ""))))
+    if proofs:
+        ltps = _with_proofs(ltps, log)
     ltps.sort(key=lambda t: (t.start, t.name))
     for p, start in stps:
         home = next((t for t in ltps if t.start <= start <= t.end), None)
@@ -159,6 +185,26 @@ def timetables(xml_paths: Sequence[str], log: Log = lambda m: None) -> List[Time
         else:
             home.stp.append(p)
     return ltps
+
+
+def _with_proofs(ltps: Sequence[Timetable], log: Log) -> List[Timetable]:
+    """One timetable for each set of dates: its last proof, holding the earlier ones."""
+    by: Dict[Tuple[_dt.date, _dt.date], List[Timetable]] = defaultdict(list)
+    for t in ltps:
+        by[(t.start, t.end)].append(t)
+    out = []
+    for each in by.values():
+        if len(each) > 1 and any(t.made is None for t in each):
+            log(f"Warning: not every proof of {each[-1].name} says when it was exported, so they are taken in the "
+                "order given.")
+        elif len({t.made for t in each}) < len(each):
+            log(f"Warning: some proofs of {each[-1].name} were exported on the same day; those are taken in the order "
+                "given.")
+        if all(t.made is not None for t in each):
+            each.sort(key=lambda t: t.made or t.start)
+        each[-1].proofs = each[:-1]
+        out.append(each[-1])
+    return out
 
 
 def place_prints(tts: Sequence[Timetable], print_paths: Sequence[str], log: Log = lambda m: None) -> Dict[str, Any]:
@@ -261,6 +307,63 @@ def diagram_area(a: Timetable, b: Timetable, days: Set[int]) -> Area:
             splits |= {(sp.start, k) for k in set(main) | set(part) if main.get(k) != part.get(k)}
     return Area(len(changed), len(new - gone), len(gone - new), len(splits), len({k for _s, k in splits}),
                 len(size))
+
+
+def _split_trains(tt: Timetable, days: Set[int]) -> Dict[str, Set[tuple]]:
+    """Each train's split versions: when each starts and how it runs there."""
+    from rstools import trainchange as TC
+    sv = tt.survey
+    found: Dict[Tuple[_dt.date, str], Set[tuple]] = defaultdict(set)
+    for sp in _split_parts(tt):
+        for wd in sorted(days & sp.shown().weekdays()):
+            part = TC.runs(sv.xmls, sp, wd)
+            if part:
+                for c in TC.changes(TC.runs(sv.xmls, sv.main, wd), part):
+                    found[(sp.start, c.headcode)].add((wd, any(k == TC.REMOVED for k, _d in c.kinds), c.run))
+    return _by_item(found)
+
+
+def _split_diagrams(tt: Timetable, days: Set[int]) -> Dict[Tuple[str, str], Set[tuple]]:
+    """Each diagram's split versions: when each starts and the trains it works there."""
+    sv = tt.survey
+    found: Dict[Tuple[_dt.date, Tuple[str, str]], Set[tuple]] = defaultdict(set)
+    for sp in _split_parts(tt):
+        for wd in sorted(days & sp.shown().weekdays()):
+            main, part = _diagrams(sv.xmls, sv.main, wd), _diagrams(sv.xmls, sp, wd)
+            if part:
+                for k in set(main) | set(part):
+                    if main.get(k) != part.get(k):
+                        found[(sp.start, k)].add((wd, part.get(k)))
+    return _by_item(found)
+
+
+def _by_item(found: Dict[Tuple[_dt.date, Any], Set[tuple]]) -> Dict[Any, Set[tuple]]:
+    out: Dict[Any, Set[tuple]] = defaultdict(set)
+    for (start, item), how in found.items():
+        out[item].add((start, frozenset(how)))
+    return out
+
+
+def _splits_changed(a: Dict[Any, Set[tuple]], b: Dict[Any, Set[tuple]]) -> Dict[Any, int]:
+    """The split versions added, taken out or changed between two proofs, by train or diagram (one moved to other
+    dates counts once)."""
+    out = {}
+    for item in set(a) | set(b):
+        was, now = a.get(item, set()), b.get(item, set())
+        n = max(len(now - was), len(was - now))
+        if n:
+            out[item] = n
+    return out
+
+
+def rework_areas(a: Timetable, b: Timetable, days: Set[int]) -> Dict[str, Area]:
+    """What changed from one proof to a later one: the main parts as between two timetables, and only the split
+    versions that are not the same in both."""
+    trains, diagrams = train_area(a, b, days, Counter()), diagram_area(a, b, days)
+    for area, got in ((trains, _splits_changed(_split_trains(a, days), _split_trains(b, days))),
+                      (diagrams, _splits_changed(_split_diagrams(a, days), _split_diagrams(b, days)))):
+        area.splits, area.split_items = sum(got.values()), len(got)
+    return {"trains": trains, "diagrams": diagrams}
 
 
 def _turns(versions: Sequence[Any]) -> Dict[Tuple[str, str], List[tuple]]:
@@ -385,18 +488,80 @@ def parse_periods(texts: Sequence[str]) -> List[Period]:
     return out
 
 
+def parse_cutoffs(text: str) -> List[_dt.date]:
+    """'01/09/2026; 12/03/2027' (one date for each timetable; blank: none)."""
+    out = []
+    for part in re.split(r"[;,\n]", text or ""):
+        if not part.strip():
+            continue
+        try:
+            out.append(_dt.datetime.strptime(part.strip(), "%d/%m/%Y").date())
+        except ValueError:
+            raise WorkError(f"'{part.strip()}' is not a cut-off date: write e.g. 01/09/2026, with a semicolon between "
+                            "two.") from None
+    return sorted(set(out))
+
+
+def _reworked(tt: Timetable, a: Timetable, b: Timetable, note: Log, cutoff: Optional[_dt.date] = None
+              ) -> Optional[Rework]:
+    days = shared_days(a, b)
+    if not days:
+        note(f"Warning: {a.name} and {b.name} share no weekday with trains, so the rework between them is not counted.")
+        return None
+    return Rework(tt, a, b, days, rework_areas(a, b, days), cutoff)
+
+
+def rework_rounds(tts: Sequence[Timetable], note: Log = lambda m: None) -> List[Rework]:
+    """Each proof against the one before it, timetable by timetable."""
+    out = []
+    for tt in tts:
+        each = [*tt.proofs, tt]
+        out += [got for a, b in zip(each, each[1:]) for got in [_reworked(tt, a, b, note)] if got is not None]
+    if not any(tt.proofs for tt in tts):
+        note("Warning: no timetable has two XMLs with the same dates, so there is no rework to count.")
+    return out
+
+
+def after_cutoffs(tts: Sequence[Timetable], dates: Sequence[_dt.date], note: Log = lambda m: None) -> List[Rework]:
+    """For each cut-off date, the last proof exported on or before it against the last proof of its timetable (the
+    first starting after it)."""
+    out = []
+    for day in dates:
+        tt = next((t for t in tts if t.start > day), None)
+        if tt is None:
+            note(f"Warning: no timetable starts after the cut-off date {day:%d/%m/%Y}, so it is not counted.")
+            continue
+        each = [*tt.proofs, tt]
+        if any(t.made is None for t in each):
+            note(f"Warning: not every XML of {tt.name} says when it was exported, so the cut-off date {day:%d/%m/%Y} "
+                 "not counted.")
+            continue
+        base = next((t for t in reversed(each) if t.made is not None and t.made <= day), None)
+        if base is None:
+            note(f"Warning: no XML of {tt.name} was exported on or before the cut-off date {day:%d/%m/%Y}, so it is "
+                 "not counted. Add the proof that was current then.")
+            continue
+        got = _reworked(tt, base, tt, note, day)
+        if got is not None:
+            out.append(got)
+    return out
+
+
 # ----------------------------------------------------------------------------------------------- the run
 def default_name(tts: Sequence[Timetable]) -> str:
     from rstools.fsutil import safe_stem
     if not tts:
         return "Timetable work"
+    if len(tts) == 1 and tts[0].proofs:
+        return safe_stem(f"Timetable work – {tts[0].proofs[0].name} to {tts[0].name}")
     return safe_stem(f"Timetable work – {tts[0].name} to {tts[-1].name}")
 
 
 def measure(xml_paths: Sequence[str], print_paths: Sequence[str] = (), periods: Sequence[Period] = (),
-            operators: Sequence[str] = (), log: Log = lambda m: None, progress: Progress = lambda f, m: None
-            ) -> Tuple[List[Timetable], List[Step], List[str]]:
-    """The timetables in order and each change between two of them; the warnings."""
+            operators: Sequence[str] = (), log: Log = lambda m: None, progress: Progress = lambda f, m: None,
+            proofs: bool = False) -> Tuple[List[Timetable], List[Step], List[str]]:
+    """The timetables in order and each change between two of them; the warnings. `proofs`: XMLs with the same dates
+    are proofs of one timetable, each read as well."""
     from rstools.berthing import engine, splitcheck
     warnings: List[str] = []
 
@@ -404,15 +569,16 @@ def measure(xml_paths: Sequence[str], print_paths: Sequence[str] = (), periods: 
         if m.startswith("Warning:"):
             warnings.append(m)
         log(m)
-    tts = timetables(xml_paths, note)
-    if len(tts) < 2 and not periods:
+    tts = timetables(xml_paths, note, proofs)
+    if len(tts) < 2 and not periods and not any(tt.proofs for tt in tts):
         raise WorkError("Give at least two timetables' Attune XMLs (LTP exports), or name a scheme or period with "
                         "its STP XMLs.")
     if not tts:
         raise WorkError("Give the LTP timetable's Attune XML with the STP XMLs of the schemes or periods.")
     versions = place_prints(tts, print_paths, note)
-    for n, tt in enumerate(tts):
-        progress(0.05 + 0.4 * n / len(tts), f"Reading {tt.name}...")
+    every = [t for tt in tts for t in (*tt.proofs, tt)]
+    for n, tt in enumerate(every):
+        progress(0.05 + 0.4 * n / len(every), f"Reading {tt.name}...")
         try:
             tt.survey = splitcheck.survey(tt.paths, log=note, operators=operators)
         except engine.BerthingError as exc:
@@ -473,7 +639,8 @@ def step_rows(steps: Sequence[Step], weights: Dict[str, float]) -> List[list]:
 
 
 def write(tts: Sequence[Timetable], steps: Sequence[Step], periods: Sequence[Period], weights: Dict[str, float],
-          path: str, warnings: Sequence[str] = ()) -> str:
+          path: str, warnings: Sequence[str] = (), rounds: Optional[Sequence[Rework]] = None,
+          late: Optional[Sequence[Rework]] = None) -> str:
     """Save the workbook; returns the run's summary line."""
     from rstools import summarysheet
     from rstools import trainchange as TC
@@ -547,21 +714,95 @@ def write(tts: Sequence[Timetable], steps: Sequence[Step], periods: Sequence[Per
                   formats={2: "dd/mm/yyyy", 3: "dd/mm/yyyy"}, heading="STP work in each scheme or period",
                   note="Each STP train and STP diagram version in the STP XMLs given that runs on any date of the "
                        "scheme or period.")
+    if rounds is not None:
+        _rework_sheet(add_sheet, wb, "Rework", rework_rows(rounds, steps), "Rework between proofs",
+                      "Each proof of a timetable against the one before it. XMLs with the same dates are proofs of one "
+                      "timetable, in the order they were exported; the last is the timetable in Work by Change. A "
+                      "split version counts when it is new, gone or different since the earlier proof. Against the "
+                      "timetable's change is all its rounds' work against its work from the timetable before (blank "
+                      "where the weekdays compared differ). Crew turns are not counted, as a crew print does not say "
+                      "which proof it was made from.",
+                      ["Against the timetable's change: trains", "Against the timetable's change: unit diagrams"])
+    if late is not None:
+        _rework_sheet(add_sheet, wb, "After Cut-off", [[f"{r.cutoff:%d/%m/%Y}" if r.cutoff else "", *_rework_row(r)]
+                                                       for r in late],
+                      "Changes after each cut-off date",
+                      "The last proof exported on or before the cut-off date against the last proof. An XML says when "
+                      "it was exported, not when each train was changed, so changes made between that export and the "
+                      "cut-off date are counted as well, and one made and taken back is not. Crew turns are not "
+                      "counted.",
+                      [], "Cut-off date")
     lines = [f"{n}. {tt.name}: {tt.start:%d/%m/%Y} to {tt.end:%d/%m/%Y}"
              + (f", with {plural(len(tt.stp), 'STP XML')}" if tt.stp else "")
              + (f", crew prints {', '.join(os.path.basename(p) for p in tt.prints)}" if tt.prints else "")
-             + "." for n, tt in enumerate(tts, 1)]
+             + (f", after {plural(len(tt.proofs), 'earlier proof')} ({', '.join(p.name for p in tt.proofs)})"
+                if tt.proofs else "") + "." for n, tt in enumerate(tts, 1)]
     for st in steps:
         if st.like is not None:
             lines.append(f"{st.label} is set against the change before on {_days_text(st.like[2])} only, the "
                          "weekdays both changes cover.")
     if weights:
         lines.append("Weights for the overall figure: " + ", ".join(f"{k} {v:g}" for k, v in weights.items()) + ".")
-    text = summary_text(steps)
+    text = summary_text(steps) if steps or not (rounds or late) else ""
+    text = " ".join(t for t in (text, rework_text(rounds or ()), rework_text(late or ())) if t)
     summarysheet.add(wb, "What was measured", ["Timetables, in date order:", *lines, "Found: " + text]
                      + [w.removeprefix("Warning: ") for w in warnings])
     save(wb, path, "Work by Change")
     return text
+
+
+def _rework_row(r: Rework) -> List[Any]:
+    out: List[Any] = [r.timetable.name, r.before.name, r.before.made, r.after.name, r.after.made,
+                      _days_text(r.weekdays)]
+    for key in ("trains", "diagrams"):
+        a = r.areas[key]
+        out += [a.changed, a.splits, a.work]
+    return out
+
+
+def rework_rows(rounds: Sequence[Rework], steps: Sequence[Step]) -> List[list]:
+    """Each round, then all of each timetable's rounds against its own change from the timetable before."""
+    rows: List[list] = []
+    for tt in {id(r.timetable): r.timetable for r in rounds}.values():
+        mine = [r for r in rounds if r.timetable is tt]
+        rows += [[n, *_rework_row(r), None, None] for n, r in enumerate(mine, 1)]
+        step = next((s for s in steps if s.after is tt), None)
+        like = step if step is not None and all(r.weekdays == step.weekdays for r in mine) else None
+        total: List[Any] = ["All", tt.name, mine[0].before.name, mine[0].before.made, tt.name, tt.made, None]
+        shares: List[Any] = []
+        for key in ("trains", "diagrams"):
+            areas = [r.areas[key] for r in mine]
+            work = sum(a.work for a in areas)
+            total += [sum(a.changed for a in areas), sum(a.splits for a in areas), work]
+            own = like.areas[key].work if like is not None else 0
+            shares.append(_pct(work / own) if own else None)
+        rows.append(total + shares)
+    return rows
+
+
+def _rework_sheet(add_sheet, wb, title: str, rows: List[list], heading: str, note: str, more: List[str],
+                  first: str = "Round") -> None:
+    heads = [first, "Timetable", "From", "Exported", "To", "Exported", "Weekdays compared"] + [
+        "Changed", "Split versions", "Work"] * 2 + more
+    add_sheet(wb, title, heads, rows, [11, 24, 24, 12, 24, 12, 14] + [10, 10, 9] * 2 + [16] * len(more),
+              formats={4: "dd/mm/yyyy", 6: "dd/mm/yyyy", 14: "0%", 15: "0%"} if more else
+              {4: "dd/mm/yyyy", 6: "dd/mm/yyyy"},
+              groups=[("Trains", 8, 10), ("Unit diagrams", 11, 13)], heading=heading, note=note)
+
+
+def rework_text(found: Sequence[Rework]) -> str:
+    """The rework, or the changes after each cut-off date, in a sentence a timetable or date."""
+    out = []
+    if found and found[0].cutoff is None:
+        for tt in {id(r.timetable): r.timetable for r in found}.values():
+            mine = [r for r in found if r.timetable is tt]
+            out.append(f"{tt.name}: {plural(len(mine), 'round')} of rework, "
+                       f"{plural(sum(r.areas['trains'].work for r in mine), 'train')} and "
+                       f"{plural(sum(r.areas['diagrams'].work for r in mine), 'unit diagram')} of work.")
+    else:
+        out = [f"{r.timetable.name} after {r.cutoff:%d/%m/%Y}: {plural(r.areas['trains'].work, 'train')} and "
+               f"{plural(r.areas['diagrams'].work, 'unit diagram')} of work." for r in found]
+    return " ".join(out)
 
 
 def summary_text(steps: Sequence[Step]) -> str:
@@ -591,17 +832,28 @@ def _against_words(r: float) -> str:
 
 def run(xml_paths: Sequence[str], out_dir: str = "", name: str = "", print_paths: Sequence[str] = (),
         periods: Sequence[str] = (), weights: str = "", operators: Sequence[str] = (), log: Log = lambda m: None,
-        progress: Progress = lambda f, m: None) -> Done:
+        progress: Progress = lambda f, m: None, rework: bool = False, cutoffs: str = "") -> Done:
     """Measure the work of each change between the timetables given and save the workbook in `out_dir` (a new file,
-    never over another)."""
+    never over another). `rework`: each proof of a timetable against the one before as well; `cutoffs`: the changes
+    made after these dates."""
     from rstools.fsutil import output_folder, unique_stem
     got_periods = parse_periods(periods)
     got_weights = parse_weights(weights)
-    tts, steps, warnings = measure(xml_paths, print_paths, got_periods, operators, log, progress)
+    got_cutoffs = parse_cutoffs(cutoffs)
+    tts, steps, warnings = measure(xml_paths, print_paths, got_periods, operators, log, progress,
+                                   rework or bool(got_cutoffs))
+
+    def note(m: str) -> None:
+        warnings.append(m)
+        log(m)
+    if rework or got_cutoffs:
+        progress(0.9, "Comparing the proofs...")
+    rounds = rework_rounds(tts, note) if rework else None
+    late = after_cutoffs(tts, got_cutoffs, note) if got_cutoffs else None
     progress(0.95, "Writing the workbook...")
     folder = output_folder(out_dir)
     stem = unique_stem(folder, name or default_name(tts), (".xlsx",))
     path = os.path.join(folder, stem + ".xlsx")
-    text = write(tts, steps, got_periods, got_weights, path, warnings)
+    text = write(tts, steps, got_periods, got_weights, path, warnings, rounds, late)
     progress(1.0, "Done")
     return Done(path, text, warnings)

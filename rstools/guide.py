@@ -2653,8 +2653,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'STP XMLs given that run on any of its dates.'),
             ('• Weights (option): for one overall figure, how much a train, a diagram and a crew turn change take '
              'against each other, e.g. trains=1, diagrams=4, crew=3. Left blank, each area stands on its own.'),
+            ("• Count the rework between proofs (option): add every proof's Attune XML. XMLs with the same dates are "
+             'taken as proofs of one timetable, in the order they were exported, and each is set against the one '
+             'before it. A split version counts only when it is new, gone or different since the earlier proof. The '
+             'last proof is the timetable everywhere else in the report.'),
+            ('• Cut-off dates (option): the changes made after a date, one date for each timetable, separated by '
+             'semicolons. The last proof exported on or before the date is set against the last proof. An XML says '
+             'when it was exported, not when a train was changed, so keep the proof that was current at the cut-off, '
+             'and do not export an old one again later. Neither option counts crew turns, as a print does not say '
+             'which proof it was made from.'),
             ('• Saved as Excel: Work by Change (with a chart), Train Changes (each way a train changed), Diagram '
-             'Changes and, with prints, Crew Turn Changes.'),
+             'Changes and, with prints, Crew Turn Changes; Rework and After Cut-off when asked for.'),
         ]),
     ]),
     ('Side by side', [
