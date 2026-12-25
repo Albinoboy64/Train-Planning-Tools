@@ -135,6 +135,7 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Timetables page:** *RSID check* is off until you tick it, as most trains have no RSID before the December 2027 timetable.
 * **The Timetable line:** picking another task fills its boxes from the set straight away. Boxes you filled yourself are left alone.
 * **Platform workings check:** a re-occupation margin a TPR gives for *All Platforms* is now used (Epsom, Fareham and others). It was missed before.
+* **Settings lists:** a list saved by something else at the same moment as in Settings is now noticed, so *Save* asks before writing over it.
 * **Command line:** new commands `late-running`, `map-coverage` and `stretch-seats` save the track map's three reports, and `timetable --tpr-check` takes `--station-checks`.
 
 **5.0.51** - A timetable set fills and checks more, and two crew tasks in the window

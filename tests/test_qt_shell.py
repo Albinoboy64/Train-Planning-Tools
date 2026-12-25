@@ -951,6 +951,20 @@ def test_a_settings_list_is_not_saved_with_rows_that_make_no_sense_or_none(windo
     win.close()
 
 
+def test_a_list_saved_twice_at_one_moment_is_seen_as_changed(tmp_path):
+    """Two saves in one tick of Windows' clock, of the same length, had the same stamp: Save wrote over the second."""
+    from rstools import csvfile
+    from tpt_qt import settings_window
+    path = str(tmp_path / "list.csv")
+    stamps = []
+    for value in ("4242", "4444"):
+        assert csvfile.write(path, ["Spare Units"], [{"Spare Units": value}])
+        os.utime(path, ns=(10 ** 18, 10 ** 18))
+        stamps.append(settings_window._stamp(path))
+        assert settings_window._stamp(path) == stamps[-1]
+    assert stamps[0] != stamps[1] and settings_window._stamp(str(tmp_path / "none.csv")) != stamps[1]
+
+
 def test_excel_and_a_settings_list_do_not_write_over_each_other(window, qtbot, monkeypatch):
     """UXD-7: Open in Excel opened the list without the page's changes, and Save wrote over what Excel had saved."""
     from rstools import csvfile

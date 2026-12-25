@@ -93,14 +93,15 @@ def _vcard(title: str) -> Tuple[QGroupBox, QVBoxLayout]:
 
 
 def _stamp(*paths: str) -> tuple:
-    """Each file's time and size: another one later says that something else has written it."""
+    """Each file's time, size and ID: another one later says that something else has written it. The ID is another when
+    a file is replaced, as every save here does: two saves in one tick of Windows' clock have the same time (5.0.52)."""
     out = []
     for path in paths:
         try:
             st = os.stat(path)
-            out.append((st.st_mtime_ns, st.st_size))
+            out.append((st.st_mtime_ns, st.st_size, st.st_ino))
         except OSError:
-            out.append((0, 0))
+            out.append((0, 0, 0))
     return tuple(out)
 
 
