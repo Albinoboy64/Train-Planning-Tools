@@ -899,6 +899,16 @@ def test_prepush_reports_failed_and_missing_checks_and_runs_one_suite_at_a_time(
     assert "not released" in prepush.version_note("4.37.25", "4.37.25")[1]
 
 
+def test_prepush_says_when_libreoffice_ended_and_a_macros_run_was_made_again(tmp_path, monkeypatch):
+    import prepush
+    monkeypatch.setattr(prepush, "LOGS", str(tmp_path))
+    said = "LibreOffice ended (exit code 0xC0000005) in the middle of A.B, so the run was made again."
+    got = prepush.run([prepush.Check("again", [sys.executable, "-c", f"print({said!r})"]),
+                       prepush.Check("clean", [sys.executable, "-c", "print('1 passed')"])])
+    assert got["clean"][0] == "passed"
+    assert got["again"][0].startswith("passed, but LibreOffice ended part way in a macro's run")
+
+
 def test_prepush_shows_a_log_on_another_drive_whole(monkeypatch):
     """GitHub's runner keeps the repository on D: and temporary files on C:, where relpath raises (4.37.26)."""
     import prepush

@@ -262,6 +262,12 @@ def shown_path(path: str) -> str:
     return path if rel.startswith("..") else rel
 
 
+def _count(path: str, words: str) -> int:
+    """How many times a log says the words."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        return fh.read().count(words)
+
+
 def run(checks: Sequence[Check]) -> Dict[str, Tuple[str, float]]:
     """Every check to its own log: {name: (passed / failed... / not run: why, seconds)}. The checks run side by
     side, except that full test suites run one after another (each takes about half the PC)."""
@@ -285,7 +291,10 @@ def run(checks: Sequence[Check]) -> Dict[str, Tuple[str, float]]:
             for name, (proc, t0, log) in started.items():
                 code = proc.wait()
                 cannot = code != 0 and code == next(c.cannot for c in wave if c.name == name)
-                results[name] = ("passed" if code == 0 else
+                again = _count(log, "so the run was made again") if code == 0 else 0    # (macro_check.run_vba)
+                results[name] = ("passed" + (f", but LibreOffice ended part way in a macro's run (see "
+                                             f"{shown_path(log)}), which was made again" if again else "")
+                                 if code == 0 else
                                  "not run: " + (_tail(log, 1).strip() or "it could not run here") if cannot else
                                  f"failed (exit code {code}; log {shown_path(log)})", time.monotonic() - t0)
                 if code != 0 and not cannot:

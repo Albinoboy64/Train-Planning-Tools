@@ -464,7 +464,7 @@ def test_audit5_a_suggested_rsid_is_one_journeys_on_every_day_and_no_other_train
 
 
 def test_a_file_with_only_other_operators_trains_says_nothing_was_checked(tmp_path):
-    """(5.0.45) It was worked out before the trains had their brands, so it was never said for such a file."""
+    """(5.0.46) It was worked out before the trains had their brands, so it was never said for such a file."""
     other = [row("", "1A02BS", "SX", "06:00", service="24462000"), row("", "5D10BS", "SX", "16:00", cat="EE")]
     nothing = "Warning: Nothing was checked: there is no GTR passenger train in the file."
     done = rsid.run(write_csv(tmp_path / "other.csv", other), out_dir=str(tmp_path))

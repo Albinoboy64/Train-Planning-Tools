@@ -26,6 +26,8 @@ for _p in (ROOT, os.path.join(ROOT, "packaging")):
 import macro_check  # noqa: E402
 
 KEPT = ("CHECK:", "Note:", "DIFFERENT:")
+# the app's note of which date split's diagrams were used: the macro leaves it out (the owner's choice, 25 Dec 2026)
+APP_ONLY = "Note: The timetable has date splits: "
 
 
 def modules() -> List[str]:
@@ -88,7 +90,7 @@ def _compare(workings: str, xml: str, folder: str, got: List) -> List[str]:
         if str(got[0] or "") != str(exc):
             diffs.append(f"refused: app '{exc}', macro '{got[0]}'")
         return diffs
-    app_log = [x for x in said if x.startswith(KEPT)]
+    app_log = [x for x in said if x.startswith(KEPT) and not x.startswith(APP_ONLY)]
     first = str(got[0] or "").split("\n")[0]
     # (the macro lists them below its summary)
     wanted = app.summary.replace("(each is listed under Details)", "(listed below)")

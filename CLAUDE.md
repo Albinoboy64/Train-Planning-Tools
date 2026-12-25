@@ -628,6 +628,11 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   55 s run (5.0.40). Close one workbook before opening the next: two whole CWNs open at once took 4.7 GB.
 - **The macros let events run (`DoEvents`) in Excel only,** and clear another run's working folder only once it is a
   day old: LibreOffice ended in the middle of a call, and a comparison beside another lost its copy (5.0.40).
+- **Macros run in LibreOffice on its main thread** (`packaging/lo_vba.py`, started inside it). Called from another
+  program they run on a second thread while the main one draws the hidden workbooks, and LibreOffice ended with an
+  access violation in 4 of 132 replays of the tests' own runs, against none of 396 since (5.0.46). An ended run is
+  made again once, and said (`LibreOfficeEnded`, and beside *passed* in `prepush.py`): look into one that comes often.
+  An access violation leaves no Windows dump or event: the exit code and the step are in the warning.
 - **Never set a new hidden Excel's `Visible` to false:** real Excel then refuses the next calls (0x800AC472), so opening
   a good file failed most times (5.0.40; no PC that ran the tests had Excel before).
 - **VBA copies a whole array when a Variant holding one is assigned, returned or sorted by swapping:** sort places

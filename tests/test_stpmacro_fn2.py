@@ -45,6 +45,27 @@ def test_audit5_a_unit_into_the_siding_after_midnight_and_an_empty_train_out_of_
     assert macro_check_fn2.check_many([(src, ""), (app.chart, "")], str(tmp_path / "run")) == [[], []]
 
 
+def test_the_apps_note_about_date_splits_is_not_the_macros(tmp_path):
+    """(the owner, 25 Dec 2026) The macro leaves out the note of which part's diagrams were used: the check does not
+    list it, and everything else is the same."""
+    from cwn_compare import workings_berthing
+    from test_stpmacro_fn3 import diagram, move, stop
+    from test_berthing import train, xml as make_xml
+    trains, diagrams = [], []
+    for part, (start, end) in enumerate((("2027-05-16", "2027-09-15"), ("2027-09-16", "2027-12-11"))):
+        for n in range(1, 13):
+            hc, dep, arr = f"5A{n:02d}", f"{20 + part}:{n:02d}:00", f"{20 + part}:{n + 30}:00"
+            trains.append(train(hc, f"{hc}{part}", [("BRGHTN", dep, "HOVEY36", arr, "4", "S3")]))
+            diagrams.append(diagram(n, [move("BRGHTN", dep, "HOVEY36", arr, hc), stop("HOVEY36", "STABLD")],
+                                    start=start, end=end))
+    xml = tmp_path / "split.xml"
+    xml.write_text(make_xml(trains, diagrams, "2027-05-16", "2027-12-11"), encoding="utf-8")
+    src, said = wf.make(str(tmp_path / "w.xlsx"), "victoria"), []
+    workings_berthing.add_berthing(src, [str(xml)], str(tmp_path), "app", said.append)
+    assert any(x.startswith(macro_check_fn2.APP_ONLY) for x in said)
+    assert macro_check_fn2.check(src, str(tmp_path / "run"), str(xml)) == []
+
+
 def test_the_road_comes_from_an_attune_xml(tmp_path):
     from test_berthing import diagram, train, xml
     trains = [train("5V74", "1", [("VICT", "23:30:00", "VICTCS", "23:50:00", "10", "S2")]),
