@@ -522,10 +522,8 @@ def finish(parts: Sequence[dict]) -> dict:
 def tidy(path: str = OSM_FILE) -> Dict[str, int]:
     """The checks a layer built before them did not have, made on the shipped layer without the PBF files: the
     details kept to the tracks (on_tracks), then the platforms lined up with the tracks (platfit) and the tunnels
-    and bridges, signals and level crossings put on them (onrails); a layer with
-    OpenStreetMap's own tracks (rails, before 4.37.5) written again without them. How many of each kind were taken
-    out, as "lined up" how many platforms were moved and as "put on the tracks" how many of the rest were moved
-    onto them."""
+    and bridges, signals and level crossings put on them (onrails). How many of each kind were taken out, as "lined up"
+    how many platforms were moved and as "put on the tracks" how many of the rest were moved onto them."""
     _CACHE.pop(path, None)
     before = load(path)
     graph = _drawn()
@@ -543,7 +541,7 @@ def tidy(path: str = OSM_FILE) -> Dict[str, int]:
         moved += len({json.dumps(r) for r in data[kind]} - {json.dumps(r) for r in placed})
         data[kind] = placed
     gone["put on the tracks"] = moved
-    if any(gone.values()) or _has_rails(path):
+    if any(gone.values()):
         write(data, path)
     _CACHE.pop(path, None)
     return gone
@@ -554,15 +552,6 @@ def _drawn() -> dict:
     France), so no crossing or platform is left on a line no longer there."""
     from rstools.network import review, tracks
     return review.shown(tracks.load())
-
-
-def _has_rails(path: str) -> bool:
-    """Whether the layer still holds OpenStreetMap's own tracks (rails, a key load() leaves out)."""
-    try:
-        with zfile.open_read(path) as fh:
-            return b'"rails"' in fh.read(limits.get("NETWORK_DATA_MAX_BYTES"))
-    except (OSError, EOFError):
-        return False
 
 
 if __name__ == "__main__":

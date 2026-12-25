@@ -3,16 +3,14 @@ Britain, as a graph of the points where tracks meet joined by the tracks between
 National Grid metres. Contains information from Network Rail's Infrastructure Network Model, released under the
 Open Government Licence v3.0.
 
-The app ships the graph it needs (tracks.json.zst beside this file), made from Network Rail's GIS release
-(github.com/openraildata/network-rail-gis, network-model.gpkg) with:
+The app ships the graph it needs (tracks.json.zst beside this file), made from Network Rail's track model shapefiles
+with:
 
-    python -m rstools.network.tracks network-model.gpkg
+    python -m rstools.network.trackmodel FOLDER_OR_ZIP
 
-Every track link is kept (the release's link status does not match its rows, so it is not used), joined where
-they meet (within LINK_JOIN metres) and each simplified to within SIMPLIFY metres of Network Rail's line.
-
-Built from Network Rail's track model shapefiles (python -m rstools.network.trackmodel FOLDER_OR_ZIP), each track
-also keeps what the model says of it (graph["info"], one row per edge): its ELR, its four-figure track ID (the first
+Every track link is kept, joined where they meet (within LINK_JOIN metres) and each simplified to within SIMPLIFY
+metres of Network Rail's line. Each track also keeps what the model says of it
+(graph["info"], one row per edge): its ELR, its four-figure track ID (the first
 figure the direction, the second the kind of track; TRACK_KINDS), the share of it a third party owns, and its
 mileage at each end."""
 from __future__ import annotations
@@ -20,7 +18,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import sys
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -92,34 +89,6 @@ def _clip(line: List[Point], box) -> List[List[Point]]:
     if cur:
         runs.append(cur)
     return [r for r in runs if len(r) > 1]
-
-
-def from_gpkg(path: str) -> Graph:
-    """The graph of the running lines in use across BOX, from Network Rail's network-model.gpkg: its track links
-    (NetworkLinks), each track of each route between the points where tracks meet, so every curve and chord is
-    there and joined as the tracks are (the one line per route of ReferenceLines leaves out the short curves, such
-    as the east side of the triangle at Ford)."""
-    return pieces_of(read_links(path))
-
-
-def read_links(path: str) -> List[List[Point]]:
-    """Every track link of network-model.gpkg inside BOX, in British National Grid metres."""
-    from rstools.network.gpkg import lines as lines_of, open_gpkg
-    from rstools.network.grid import utm30_to_bng
-    db = open_gpkg(path)
-    lines: List[List[Point]] = []
-    seen: set = set()
-    try:
-        for asset, blob in db.execute("SELECT ASSETID, geom FROM NetworkLinks ORDER BY fid"):
-            if blob is None or asset in seen:
-                continue
-            seen.add(asset)
-            for raw in lines_of(blob):
-                bng = [utm30_to_bng(e, n) for e, n in raw]
-                lines += _clip(bng, BOX)
-    finally:
-        db.close()
-    return lines
 
 
 def track_words(track_id: str) -> str:
@@ -392,14 +361,3 @@ def _valid(nodes: list, edges: list) -> bool:
     return all(isinstance(e, list) and len(e) == 3 and type(e[0]) is int and type(e[1]) is int
                and 0 <= e[0] < n and 0 <= e[1] < n and isinstance(e[2], list) and len(e[2]) % 2 == 0
                and all(number(c) for c in e[2]) for e in edges)
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: python -m rstools.network.tracks network-model.gpkg (or, for the track model's "
-                         "shapefiles: python -m rstools.network.trackmodel FOLDER_OR_ZIP)")
-    found = from_gpkg(sys.argv[1])
-    write(found)
-    points = len(found["nodes"]) + sum(len(e[2]) // 2 for e in found["edges"])
-    print(f"{len(found['nodes'])} junctions and ends, {len(found['edges'])} lines, {points} points written to "
-          f"{TRACKS_FILE} ({os.path.getsize(TRACKS_FILE) // 1024} KB)")

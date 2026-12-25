@@ -208,7 +208,7 @@ def test_the_grid_formulas_match_the_ordnance_surveys_worked_example():
     east, north = grid.to_grid(lat, lon, grid.BNG)
     assert east == pytest.approx(651409.903, abs=0.01) and north == pytest.approx(313177.270, abs=0.01)
     assert grid.from_grid(east, north, grid.BNG) == pytest.approx((lat, lon), abs=1e-7)
-    e, n = grid.utm30_to_bng(*grid.to_grid(51.500729, -0.124625, grid.UTM30N))  # Big Ben, from WGS84
+    e, n = grid.to_grid(*grid.wgs84_to_osgb36(51.500729, -0.124625), grid.BNG)  # Big Ben, from WGS84
     assert abs(e - 530268) < 10 and abs(n - 179640) < 10
     for bad in ((math.nan, 100000.0), (500000.0, math.inf), (500000.0, math.nan)):
         with pytest.raises(ValueError):                                 # (never a loop without end)
@@ -988,29 +988,17 @@ def test_openstreetmap_details_kept_to_the_railway():
     assert osm._volts({"electrified": "contact_line", "voltage": "60000"}) == 0
 
 
-def test_mileposts_of_closed_lines_are_left_out(tmp_path, monkeypatch):
+def test_mileposts_of_closed_lines_are_left_out():
     """A milepost more than POST_NEAR metres from every shipped track (a closed line's) is left out of the details
     file; one beside a track, the points and the track ends are kept."""
-    import sqlite3
-    import struct
-
-    from rstools.network import grid, infra
-    monkeypatch.setattr(grid, "utm30_to_bng", lambda e, n: (e, n))        # (the test's places are already grid)
-    path = tmp_path / "model.gpkg"
-    db = sqlite3.connect(str(path))
-    db.execute("CREATE TABLE VectorNodes (CONNECTED_ INTEGER, geom BLOB)")
-    db.execute("CREATE TABLE Waymarks (ELR TEXT, M_SYSTEM TEXT, WAYMARK_VA REAL, geom BLOB)")
-    db.execute("INSERT INTO VectorNodes VALUES (3, ?)", (_gp(1, struct.pack("<dd", 500500, 100000)),))
-    db.execute("INSERT INTO VectorNodes VALUES (1, ?)", (_gp(1, struct.pack("<dd", 501000, 100000)),))
-    db.execute("INSERT INTO Waymarks VALUES ('AAA', 'M', 1.044, ?)", (_gp(1, struct.pack("<dd", 500200, 100010)),))
-    db.execute("INSERT INTO Waymarks VALUES ('OLD', 'M', 2.0, ?)", (_gp(1, struct.pack("<dd", 500200, 100300)),))
-    db.commit()
-    db.close()
+    from rstools.network import infra
+    nodes = [(500500.0, 100000.0, 3), (501000.0, 100000.0, 1)]
+    marks = [(500200.0, 100010.0, "AAA", "M", 1.044), (500200.0, 100300.0, "OLD", "M", 2.0)]
     graph = {"nodes": [[500000, 100000], [501000, 100000]], "edges": [[0, 1, []]]}
-    got = infra.from_gpkg(str(path), graph)
+    got = infra.built(nodes, marks, graph)
     assert [p[2] for p in got["posts"]] == ["AAA"] and got["points"] == [[500500, 100000, 3]]
     assert got["ends"] == [[501000, 100000]]
-    assert [p[2] for p in infra.from_gpkg(str(path))["posts"]] == ["AAA", "OLD"]    # (no tracks given: all kept)
+    assert [p[2] for p in infra.built(nodes, marks)["posts"]] == ["AAA", "OLD"]    # (no tracks given: all kept)
 
 
 def test_the_details_sorted_in_a_helper_process_are_the_same_as_sorted_here(monkeypatch):
@@ -1069,11 +1057,9 @@ def _wkb(kind: int, body: bytes, order: int = 1) -> bytes:
     return struct.pack("<B", order) + struct.pack("<I" if order else ">I", kind) + body
 
 
-def test_one_geopackage_reader_gives_each_builder_the_shapes_it_read_before():
-    """Audit 4: tracks, mileage, infra and basemap each decoded GeoPackage geometries their own way; one reader
-    (rstools.network.gpkg) now gives each the same: points, lines and areas, multi-part geometries and collections
-    as their parts, Z and M left out, any envelope and either byte order; a line reader for lines only and a point
-    reader for points only."""
+def test_the_geopackage_reader_gives_the_shapes_it_holds():
+    """Points, lines and areas, multi-part geometries and collections as their parts, Z and M left out, any envelope
+    and either byte order."""
     import struct
 
     from rstools.network import gpkg
@@ -1082,21 +1068,20 @@ def test_one_geopackage_reader_gives_each_builder_the_shapes_it_read_before():
     z = struct.pack("<I", 2) + struct.pack("<ddd", 1, 2, 9) + struct.pack("<ddd", 3, 4, 9)        # LineString Z
     zm = struct.pack("<I", 1) + struct.pack("<dddd", 5, 6, 9, 9)                                   # ... ZM
     multi = _gp(1005, struct.pack("<I", 2) + _wkb(1002, z) + _wkb(1002, z))
-    assert gpkg.lines(multi) == [[(1.0, 2.0), (3.0, 4.0)]] * 2
-    assert gpkg.lines(_gp(3002, zm)) == [[(5.0, 6.0)]]
+    assert gpkg.shapes(multi) == [("line", [[(1.0, 2.0), (3.0, 4.0)]])] * 2
+    assert gpkg.shapes(_gp(3002, zm)) == [("line", [[(5.0, 6.0)]])]
     big = struct.pack(">I", 1) + struct.pack(">dd", 7, 8)                                         # big-endian
     enveloped = b"GP\x00" + bytes([2 << 1 | 1]) + struct.pack("<i", 27700) + bytes(48) + _wkb(2, big, 0)
-    assert gpkg.lines(enveloped) == [[(7.0, 8.0)]]
+    assert gpkg.shapes(enveloped) == [("line", [[(7.0, 8.0)]])]
     square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 0.0)]
     hole = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 1.0)]
     area = _gp(6, struct.pack("<I", 1) + _wkb(3, struct.pack("<I", 2) + _ring(square) + _ring(hole)))
-    assert gpkg.shapes(area) == [("area", [square, hole])] and gpkg.lines(area) == [] and gpkg.point(area) is None
+    assert gpkg.shapes(area) == [("area", [square, hole])]
     mixed = _gp(7, struct.pack("<I", 2) + _wkb(1, struct.pack("<dd", 9, 9)) + _wkb(2, line))
-    assert [k for k, _r in gpkg.shapes(mixed)] == ["point", "line"] and gpkg.lines(mixed) == []
-    assert gpkg.point(_gp(1, struct.pack("<dd", 5, 6))) == (5.0, 6.0) and gpkg.point(_gp(2, line)) is None
-    assert gpkg.point(_gp(1001, struct.pack("<ddd", 5, 6, 7))) == (5.0, 6.0)
+    assert [k for k, _r in gpkg.shapes(mixed)] == ["point", "line"]
+    assert gpkg.shapes(_gp(1001, struct.pack("<ddd", 5, 6, 7))) == [("point", [[(5.0, 6.0)]])]
     for nothing in (None, b"", b"not a geometry", _gp(4, struct.pack("<I", 0))):     # (a multipoint is not read)
-        assert gpkg.shapes(nothing) == [] and gpkg.point(nothing) is None and gpkg.lines(nothing) == []
+        assert gpkg.shapes(nothing) == []
 
 
 @pytest.mark.parametrize("blob", [
@@ -1112,33 +1097,21 @@ def test_a_damaged_geopackage_geometry_is_refused_before_it_is_unpacked(blob):
         gpkg.shapes(blob)
 
 
-def test_the_geopackage_builders_close_the_file_when_a_geometry_is_damaged(tmp_path, monkeypatch):
-    """tracks.read_links and basemap.from_gpkg closed their GeoPackage only when every row read well (audit 4): a
-    damaged geometry now leaves it closed, so the file can be removed. A good one still reads, Z dropped."""
+def test_the_background_builder_closes_the_file_when_a_geometry_is_damaged(tmp_path):
+    """basemap.from_gpkg closed its GeoPackage only when every row read well (audit 4): a damaged geometry now leaves
+    it closed, so the file can be removed."""
     import os
     import sqlite3
-    import struct
 
-    from rstools.network import basemap, grid, tracks
-    monkeypatch.setattr(grid, "utm30_to_bng", lambda e, n: (e, n))
+    from rstools.network import basemap
     path = tmp_path / "model.gpkg"
     db = sqlite3.connect(str(path))
-    db.execute("CREATE TABLE NetworkLinks (fid INTEGER, ASSETID TEXT, geom BLOB)")
-    z = struct.pack("<I", 2) + struct.pack("<ddd", 500000, 100000, 9) + struct.pack("<ddd", 500100, 100000, 9)
-    db.execute("INSERT INTO NetworkLinks VALUES (1, 'A', ?)", (_gp(1005, struct.pack("<I", 1) + _wkb(1002, z)),))
-    db.commit()
-    db.close()
-    assert tracks.read_links(str(path)) == [[(500000.0, 100000.0), (500100.0, 100000.0)]]
-    db = sqlite3.connect(str(path))
-    db.execute("INSERT INTO NetworkLinks VALUES (2, 'B', ?)", (_gp(2, b"\xff\xff\xff\x7f"),))
     for table in ("land", "urban_areas", "surfacewater", "national_parks", "waterlines", "roads_national"):
         db.execute(f'CREATE TABLE "{table}" (id INTEGER, geom BLOB, type TEXT)')
     db.execute('CREATE TABLE "names" (id INTEGER, geom BLOB, type TEXT, name1 TEXT)')
     db.execute("INSERT INTO land VALUES (1, ?, NULL)", (_gp(3, b"\xff\xff\xff\x7f"),))
     db.commit()
     db.close()
-    with pytest.raises(ValueError):
-        tracks.read_links(str(path))
     with pytest.raises(ValueError):
         basemap.from_gpkg(str(path))
     os.remove(path)                                      # (Windows refuses while a connection holds it open)

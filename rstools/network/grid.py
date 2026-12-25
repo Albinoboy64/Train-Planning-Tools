@@ -1,8 +1,6 @@
-"""Map grids for the network view's data: UTM zone 30N on WGS84 (Network Rail's track lines) to the British National
-Grid on OSGB36 (the stations' places, NaPTAN), by the Ordnance Survey's published formulas ('A guide to coordinate
-systems in Great Britain'): the Transverse Mercator projection both ways and a seven-parameter Helmert change of
-datum, which is good to a few metres, far finer than the map is drawn. Used when the shipped track lines are made
-(tracks.py), never while the app runs."""
+"""The British National Grid (on OSGB36) and WGS84 latitudes and longitudes, by the Ordnance Survey's published
+formulas ('A guide to coordinate systems in Great Britain'): the Transverse Mercator projection both ways and a
+seven-parameter Helmert change of datum, which is good to a few metres, far finer than the map is drawn."""
 from __future__ import annotations
 
 import math
@@ -14,7 +12,6 @@ AIRY1830 = (6377563.396, 6356256.909)
 
 # projections: (ellipsoid, scale on the central meridian, true origin latitude and longitude in degrees,
 # false easting, false northing)
-UTM30N = (WGS84, 0.9996, 0.0, -3.0, 500000.0, 0.0)
 BNG = (AIRY1830, 0.9996012717, 49.0, -2.0, 400000.0, -100000.0)
 
 # WGS84 to OSGB36 (metres, parts per million, seconds of arc)
@@ -57,7 +54,7 @@ def to_grid(lat: float, lon: float, proj=BNG) -> Tuple[float, float]:
 MOST_ROUNDS = 100                   # the latitude settles in a few rounds for any place on Earth
 
 
-def from_grid(east: float, north: float, proj=UTM30N) -> Tuple[float, float]:
+def from_grid(east: float, north: float, proj=BNG) -> Tuple[float, float]:
     """(latitude, longitude) in degrees, on the projection's own ellipsoid, of an easting and northing (ValueError
     when they are not finite numbers, or the latitude does not settle)."""
     if not (math.isfinite(east) and math.isfinite(north)):
@@ -120,9 +117,3 @@ def wgs84_to_osgb36(lat: float, lon: float) -> Tuple[float, float]:
     y2 = _TY + rz * x + s * y - rx * z
     z2 = _TZ - ry * x + rx * y + s * z
     return _geodetic(x2, y2, z2, AIRY1830)
-
-
-def utm30_to_bng(east: float, north: float) -> Tuple[float, float]:
-    """A UTM zone 30N (WGS84) easting and northing as a British National Grid one (metres)."""
-    lat, lon = from_grid(east, north, UTM30N)
-    return to_grid(*wgs84_to_osgb36(lat, lon), BNG)

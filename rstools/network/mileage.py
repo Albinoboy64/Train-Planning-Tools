@@ -6,16 +6,14 @@ mileposts along it (Waymarks: miles.yards, or kilometres on a route measured so)
 distance between them, which is good to a few chains. Contains information from Network Rail's Infrastructure
 Network Model, released under the Open Government Licence v3.0.
 
-The app ships the lines it needs (mileage.json.zst beside this file), made from Network Rail's GIS release with:
-
-    python -m rstools.network.mileage network-model.gpkg"""
+The app ships the lines it needs (mileage.json.zst beside this file), made from Network Rail's track model by
+rstools.network.trackmodel."""
 from __future__ import annotations
 
 import bisect
 import json
 import math
 import os
-import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools import limits, zfile
@@ -127,35 +125,6 @@ def mileage_along(run: Sequence[float], start: float, end: float,
         else:
             out.append(m0 + (m1 - m0) * (d - d0) / (d1 - d0))
     return out
-
-
-def from_gpkg(path: str) -> List[Line]:
-    """Each ELR's reference line across tracks.BOX (its newest version) with the mileage at every point."""
-    from rstools.network.grid import utm30_to_bng
-    from rstools.network.gpkg import lines, open_gpkg, point
-    db = open_gpkg(path)
-    newest: Dict[str, Tuple[float, float, float, bytes]] = {}
-    posts: Dict[str, List[Tuple[float, float, float]]] = {}
-    try:
-        for elr, version, a, b, blob in db.execute("SELECT ELR, VERSION_NU, L_M_FROM, L_M_TO, geom "
-                                                   "FROM ReferenceLines ORDER BY fid"):
-            if blob is None or a is None or b is None or not elr:
-                continue
-            if elr not in newest or (version or 0) > newest[elr][0]:
-                newest[elr] = (version or 0, a, b, blob)
-        for elr, system, value, blob in db.execute("SELECT ELR, M_SYSTEM, WAYMARK_VA, geom FROM Waymarks "
-                                                   "ORDER BY fid"):
-            xy = point(blob)
-            if xy is None or not elr or value is None:
-                continue
-            miles = post_miles(float(value), system)
-            if math.isfinite(miles):
-                e, n = utm30_to_bng(*xy)
-                posts.setdefault(str(elr).strip(), []).append((e, n, miles))
-    finally:
-        db.close()
-    return lines_from({elr: (a, b, [[utm30_to_bng(e, n) for e, n in raw] for raw in lines(blob)])
-                       for elr, (_v, a, b, blob) in newest.items()}, posts)
 
 
 def lines_from(refs: Dict[str, Tuple[float, float, List[List[Tuple[float, float]]]]],
@@ -285,12 +254,3 @@ class Mileages:
         ends = [pts[0], pts[-1]]
         near = min(ends, key=lambda p: abs(p[2] - miles))
         return (near[0], near[1]) if abs(near[2] - miles) <= slack else None
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: python -m rstools.network.mileage network-model.gpkg")
-    found = from_gpkg(sys.argv[1])
-    write(found)
-    print(f"{len(found)} route lines, {sum(len(p) for _e, p in found)} points written to {MILEAGE_FILE} "
-          f"({os.path.getsize(MILEAGE_FILE) // 1024} KB)")

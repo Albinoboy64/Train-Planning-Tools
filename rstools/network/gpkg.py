@@ -1,11 +1,11 @@
-"""Reading a GeoPackage, for the network view's builders (tracks, mileage, infra and basemap) only: the built app
-leaves sqlite3 out. One reader of their geometries (audit 4: each builder decoded them its own way), read only and
-checked against the blob's length before anything is unpacked, so a damaged geometry is refused as such."""
+"""Reading a GeoPackage, for the network view's background map builder (basemap) only: the built app leaves sqlite3
+out. Read only, and each geometry checked against the blob's length before anything is unpacked, so a damaged one is
+refused as such."""
 from __future__ import annotations
 
 import os
 import struct
-from typing import Collection, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 Ring = List[Tuple[float, float]]
 Shape = Tuple[str, List[Ring]]              # ('point', [[(x, y)]]), ('line', [points]), ('area', [outer, holes...])
@@ -23,35 +23,21 @@ def open_gpkg(path: str):
     return sqlite3.connect(pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True)
 
 
-def shapes(blob: Optional[bytes], kinds: Optional[Collection[int]] = None) -> List[Shape]:
+def shapes(blob: Optional[bytes]) -> List[Shape]:
     """The shapes of a GeoPackage geometry in order, a multi-part geometry or collection as its parts; Z and M left
     out. [] for no geometry (None, empty, not a GeoPackage geometry) or one of a type not read (a multipoint, a
-    curve); `kinds`: only a geometry whose own type (its outer one) is one of these WKB types (1 a point, 2 a line,
-    5 lines...). Raises ValueError for a damaged geometry: a header or count running past its end, or collections
-    nested past DEEPEST."""
+    curve). Raises ValueError for a damaged geometry: a header or count running past its end, or collections nested
+    past DEEPEST."""
     if not blob or blob[:2] != b"GP":
         return []
     if len(blob) < 8:
         raise ValueError("A damaged geometry: its header is cut short.")
     code = (blob[3] >> 1) & 7
     at = 8 + (ENVELOPE[code] if code < 5 else 0)
-    if kinds is not None and _kind(blob, at)[1] not in kinds:
-        return []
     try:
         return _shapes(blob, at, 0)[0]
     except struct.error as exc:
         raise ValueError(f"A damaged geometry ({exc}).") from None
-
-
-def lines(blob: Optional[bytes]) -> List[Ring]:
-    """The line strings of a line or lines geometry (any other type: none)."""
-    return [rings[0] for kind, rings in shapes(blob, (2, 5)) if kind == "line"]
-
-
-def point(blob: Optional[bytes]) -> Optional[Tuple[float, float]]:
-    """A point geometry's x and y, or None (no geometry, or another type)."""
-    got = shapes(blob, (1,))
-    return got[0][1][0][0] if got else None
 
 
 def _kind(blob: bytes, at: int) -> Tuple[str, int, int]:

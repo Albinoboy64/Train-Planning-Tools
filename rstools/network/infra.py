@@ -4,18 +4,13 @@ in miles (the posts of a route measured in kilometres, such as High Speed 1's TR
 Rail's Infrastructure Network Model (VectorNodes and Waymarks), in British National Grid metres.
 Contains information released under the Open Government Licence v3.0.
 
-The app ships what it needs (infra.json.zst beside this file), made from network-model.gpkg with:
-
-    python -m rstools.network.infra network-model.gpkg
-
-Only details inside tracks.BOX are kept, and only the mileposts near a shipped track (so rebuild tracks.json.zst
-first)."""
+The app ships what it needs (infra.json.zst beside this file), made by rstools.network.trackmodel. Only details inside
+tracks.BOX are kept, and only the mileposts near a shipped track."""
 from __future__ import annotations
 
 import json
 import math
 import os
-import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools import limits, zfile
@@ -26,29 +21,6 @@ ATTRIBUTION = ("Points, buffer stops and mileposts: Network Rail track model. Co
                "the Open Government Licence v3.0.")
 POST_NEAR = 40.0                    # metres: a milepost further than about this from every shipped track is left out
 _CACHE: Dict[str, dict] = {}
-
-
-def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
-    """{"points": [[e, n, links], ...] (3: a set of points, 4: a diamond or crossover), "ends": [[e, n], ...],
-    "posts": [[e, n, ELR, miles], ...]} inside BOX, rounded to the metre (miles to the yard). Given the tracks'
-    graph, a milepost more than about POST_NEAR metres from every track (a closed line's) is left out."""
-    from rstools.network.grid import utm30_to_bng
-    from rstools.network.gpkg import open_gpkg, point
-    db = open_gpkg(path)
-    nodes: List[Tuple[float, float, int]] = []
-    marks: List[Tuple[float, float, str, Optional[str], float]] = []
-    try:
-        for links, blob in db.execute("SELECT CONNECTED_, geom FROM VectorNodes"):
-            xy = point(blob)
-            if xy is not None and links is not None:
-                nodes.append((*utm30_to_bng(*xy), int(links)))
-        for elr, system, value, blob in db.execute("SELECT ELR, M_SYSTEM, WAYMARK_VA, geom FROM Waymarks"):
-            xy = point(blob)
-            if xy is not None and elr and value is not None:
-                marks.append((*utm30_to_bng(*xy), str(elr), system, float(value)))
-    finally:
-        db.close()
-    return built(nodes, marks, graph)
 
 
 def built(nodes: Sequence[Tuple[float, float, int]], marks: Sequence[Tuple[float, float, str, Optional[str], float]],
@@ -118,19 +90,3 @@ def _row_ok(row: object, shape: str) -> bool:
         elif type(v) not in ((int,) if s == "i" else (int, float)) or not math.isfinite(v):
             return False
     return True
-
-
-def main(argv: Sequence[str]) -> int:
-    if len(argv) != 1:
-        print(__doc__)
-        return 2
-    from rstools.network import tracks
-    data = from_gpkg(argv[0], tracks.load())               # (so rebuild tracks.json.zst first)
-    write(data)
-    print(f"{len(data['points']):,} points and crossings, {len(data['ends']):,} track ends and "
-          f"{len(data['posts']):,} mileposts written to {INFRA_FILE} ({os.path.getsize(INFRA_FILE) // 1024} KB)")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
