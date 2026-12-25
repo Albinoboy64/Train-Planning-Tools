@@ -74,6 +74,7 @@ ROLES: Dict[str, str] = {
     "compendiums": "folder of crew compendiums (Word) and the walking times",
     "crew_prints": "folder of TRENT crew diagram prints (Word)",
     "live_records": "folder of Live records (trust-YYYY-MM-DD.jsonl)",
+    "loadings": "GTR passenger loading workbook of xml_old's timetable",
     "live_dates": "two dates the Live records hold, FIRST:LAST (text, not a file)",
 }
 
@@ -135,12 +136,12 @@ def _runs() -> List[Run]:
         Run("unit-reports", ["statspack", "--xml", "{xml_new}", "--trent", "{trent_new}", "--unit-reports",
                              "washes,cets,depots,captive,fuel", "--name", "units"] + o, "unit reports",
             ["crew-rules"]),
-        # station book
         Run("unit-prep", ["statspack", "--xml", "{xml_new}", "--trent", "{trent_new}", "--unit-reports",
                           "allowances,prep", "--name", "units"] + o,
             "unit reports from the crew rules", ["crew-rules"]),
         Run("crew-check", ["crew-check", "--xml", "{xml_new}", "--prints", "{crew_prints/*.docx}", "--name",
                            "crewcheck"] + o, "crew prints against the timetable"),
+        # station book
         Run("stationbook", ["stationbook", "--xml", "{xml_full}", "--station", "Brighton", "--book-operator", "SNGX",
                             "--name", "swb"] + o, "station book"),
         Run("stationbook-on", ["stationbook", "--xml", "{xml_full}", "--station", "Brighton", "--book-operator",
@@ -185,15 +186,27 @@ def _runs() -> List[Run]:
                           "--records", "{live_records}", "--late-daily", "--sections", "--dwells", "--every-run",
                           "--compare", "{live_dates}", "--operators", "SNGX", "--name", "delays"] + o,
             "delay check, every option"),
+        Run("delays-platforms", ["delays", "{xml_old}", "--trains", "1, 2", "--dates", "{live_dates}", "--source",
+                                 "live", "--records", "{live_records}", "--platforms", "--name", "delays"] + o,
+            "delay check, platforms used against those booked"),
         Run("late-running", ["late-running", "--records", "{live_records}", "--name", "late"] + o,
             "late running report"),
+        # the checks that use the TPRs' turnarounds
+        Run("crowding", ["crowding", "--xml", "{xml_old}", "--loadings", "{loadings}", "--running", "{live_dates}",
+                         "--records", "{live_records}", "--tpr", "{tpr_pdfs/tpr *.pdf}", "--name", "crowding"] + o,
+            "crowding check", ["crew-rules"]),
+        Run("robust-turns", ["robustness", "--check", "turnarounds", "--xml", "{xml_old}", "--new", "{xml_new}",
+                             "--running", "{live_dates}", "--records", "{live_records}", "--tpr",
+                             "{tpr_pdfs/tpr *.pdf}", "--name", "turns"] + o, "robustness check, turnarounds",
+            ["crew-rules"]),
+        Run("robust-replay", ["robustness", "--check", "replay", "--xml", "{xml_old}", "--new", "{xml_new}",
+                              "--running", "{live_dates}", "--records", "{live_records}", "--tpr",
+                              "{tpr_pdfs/tpr *.pdf}", "--name", "replay"] + o, "robustness check, delays replayed",
+            ["crew-rules"]),
     ]
 
 
 RUNS = _runs()
-        Run("delays-platforms", ["delays", "{xml_old}", "--trains", "1, 2", "--dates", "{live_dates}", "--source",
-                                 "live", "--records", "{live_records}", "--platforms", "--name", "delays"] + o,
-            "delay check, platforms used against those booked"),
 
 
 class CheckError(Exception):

@@ -129,6 +129,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.53** - Crew prints checked against the timetable, platforms used, and prep times
+* **Timing Tools, Crew:** the new task *Check crew prints against the timetable* lists the trains no driver's turn works, the trains in the TRENT crew prints that are not in the Attune XML, and those timed differently there. Empty trains, and lines mostly worked by other crews, have tabs of their own. *Check everything* can run it too, once you tick it.
+* **Delay check, a new option (off until ticked):** *Platforms used against those booked* shows how often each booked platform was used, and the trains regularly at another platform, from Live records.
+* **Stats Pack, unit reports:** *Prep and dispose times* lists the crew turns with less time than the crew diagram compendium allows. Tick it once the compendium and the crew prints have been read under Settings > Crew rules.
+* **Crowding and robustness checks:** turnarounds at London Bridge now use the Timetable Planning Rules' figure (10 minutes, the longest of its two). They used the 4 minutes assumed for stations with none, because the name found another entry.
+* **HSP's answers about the last few days** are asked for again until they have settled, for the details of each run as well as the list of runs. Details kept too early by earlier versions are asked for once more.
+* **Command line:** the new command `crew-check`, `delays --platforms`, and `prep` in `statspack --unit-reports`.
+
 **5.0.52** - More Timetable Planning Rules checks, and more in the late running report
 * **Check an Attune XML against the Timetable Planning Rules** can also list turnarounds below the TPR's minimum, platforms re-occupied sooner than their margin, and trains longer than their booked platform. Tick *Station checks* to add the three tabs; without it the report is as before. They use the figures the TPRs give each station. Where a TPR gives a station several turnarounds by service, the XML does not say which applies, so the shortest is used and the rest are only counted. Any note in the TPR that may allow less is shown beside the train.
 * **Late running report:** three new tabs, by train, by service group and by day of the week, after the two it had. *Report late running* is now a task too, under Timing Tools > *How the plan ran*, where you can choose the dates and days. The track map's Reports menu still saves it for every day kept. Places are named there even when the network has not been opened.
@@ -149,12 +157,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Stock Tools:** *Split a CWN by date* is now the *Own tabs* layout of *Combine the CWNs of timetable periods*. Choose the CWN, the Attune XML and the STP XML if there is one. Short weeks, a file for each part, the calendar, marking only the changed words, the highlight colour and your names for the date splits are all there, and the workbook is the same as before.
 * **Carried over:** saved settings and the files last used for *Split a CWN by date* open there with the same choices. The *Merged* and *Separate* layouts give the same workbooks as before.
 * **Command line:** `cwn-periods CWN.xlsx --xml PLAN.xml --layout own` splits a CWN by date. `cwn-split` still works for now and says which command to use.
-
-**5.0.49** - One delay check, with or without an XML, and a shorter Side by side
-* **Timing Tools:** *Check running against the plan* is now part of *Check delays for chosen services*. Set *Trains from* to *Two stations* for every train between two stations, any operator's, with no XML: all it gave, with On Time, Time to 3, Time to 15, PPM and CaSL as well. Saved settings and the task last used open there with the same choices, and HSP's answers are now kept, so the same check again is quick.
-* **Delay check, two new options (off until ticked):** *Dwells* is the time stood at each stop, booked and actual, and *Every run* lists each run's stops with their times. A check without them saves the same report as before.
-* **Side by side** keeps the tasks that compare two files. The running, delay, change, crowding and robustness checks, the change summary and the trains at chosen locations are on their own tools' pages only. A saved setting or progress file made for one of them opens it there.
-* **Command line:** `delays --from BTN --to VIC --times 0700-1000` needs no XML, and `--dwells` and `--every-run` add the new tabs. `running` still works for now and says which command to use.
 
 ## Command line (optional)
 
@@ -198,6 +200,7 @@ Every option of every command, with examples, is in [COMMANDS.md](https://github
 * `crew-rules`: crew rules from compendiums and prints
 * `crew-reliefs`: where units stand long enough for a crew change
 * `crew-cancellations`: trains cancelled for a crew reason
+* `crew-check`: crew prints checked against the timetable
 * `live-learn`: Live trains' signalling
 * `selftest`: checks a built exe
 * `check-pc`: Help > Check this PC...

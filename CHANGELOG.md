@@ -6,6 +6,12 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.49** - One delay check, with or without an XML, and a shorter Side by side
+* **Timing Tools:** *Check running against the plan* is now part of *Check delays for chosen services*. Set *Trains from* to *Two stations* for every train between two stations, any operator's, with no XML: all it gave, with On Time, Time to 3, Time to 15, PPM and CaSL as well. Saved settings and the task last used open there with the same choices, and HSP's answers are now kept, so the same check again is quick.
+* **Delay check, two new options (off until ticked):** *Dwells* is the time stood at each stop, booked and actual, and *Every run* lists each run's stops with their times. A check without them saves the same report as before.
+* **Side by side** keeps the tasks that compare two files. The running, delay, change, crowding and robustness checks, the change summary and the trains at chosen locations are on their own tools' pages only. A saved setting or progress file made for one of them opens it there.
+* **Command line:** `delays --from BTN --to VIC --times 0700-1000` needs no XML, and `--dwells` and `--every-run` add the new tabs. `running` still works for now and says which command to use.
+
 **5.0.48** - One task checks a timetable against train prints or a train list
 * **Timing Tools and Side by side:** *Check a timetable against train prints* and *Check a timetable against an Attune train list* are now one task. Put either in the reference box and the files say which it is. Saved settings and the task last used open the new one with the same files and choices, and Side by side's checking progress is kept.
 * **Command line:** `timetable --reference` takes either kind. `--base-prints` and `--base-list` still work and say which option to use.
