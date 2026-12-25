@@ -63,6 +63,7 @@ from test_qt_trackmap import _shown, _told  # noqa: E402
 UPKEEP = ["Add PDFs...", "Add Sectional Appendix PDFs...", "Forget the Sectional Appendix...", "Track map names...",
           "Read maps again...", "Trim maps"]
 REPORTS = ["Track map coverage report", "Late running report", "Seats on a stretch...",
+           "Trains passing speed restrictions", "Where trains wait at signals",
            "Check the trains against the Timetable Planning Rules...", "Check map speed"]
 
 
@@ -118,12 +119,14 @@ def test_every_action_the_old_maps_menu_had_is_still_reachable(page):
 
 def test_each_report_runs_what_it_names(page, monkeypatch):
     ran = []
-    for name in ("_coverage", "late_running", "seats_on_a_stretch", "_ask_tpr", "speed_check"):
+    for name in ("_coverage", "late_running", "seats_on_a_stretch", "restrictions_report", "waits_report", "_ask_tpr",
+                 "speed_check"):
         monkeypatch.setattr(page, name, lambda n=name: ran.append(n))
     for action in page.reports_menu_in(QMenu(page)).actions():
         if action.text():
             action.trigger()
-    assert ran == ["_coverage", "late_running", "seats_on_a_stretch", "_ask_tpr", "speed_check"]
+    assert ran == ["_coverage", "late_running", "seats_on_a_stretch", "restrictions_report", "waits_report", "_ask_tpr",
+                   "speed_check"]
     opened = []
     from tpt_qt import widgets
     monkeypatch.setattr(widgets, "open_settings_at", lambda w, at: opened.append(at))
@@ -224,3 +227,23 @@ def test_side_by_sides_marks_are_named_so(page, qtbot, world):
     page.show_marks([])
     qtbot.waitUntil(lambda: page.status.text() == "The Side by side marks are off.", timeout=30000)
     page.network_button.setChecked(False)
+
+
+def test_the_two_reports_made_from_the_xml_are_saved_and_opened(page, qtbot, monkeypatch, tmp_path):
+    """Trains passing speed restrictions and Where trains wait at signals (5.0.56): made in a helper process, opened,
+    and what is missing said."""
+    import test_crowding as C
+    import test_restrictions as S
+    from rstools.livefeed import download
+    opened = []
+    monkeypatch.setattr(page.window_, "open_outputs", opened.extend)
+    page.xml.setText("")
+    page.restrictions_report()
+    assert not opened
+    page.xml.setText(C.write_plan(str(tmp_path)))
+    page.waits_report()
+    qtbot.waitUntil(lambda: "No train describer recordings" in page.status.text(), timeout=60000)
+    S.write_held(download.store_dir())
+    page.restrictions_report()
+    qtbot.waitUntil(lambda: bool(opened), timeout=60000)
+    assert opened[0].endswith(".xlsx") and "Speed Restrictions" in opened[0]

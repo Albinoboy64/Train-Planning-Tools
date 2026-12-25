@@ -534,7 +534,7 @@ def after_cutoffs(tts: Sequence[Timetable], dates: Sequence[_dt.date], note: Log
         each = [*tt.proofs, tt]
         if any(t.made is None for t in each):
             note(f"Warning: not every XML of {tt.name} says when it was exported, so the cut-off date {day:%d/%m/%Y} "
-                 "not counted.")
+                 "is not counted.")
             continue
         base = next((t for t in reversed(each) if t.made is not None and t.made <= day), None)
         if base is None:

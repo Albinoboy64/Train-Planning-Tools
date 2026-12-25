@@ -167,6 +167,7 @@ class MapPage(QWidget):
                                                       "kb_stations": self._kb_stations_in,
                                                       "status_note": lambda words: self.status.setText(words),
                                                       "live_spots": self._live_spots_in, "late": self._late_in,
+                                                      "xml_report": self._xml_report_in,
                                                       "national": self._national_in, "loading": self._xml_loading,
                                                       "live_page": self._live_page_in,
                                                       "outdated_ask": self._outdated_ask}, self)
@@ -422,7 +423,8 @@ class MapPage(QWidget):
         self.reports_button = QPushButton("Reports")
         self.reports_button.setAccessibleName("Reports")
         self.reports_button.setToolTip("Reports and checks made from the map: coverage, late running, seats on a "
-                                       "stretch, the Timetable Planning Rules and the map's speed.")
+                                       "stretch, speed restrictions, waits at signals, the Timetable Planning Rules "
+                                       "and the map's speed.")
         self.reports_menu = QMenu(self.reports_button)
         self.reports_menu.setToolTipsVisible(True)
         self.reports_menu.aboutToShow.connect(self._fill_reports_menu)
@@ -2206,6 +2208,10 @@ class MapPage(QWidget):
     stretch_seats = _netmenus.stretch_seats
     late_running = _netmenus.late_running
     _late_in = _netmenus._late_in
+    restrictions_report = _netmenus.restrictions_report
+    waits_report = _netmenus.waits_report
+    _xml_report = _netmenus._xml_report
+    _xml_report_in = _netmenus._xml_report_in
     _stretch_saved = _netmenus._stretch_saved
     _details_from_page = _netmenus._details_from_page
     _place_on_network = _netmenus._place_on_network
@@ -3049,6 +3055,14 @@ class MapPage(QWidget):
         seats = m.addAction("Seats on a stretch...")
         seats.setToolTip("The trains, seats and standing room each hour between two locations picked on the network.")
         seats.triggered.connect(lambda _c=False: self.seats_on_a_stretch())
+        slow = m.addAction("Trains passing speed restrictions")
+        slow.setToolTip("An Excel report of the XML's trains planned to pass each temporary speed restriction Live "
+                        "trains holds. The time lost is not given: a restriction's length is not known.")
+        slow.triggered.connect(lambda _c=False: self.restrictions_report())
+        held = m.addAction("Where trains wait at signals")
+        held.setToolTip("An Excel report of the signals trains were held at, by hour, on the routes the XML's trains "
+                        "run over, from the recordings kept with Live trains on.")
+        held.triggered.connect(lambda _c=False: self.waits_report())
         m.addSeparator()
         tpr = m.addAction("Check the trains against the Timetable Planning Rules...")
         tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "

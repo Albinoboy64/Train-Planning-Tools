@@ -2874,8 +2874,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Menus: Maps is for keeping the maps (Add PDFs..., Add Sectional Appendix PDFs..., Forget the '
              'Sectional Appendix..., Track map names..., which opens Settings > Track map names, Read maps again... '
              'and Trim maps). Reports, at the foot beside Show, Export... and Print..., has what the map makes or '
-             'checks: Track map coverage report, Late running report, Seats on a stretch..., Check the trains '
-             'against the Timetable Planning Rules... and Check map speed. Show chooses what is drawn, and ends '
+             'checks: Track map coverage report, Late running report, Seats on a stretch..., Trains '
+             'passing speed restrictions, Where trains wait at signals, Check the trains against the Timetable '
+             'Planning Rules... and Check map speed. Show chooses what is drawn, and ends '
              'with Data on the network.'),
             ('• Files: drop them on the window, or use Maps > Add PDFs... for the PDFs and Browse... for the Attune '
              "XML. Add the route's track diagram PDFs once for each book, the route's Timetable Planning Rules "
@@ -3388,6 +3389,25 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'evidence for a timetable change (Timing Tools > Report late running gives it for chosen dates), in the '
              'folder set in Settings > General > Save outputs to (Downloads if blank).'),
         ]),
+        ('Reports on speed restrictions and waits at signals', [
+            ("Both are on the track map's Reports menu, use the Attune XML chosen on the map and save an Excel "
+             'workbook where the map saves its reports. Each has a Notes tab saying how it was made.'),
+            ('• Trains passing speed restrictions: the trains planned to pass each temporary speed restriction Live '
+             "trains holds, if it is in force within the timetable's dates. Trains are found by the locations they "
+             "are timed at and Network Rail's route mileage, so a train not timed at an end is still listed. Passes "
+             'says whether it runs over all or only part of the stretch the restriction is given for.'),
+            ("• The time lost is not given: Network Rail's restrictions are kept as two locations, with no length, so "
+             'a figure would be a guess. Where a restriction is on the Fast or Slow line, the line each train is '
+             "likely to be on comes from BPLAN's running times: Not known means it may not pass the restriction. A "
+             'restriction at a junction, or at a location not found by name, is on No Trains Listed with the reason.'),
+            ('• Where trains wait at signals: the signals where trains took a minute or more over the usual time to '
+             "clear the berth, by hour, on the routes the XML's trains run over. It is worked out from the train "
+             'describer recordings kept while Live trains is on, and takes a few seconds for each day kept.'),
+            ('• Read it with care: a recording does not say why a train was slow, so a booked wait counts like a red '
+             'signal. A berth with a station in it is left out, as a wait there looks the same as the stop: the '
+             'Coverage tab says how many berths that leaves, about a fifth. With fewer than 10 days recorded the '
+             'report says so, and shows only what happened on those days.'),
+        ]),
         ('Signals and track sections', [
             ("• Signals and track circuits: the train describer also sends each area's signalling as numbered bits, "
              'but Network Rail does not say what each bit means, and it differs from area to area. Live trains '
@@ -3837,6 +3857,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             'TrainPlanningTools-cli map-coverage --xml "May 27.xml" --day Sat',
             ('TrainPlanningTools-cli stretch-seats --xml "May 27.xml" --from Brighton --to "Haywards Heath" --between '
              '07:00-09:59'),
+            'TrainPlanningTools-cli speed-restrictions --xml "May 27.xml"',
+            'TrainPlanningTools-cli signal-waits --xml "May 27.xml" --days SX',
             'TrainPlanningTools-cli live-learn --hours 2',
             'TrainPlanningTools-cli crew-rules --prints "Crew print.docx" --xml "May 27.xml"',
             'TrainPlanningTools-cli crew-changes --old "Dec 26.xml" --new "May 27.xml" --prints "Crew print.docx"',

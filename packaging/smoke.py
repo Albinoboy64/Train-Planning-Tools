@@ -123,6 +123,8 @@ FIXTURES: Tuple[str, ...] = (
     "import test_changecheck as t; t.make_smoke('smoke')",
     "import test_crowding as t; t.make_smoke('smoke')",
     "import test_robust as t; t.make_smoke('smoke')",
+    "import test_restrictions as t; t.make_smoke('smoke')",
+    "import test_signal_waits as t; t.make_smoke('smoke')",
     "import test_tprstations as t; t.make_smoke('smoke')",
     "import test_workload as t; t.make_smoke('smoke')",
     "import test_rsid as t; t.make_smoke('smoke')",
@@ -796,6 +798,18 @@ RUNS: Tuple[Run, ...] = (
          '2027-05-19', '--out', 'smoke', '--name', 'schedule_check'],
         ['smoke\\schedule_check.xlsx'],
         "exe did not check the XML against Network Rail's timetable",
+    ),
+    Run(
+        ['speed-restrictions', '--xml', 'smoke\\crowd\\plan.xml', '--restrictions', 'smoke\\slow\\tsr.json', '--out',
+         'smoke', '--name', 'speed_restrictions'],
+        ['smoke\\speed_restrictions.xlsx'],
+        'exe did not list the trains passing speed restrictions',
+    ),
+    Run(
+        ['signal-waits', '--xml', 'smoke\\crowd\\plan.xml', '--recordings', 'smoke\\waits\\td-recordings', '--out',
+         'smoke', '--name', 'signal_waits'],
+        ['smoke\\signal_waits.xlsx'],
+        'exe did not save where trains wait at signals',
     ),
     Run(
         ['stationbook', '--xml', 'smoke\\swb_after.xml', '--earlier', 'smoke\\swb_before.xml', '--station', 'Alpha',

@@ -151,6 +151,8 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["late-running"],
     ["map-coverage", "--xml", "a.xml"],
     ["stretch-seats", "--xml", "a.xml", "--from", "BTN", "--to", "HHE"],
+    ["speed-restrictions", "--xml", "a.xml"],
+    ["signal-waits", "--xml", "a.xml"],
     ["check-pc"],
     ["stp-macro"],
 ])
@@ -172,7 +174,8 @@ def test_every_command_with_files_takes_out():
                                               "associations", "live-learn", "running", "delays", "check-pc",
                                               "trains-at", "stp-macro", "timetable-work", "rsid-check",
                                               "workings-check", "changes-sheet", "late-running",
-                                              "map-coverage", "stretch-seats"}
+                                              "map-coverage", "stretch-seats", "speed-restrictions",
+                                              "signal-waits"}
 
 
 # --------------------------------------------------------------------------- #

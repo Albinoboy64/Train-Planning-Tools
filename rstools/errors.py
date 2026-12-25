@@ -46,6 +46,8 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.statspack.engine import StatsPackError
     from rstools.livefeed.delays import DelayError
     from rstools.livefeed.report import LateRunningError
+    from rstools.livefeed.waits import WaitsError
+    from rstools.restrictions import RestrictionsError
     from rstools.statspack.merges import MergeError
     from rstools.changesummary import SummaryError
     from rstools.changecheck import CheckError
@@ -82,6 +84,7 @@ def user_errors() -> Tuple[type, ...]:
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError,
             CwnCheckError, CrewChangesError, CrewStandsError, CrewCheckError, CrewCancelsError, SetError,
             DatedError, PlaceListError, RsidError, LateRunningError, StretchError, MacroError, WorkError,
+            RestrictionsError, WaitsError,
             ScheduleCheckError,
             CompendiumError, CrewPrintError)
 

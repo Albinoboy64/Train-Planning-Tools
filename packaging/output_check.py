@@ -209,6 +209,16 @@ def _runs() -> List[Run]:
             "delay check, platforms used against those booked"),
         Run("late-running", ["late-running", "--records", "{live_records}", "--name", "late"] + o,
             "late running report"),
+        # the timetable work report's two proof options, and the track map's two reports on real running (5.0.56)
+        Run("timetable-work", ["timetable-work", "{xml_old}", "{xml_new}", "--name", "work"] + o,
+            "timetable work report"),
+        Run("timetable-work-on", ["timetable-work", "{xml_old}", "{xml_full}", "{xml_new}", "--rework", "--cut-off",
+                                  "01/09/2026", "--name", "work"] + o, "timetable work, rework and a cut-off date"),
+        Run("speed-restrictions", ["speed-restrictions", "--xml", "{xml_old}", "--restrictions",
+                                   "{live_records/tsr.json}", "--name", "slow"] + o,
+            "trains passing speed restrictions"),
+        Run("signal-waits", ["signal-waits", "--xml", "{xml_old}", "--recordings", "{live_records/td-recordings}",
+                             "--name", "waits"] + o, "where trains wait at signals"),
         # the checks that use the TPRs' turnarounds
         Run("crowding", ["crowding", "--xml", "{xml_old}", "--loadings", "{loadings}", "--running", "{live_dates}",
                          "--records", "{live_records}", "--tpr", "{tpr_pdfs/tpr *.pdf}", "--name", "crowding"] + o,

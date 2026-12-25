@@ -364,6 +364,22 @@ TrainPlanningTools-cli stretch-seats --xml PLAN.xml [OTHER.xml ...] --from Brigh
 
 The track map's *Reports > Seats on a stretch...*: the trains, seats and standing room each hour each way between two locations, and each train. A location is its name in the XML, its TIPLOC or its CRS code; `--between` takes the trains passing the first location they reach in those times. Other operators' trains shown on the map are not counted.
 
+## speed-restrictions
+
+```
+TrainPlanningTools-cli speed-restrictions --xml PLAN.xml [--restrictions FILE] [--out FOLDER] [--name NAME]
+```
+
+The track map's *Reports > Trains passing speed restrictions*: the trains of an Attune XML planned to pass each temporary speed restriction Live trains holds and in force within the timetable's dates, the restrictions each train passes, and those no train could be matched with and why. The time a train loses is not given, as a restriction's length is not known. `--restrictions` reads another `tsr.json` kept by Live trains.
+
+## signal-waits
+
+```
+TrainPlanningTools-cli signal-waits --xml PLAN.xml [--dates FIRST:LAST] [--days SX] [--recordings FOLDER] [--out FOLDER] [--name NAME]
+```
+
+The track map's *Reports > Where trains wait at signals*: the signals trains were held at a minute or more over the usual time, by hour, on the routes an Attune XML's trains run over, from the train describer recordings kept on this PC while Live trains was on. Berths with a station in them are left out, and the report says how much of the railway it covers and warns when it is made from fewer than 10 days. It takes a few seconds for each day kept. `--recordings` reads another Live trains folder's `td-recordings`.
+
 ## change-summary
 
 ```

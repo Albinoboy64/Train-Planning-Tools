@@ -38,6 +38,8 @@ EXAMPLES = {
     "late-running": '--dates 2026-11-02:2026-11-27 --days SX',
     "map-coverage": '--xml "May 27.xml" --day Sat',
     "stretch-seats": '--xml "May 27.xml" --from Brighton --to "Haywards Heath" --between 07:00-09:59',
+    "speed-restrictions": '--xml "May 27.xml"',
+    "signal-waits": '--xml "May 27.xml" --days SX',
     "live-learn": '--hours 2',
     "crew-rules": '--prints "Crew print.docx" --xml "May 27.xml"',
     "crew-changes": '--old "Dec 26.xml" --new "May 27.xml" --prints "Crew print.docx"',

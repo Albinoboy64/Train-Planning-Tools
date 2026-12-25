@@ -50,6 +50,10 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli stretch-seats --xml PLAN.xml --from Brighton --to "Haywards Heath" [--day Sat]
                            [--between 07:00-09:59] [--format xlsx|pdf|docx]
                            (the trains and seats each hour each way between two locations)
+    TrainPlanningTools-cli speed-restrictions --xml PLAN.xml [--restrictions FILE]
+                           (the trains planned to pass each temporary speed restriction)
+    TrainPlanningTools-cli signal-waits --xml PLAN.xml [--dates FIRST:LAST] [--days SX] [--recordings FOLDER]
+                           (the signals trains were held at, by hour, from the recordings Live trains keeps)
     TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml --new NEW.xml
                            --before FIRST:LAST --after FIRST:LAST [--days SX] [--source both|hsp|live]
                            (whether the changes a change summary gives reasons for worked, as a Word document)
@@ -137,7 +141,8 @@ from rstools.commands.statspack import merge_check_cli, rsid_check_cli, statspac
 from rstools.commands.system import check_pc_cli, exchange_cli, stp_macro_cli  # noqa: E402
 from rstools.commands.timetable import (associations_cli, changes_sheet_cli, schedule_check_cli,  # noqa: E402
                                         section4_cli, timetable_cli, timetable_set_cli, timetable_work_cli)
-from rstools.commands.trackmap import map_coverage_cli, stretch_seats_cli  # noqa: E402
+from rstools.commands.trackmap import (map_coverage_cli, signal_waits_cli, speed_restrictions_cli,  # noqa: E402
+                                       stretch_seats_cli)
 from rstools.naming import plural      # noqa: E402
 
 # A windowed (no console) build has no stdout/stderr - avoid crashes on print(). A command shows them in the
@@ -212,6 +217,7 @@ def _runners() -> dict:
             "running": running_cli, "delays": delays_cli, "trains-at": trains_at_cli,
             "live-learn": live_learn_cli, "late-running": late_running_cli,
             "map-coverage": map_coverage_cli, "stretch-seats": stretch_seats_cli,
+            "speed-restrictions": speed_restrictions_cli, "signal-waits": signal_waits_cli,
             "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
             "crew-cancellations": crew_cancellations_cli, "crew-check": crew_check_cli, "check-pc": check_pc_cli,
             "schedule-check": schedule_check_cli, "timetable-work": timetable_work_cli, "rsid-check": rsid_check_cli,

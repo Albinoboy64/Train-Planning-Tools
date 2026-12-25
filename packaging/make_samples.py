@@ -47,12 +47,17 @@ AFTER_BIG_CHART = ("change-summary", "change-check", "crowding", "robustness", "
                    "crew-check", "cwn-check", "schedule-check")
 
 
+def _phase_9(r) -> bool:
+    """5.0.56's runs, numbered after all of those."""
+    return r.args[0] in ("speed-restrictions", "signal-waits") or "--rework" in r.args
+
+
 def sample_runs() -> List[Dict[str, Any]]:
     import smoke
     runs: List[Dict[str, Any]] = []
     later = []
     for r in smoke.RUNS:
-        if r.args[0] in AFTER_BIG_CHART or "--station-checks" in r.args or "--rework" in r.args or (
+        if r.args[0] in AFTER_BIG_CHART or "--station-checks" in r.args or _phase_9(r) or (
                 r.args[0] == "stationbook" and "--earlier" in r.args):
             later.append(r)
             continue
@@ -69,7 +74,7 @@ def sample_runs() -> List[Dict[str, Any]]:
     runs.append({"name": f"{len(runs) + 1:02d} {BIG_CHART}",
                  "args": ["berthing", "--xml", "{s}\\split.xml", *BIG_CHART_ARGS, "--out", "{s}", "--name", "every"],
                  "outs": ["every.xlsx"]})
-    runs += [_sample(r, len(runs) + 1 + k) for k, r in enumerate(later)]
+    runs += [_sample(r, len(runs) + 1 + k) for k, r in enumerate(sorted(later, key=_phase_9))]
     return runs
 
 

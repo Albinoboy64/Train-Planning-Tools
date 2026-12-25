@@ -337,6 +337,62 @@ def _late_in(self: MapPage, path: str, message: str) -> None:
         self.status.setText(message.split("\n\n")[0], warn=True)
 
 
+def restrictions_report(self: MapPage) -> None:
+    """Reports > Trains passing speed restrictions (rstools.restrictions.run, as speed-restrictions saves it)."""
+    from rstools import restrictions
+    self._xml_report("The speed restrictions report", "Finding the trains that pass each speed restriction...",
+                     "Choose the Attune XML first: its trains are set against the speed restrictions.",
+                     restrictions.run)
+
+
+def waits_report(self: MapPage) -> None:
+    """Reports > Where trains wait at signals (rstools.livefeed.waits.run, as signal-waits saves it)."""
+    from rstools.livefeed import waits
+    self._xml_report("The waits at signals report",
+                     "Reading the train describer recordings: a few seconds for each day kept...",
+                     "Choose the Attune XML first: only signals on the routes its trains run over are listed.",
+                     waits.run)
+
+
+def _xml_report(self: MapPage, what: str, doing: str, no_xml: str, make) -> None:
+    """A report made from the map's XML by make(xml, folder), in a helper process (weeks of recordings take minutes,
+    and the map stays smooth), then opened."""
+    xml = self.xml.text().strip()
+    if not os.path.isfile(xml):
+        self.tell(no_xml)
+        return
+    out = self.save_folder()
+    self.status.setText(doing)
+
+    def work() -> None:
+        from rstools import errorlog
+        from rstools.fsutil import output_folder
+        from rstools.isolate import run
+        from rstools.livefeed.waits import WaitsError
+        from rstools.restrictions import RestrictionsError
+        folder = output_folder(out)
+        try:
+            res = run(make, xml, folder, name=what)
+            self.q.put(("xml_report", (res.path, res.summary, res.warning), ""))
+        except (RestrictionsError, WaitsError) as exc:
+            self.q.put(("xml_report", None, str(exc)))
+        except OSError as exc:
+            errorlog.note_once(what, exc)
+            self.q.put(("xml_report", None, errorlog.file_problem(exc) or save_failed(what, folder)))
+        except Exception as exc:                # shown, and in the error log
+            self.q.put(("xml_report", None, errorlog.describe(exc)))
+    workers.start(work)
+
+
+def _xml_report_in(self: MapPage, value, message: str) -> None:
+    if value is None:
+        self.status.setText(message.split("\n\n")[0], warn=True)
+        return
+    path, summary, warning = value
+    self.window_.open_outputs([path])
+    self.say_saved(path, " ".join(x for x in (summary, warning) if x))
+
+
 def _stretch_saved(self: MapPage, path: str) -> None:
     self.window_.open_outputs([path])
     self.say_saved(path, f"Saved to {path}")

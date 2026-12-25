@@ -1,8 +1,9 @@
-"""The track map's reports as commands: map-coverage and stretch-seats (the map's Reports menu saves the same)."""
+"""The track map's reports as commands: map-coverage, stretch-seats, speed-restrictions and signal-waits (the map's
+Reports menu saves the same)."""
 
 import os
 
-from rstools.commands.base import _fail, _local_out, _parser
+from rstools.commands.base import _date_span, _fail, _local_out, _parser
 from rstools.days import DAY_NAMES
 from rstools.naming import plural
 
@@ -77,3 +78,63 @@ def stretch_seats_cli(argv):
     print(f"{plural(len(got.rows), 'train')} between {got.a_name} and {got.b_name}, "
           f"{sum(p.seats for p in got.rows):,} seats.")
     print(f"Saved {path}")
+
+
+def speed_restrictions_cli(argv):
+    ap = _parser(prog="TrainPlanningTools speed-restrictions",
+                 description="Save which trains of an Attune XML are planned to pass each temporary speed restriction "
+                             "Live trains holds (the track map's Reports > Trains passing speed restrictions). The "
+                             "time a train loses is not given: a restriction's length is not known. Saved as Excel")
+    ap.add_argument("--xml", required=True, help="the timetable's Attune XML")
+    ap.add_argument("--restrictions", default="", metavar="FILE",
+                    help="another file of speed restrictions kept by Live trains, tsr.json (default: this PC's)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    _files(ap, [a.xml] + ([a.restrictions] if a.restrictions else []))
+    from rstools import restrictions
+    try:
+        res = restrictions.run(a.xml, a.out, a.name, a.restrictions)
+    except Exception as exc:          # a reader's own error, or one saved to the error log
+        _fail(exc)
+    print(res.summary)
+    if res.warning:
+        print(res.warning)
+    print(f"Saved {res.path}")
+
+
+def signal_waits_cli(argv):
+    ap = _parser(prog="TrainPlanningTools signal-waits",
+                 description="Save the signals trains were held at, by hour, on the routes an Attune XML's trains run "
+                             "over, from the train describer recordings Live trains keeps on this PC (the track map's "
+                             "Reports > Where trains wait at signals). Saved as Excel")
+    ap.add_argument("--xml", required=True, help="the timetable's Attune XML")
+    ap.add_argument("--dates", default="", metavar="FIRST:LAST",
+                    help="only the days between two dates, e.g. 2026-11-02:2026-11-27 (default: every day kept)")
+    ap.add_argument("--days", default="", help="the days of the week as a days-run code, e.g. SX, SO, SuO "
+                    "(default: every day)")
+    ap.add_argument("--recordings", default="", metavar="FOLDER",
+                    help="another Live trains folder's td-recordings (default: this PC's)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools.days import days_of_code
+    from rstools.fsutil import DATES_WRONG_WAY
+    dates = _date_span(ap, a.dates, "--dates") if a.dates else None
+    if dates and dates[0] > dates[1]:
+        ap.error(f"--dates: {DATES_WRONG_WAY}")
+    weekdays = tuple(sorted(days_of_code(a.days))) if a.days else tuple(range(7))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    if a.recordings and not os.path.isdir(a.recordings):
+        ap.error(f"--recordings: this folder could not be found: {a.recordings}")
+    _files(ap, [a.xml])
+    from rstools.livefeed import waits
+    try:
+        res = waits.run(a.xml, a.out, a.name, dates, weekdays, a.recordings)
+    except Exception as exc:          # a reader's own error, or one saved to the error log
+        _fail(exc)
+    print(res.summary)
+    if res.warning:
+        print("Warning:", res.warning)
+    print(f"Saved {res.path}")

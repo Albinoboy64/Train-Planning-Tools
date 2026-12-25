@@ -218,6 +218,11 @@
     many trains had a schedule, so silence is never read as agreement.
   - What changed in a station working book since an earlier timetable: `rstools/bookchanges.py` (5.0.55), an option of the
     book. Only the cells the book shows are compared, day by day, never on a day one of the files lacks.
+  - The trains planned to pass each speed restriction: `rstools/restrictions.py` (5.0.56; `runs_of` gives the route
+    mileage a train covers without a gap). A restriction held has two location names and no mileage, so no time lost is
+    given: the feed sends mileages, but `tsr.parse` does not keep them, and none have been seen to check them with.
+  - Where trains wait at signals, from TD recordings: `rstools/livefeed/waits.py` (5.0.56). Time in a berth against its
+    usual time, never the signal's aspect (few are known). Under `ENOUGH_DAYS` days the report itself says so.
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
     measures On Time, T3, T15, PPM and CaSL, minutes lost by section): `rstools/livefeed/delays.py` (4.37.30), the
     engine later stages build on; between two stations with no XML it reads HSP through
