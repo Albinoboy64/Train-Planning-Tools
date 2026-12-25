@@ -239,7 +239,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'missing activities (the last three are read from one next-day workings list, so they share its '
              'workbook), and with their files the Section 4 check (the Section 4 PDFs), the TPR check (the route '
              'TPRs) and associations (one XML, its VPT and the tracker).'),
-            ("• From the VPT: the RSID check, against the earlier timetable's VPT where each set has one."),
+            ("• From the VPT: the RSID check, against the earlier timetable's VPT where each set has one. It is off "
+             'until you tick it: most trains have no RSID before the December 2027 timetable, and each one without '
+             'is listed.'),
             ('• Against the earlier timetable: the change summary and crew changes, with the loadings and crew '
              "prints of the earlier timetable's set (the timetable that ran)."),
             ('Checks – tick the checks Check everything runs for the set; the choice is kept with it. The files the '
@@ -257,14 +259,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'for it, so they stay on their own pages.'),
         ]),
         ('The Timetable line on each page', [
-            ("Timetable – the line under a tool page's title picks a set. Choosing one fills the page's empty boxes "
-             "from it; a box you have filled is left alone. Fill from the set again puts the set's files in every "
-             "box, replacing what is there. The line also lists the set's date split parts."),
+            ("Timetable – the line under a tool page's title picks a set. Choosing one, or another task from the "
+             'Task list, fills the empty boxes from it; a box you have filled is left alone. Fill from the set again '
+             "puts the set's files in every box, replacing what is there. The line also lists the set's date split "
+             'parts.'),
             ('Boxes it fills – every box whose kind of file is in the set, on the side it belongs: the earlier '
              "timetable's files go in the earlier or original boxes. Robustness takes the earlier timetable's XML "
-             'and TPRs, as the timetable that ran, and the work of each change takes both timetables. After changing '
-             'the task, use Fill from the set again. Still chosen by hand: the berthing chart whose layout to copy, '
-             "later periods' CWNs, a previous plan, lists of trains and other operators' files."),
+             'and TPRs, as the timetable that ran, and the work of each change takes both timetables. Still '
+             "chosen by hand: the berthing chart whose layout to copy, later periods' CWNs, a previous plan, lists of "
+             "trains and other operators' files."),
             ('Try it with sample files, at the end of the line, puts made-up sample files (the ones Help > Check '
              "this PC... uses) in the task's boxes, so you can see what a task does before choosing your own. In the "
              'Stats Pack only the days those files have are ticked; your own days come back with your own files.'),

@@ -581,7 +581,7 @@ def run(xmls: Sequence[str], out_dir: str, name: str = "", weekdays: Sequence[in
                    "turns differ.")
     from_map = sum(1 for r in rows if FROM_MAP in (r[14], r[17]))
     notes = [f"Relief points: {plural(len(reliefs), 'place')} from the crew prints read under Settings > Crew rules.",
-             f"Least stand counted: {least // 60} minutes (set with --least on the command line).",
+             f"Least stand counted: {least // 60} minutes (set in Least stand, or with --least on the command line).",
              f"{plural(sum(1 for r in lists['walking'] if r.get('From') != NOT_LISTED), 'walking time')} and "
              f"{plural(len(walks.sign_on), 'signing-on point')} "
              "from the compendiums read."]

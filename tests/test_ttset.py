@@ -97,7 +97,7 @@ def test_a_page_is_filled_only_where_its_boxes_are_empty():
         "xml": "a.xml; b.xml", "vpt": "mine.vpt", "cwn": ""}
     assert T.fill({"xml": "", "vpt": "mine.vpt"}, tset, wants, again=True)["vpt"] == "p.vpt"
     assert tset.missing() == ["a.xml", "b.xml", "p.vpt"]
-    others = ("name", "earlier", "checked", "checklist", "left_out")
+    others = ("name", "earlier", "checked", "checklist", "left_out", "added")
     assert [k for k, _l in T.FILES] == [f for f in T.TimetableSet.__dataclass_fields__ if f not in others]
 
 
@@ -208,9 +208,9 @@ def test_a_set_saved_by_5_0_50_loads_unchanged_and_the_new_kinds_are_kept(tmp_pa
     store = tmp_path / "sets.json"
     store.write_text(json.dumps({"version": 1, "sets": [SET_5_0_50], "parts": {}}), encoding="utf-8")
     (tset,), _parts = T.load(str(store))
-    new = {"tprs", "workings", "charts", "changes"}
+    new = {"tprs", "workings", "charts", "changes", "added"}
     assert {k: v for k, v in dataclasses.asdict(tset).items() if k not in new} == SET_5_0_50
-    assert all(tset.files(k) == [] for k in new)
+    assert all(tset.files(k) == [] for k in new - {"added"}) and tset.added == []
     tset.tprs, tset.workings, tset.charts, tset.changes = ["t.pdf"], ["w.xlsx"], ["b.xlsx"], ["c.pdf"]
     T.save([tset], {}, str(store))
     assert T.load(str(store))[0] == [tset]

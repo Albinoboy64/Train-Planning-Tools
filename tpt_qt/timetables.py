@@ -23,13 +23,14 @@ from tpt_qt.widgets import (ActionBar, FileBox, Form, LabelColumn, LogView, Open
 ABOUT = ("Choose a period's files once. Every tool fills its boxes from the set chosen at the top of its page; a box "
          "you change applies to that run only.")
 RUN_TEXT = "Check everything for this timetable"         # (all ticked: checkall.run_words)
+OFF_TIP = "Off until you tick it: most trains have no RSID before the December 2027 timetable."
 NO_EARLIER = "None"
 NOT_CHECKED = "Not checked yet."
 NO_SET = "Make a timetable set first: New timetable set..."
 START = ("Keep a period's files together, and every tool fills its boxes from them.\n"
          "1. Press New timetable set... and give it a name (May 27 Proof 1).\n"
          "2. Add its files: the Attune XML is enough to start with.\n"
-         "3. Press Check everything, or go to a tool: the set's files are in its boxes.\n"
+         "3. Run the ticked checks, or go to a tool: the set's files are in its boxes.\n"
          "You can also use any tool without a set, by choosing its files on its own page.")
 PARTS_NOTE = ("Worked out once when the XML was added. Rename or recolour a part here and every tool uses the new "
               "name.")
@@ -109,6 +110,8 @@ class TimetablesPage(RunPage, QWidget):
             tick = QCheckBox(c.name)
             tick.toggled.connect(lambda _on: self._ticked())
             ticks.addWidget(tick, i // 2, i % 2)
+            if c.key in checkall.OFF:
+                tick.setToolTip(OFF_TIP)
             self.ticks[c.key] = tick
         _lay(checks).addLayout(ticks)
         self.needs = note("")
@@ -271,6 +274,8 @@ class TimetablesPage(RunPage, QWidget):
         self.sets_card.setVisible(bool(self.sets))
         self._grey()
         self.files_card.setTitle(f"Files – {tset.name}" if tset is not None else "Files")
+        from rstools import checkall
+        checked = checkall.chosen(tset if tset is not None else ttset.TimetableSet(""))
         self._showing = True
         for key, box in self.boxes.items():
             box.set_text("; ".join(tset.files(key)) if tset is not None else "")
@@ -279,7 +284,7 @@ class TimetablesPage(RunPage, QWidget):
         self.earlier.addItems([s.name for s in self.sets if tset is not None and s.name != tset.name])
         self.earlier.setCurrentText(tset.earlier if tset is not None and tset.earlier else NO_EARLIER)
         for key, tick in self.ticks.items():
-            tick.setChecked(tset is None or key not in tset.left_out)
+            tick.setChecked(key in checked)
         self._showing = False
         self._show_needs()
         self.last.setText(tset.checked if tset is not None and tset.checked else NOT_CHECKED)
@@ -315,7 +320,8 @@ class TimetablesPage(RunPage, QWidget):
         tset = self.current()
         if tset is None or self._showing:
             return
-        tset.left_out = [k for k, tick in self.ticks.items() if not tick.isChecked()]
+        from rstools import checkall
+        checkall.choose(tset, [k for k, tick in self.ticks.items() if tick.isChecked()])
         self._save()
         self._show_needs()
 
@@ -324,7 +330,7 @@ class TimetablesPage(RunPage, QWidget):
         the ticks saying what they need and what is still to choose."""
         from rstools import checkall
         tset = self.current()
-        keys = checkall.chosen(tset) if tset is not None else list(checkall.KEYS)
+        keys = checkall.chosen(tset if tset is not None else ttset.TimetableSet(""))
         needs, _uses, earlier = checkall.needed(keys)
         for key, label in ttset.FILES:
             lab = self.form.rows[key][0]

@@ -41,7 +41,7 @@ def test_the_page_is_first_in_the_side_list_and_ctrl_t_opens_it(window):
     window.show_tool("timetables")
     page = window.page("timetables")
     assert page.isVisible() and not page.run_bar.run.isEnabled()      # (no set yet)
-    assert page.run_bar.run.text() == "Check everything for this timetable"
+    assert page.run_bar.run.text() == "Run the 10 ticked checks"      # (the RSID check is off until ticked)
 
 
 def test_a_set_is_made_filled_compared_and_removed(window, qtbot, monkeypatch, xmls):
@@ -100,8 +100,11 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
         return rows[key][0].text()
     assert list(page.ticks) == ["date-splits", "merges", "section4", "associations", "change-summary",
                                 "crew-changes", "rsids", "next-day", "berthing-rules", "activities", "tprs"]
-    assert all(t.isChecked() for t in page.ticks.values())
+    assert [k for k, t in page.ticks.items() if not t.isChecked()] == ["rsids"]           # (the owner, 5.0.52)
+    assert page.run_bar.run.text() == "Run the 10 ticked checks" and page.ticks["rsids"].toolTip()
+    page.ticks["rsids"].setChecked(True)
     assert page.run_bar.run.text() == "Check everything for this timetable"
+    assert ttset.find(ttset.load()[0], "May 27").added == ["rsids"]
     for key in ("rsids", "next-day", "berthing-rules", "activities", "tprs"):        # (5.0.51's: checked below)
         page.ticks[key].setChecked(False)
     assert page.run_bar.run.text() == "Run the 6 ticked checks"
@@ -155,6 +158,47 @@ def test_the_timetable_line_fills_only_empty_boxes_until_filled_again(window, mo
     assert stock.timetable_line.box.currentText() == "May 27"          # (one choice for every page)
     window.set_option("timetable_set", "")
     assert not line.again.isEnabled() and line.box.currentText() == "None"
+
+
+def test_picking_another_task_fills_its_empty_boxes_from_the_set(window, monkeypatch, xmls, tmp_path):
+    """5.0.52, the owner's choice: the set's files come with the task, never over a planner's own file or choice, and
+    not when files dropped or brought from another page change the task."""
+    old, new = xmls
+    vpt = tmp_path / "a.vpt"
+    vpt.write_text("x", encoding="utf-8")
+    ttset.save([ttset.TimetableSet("Dec 26", xmls=[old]),
+                ttset.TimetableSet("May 27", xmls=[new], vpts=[str(vpt)], earlier="Dec 26")], {})
+    timing, stock, stats = window.page("timing"), window.page("stock"), window.page("stats")
+    window.set_option("timetable_set", "May 27")
+
+    def pick(page, mode):
+        page.task_box.show_mode(mode)
+        page._task_picked()
+    for box in timing._file_boxes().values():
+        box.set_text("")
+    timing.dl_by.set_chosen(["stations"])
+    pick(timing, "changesum")
+    assert (timing.cs_boxes["old"].text(), timing.cs_boxes["new"].text()) == (old, new)
+    assert timing.dl_xml.text() == ""                               # (another task's box, not shown)
+    pick(timing, "delays")
+    assert timing.dl_by.value() == "stations" and timing.dl_xml.text() == ""
+    timing.rs_boxes["file"].set_text("mine.vpt")
+    pick(timing, "rsids")
+    assert timing.rs_boxes["file"].text() == "mine.vpt"
+    timing.kr_boxes["xml"].set_text("")
+    timing.set_mode("crewreliefs")                                  # (as a drop does)
+    assert timing.kr_boxes["xml"].text() == ""
+    pick(stock, "merges")
+    assert stock.box_texts()["berth:0"] == new and stock.box_texts()["berth:1"] == str(vpt)
+    pick(stats, "summaries")
+    assert stats.boxes["xml_a"].text() == old and stats.boxes["xml_b"].text() == new
+    stats.boxes["xml_b"].set_text("mine.xml")
+    pick(stats, "create")
+    pick(stats, "summaries")                                        # (the set's own file follows the task)
+    assert stats.boxes["xml_a"].text() == old and stats.boxes["xml_b"].text() == "mine.xml"
+    live = window.page("live")
+    pick(live, "sp_merges")
+    assert live.boxes["xa"].text() == new and live.boxes["tb"].text() == str(vpt)
 
 
 def test_the_timetable_line_follows_a_set_renamed_or_removed(window, monkeypatch, xmls):

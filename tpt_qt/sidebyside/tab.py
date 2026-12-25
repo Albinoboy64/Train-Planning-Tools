@@ -730,6 +730,7 @@ class SideTab(RunPage, QWidget):
         self.task_box.show_mode(mode)
         if mode != self._mode_now:
             self._mode_changed()
+            self.timetable_line.task_picked()
 
     def task_name(self) -> str:
         """The task's words in the Task list (the finish title's and the notification's)."""

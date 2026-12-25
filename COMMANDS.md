@@ -479,7 +479,7 @@ A period's files chosen once, its date split parts worked out once; `--checks`: 
 TrainPlanningTools-cli timetable-set list | show NAME | remove NAME | check NAME [--checks CHECK ...] [--out FOLDER]
 ```
 
-Check: every chosen check the set's files allow, into a new folder with one checklist; CHECK is date-splits, merges, section4, associations, change-summary, crew-changes, rsids, next-day, berthing-rules, activities or tprs.
+Check: every chosen check the set's files allow, into a new folder with one checklist; CHECK is date-splits, merges, section4, associations, change-summary, crew-changes, rsids, next-day, berthing-rules, activities or tprs (`rsids` is off until it is named, here or for the set).
 
 ## exchange
 

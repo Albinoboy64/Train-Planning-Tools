@@ -971,6 +971,7 @@ class StockTab(RunPage, QWidget):
         mode = self.task_box.mode()
         if mode and mode != self.mode():
             self.set_mode(mode)
+            self.timetable_line.task_picked()
         self.task_box.show_mode(self.mode())
 
     def set_mode(self, mode: str) -> None:

@@ -110,11 +110,21 @@ CHECKS: Tuple[Check, ...] = (
     Check("tprs", "TPR check", ("xmls", "tprs")),
 )
 KEYS = tuple(c.key for c in CHECKS)
+# left out until ticked for a set (5.0.52, the owner's choice): most trains have no RSID until the December 2027
+# timetable, so a list of them would hide the rest
+OFF = ("rsids",)
 
 
 def chosen(s: TimetableSet) -> List[str]:
-    """The checks Check everything runs for the set (every one but those it leaves out), in their order."""
-    return [k for k in KEYS if k not in s.left_out]
+    """The checks Check everything runs for the set, in their order: every one but those it leaves out, and those
+    off by default only when ticked for it."""
+    return [k for k in KEYS if k not in s.left_out and (k not in OFF or k in s.added)]
+
+
+def choose(s: TimetableSet, keys: Sequence[str]) -> None:
+    """The checks `keys` chosen for the set, and the others left out."""
+    s.left_out = [k for k in KEYS if k not in keys]
+    s.added = [k for k in OFF if k in keys]
 
 
 EVERYTHING = "Check everything for this timetable"

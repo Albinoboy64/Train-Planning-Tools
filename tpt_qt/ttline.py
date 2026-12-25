@@ -1,11 +1,11 @@
 """The line under each tool page's title (stage 11 of the plan to 5.0, Q-022 as drawn): *Timetable:* and the set
-chosen, its date split parts, and *Fill from the set again*. Choosing a set fills the page's empty boxes (a box the
-planner filled is left alone); Fill from the set again puts the set's files in every box the task takes from it.
-The choice is one for the whole window (opts.timetable_set): chosen on one page, every page follows. Which boxes
-take which files is rstools.ttfill's."""
+chosen, its date split parts, and *Fill from the set again*. Choosing a set, or another task from the page's list
+(5.0.52), fills the empty boxes (a box the planner filled is left alone); Fill from the set again puts the set's
+files in every box the task takes from it. The choice is one for the whole window (opts.timetable_set): chosen on
+one page, every page follows. Which boxes take which files is rstools.ttfill's."""
 from __future__ import annotations
 
-from typing import Callable, Dict
+from typing import Callable, Dict, Optional
 
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
@@ -49,6 +49,7 @@ class TimetableLine(QWidget):
                  fill: Callable[[Dict[str, str]], None], parent=None) -> None:
         super().__init__(parent)
         self.window_, self.tool, self.mode, self.texts, self.fill = window, tool, mode, texts, fill
+        self._put: Dict[str, str] = {}               # what the set last put in each box (task_picked)
         self.setObjectName("timetableLine")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -140,11 +141,23 @@ class TimetableLine(QWidget):
         return True
 
     # ------------------------------------------------------------------------------------------------ filling
-    def apply(self, again: bool = False) -> None:
-        """The set's files put in the task's boxes: the empty ones, or every one it fills with `again`."""
+    def apply(self, again: bool = False, texts: Optional[Dict[str, str]] = None) -> None:
+        """The set's files put in the task's boxes: the empty ones, or every one it fills with `again` (`texts`: the
+        boxes looked at, by key; None for all the page has)."""
         tset, sets = self.chosen()
         if tset is None:
             return
-        got = ttfill.fills(self.tool, self.mode(), self.texts(), tset, ttfill.earlier_of(tset, sets), again)
+        got = ttfill.fills(self.tool, self.mode(), self.texts() if texts is None else texts, tset,
+                           ttfill.earlier_of(tset, sets), again)
         if got:
             self.fill(got)
+            now = self.texts()
+            self._put.update({k: now[k] for k in got if k in now})
+
+    def task_picked(self, texts: Optional[Dict[str, str]] = None) -> None:
+        """Another task picked from the page's list: its empty boxes filled, and a box still holding what the set put
+        there for the last task (one XML box is the new timetable's in one task and the earlier one's in the next).
+        Not called when files dropped or brought from another page change the task: the set's would sit beside them."""
+        texts = self.texts() if texts is None else texts
+        mine = ttfill.wants(self.tool, self.mode())
+        self.apply(texts={k: "" if k in mine and v and v == self._put.get(k) else v for k, v in texts.items()})

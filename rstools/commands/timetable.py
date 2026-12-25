@@ -392,8 +392,10 @@ def timetable_set_cli(argv):
             new.earlier = a.earlier if a.earlier is not None else (old.earlier if old else "")
             if new.earlier:
                 new.earlier = ttset.find(sets, new.earlier).name
-            new.left_out = ([k for k in checkall.KEYS if k not in a.checks] if a.checks is not None
-                            else list(old.left_out) if old else [])
+            if a.checks is not None:
+                checkall.choose(new, a.checks)
+            elif old:
+                new.left_out, new.added = list(old.left_out), list(old.added)
             sets = ttset.put(sets, new, was=old.name if old else "")
             if old is not None and old.name != new.name:
                 parts.pop(old.name, None)

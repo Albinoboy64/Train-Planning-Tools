@@ -723,6 +723,7 @@ class StatsTab(RunPage, QWidget):
         if mode and mode != self._mode:
             self._mode = mode
             self._mode_changed()
+            self.timetable_line.task_picked()
         self.task_box.show_mode(self._mode)
 
     def _mode_changed(self) -> None:

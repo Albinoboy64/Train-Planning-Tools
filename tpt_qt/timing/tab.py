@@ -1058,8 +1058,11 @@ class TimingTab(RunPage, QWidget):
     # ================================================================================================ the task
     def _task_picked(self) -> None:
         mode = self.task_box.mode()
-        if mode:
+        if mode and mode != self._mode:
             self.set_mode(mode)
+            # (the boxes shown only: the delay check's XML would turn its choice of trains, and is not asked for)
+            self.timetable_line.task_picked({k: b.text() for k, b in self._file_boxes().items()
+                                             if b.isVisibleTo(self)})
         self.task_box.show_mode(self._mode)
 
     def _mode_changed(self) -> None:
