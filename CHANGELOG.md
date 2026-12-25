@@ -6,6 +6,13 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.51** - A timetable set fills and checks more, and two crew tasks in the window
+* **Timetable sets** can also hold the route Timetable Planning Rules (TPR) PDFs, platform workings, the berthing chart and the changes report. Sets you already have open unchanged. If your other PC is still on 5.0.50, it opens a set from this version but leaves out these four kinds, and drops them if a set is saved there.
+* **The Timetable line** fills every box whose kind of file is in the set, TPRs included, on Stock Tools, Timing Tools and Side by side. Boxes you have filled are left alone, as before; *Fill from the set again* replaces them.
+* **Check everything** has five more checks: the RSID check, next-day workings, the berthing rules, missing activities and the TPR check. Each runs when the set has its files, and the checklist says why when it cannot. Clear the ones you do not want; the choice is kept with the set. The six checks there before give the same reports.
+* **Timing Tools, Crew:** *List crew reliefs and their walks* and *List crew cancellations* are now in the window, with the same workbooks as the `crew-reliefs` and `crew-cancellations` commands.
+* **Command line:** `timetable-set save` takes `--tpr`, `--platform-workings`, `--berthing-chart` and `--changes-report`.
+
 **5.0.50** - Splitting a CWN by date is part of combining the CWNs of timetable periods
 * **Stock Tools:** *Split a CWN by date* is now the *Own tabs* layout of *Combine the CWNs of timetable periods*. Choose the CWN, the Attune XML and the STP XML if there is one. Short weeks, a file for each part, the calendar, marking only the changed words, the highlight colour and your names for the date splits are all there, and the workbook is the same as before.
 * **Carried over:** saved settings and the files last used for *Split a CWN by date* open there with the same choices. The *Merged* and *Separate* layouts give the same workbooks as before.

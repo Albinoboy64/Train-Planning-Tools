@@ -129,6 +129,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.55** - An XML checked against Network Rail's own timetable, and a station book's changes marked
+* **Timing Tools, Timetable checks:** the new task *Check an Attune XML against Network Rail's timetable* lists, for one date, the trains only one of them has, and those with other times, platforms, stops, routes or headcodes. It uses the timetable Live trains fetches each day, or a SCHEDULE file you choose, and always says which date it compared and how many trains had a schedule to compare with. Dates before the file's own and short-notice (VSTP) trains cannot be checked. It is in Side by side too.
+* **Station working book, a new option (off until ticked):** *Mark the changes since an earlier timetable* puts what changed in bold and adds a *Changes* tab, which also lists the trains taken out. Without it the book is as before.
+* **Side by side, two CWNs:** a change to the stock, cars, operator or berth of a train's first or only unit is now coloured on the train's row. The train was listed as changed, but nothing in its row showed what.
+* **Command line:** the new command `schedule-check`, and `--earlier` and `--colour` for `stationbook`.
+
 **5.0.54** - A CWN checked against the XML, a closer CWN from the XML, and unit diagram changes counted
 * **Stock Tools, Checks:** the new task *Check a CWN against the Attune XML* lists where the two differ, by train and by location: trains, times, platforms, units, diagrams, inward and next workings, and CET, wash and fuel. What the XML does not hold (the AM column, the letters TRENT adds to diagram numbers, typed notes) is left out, and the report says so. It is in Side by side too.
 * **Create a CWN from the XML**, and combining CWNs with an XML, now give a berth's position where units leave coupled (*(2)*), the start of a joined portion in FROM (*[Victoria]*), a unit's own inward working where it came another way, CET, wash and fuel under the train, and the notes typed on its diagram.
@@ -151,13 +157,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Platform workings check:** a re-occupation margin a TPR gives for *All Platforms* is now used (Epsom, Fareham and others). It was missed before.
 * **Settings lists:** a list saved by something else at the same moment as in Settings is now noticed, so *Save* asks before writing over it.
 * **Command line:** new commands `late-running`, `map-coverage` and `stretch-seats` save the track map's three reports, and `timetable --tpr-check` takes `--station-checks`.
-
-**5.0.51** - A timetable set fills and checks more, and two crew tasks in the window
-* **Timetable sets** can also hold the route Timetable Planning Rules (TPR) PDFs, platform workings, the berthing chart and the changes report. Sets you already have open unchanged. If your other PC is still on 5.0.50, it opens a set from this version but leaves out these four kinds, and drops them if a set is saved there.
-* **The Timetable line** fills every box whose kind of file is in the set, TPRs included, on Stock Tools, Timing Tools and Side by side. Boxes you have filled are left alone, as before; *Fill from the set again* replaces them.
-* **Check everything** has five more checks: the RSID check, next-day workings, the berthing rules, missing activities and the TPR check. Each runs when the set has its files, and the checklist says why when it cannot. Clear the ones you do not want; the choice is kept with the set. The six checks there before give the same reports.
-* **Timing Tools, Crew:** *List crew reliefs and their walks* and *List crew cancellations* are now in the window, with the same workbooks as the `crew-reliefs` and `crew-cancellations` commands.
-* **Command line:** `timetable-set save` takes `--tpr`, `--platform-workings`, `--berthing-chart` and `--changes-report`.
 
 ## Command line (optional)
 
