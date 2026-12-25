@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 import openpyxl
+import pytest
 from openpyxl.styles import Font, PatternFill
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -375,6 +376,69 @@ def test_a_row_cleared_of_its_values_but_not_its_links_is_not_a_train(tmp_path):
     assert read_meta_file(res["cwn"])["changes"] == []
     out = openpyxl.load_workbook(res["cwn"], read_only=True)["BTN"]
     assert not any("!" in str(v) for r in out.iter_rows(values_only=True) for v in r if v is not None)
+
+
+def _merged_updated(d, areas, change=None):
+    """A comparison's two files, the updated one with `areas` of BTN merged (openpyxl empties all but the first
+    cell, as Excel does)."""
+    o_p, u_p = os.path.join(d, "o.xlsx"), os.path.join(d, "u.xlsx")
+    make(o_p, BTN_ORIG, VIC_ORIG)
+    make(u_p, BTN_ORIG, VIC_ORIG)
+    wb = openpyxl.load_workbook(u_p)
+    for area in areas:
+        wb["BTN"].merge_cells(area)
+    for place, value in (change or {}).items():
+        wb["BTN"][place] = value
+    wb.save(u_p)
+    return o_p, u_p
+
+
+@pytest.mark.parametrize("choice", [{}, {"only_changed": True}, {"output_type": "acwn"}, {"keep_links": True}])
+def test_a_change_inside_a_merged_cell_marks_the_areas_first_cell(tmp_path, choice):
+    """5.0.47: a change on a merged area's cell other than its first (here 2C02BT's platform, merged into its time)
+    stopped the comparison, as only the first cell can hold anything. The first cell is filled, its own text left
+    as it is, and the change is in the report."""
+    d = str(tmp_path)
+    o_p, u_p = _merged_updated(d, ["C5:D5"])
+    res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="merged", **choice))
+    changes = read_meta_file(res["cwn"])["changes"]
+    assert [(c["field"], c["old"], c["new"]) for c in changes] == [("plat", "7", "")]
+    ws = openpyxl.load_workbook(res["cwn"], rich_text=True)["BTN"]
+    row = next(r for r in range(3, ws.max_row + 1) if ws.cell(row=r, column=1).value == "2C02BT")
+    assert [str(m) for m in ws.merged_cells.ranges] == [f"C{row}:D{row}"]
+    first = ws.cell(row=row, column=3)
+    assert first.value == "05.42"
+    filled = [c.coordinate for r in ws.iter_rows(min_row=3) for c in r if c.fill.fill_type]
+    assert filled == [first.coordinate] and first.fill.fgColor.rgb[-6:] == changes[0]["colour"][-6:].upper()
+    report = openpyxl.load_workbook(res["report"])
+    text = [[str(v) for v in r if v is not None] for s in report for r in s.iter_rows(values_only=True)]
+    assert any("2C02BT" in " ".join(r) and "7" in r for r in text)
+
+
+@pytest.mark.parametrize("area", ["M5:P5", "C2:C3", "C4:E6"])
+@pytest.mark.parametrize("choice", [{}, {"output_type": "acwn"}])
+def test_a_merged_area_past_the_table_or_into_its_heading_never_stops_a_comparison(tmp_path, area, choice):
+    """The notes go in the first column they can be written in, and a heading joined to the first train stays so."""
+    d = str(tmp_path)
+    o_p, u_p = _merged_updated(d, [area])
+    res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="area", **choice))
+    assert read_meta_file(res["cwn"])["changes"]
+    ws = openpyxl.load_workbook(res["cwn"])["BTN"]
+    if area == "M5:P5":
+        assert [c.value for c in ws[2]][15:] == [None, "Change notes"]
+    if area == "C2:C3":
+        assert "C2:C3" in [str(m) for m in ws.merged_cells.ranges]
+
+
+def test_a_merged_areas_first_cell_keeps_its_own_change(tmp_path):
+    """Where the first cell has a change of its own too, it is marked for that one as ever: both are in the report."""
+    d = str(tmp_path)
+    o_p, u_p = _merged_updated(d, ["C5:D5"], {"C5": "05.44"})
+    res = run(Options(original=o_p, updated=u_p, output_dir=d, output_name="both"))
+    changes = read_meta_file(res["cwn"])["changes"]
+    assert {(c["field"], c["old"], c["new"]) for c in changes} == {("time", "05.42", "05.44"), ("plat", "7", "")}
+    cell = openpyxl.load_workbook(res["cwn"], rich_text=True)["BTN"]["C5"]
+    assert str(cell.value) == "05.42\n05.44" and cell.value[0].font.strike
 
 
 def _berth_rows(lines):

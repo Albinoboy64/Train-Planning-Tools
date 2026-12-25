@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.43** - Live trains: the least TLS version said by the app itself
+* **Live trains:** a secured connection to the feed says itself that it takes nothing below TLS 1.2, as Python already did.
+
 **5.0.42** - The STP macros with files on a shared drive
 * **Compare two CWNs:** the earlier CWN is copied to this PC before it is opened, as the newer one and an XML already were.
 * **Last run**, on the *Trial* sheet, times the copying from and to a shared drive on its own, so a slow drive shows. Make the macro workbook again to have this.

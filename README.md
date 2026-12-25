@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.47** - The CWN comparison no longer stops at a merged cell
+* **CWN comparison:** where a change falls inside a merged cell, the merged cell is coloured and the change is in the change report. The comparison stopped with an error before.
+
 **5.0.46** - The RSID check says when there was nothing to check
 * **Check RSIDs:** a file with only other operators' trains says *Nothing was checked: there is no GTR passenger train in the file*, as the STP macro does. It said nothing before.
 * **For developers:** the macro tests run on LibreOffice's main thread, which stops it ending in the middle of a macro now and then. If it does end, the run is made once more and the result says so.
@@ -145,9 +148,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Check RSIDs:** a list saved in Excel lost its departure times, so some checks were wrong or missing. Rows with dates or days it cannot read are counted and named, and more ways of writing a date are read.
 * **Find missing activities** parts location names Attune ran together, and **Check platform workings** says when no train had a platform and times to check.
 * **Status bar:** while a file is opened or saved it says that Excel may show *Not responding* and is still working.
-
-**5.0.43** - Live trains: the least TLS version said by the app itself
-* **Live trains:** a secured connection to the feed says itself that it takes nothing below TLS 1.2, as Python already did.
 
 ## Command line (optional)
 

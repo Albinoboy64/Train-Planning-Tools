@@ -17,6 +17,7 @@ from collections import defaultdict
 from copy import copy
 from typing import Dict, List, Optional, Set, Tuple
 
+from openpyxl.cell.cell import MergedCell
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.cell.text import InlineFont
 from openpyxl.styles import PatternFill, Alignment
@@ -260,14 +261,30 @@ def _marked(cell, st: dict):
     return marked_text(cur, clean_cell(st["prev"]) if st["prev"] else None, st["fill"][-6:], cell.font)
 
 
+def _mark_merged(ws, cells: Dict[tuple, dict], inside: Dict[tuple, str]) -> None:
+    """Changes on a merged area's cells other than its first (`inside`: their places and colours), which hold and
+    show nothing: the area's first cell is filled, its text left alone, unless it has a change of its own. What
+    changed is in the report (5.0.47; it stopped the comparison)."""
+    for area in ws.merged_cells.ranges:
+        first = (area.min_row, area.min_col)
+        colours = [colour for (r, c), colour in inside.items()
+                   if area.min_row <= r <= area.max_row and area.min_col <= c <= area.max_col]
+        if colours and first not in cells:
+            ws.cell(*first).fill = _fill(colours[-1])
+
+
 def _write_cell_ops(ws, ops: _SheetOps, words: bool = False):
     """The changes on a tab: each changed cell filled (words: its changed words bold in a darker shade of the
     colour, no fill, 4.37.31), with its old values struck through above where shown, and added rows filled."""
     default_h = ws.sheet_format.defaultRowHeight or 15
     lines_per_row: Dict[int, tuple] = {}
     col_need: Dict[int, float] = {}
+    inside: Dict[tuple, str] = {}
     for (r, c), st in ops.cells.items():
         cell = ws.cell(row=r, column=c)
+        if isinstance(cell, MergedCell):
+            inside[(r, c)] = st["fill"]
+            continue
         marked = _marked(cell, st) if words and st["fill"] else None
         if st["fill"] and marked is None:
             cell.fill = _fill(st["fill"])
@@ -295,6 +312,9 @@ def _write_cell_ops(ws, ops: _SheetOps, words: bool = False):
         lines_per_row[r] = (max(prev[0], n_lines), max(prev[1], sz))
         need = max(text_width(t, font) for t in olds + [cur])
         col_need[c] = max(col_need.get(c, 0), need)
+
+    if inside:
+        _mark_merged(ws, ops.cells, inside)
 
     for r, (n, sz) in lines_per_row.items():
         line_h = max(ws.row_dimensions[r].height or default_h, sz * 1.32)
@@ -329,8 +349,9 @@ def _write_notes(ws, ops: _SheetOps):
     sm = ops.sm
     col = sm.max_col + 1
     used = {c for (r, c), cell in ws._cells.items() if c >= col and r >= sm.header_row and cell_text(cell.value)}
-    while col in used and cell_text(ws.cell(row=sm.header_row, column=col).value) != NOTES_HEADING:
-        col += 1
+    while ((col in used and cell_text(ws.cell(row=sm.header_row, column=col).value) != NOTES_HEADING)
+           or any(isinstance(ws._cells.get((r, col)), MergedCell) for r in (sm.header_row, *ops.notes))):
+        col += 1                                   # (a merged area's later cells can hold no note, 5.0.47)
     head = ws.cell(row=sm.header_row, column=col)
     src = ws.cell(row=sm.header_row, column=sm.max_col)
     head.value = NOTES_HEADING
@@ -361,7 +382,8 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
     max_row, data_cols = data_extent(ws)          # not formatting that runs on past the data
     max_row = max(max_row, hr)
     mc = max(data_cols, sm.max_col + 1)
-    merged = [(m.min_row, m.max_row, m.min_col, m.max_col) for m in list(ws.merged_cells.ranges) if m.min_row > hr]
+    merged = [(m.min_row, m.max_row, m.min_col, m.max_col) for m in list(ws.merged_cells.ranges)
+              if m.min_row > hr or (m.max_row > hr and m.min_col <= mc)]     # (or a heading joined to the rows below)
     for mr in merged:                              # (platform workings: merged label cells) moved with their rows
         ws.unmerge_cells(start_row=mr[0], end_row=mr[1], start_column=mr[2], end_column=mr[3])
     snap = {}
@@ -440,7 +462,7 @@ def _rebuild(ws, sm: SheetModel, keep: Optional[set], inserts: Dict[int, list],
             t += 1
 
     for r0, r1, c0, c1 in merged:
-        a, b = row_map.get(r0), row_map.get(r1)
+        a, b = r0 if r0 <= hr else row_map.get(r0), row_map.get(r1)
         if a is not None and b is not None and (a, c0) != (b, c1):
             ws.merge_cells(start_row=a, end_row=b, start_column=c0, end_column=c1)
     if t <= max_row:
