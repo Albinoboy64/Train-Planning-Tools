@@ -474,9 +474,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Give an earlier CWN made in TRENT to use its place names, its tabs and their order, and the route '
              'lines it wrote, (via ...) and (Reverses at ...): a train takes the lines of a train on the same '
              'route, and only otherwise its reversals. Without one, each place a train starts or ends gets a tab.'),
+            ('• The earlier CWN also gives the AM column and the letters TRENT adds to some diagram numbers (19A), as '
+             'the XML holds neither: a train takes the AM of the same train on the same diagram there, and a diagram '
+             'the letter it has there. The rest stay blank or plain. The run says how many were found and how many '
+             'the earlier CWN does not have. It must be for the same days.'),
             ("• A week outside the timetable's dates, or days it has no trains on, makes no CWN: the run says so."),
-            ("• Not made: the AM column, the letters TRENT adds to some diagram numbers (19A), and route notes typed "
-             'in TRENT that the XML does not hold, such as the road an empty train takes into a depot.'),
+            ("• Not made: the AM column and those letters without an earlier CWN, and route notes typed in TRENT that "
+             'the XML does not hold, such as the road an empty train takes into a depot.'),
         ]),
         ('Combine the CWNs of timetable periods', [
             ('TRENT makes a CWN for one week of each timetable period. Choose '
@@ -777,11 +781,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'note says why) and a Platform Checks sheet listing them: two trains in a platform at once where they '
              'are not shown sharing it (15F and 15) or dividing; where two share one, the train behind leaving, or '
              'arriving, while the one in front (the F part) stands there; trains too long for the platform (the '
-             "TPRs' lengths, the fleet data's unit lengths); and a train arriving sooner after the last one left "
-             "than the TPRs' platform re-occupation margin for that platform, else 3 minutes."),
+             "TPRs' lengths, else the Sectional Appendix's, the fleet data's unit lengths); and a train "
+             "arriving sooner after the last one left than the TPRs' platform re-occupation margin for that platform, "
+             "else 3 minutes."),
             ('A train from a berth stands there from 03:00, one berthed until the end of the day. Lengths and '
              'margins come from the TPRs added on the track map with Maps > Add PDFs... (add them again to read the '
-             'margins).'),
+             'margins). A platform the TPRs give no length for takes the one in the Sectional Appendix you have added '
+             'there (Maps > Add Sectional Appendix PDFs...), measured ramp to ramp. The Platform Checks sheet names '
+             'those platforms, and any with no length at all.'),
         ]),
         ('Add berthing arrangements', [
             ('• Add berthing arrangements to platform workings makes the Berthing Arrangements section under each '
@@ -843,7 +850,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'CWNs or platform workings, Add berthing to platform workings, Find missing activities, Check the '
              'berthing chart, Check platform workings or Check RSIDs.'),
             ("Each saves a new copy beside their file, with the same findings as this app's own task, and never "
-             "changes their file. It carries this PC's lists the macros need (the TPRs' platform lengths and "
+             "changes their file. The exception is a platform length from the Sectional Appendix, which stays on this "
+             "PC, so Check platform workings here can list a train too long that the macro does not. It carries "
+             "this PC's lists the macros need (the TPRs' platform lengths and "
              "re-occupation margins, the fleet, the berthing chart's berths and facilities), as they are on the day "
              "it is made. Its Trial sheet's Run the trial says whether the macros run on that PC."),
             ("The workbook is made with the PC's own Excel, which needs Trust access to the VBA project object "
@@ -2237,7 +2246,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'included, into a platform sooner after the last than its margin. Train lengths: a train longer than '
              'the platform it calls at (more than 2 metres over).'),
             ('• Where a TPR gives a station several figures by service (main line, suburban), the XML does not say '
-             'which applies, so the shortest is used and what lies between is only counted. A note in the TPR that '
+             'which applies, so the shortest is used and what lies between is only counted. The exception is London '
+             "Bridge, where headcodes tell Southern Metro trains: they take the suburban figure and every other train "
+             'the main line one. A note in the TPR that '
              "may allow less is shown beside the train. Only a station's own figures are used, not the TPRs' "
              'standard values, and selective door opening is not known: the locations not checked are listed.'),
             ('• Junction margins and dwells are not checked. Headways whose places are not in the XML, and table '
@@ -2391,7 +2402,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "5.2, the longest of the sections the place ends) and units keep each station's minimum turnaround "
              "(section 5.3: the row for the train's class, else the rows naming no class, leaving out other "
              "operators', empty stock and shunting rows; the longest that fits its length). Where the TPRs give "
-             "none, the fixes keep 3 minutes and 4 minutes, and the report's notes list those places and why."),
+             "none, the fixes keep 3 minutes and 4 minutes, and the report's notes list those places and why. At "
+             "London Bridge the suburban turnaround is for Southern Metro trains, told by their headcodes, and the "
+             'main line one for every other train.'),
             ("• Rules you confirm first: the first run makes two lists in the data folder's crowding_rules folder, "
              'unit_formations (every formation the plan runs) and platform_lengths (from the TPRs added for the '
              'track map). Put Yes under Confirmed for each row that is right, and add or correct rows. A fix '
@@ -2418,7 +2431,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• Tight turnarounds: each unit's arrival and its next working from the unit diagrams, how often the "
              'arrival came too late to leave on time, the minutes it passed on, and the margin that would have '
              "worked nine days in ten. With the TPRs given, each station's minimum turnaround is used; without "
-             'them, 4 minutes.'),
+             "them, 4 minutes. At London Bridge the suburban one is used between two Southern Metro trains only."),
             ('• Connections: at the stations in the interchanges list, each booked arrival and the next departure '
              'to each place it serves, how often the connection was missed and how long people waited instead. The '
              "first run makes the list in the data folder's robustness_rules folder, drafted with GTR's main "
@@ -3245,7 +3258,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Sectional Appendix on the map) reads Network Rail's Sectional Appendix for each route you add, about "
              "half a minute a book. A location's Details... then also shows its Table A entry: the line of route "
              'and mileage, the speed on each running line, junction speeds nearby, the signalling, the signal box '
-             'or control centre, electrification, route availability and remarks.'),
+             'or control centre, electrification, route availability and remarks. Check platform workings uses the '
+             "platform lengths of the Kent, Sussex and Wessex book where the TPRs give none."),
             ("Table A's pages are scans, read with Windows' own text recognition, so a figure can be misread: Show "
              'Table A page... shows the page it came from. What is read stays in the settings folder on this PC and '
              'is never shared; add a book again when a new edition comes out, and Maps > Forget the Sectional '

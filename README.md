@@ -129,6 +129,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.61** - The AM column in a CWN made from the XML, London Bridge's turnarounds, platform lengths from the Sectional Appendix, and the macros' chart notes
+* **A CWN made from the XML:** give an earlier CWN and it now fills the AM column and the letters TRENT adds to some diagram numbers (19A), which the XML does not hold. The run says how many trains and diagrams were matched and how many the earlier CWN does not have.
+* **Crowding, robustness and TPR checks:** at London Bridge, two Southern Metro trains turn round in the TPR's suburban 6 minutes, and every other train in the main line's 10. The XML gives no service group, so metro trains are told by their headcodes, which the reports list.
+* **The same checks:** a siding, signal or junction no longer takes the figures of the station it is named after (Brighton Wall Siding and Brighton Signal T1280, for example).
+* **Check platform workings:** a platform the TPRs give no length for takes the one in the Sectional Appendix you have added on the track map. The report names those platforms, and any with no length at all. If the PDF has moved since you added it, add it again. These lengths stay on your PC: the STP macro workbook does not have them.
+* **STP macro workbook, *Find missing activities* with a berthing chart:** where the timetable's parts differ, the notes on the chart are now for the same dates and berths as the app's. The findings listed are as before. Make the workbook again to get it.
+* **Side by side:** if the change summary was the last thing open there before it moved to Timing Tools, its two XML files are now carried to its new place, and Side by side opens on a comparison it still has.
+
 **5.0.60** - No false changes in FROM when a CWN is combined with an XML
 * **Combining the CWNs of timetable periods, with the Attune XML:** the same as 5.0.59 did for destinations, now for FROM. A train with no unit diagram in a later part was noted as coming from somewhere else (*From Horsham (was Horsham [Victoria])*), though only where its units' own portion started was unknown. It is no longer noted or coloured. A real change is still marked, and nothing else in the workbook changes.
 
@@ -137,11 +145,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.58** - Command names and options that were taken out say what replaced them
 * **Command line only; the window and every output are as in 5.0.57.** `tovr` and `day-merge`, and the options taken out with them (`timetable --s4-check` with its `--vpt` and `--other`, `--operator` on `berthing` and `stationbook`, `--others` and `--merge-xml` on `stationbook`, `--seats-...` on `statspack`), were refused with no word of the new name, or with another option suggested that does something else. The message now names the command or option to use.
-
-**5.0.57** - Trains at the same time stay in one order in the CWN checks, and a place visited twice in a CWN from the XML
-* **Check a CWN against the Attune XML:** trains at the same time could be listed in another order each time the check was run, in the report and in Side by side. They are now in the order of their IDs. The differences listed were the same and still are.
-* **Comparing two CWNs:** trains at the same time whose days are written another way could change places in the same way. They now keep the CWN's order.
-* **CWNs made from the XML with a VPT** (*Create a CWN from the XML*, combining CWNs with an XML, and the check): a train at a place twice that reverses, attaches or detaches on one visit was shown as starting there (S) on both. Each visit now has its own, so the check no longer lists those as differences.
 
 ## Command line (optional)
 

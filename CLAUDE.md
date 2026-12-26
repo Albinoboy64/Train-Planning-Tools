@@ -666,6 +666,11 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   rows changed places run to run, and `tests/test_outputs.py` saw nothing as its inputs had no ties (5.0.57).
 - **A train can be at one place twice:** look up what the VPT says of a stop by visit, not by TIPLOC alone
   (`vpt.activities`, `fromxml._Plan.activities`; 5.0.57).
+- **Station figures by name and service** (5.0.61): a TPR's figures go to a place only by an exact name
+  (`trackmap.lengths.station_with`), never to a siding or signal named after a station. London Bridge's suburban
+  turnaround is for Southern Metro trains, told by headcode (`crowding.METRO_STARTS`), as an Attune XML has no service
+  code. Platform lengths read from a planner's Sectional Appendix (`network/platformlengths.py`) stay in the settings
+  folder and are never given to the macro workbook.
 - **Two reports made one after the other can say different minutes:** compare a report's cells with
   `test_outputs._values`, which masks the *Made* line's time, never with a reader of the test's own (a test failed only on
   GitHub, when the clock went from 17:17 to 17:18; 5.0.52).

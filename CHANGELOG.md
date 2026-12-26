@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.57** - Trains at the same time stay in one order in the CWN checks, and a place visited twice in a CWN from the XML
+* **Check a CWN against the Attune XML:** trains at the same time could be listed in another order each time the check was run, in the report and in Side by side. They are now in the order of their IDs. The differences listed were the same and still are.
+* **Comparing two CWNs:** trains at the same time whose days are written another way could change places in the same way. They now keep the CWN's order.
+* **CWNs made from the XML with a VPT** (*Create a CWN from the XML*, combining CWNs with an XML, and the check): a train at a place twice that reverses, attaches or detaches on one visit was shown as starting there (S) on both. Each visit now has its own, so the check no longer lists those as differences.
+
 **5.0.56** - Trains passing speed restrictions, where trains wait at signals, and rework in the timetable work report
 * **Timetable work report, two new options (off until used):** *Count the rework between proofs* sets each proof of a timetable against the one before it, and *Cut-off dates* counts the changes made after a date. XMLs with the same dates are taken as proofs, in the order they were exported. Without them the report is as before.
 * **Track map, Reports menu:** *Trains passing speed restrictions* lists the trains planned to pass each temporary speed restriction Live trains holds. It does not say how much time they lose: what is held of a restriction has no length, so a figure would be a guess.
