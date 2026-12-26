@@ -129,6 +129,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.65** - The likely cause of each date split on the Timetables page
+* **Timetables:** the *Likely cause* column of the date split parts is now filled in (*Summer timetable* or *Leaf fall*, where one is clear). It was always blank. Timetable sets made before are worked out again once, the next time you open them.
+* Test fixtures were replaced with made-up values.
+
 **5.0.64** - The TPRs' re-occupation margins at Victoria, in the app and the macros
 * **Check platform workings:** where the TPRs give re-occupation margins under a part of a station, they are now used for that part's platforms. Victoria's were missed, and 3 minutes was used there instead.
 * **Add the TPRs again if the run asks:** TPRs added to the track map by an earlier version may have been kept without their margins. The run now says so, and names the stations. Add those PDFs again on the track map with *Maps > Add PDFs...*.
@@ -141,14 +145,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.62** - Test fixtures replaced with made-up values
 * Test fixtures were replaced with made-up values.
-
-**5.0.61** - The AM column in a CWN made from the XML, London Bridge's turnarounds, platform lengths from the Sectional Appendix, and the macros' chart notes
-* **A CWN made from the XML:** give an earlier CWN and it now fills the AM column and the letters TRENT adds to some diagram numbers (19A), which the XML does not hold. The run says how many trains and diagrams were matched and how many the earlier CWN does not have.
-* **Crowding, robustness and TPR checks:** at London Bridge, two Southern Metro trains turn round in the TPR's suburban 6 minutes, and every other train in the main line's 10. The XML gives no service group, so metro trains are told by their headcodes, which the reports list.
-* **The same checks:** a siding, signal or junction no longer takes the figures of the station it is named after (Brighton Wall Siding and Brighton Signal T1280, for example).
-* **Check platform workings:** a platform the TPRs give no length for takes the one in the Sectional Appendix you have added on the track map. The report names those platforms, and any with no length at all. If the PDF has moved since you added it, add it again. These lengths stay on your PC: the STP macro workbook does not have them.
-* **STP macro workbook, *Find missing activities* with a berthing chart:** where the timetable's parts differ, the notes on the chart are now for the same dates and berths as the app's. The findings listed are as before. Make the workbook again to get it.
-* **Side by side:** if the change summary was the last thing open there before it moved to Timing Tools, its two XML files are now carried to its new place, and Side by side opens on a comparison it still has.
 
 ## Command line (optional)
 

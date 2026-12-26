@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.61** - The AM column in a CWN made from the XML, London Bridge's turnarounds, platform lengths from the Sectional Appendix, and the macros' chart notes
+* **A CWN made from the XML:** give an earlier CWN and it now fills the AM column and the letters TRENT adds to some diagram numbers (19A), which the XML does not hold. The run says how many trains and diagrams were matched and how many the earlier CWN does not have.
+* **Crowding, robustness and TPR checks:** at London Bridge, two Southern Metro trains turn round in the TPR's suburban 6 minutes, and every other train in the main line's 10. The XML gives no service group, so metro trains are told by their headcodes, which the reports list.
+* **The same checks:** a siding, signal or junction no longer takes the figures of the station it is named after (Brighton Wall Siding and Brighton Signal T1280, for example).
+* **Check platform workings:** a platform the TPRs give no length for takes the one in the Sectional Appendix you have added on the track map. The report names those platforms, and any with no length at all. If the PDF has moved since you added it, add it again. These lengths stay on your PC: the STP macro workbook does not have them.
+* **STP macro workbook, *Find missing activities* with a berthing chart:** where the timetable's parts differ, the notes on the chart are now for the same dates and berths as the app's. The findings listed are as before. Make the workbook again to get it.
+* **Side by side:** if the change summary was the last thing open there before it moved to Timing Tools, its two XML files are now carried to its new place, and Side by side opens on a comparison it still has.
+
 **5.0.60** - No false changes in FROM when a CWN is combined with an XML
 * **Combining the CWNs of timetable periods, with the Attune XML:** the same as 5.0.59 did for destinations, now for FROM. A train with no unit diagram in a later part was noted as coming from somewhere else (*From Horsham (was Horsham [Victoria])*), though only where its units' own portion started was unknown. It is no longer noted or coloured. A real change is still marked, and nothing else in the workbook changes.
 
