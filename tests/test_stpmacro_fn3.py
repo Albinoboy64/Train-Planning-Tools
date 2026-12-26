@@ -164,6 +164,31 @@ def partners_xml():
     return xml([train(hc, hc, [(o, dep, d, arr, dp, ap)]) for hc, o, dep, d, arr, dp, ap in legs], diagrams)
 
 
+def parts_xml():
+    """A date split on the chart: BI1 berths on Bognor's siding 3 with CET from May to September and without it in
+    the shorter autumn part, and BI2 the other way round, so the chart (which shows the longer part) has only BI2's
+    missing CET; BI3, whose chart berth is Hove's platform 2, comes back there in its day and couples with no
+    ATTACH, which is not at its berth."""
+    legs = [("5B01", "BOGNORR", "22:30:00", "BOGNSID", "22:40:00", "1", "S3"),
+            ("5B02", "BOGNORR", "22:50:00", "BOGNSID", "23:00:00", "2", "S3"),
+            ("2C01", "HOVE", "06:00:00", "BRGHTN", "06:10:00", "2", "4"),
+            ("2C02", "BRGHTN", "07:00:00", "HOVE", "07:10:00", "4", "2"),
+            ("2C03", "HOVE", "08:00:00", "BRGHTN", "08:10:00", "2", "4")]
+    at = {hc: (o, dep, d, arr) for hc, o, dep, d, arr, _dp, _ap in legs}
+    summer, autumn = dict(start="2027-05-16", end="2027-09-15"), dict(start="2027-09-16", end="2027-11-01")
+
+    def berths(num, hc, has, **dates):
+        return diagram(num, [move(*at[hc], hc), stop("BOGNSID", "STABLD", *(["CET"] if has else []))], **dates)
+    diagrams = [berths(1, "5B01", True, **summer), berths(1, "5B01", False, **autumn),
+                berths(2, "5B02", False, **summer), berths(2, "5B02", True, **autumn),
+                diagram(3, [move(*at["2C01"], "2C01"), move(*at["2C02"], "2C02"),
+                            move(*at["2C03"], "2C03", ["3", "9"]), stop("BRGHTN", "STABLD")])]
+    places = "".join(f'<location tiploc="{t}" longDesc="{n}"/>' for t, n in (
+        ("BOGNORR", "Bognor Regis"), ("BOGNSID", "Bognor Regis Sidings")))
+    return xml([train(hc, hc, [(o, dep, d, arr, dp, ap)]) for hc, o, dep, d, arr, dp, ap in legs],
+               diagrams).replace("</locationList>", places + "</locationList>")
+
+
 def write_chart(path):
     """An LTP berthing chart with the berths the nights plan uses (named as the built-in berth list names them)."""
     wb = openpyxl.Workbook()
@@ -280,6 +305,21 @@ def test_the_macro_counts_the_partners_attaches_and_leaves_out_maintenance_moves
     rows, _summary = F.app_side(str(files / "partners.xml"))
     assert [(r[1], r[5]) for r in rows] == [("Attach", "BI40")]
     assert F.check(str(files / "partners.xml"), str(files / "run")) == []
+
+
+def test_the_macros_chart_shows_the_date_part_the_apps_chart_shows(files):
+    """(26 Dec 2026) With a date split the macro's chart named a part the chart does not show, and marked a berth
+    whose own version is right; and an attach in the middle of the day was marked where the diagram starts. The
+    list still has every one."""
+    path = files / "parts.xml"
+    path.write_text(parts_xml(), encoding="utf-8")
+    rows, _summary = F.app_side(str(path))
+    assert sorted((r[1], r[5]) for r in rows) == [("Attach", "BI3"), ("CET", "BI1"), ("CET", "BI2")]
+    lines = F.app_chart_lines(str(path))
+    assert len(lines) == 1 and "BI2" in lines[0]
+    said = F.macro_side(str(path), "", str(files / "run"), str(files / "chart.xlsx"))
+    assert F.check(str(path), "", "", "chart", said=said) == []
+    assert [x.split("\t")[:3] for x in said[4].splitlines()] == [["Bognor", "Sdg 3", "9BC2E6"]]
 
 
 def test_stage14_the_macro_marks_the_berths_on_a_new_copy_of_the_chart(files, macro):

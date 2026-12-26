@@ -27,6 +27,7 @@ Private Const K_DETACH As Long = 4
 Private Const F_PART As Long = 0, F_KIND As Long = 1, F_KEY As Long = 2, F_DAYS As Long = 3, F_LOC As Long = 4
 Private Const F_ROAD As Long = 5, F_IN As Long = 6, F_OUT As Long = 7, F_WHY As Long = 8, F_ENDS As Long = 9
 Private Const F_AT As Long = 10                     ' the weekdays it is on, as Y/N flags (for the chart's marks)
+Private Const F_MID As Long = 11                    ' between two of its trains, so not at its berth (not on the chart)
 
 ' the XML: diagrams, their timed moves and their stops with activities (each list flat, a diagram naming its part)
 Private dgKey() As String, dgDays() As String, dgPlan() As String, dgStart() As String, dgEnd() As String
@@ -63,6 +64,8 @@ Private rsAfter() As Long, rsIds() As String, rsN As Long
 Private bestDay() As Long, bestDg() As Long, nBest As Long
 ' findings: both parts, in the app's order
 Private found() As Variant, nFound As Long
+' the chart's own findings: those of the first nWhole, then the versions the chart shows, kept after the list's
+Private nWhole As Long, nOnChart As Long
 ' groups being built (module level: LibreOffice does not hand back an array a procedure was given and resized)
 Private gRows() As Variant, gDays() As String, nG As Long, mem() As String, nMem As Long
 Private cwnMarks As String, chartMarks As String, chartLines As String
@@ -128,6 +131,7 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     msLoadFacilities
     msChoose
     msCheck
+    nWhole = nFound
     msAcrossVersions
     msLinks = Empty
     Application.ScreenUpdating = False
@@ -788,7 +792,7 @@ Private Sub msCheck()
             last = first + dgMoveN(d) - 1
             If Not msHas(msActs(d, dgMoveN(d)), K_STABLED) Then
                 msGroup groups, day, Array("Whole timetable", K_STABLED, dgKey(d), "", mvTo(last), _
-                        msRoad(last, mvTo(last), True), mvTrain(last), "", "It ends here with no STABLD.", True, "")
+                        msRoad(last, mvTo(last), True), mvTrain(last), "", "It ends here with no STABLD.", True, "", False)
             End If
             For i = 1 To dgMoveN(d) - 1
                 b = first + i - 1: a = first + i
@@ -800,11 +804,11 @@ Private Sub msCheck()
                 If ua > ub And Not msHas(acts, K_ATTACH) Then
                     msGroup groups, day, Array("Whole timetable", K_ATTACH, dgKey(d), "", loc, _
                             msRoad(a, loc, False), mvTrain(b), mvTrain(a), "It comes in as " & ub & _
-                            " and leaves as " & ua & " units, with no ATTACH.", False, "")
+                            " and leaves as " & ua & " units, with no ATTACH.", False, "", True)
                 ElseIf ua < ub And Not msHas(acts, K_DETACH) Then
                     msGroup groups, day, Array("Whole timetable", K_DETACH, dgKey(d), "", loc, _
                             msRoad(b, loc, True), mvTrain(b), mvTrain(a), "It comes in as " & ub & _
-                            " and leaves as " & ua & " units, with no DETACH.", True, "")
+                            " and leaves as " & ua & " units, with no DETACH.", True, "", True)
                 End If
             Next i
         End If
@@ -904,11 +908,11 @@ Private Sub msNights(groups As Object)
             If goes > came And Not msHas(together(i), K_ATTACH) Then
                 msGroup groups, CLng(lk(0)), Array("Whole timetable", K_ATTACH, dgKey(da), "", loc, road, _
                         CStr(lk(7)), CStr(lk(8)), "It berths as " & came & " and leaves as " & goes & _
-                        " units, with no ATTACH.", True, "")
+                        " units, with no ATTACH.", True, "", False)
             ElseIf goes < came And Not msHas(together(i), K_DETACH) Then
                 msGroup groups, CLng(lk(0)), Array("Whole timetable", K_DETACH, dgKey(da), "", loc, road, _
                         CStr(lk(7)), CStr(lk(8)), "It berths as " & came & " and leaves as " & goes & _
-                        " units, with no DETACH.", True, "")
+                        " units, with no DETACH.", True, "", False)
             End If
             most = 0
             rk = loc & vbTab & road
@@ -927,7 +931,7 @@ Private Sub msNights(groups As Object)
                     msGroup groups, CLng(lk(0)), Array("Whole timetable", K_CET, dgKey(da), "", loc, road, _
                             CStr(lk(7)), CStr(lk(8)), "CET is done on this road up to " & msPlaceWord(most) & _
                             " from the end units leave by; this unit stands " & msPlaceWord(pos) & ", with no CET.", _
-                            True, "")
+                            True, "", False)
                 End If
             End If
         End If
@@ -963,12 +967,14 @@ Private Sub msAcrossVersions()
     Dim groups As Object, d As Long, i As Long, n As Long, bm As Long, am As Long, hm As Long
     Dim loc As String, ids As Variant, kind As Long, x As Variant, y As Variant, h As Long
     Dim rows() As Variant, nR As Long, other As String, ok As Boolean, gk As String
+    Dim vDg() As Long, listed As Long, nShown As Long, day As Long, flags As String, t As Variant
     Set groups = CreateObject("Scripting.Dictionary")
     ReDim mem(0 To 15)
     nMem = 0
     ReDim sDg(0 To 15): ReDim sLoc(0 To 15): ReDim sRoad(0 To 15): ReDim sIn(0 To 15): ReDim sOut(0 To 15)
     ReDim sLen(0 To 15): ReDim sHasLen(0 To 15): ReDim sActs(0 To 15): ReDim sEnds(0 To 15)
     ReDim rows(0 To 15)
+    ReDim vDg(0 To 15)
     For d = 1 To nDg
         For i = 0 To IIf(msMaint(d), -1, dgMoveN(d))
             bm = 0: am = 0
@@ -1033,19 +1039,48 @@ Private Sub msAcrossVersions()
                         nR = nR + 1
                         If nR > UBound(rows) Then
                             ReDim Preserve rows(0 To 2 * nR)
+                            ReDim Preserve vDg(0 To 2 * nR)
                         End If
                         rows(nR) = Array("Across versions", kind, dgKey(sDg(n)), msDayWords(dgDays(sDg(n))), sLoc(n), _
                                          sRoad(n), sIn(n), sOut(n), other & " has " & IIf(kind = K_CET, "CET", "WASH") & _
                                          " here on " & msDayWords(dgDays(sDg(h))) & msDates(sDg(h)) & _
                                          ", standing as long or less; this version" & msDates(sDg(n)) & " has none.", _
-                                         sEnds(n), dgDays(sDg(n)))
+                                         sEnds(n), dgDays(sDg(n)), sHasLen(n))
+                        vDg(nR) = sDg(n)
                     End If
                 End If
             Next x
         Next kind
     Next i
     msTidy rows, nR
+    ' the berthing chart's (engine._mark_activities): a version counts there only on the days the chart shows it, so
+    ' another date part's does not mark a berth whose own version is right. Kept after the list's own findings.
+    listed = nFound
+    For i = 1 To nR
+        flags = ""
+        For day = 0 To 6
+            If msAt(day, dgKey(vDg(i))) = vDg(i) Then
+                flags = flags & Mid$(dgDays(vDg(i)), day + 1, 1)
+            Else
+                flags = flags & "N"
+            End If
+        Next day
+        If InStr(flags, "Y") > 0 Then
+            nShown = nShown + 1
+            t = rows(i)
+            t(F_AT) = flags
+            rows(nShown) = t
+        End If
+    Next i
+    msTidy rows, nShown
+    nOnChart = nFound
+    nFound = listed
 End Sub
+
+Private Function msOnChart(i As Long) As Boolean
+    ' Whether finding i is one the chart marks: the whole timetable's and the shown versions', at the berth itself.
+    msOnChart = ((i <= nWhole Or i > nFound) And Not found(i)(F_MID))
+End Function
 
 Private Sub msMember(groups As Object, gk As String, n As Long)
     Dim i As Long
@@ -1563,8 +1598,8 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
     Dim onSheet As String, last As Long, grid As Variant
     Set firstOf = CreateObject("Scripting.Dictionary")
     For k = K_STABLED To K_DETACH
-        For i = 1 To nFound
-            If found(i)(F_KIND) = k Then
+        For i = 1 To nOnChart
+            If found(i)(F_KIND) = k And msOnChart(i) Then
                 For day = 0 To 6
                     If Mid$(found(i)(F_AT), day + 1, 1) = "Y" Then
                         key = day & "|" & found(i)(F_KEY) & "|" & IIf(found(i)(F_ENDS), "1", "0") & "|" & _
@@ -1575,7 +1610,7 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
             End If
         Next i
     Next k
-    ReDim shown(0 To nFound)
+    ReDim shown(0 To nOnChart)
     ReDim bKey(0 To 15): ReDim bKind(0 To 15): ReDim bLines(0 To 15)
     nB = 0
     For n = 1 To nBest
@@ -1598,8 +1633,8 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
             End If
         End If
     Next n
-    ReDim lines(0 To nFound)
-    For i = 1 To nFound
+    ReDim lines(0 To nOnChart)
+    For i = 1 To nOnChart
         If shown(i) Then
             lines(nLines) = msLineKey(i)
             nLines = nLines + 1
