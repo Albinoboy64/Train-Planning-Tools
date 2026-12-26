@@ -14,6 +14,19 @@ TASKS: Dict[str, Dict[str, str]] = {
     "live": {"list_tt": "print_tt"},
 }
 
+# 5.0.48: commands and options whose older names were taken out -> what to type now (said by the command line:
+# commands.base._Parser and TrainPlanningTools.main)
+COMMANDS: Dict[str, str] = {"tovr": "changes-sheet", "day-merge": "merge-check"}
+_TO_SECTION4 = {f: "section4 --other-vpt" for f in ("--other-vpt", "--other", "--others")}
+OPTIONS: Dict[str, Dict[str, str]] = {
+    "timetable": {"--s4-check": "the section4 command: section4 --xml PLAN.xml --pdf SECTION4.pdf",
+                  "--vpt": "section4 --vpt", **_TO_SECTION4},
+    "section4": {"--other": "--other-vpt", "--others": "--other-vpt"},
+    "berthing": {"--operator": "--chart-operator"},
+    "stationbook": {"--operator": "--title-operator", "--merge-xml": "--merge", "--others": "--merge"},
+    "statspack": {f"--seats-{end}": f"--capacity-{end}" for end in ("group", "corridor", "from", "to")},
+}
+
 
 def task_now(tool: str, mode: Any) -> Any:
     """The task that does a saved task's work now (the same one unless it was taken into another)."""

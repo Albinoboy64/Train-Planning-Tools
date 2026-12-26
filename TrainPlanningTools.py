@@ -125,6 +125,7 @@ import sys
 from rstools import lazyload
 
 lazyload.switch_on()                   # (the app's own imports load when first used: rstools.lazyload)
+from rstools import retired  # noqa: E402
 from rstools.commands import COMMANDS  # noqa: E402
 from rstools.commands.base import _fail, nearest  # noqa: E402
 from rstools.commands.berthing import (berthing_cli, date_splits_cli, trains_at_cli,  # noqa: E402
@@ -247,10 +248,10 @@ def main(argv):
     first = argv[0].lower()
     runners = _runners()
     if first not in runners and not argv[0].startswith("-"):
-        near = nearest(first, COMMANDS)
-        sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}'."
-                         + (f" Did you mean {near}?" if near else "")
-                         + "\nRun TrainPlanningTools --help to see the commands.\n")
+        now, near = retired.COMMANDS.get(first, ""), nearest(first, COMMANDS)
+        says = f": it is now {now}." if now else "." + (f" Did you mean {near}?" if near else "")
+        sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}'{says}\n"
+                         "Run TrainPlanningTools --help to see the commands.\n")
         sys.exit(2)
     from rstools import formats
     formats.take()                    # (only this command's files: none left from earlier in the process)

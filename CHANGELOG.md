@@ -6,6 +6,12 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.54** - A CWN checked against the XML, a closer CWN from the XML, and unit diagram changes counted
+* **Stock Tools, Checks:** the new task *Check a CWN against the Attune XML* lists where the two differ, by train and by location: trains, times, platforms, units, diagrams, inward and next workings, and CET, wash and fuel. What the XML does not hold (the AM column, the letters TRENT adds to diagram numbers, typed notes) is left out, and the report says so. It is in Side by side too.
+* **Create a CWN from the XML**, and combining CWNs with an XML, now give a berth's position where units leave coupled (*(2)*), the start of a joined portion in FROM (*[Victoria]*), a unit's own inward working where it came another way, CET, wash and fuel under the train, and the notes typed on its diagram.
+* **Comparing two CWNs, a new option (off until ticked):** *Count unit diagram changes* highlights and lists a unit's changed diagram number, as combining periods already can. Side by side follows it.
+* **Command line:** the new command `cwn-check`, and `--count-diagrams` when comparing two CWNs.
+
 **5.0.53** - Crew prints checked against the timetable, platforms used, and prep times
 * **Timing Tools, Crew:** the new task *Check crew prints against the timetable* lists the trains no driver's turn works, the trains in the TRENT crew prints that are not in the Attune XML, and those timed differently there. Empty trains, and lines mostly worked by other crews, have tabs of their own. *Check everything* can run it too, once you tick it.
 * **Delay check, a new option (off until ticked):** *Platforms used against those booked* shows how often each booked platform was used, and the trains regularly at another platform, from Live records.

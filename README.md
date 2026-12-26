@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.58** - Command names and options that were taken out say what replaced them
+* **Command line only; the window and every output are as in 5.0.57.** `tovr` and `day-merge`, and the options taken out with them (`timetable --s4-check` with its `--vpt` and `--other`, `--operator` on `berthing` and `stationbook`, `--others` and `--merge-xml` on `stationbook`, `--seats-...` on `statspack`), were refused with no word of the new name, or with another option suggested that does something else. The message now names the command or option to use.
+
 **5.0.57** - Trains at the same time stay in one order in the CWN checks, and a place visited twice in a CWN from the XML
 * **Check a CWN against the Attune XML:** trains at the same time could be listed in another order each time the check was run, in the report and in Side by side. They are now in the order of their IDs. The differences listed were the same and still are.
 * **Comparing two CWNs:** trains at the same time whose days are written another way could change places in the same way. They now keep the CWN's order.
@@ -145,12 +148,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Station working book, a new option (off until ticked):** *Mark the changes since an earlier timetable* puts what changed in bold and adds a *Changes* tab, which also lists the trains taken out. Without it the book is as before.
 * **Side by side, two CWNs:** a change to the stock, cars, operator or berth of a train's first or only unit is now coloured on the train's row. The train was listed as changed, but nothing in its row showed what.
 * **Command line:** the new command `schedule-check`, and `--earlier` and `--colour` for `stationbook`.
-
-**5.0.54** - A CWN checked against the XML, a closer CWN from the XML, and unit diagram changes counted
-* **Stock Tools, Checks:** the new task *Check a CWN against the Attune XML* lists where the two differ, by train and by location: trains, times, platforms, units, diagrams, inward and next workings, and CET, wash and fuel. What the XML does not hold (the AM column, the letters TRENT adds to diagram numbers, typed notes) is left out, and the report says so. It is in Side by side too.
-* **Create a CWN from the XML**, and combining CWNs with an XML, now give a berth's position where units leave coupled (*(2)*), the start of a joined portion in FROM (*[Victoria]*), a unit's own inward working where it came another way, CET, wash and fuel under the train, and the notes typed on its diagram.
-* **Comparing two CWNs, a new option (off until ticked):** *Count unit diagram changes* highlights and lists a unit's changed diagram number, as combining periods already can. Side by side follows it.
-* **Command line:** the new command `cwn-check`, and `--count-diagrams` when comparing two CWNs.
 
 ## Command line (optional)
 

@@ -7,6 +7,8 @@ import re
 import sys
 from typing import Iterable, NoReturn
 
+from rstools import retired
+
 # one whole command for each, at the end of its --help ('' is the CWN comparison, which has no command name)
 EXAMPLES = {
     "": '--original "SX Dec 26.xlsx" --updated "SX May 27.xlsx" --name "SX May 27 comparison"',
@@ -87,6 +89,13 @@ def nearest(word: str, known: Iterable[str]) -> str:
     return near[0] if near else ""
 
 
+class _Gone(argparse.Action):
+    """An option's older name: the command ends with the name it has now (kept in `const`)."""
+
+    def __call__(self, parser, _namespace, _values, option_string=None):
+        parser.error(f"{option_string} is now {self.const}.")
+
+
 class _Parser(argparse.ArgumentParser):
     """A command's parser: a mistake is answered with the one line that says what it is (and the option most like a
     mistyped one), then where the options are listed, not with the whole usage block above it."""
@@ -95,10 +104,14 @@ class _Parser(argparse.ArgumentParser):
         kwargs.setdefault("allow_abbrev", False)
         kwargs.setdefault("formatter_class", _Help)
         super().__init__(**kwargs)
+        self.gone = retired.OPTIONS.get((self.prog.split() or [""])[-1], {})
+        for old, now in self.gone.items():
+            self.add_argument(old, action=_Gone, const=now, nargs="*", dest="gone_name", default=argparse.SUPPRESS,
+                              help=argparse.SUPPRESS)
 
     def error(self, message: str) -> NoReturn:
         wrong = re.match(r"unrecognized arguments: (--[\w-]+)", message)
-        near = nearest(wrong.group(1), self._option_string_actions) if wrong else ""
+        near = nearest(wrong.group(1), [o for o in self._option_string_actions if o not in self.gone]) if wrong else ""
         self.exit(2, f"{self.prog}: error: {message}" + (f". Did you mean {near}?" if near else "")
                   + f"\nRun {self.prog} --help to see its options.\n")
 
