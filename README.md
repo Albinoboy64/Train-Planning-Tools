@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.57** - Trains at the same time stay in one order in the CWN checks, and a place visited twice in a CWN from the XML
+* **Check a CWN against the Attune XML:** trains at the same time could be listed in another order each time the check was run, in the report and in Side by side. They are now in the order of their IDs. The differences listed were the same and still are.
+* **Comparing two CWNs:** trains at the same time whose days are written another way could change places in the same way. They now keep the CWN's order.
+* **CWNs made from the XML with a VPT** (*Create a CWN from the XML*, combining CWNs with an XML, and the check): a train at a place twice that reverses, attaches or detaches on one visit was shown as starting there (S) on both. Each visit now has its own, so the check no longer lists those as differences.
+
 **5.0.56** - Trains passing speed restrictions, where trains wait at signals, and rework in the timetable work report
 * **Timetable work report, two new options (off until used):** *Count the rework between proofs* sets each proof of a timetable against the one before it, and *Cut-off dates* counts the changes made after a date. XMLs with the same dates are taken as proofs, in the order they were exported. Without them the report is as before.
 * **Track map, Reports menu:** *Trains passing speed restrictions* lists the trains planned to pass each temporary speed restriction Live trains holds. It does not say how much time they lose: what is held of a restriction has no length, so a figure would be a guess.
@@ -146,14 +151,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Create a CWN from the XML**, and combining CWNs with an XML, now give a berth's position where units leave coupled (*(2)*), the start of a joined portion in FROM (*[Victoria]*), a unit's own inward working where it came another way, CET, wash and fuel under the train, and the notes typed on its diagram.
 * **Comparing two CWNs, a new option (off until ticked):** *Count unit diagram changes* highlights and lists a unit's changed diagram number, as combining periods already can. Side by side follows it.
 * **Command line:** the new command `cwn-check`, and `--count-diagrams` when comparing two CWNs.
-
-**5.0.53** - Crew prints checked against the timetable, platforms used, and prep times
-* **Timing Tools, Crew:** the new task *Check crew prints against the timetable* lists the trains no driver's turn works, the trains in the TRENT crew prints that are not in the Attune XML, and those timed differently there. Empty trains, and lines mostly worked by other crews, have tabs of their own. *Check everything* can run it too, once you tick it.
-* **Delay check, a new option (off until ticked):** *Platforms used against those booked* shows how often each booked platform was used, and the trains regularly at another platform, from Live records.
-* **Stats Pack, unit reports:** *Prep and dispose times* lists the crew turns with less time than the crew diagram compendium allows. Tick it once the compendium and the crew prints have been read under Settings > Crew rules.
-* **Crowding and robustness checks:** turnarounds at London Bridge now use the Timetable Planning Rules' figure (10 minutes, the longest of its two). They used the 4 minutes assumed for stations with none, because the name found another entry.
-* **HSP's answers about the last few days** are asked for again until they have settled, for the details of each run as well as the list of runs. Details kept too early by earlier versions are asked for once more.
-* **Command line:** the new command `crew-check`, `delays --platforms`, and `prep` in `statspack --unit-reports`.
 
 ## Command line (optional)
 

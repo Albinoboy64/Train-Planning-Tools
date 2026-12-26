@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.53** - Crew prints checked against the timetable, platforms used, and prep times
+* **Timing Tools, Crew:** the new task *Check crew prints against the timetable* lists the trains no driver's turn works, the trains in the TRENT crew prints that are not in the Attune XML, and those timed differently there. Empty trains, and lines mostly worked by other crews, have tabs of their own. *Check everything* can run it too, once you tick it.
+* **Delay check, a new option (off until ticked):** *Platforms used against those booked* shows how often each booked platform was used, and the trains regularly at another platform, from Live records.
+* **Stats Pack, unit reports:** *Prep and dispose times* lists the crew turns with less time than the crew diagram compendium allows. Tick it once the compendium and the crew prints have been read under Settings > Crew rules.
+* **Crowding and robustness checks:** turnarounds at London Bridge now use the Timetable Planning Rules' figure (10 minutes, the longest of its two). They used the 4 minutes assumed for stations with none, because the name found another entry.
+* **HSP's answers about the last few days** are asked for again until they have settled, for the details of each run as well as the list of runs. Details kept too early by earlier versions are asked for once more.
+* **Command line:** the new command `crew-check`, `delays --platforms`, and `prep` in `statspack --unit-reports`.
+
 **5.0.52** - More Timetable Planning Rules checks, and more in the late running report
 * **Check an Attune XML against the Timetable Planning Rules** can also list turnarounds below the TPR's minimum, platforms re-occupied sooner than their margin, and trains longer than their booked platform. Tick *Station checks* to add the three tabs; without it the report is as before. They use the figures the TPRs give each station. Where a TPR gives a station several turnarounds by service, the XML does not say which applies, so the shortest is used and the rest are only counted. Any note in the TPR that may allow less is shown beside the train.
 * **Late running report:** three new tabs, by train, by service group and by day of the week, after the two it had. *Report late running* is now a task too, under Timing Tools > *How the plan ran*, where you can choose the dates and days. The track map's Reports menu still saves it for every day kept. Places are named there even when the network has not been opened.
