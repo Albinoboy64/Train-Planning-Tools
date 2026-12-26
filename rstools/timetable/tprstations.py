@@ -7,7 +7,8 @@ the crowding check's (crowding.read_plan), empty stock included where it takes a
 A TPR often gives a station several figures and says in words which train each is for ('Main Line Services 12',
 'Suburban Services 7'), which an Attune XML does not tell. So each train is held to the shortest that may be its
 own: what is listed is under every figure the TPR gives for it, and turnarounds between the shortest and the longest
-are only counted. A note under the TPR's table can allow less still, so a row that has one shows it. Only a station's
+are only counted. (London Bridge's suburban figure is for Southern Metro trains only: crowding.rows_for_service.) A note
+under the TPR's table can allow less still, so a row that has one shows it. Only a station's
 own figures are used: the TPRs' standard values for the other stations are not read, and those stations are counted
 as not checked."""
 from __future__ import annotations
@@ -115,7 +116,7 @@ def _merge(found: Dict[Tuple, Found], key: Tuple, part: str, days: Iterable[int]
 
 
 def _turnarounds(parts, name, rows: _Rows, fleet, out: StationChecks) -> None:
-    from rstools.crowding import Margins, capacity_of, turn_rows_for
+    from rstools.crowding import Margins, capacity_of, rows_for_service, turn_rows_for
     from rstools.robust import unit_links
     found: Dict[Tuple, Found] = {}
     checked: Set[Tuple] = set()
@@ -135,6 +136,7 @@ def _turnarounds(parts, name, rows: _Rows, fleet, out: StationChecks) -> None:
             out.no_turns.setdefault(name(link.loc), "the TPR's turnarounds there are for other operators' trains, "
                                                     "classes or lengths")
             continue
+        fit, _metro = rows_for_service(name(link.loc), fit, (link.inbound.headcode, link.outbound.headcode))
         key = (link.loc, link.inbound.headcode, link.outbound.headcode, link.arr, link.dep)
         checked.add(key)
         words, least = min(fit, key=lambda wm: wm[1])
@@ -391,7 +393,8 @@ def sections(res: StationChecks, clock: Callable[[int], str], num: Callable[[flo
                       num(f.needs), num(f.given), f.units, f.rule, f.note] for f in res.turns],
                     note="Each is below the shortest turnaround the TPR gives that station for such units. Where "
                          "the TPR gives several by service (main line, suburban), the XML does not say which "
-                         "applies, so the shortest is used.")
+                         "applies, so the shortest is used. London Bridge's suburban turnaround is for Southern "
+                         "Metro trains only, told by their headcodes.")
     back = Section(TABS[1], ["Days", "Dates", "Location", "Platform", "Train before", "Train", "Leaves", "Arrives",
                              "Needs (min)", "Given (min)", "Rule", "The TPR's note"],
                    [[f.days_text(), dates_text(f, res.parts), f.place, f.plat, f.other, f.train, clock(f.at),

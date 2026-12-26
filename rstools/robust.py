@@ -440,10 +440,9 @@ def unit_links(parts: Sequence[Any], margins, fleet, attach: Dict[str, float]) -
                     classes = tuple(units[c].cls if c in units else u.cls for c in coupled)
                     if _turns_back(t1, t2, m1.dest):
                         kind = "Turnaround"
-                        before = set(margins.used_turn)
-                        least = margins.turnround(m1.dest, classes, capacity_of(classes, fleet).cars)
-                        least_from = "TPR" if m1.dest in margins.used_turn or len(margins.used_turn) > len(before) \
-                            else "Assumed"
+                        least = margins.turnround(m1.dest, classes, capacity_of(classes, fleet).cars,
+                                                  (t1.headcode, t2.headcode))
+                        least_from = "TPR" if margins.turn_from_tpr(m1.dest) else "Assumed"
                     else:
                         kind, least, least_from = "Onward", ONWARD, "Assumed"
                         if tuple(m1.coupled) != tuple(m2.coupled):
@@ -1342,6 +1341,11 @@ def turn_notes(margins, links: Sequence[Link], name: Callable[[str], str]) -> Li
     else:
         if tpr:
             out.append(f"Minimum turnarounds from the TPRs at {plural(len(tpr), 'place')}.")
+        if margins.used_metro:
+            from rstools.crowding import METRO_NOTE
+            out += [f"At {name(loc)} the TPR's suburban turnaround ({m:g} minutes) is used between two Southern Metro "
+                    "trains, and its main line one for every other train."
+                    for loc, m in sorted(margins.used_metro.items())] + [METRO_NOTE]
         if assumed:
             shown = ", ".join(assumed[:10]) + (f" and {len(assumed) - 10} more" if len(assumed) > 10 else "")
             out.append(f"Minimum turnarounds of {margins_default() // 60} minutes (assumed) where the TPRs give "

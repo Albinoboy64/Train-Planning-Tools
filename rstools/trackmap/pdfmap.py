@@ -2781,9 +2781,9 @@ def _parts(pts: List[Point], starts: Sequence[int]) -> List[List[Point]]:
     return out
 
 
-def place_variants(name: str) -> List[str]:
+def place_variants(name: str, at: bool = True) -> List[str]:
     """The ways a map may name a place: 'London Victoria (C)' -> 'london victoria', 'victoria'; a depot or siding
-    by the place it is at as well ('Selhurst T&R.S.M.D' -> 'selhurst')."""
+    by the place it is at as well ('Selhurst T&R.S.M.D' -> 'selhurst'), unless `at` is False (its own names only)."""
     base = norm_place(name)
     out = [base]
     initials = norm_place(_INITIALS.sub(lambda m: m.group(0).replace(".", ""), name or ""))
@@ -2799,7 +2799,7 @@ def place_variants(name: str) -> List[str]:
     for tail in (" station", " low level", " high level"):
         if base.endswith(tail):
             out.append(base[:-len(tail)])
-    short = STABLING_TAIL.sub("", base).strip(" -")
+    short = STABLING_TAIL.sub("", base).strip(" -") if at else ""
     if short and short != base and short not in _GENERIC:
         out.append(short)
     return [v for v in dict.fromkeys(out) if v]

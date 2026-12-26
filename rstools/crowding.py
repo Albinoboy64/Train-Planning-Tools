@@ -828,6 +828,39 @@ def turn_rows_for(rows: Sequence[Tuple[str, float]], classes: Sequence[str], car
     return own or [(w, m) for w, m, _named in fit]
 
 
+# The Southern Metro service groups (26 Dec 2026, the owner: London Bridge's suburban turnaround is for them only). An
+# Attune XML gives a train no service code, so its headcode tells: these starts are the London Bridge and Victoria
+# metro trains' in the National Rail timetable's service codes 24782000 to 24787000 (Epsom, Dorking and Horsham trains,
+# 24780000, are not among them).
+METRO_STARTS = ("1K", "1P", "2B", "2F", "2G", "2H", "2J", "2K", "2N", "2P", "2S", "2T", "2W")
+SUBURBAN_AT = "london bridge"           # the station whose suburban row they turn round by
+
+
+METRO_NOTE = ("Southern Metro trains were told by their headcodes, as the XML gives no service group: those starting "
+              f"{', '.join(METRO_STARTS[:-1])} and {METRO_STARTS[-1]}.")
+
+
+def is_metro(headcode: str) -> bool:
+    """Whether a train at SUBURBAN_AT is in a Southern Metro service group, by its headcode's start."""
+    return (headcode or "").strip().upper()[:2] in METRO_STARTS
+
+
+def rows_for_service(station: str, fit: Sequence[Tuple[str, float]], trains: Sequence[str]
+                     ) -> Tuple[List[Tuple[str, float]], bool]:
+    """London Bridge's turnaround rows for a unit between two trains (`trains`: the headcode it comes in as and the
+    one it leaves as): the suburban ones when both are Southern Metro, else the others (a train not known among
+    them), and whether they are the suburban ones. Every row at any other station, or where the TPR has only one
+    kind."""
+    from rstools.trackmap.pdfmap import place_variants
+    rows = list(fit)
+    suburban = [r for r in rows if "suburban" in r[0].casefold()]
+    if not suburban or len(suburban) == len(rows) or SUBURBAN_AT not in place_variants(station, at=False):
+        return rows, False
+    if len(trains) == 2 and all(is_metro(t) for t in trains):
+        return suburban, True
+    return [r for r in rows if r not in suburban], False
+
+
 @dataclass
 class Margins:
     """The headways and minimum turn-rounds the fixes keep: the TPRs' at each place where they give one, else
@@ -840,6 +873,7 @@ class Margins:
     used_headway: Set[str] = field(default_factory=set)
     assumed_headway: Set[str] = field(default_factory=set)
     used_turn: Dict[str, float] = field(default_factory=dict)
+    used_metro: Dict[str, float] = field(default_factory=dict)      # ... between two Southern Metro trains
     assumed_turn: Dict[str, str] = field(default_factory=dict)      # TIPLOC -> why
     _rows: Dict[str, Any] = field(default_factory=dict)
 
@@ -852,18 +886,24 @@ class Margins:
         self.used_headway.add(loc)
         return int(round(got * 60))
 
-    def turnround(self, loc: str, classes: Sequence[str], cars: int) -> int:
-        """Seconds a unit needs at a place between arriving and leaving again."""
+    def turnround(self, loc: str, classes: Sequence[str], cars: int, trains: Sequence[str] = ()) -> int:
+        """Seconds a unit needs at a place between arriving and leaving again (`trains`: the headcodes it comes in
+        and leaves as, where known: rows_for_service)."""
         if loc not in self._rows:
             from rstools.trackmap import lengths as TL
             st = TL.station_with("turns", self.name(loc), self.stations) if self.stations else None
             self._rows[loc] = list(st.turns) if st is not None else []
-        minutes, why = turn_row_for(self._rows[loc], classes, cars)
-        if minutes is None:
-            self.assumed_turn.setdefault(loc, why)
+        rows, metro = rows_for_service(self.name(loc), turn_rows_for(self._rows[loc], classes, cars), trains)
+        if not rows:
+            self.assumed_turn.setdefault(loc, turn_row_for(self._rows[loc], classes, cars)[1])
             return TURN_ROUND
-        self.used_turn[loc] = max(self.used_turn.get(loc, 0.0), minutes)
+        used, minutes = self.used_metro if metro else self.used_turn, max(m for _w, m in rows)
+        used[loc] = max(used.get(loc, 0.0), minutes)
         return int(round(minutes * 60))
+
+    def turn_from_tpr(self, loc: str) -> bool:
+        """Whether the turnaround given for a place was a TPR's."""
+        return loc in self.used_turn or loc in self.used_metro
 
     def notes(self) -> List[str]:
         """What the report says about the headways and turn-rounds the fixes kept."""
@@ -871,7 +911,7 @@ class Margins:
             names = sorted({self.name(t) for t in tips})
             return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
         out: List[str] = []
-        if not self.used_headway and not self.assumed_headway and not self.used_turn and not self.assumed_turn:
+        if not (self.used_headway or self.assumed_headway or self.used_turn or self.used_metro or self.assumed_turn):
             return out
         if not self.tprs and not self.stations:
             return ["No Timetable Planning Rules were given, so the fixes kept a headway of "
@@ -885,14 +925,21 @@ class Margins:
                    "no TPRs were given for headways")
             out.append(f"Headways: {HEADWAY // 60} minutes (assumed) at {plural(len(self.assumed_headway), 'place')}"
                        f", as {why}: {places(self.assumed_headway)}.")
-        if self.used_turn:
+        if self.used_turn or self.used_metro:
+            def figures(t: str) -> str:
+                metro = f"{self.used_metro[t]:g} minutes between two Southern Metro trains" \
+                    if t in self.used_metro else ""
+                other = f"{self.used_turn[t]:g} minutes" if t in self.used_turn else ""
+                return ", ".join(x for x in (other, metro) if x)
             out.append("Minimum turnarounds: the TPRs' at " + ", ".join(
-                f"{self.name(t)} ({v:g} minutes)" for t, v in sorted(self.used_turn.items(),
-                                                                     key=lambda kv: self.name(kv[0]))) + ".")
+                f"{self.name(t)} ({figures(t)})"
+                for t in sorted({**self.used_turn, **self.used_metro}, key=self.name)) + ".")
+        if self.used_metro:
+            out.append(METRO_NOTE)
         for why, words in (("none given", "the TPRs give no turnaround for the station"),
                            ("other trains only", "the TPRs' turnarounds there are for other operators' trains, "
                                                  "classes or lengths")):
-            tips = [t for t, w in self.assumed_turn.items() if w == why and t not in self.used_turn]
+            tips = [t for t, w in self.assumed_turn.items() if w == why and not self.turn_from_tpr(t)]
             if tips:
                 out.append(f"Minimum turnarounds: {TURN_ROUND // 60} minutes (assumed) at {places(tips)}, as "
                            f"{words}.")
@@ -1130,12 +1177,14 @@ def swap(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> Opt
         problems, checked = [], []
         turns = []
         for units, take, give, cls in ((own, ot, t, c), (theirs, t, ot, o)):
-            at_start = plan.margins.turnround(take.origin, cls.classes, cls.cap.cars)
-            at_end = plan.margins.turnround(take.dest, cls.classes, cls.cap.cars)
-            turns += [at_start, at_end]
             for u in units:
                 before = [m for m in u.moves if m.dep < give.dep and m.dest == give.origin]
                 after = [m for m in u.moves if m.dep > give.dep and m.origin == give.dest]
+                came = [max(before, key=lambda m: m.arr).train, take.headcode] if before else []
+                goes = [take.headcode, min(after, key=lambda m: m.dep).train] if after else []
+                at_start = plan.margins.turnround(take.origin, cls.classes, cls.cap.cars, came)
+                at_end = plan.margins.turnround(take.dest, cls.classes, cls.cap.cars, goes)
+                turns += [at_start, at_end]
                 if before and max(m.arr for m in before) + at_start > take.dep:
                     problems.append(f"unit {u.key} reaches {plan.name(take.origin)} too late for {take.headcode}")
                 if after and take.arr + at_end > min(m.dep for m in after):
@@ -1265,11 +1314,15 @@ def retime(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> O
     else:
         checked.append(f"at least the headway ({_minutes_text(kept or [HEADWAY])}) from every other train at every "
                        f"place it passes, {shift // 60} minutes earlier")
-    turn = plan.margins.turnround(t.origin, c.classes, c.cap.cars)
+    turn = 0
     for u in _diagram_of(part, t, t.weekdays[0]):
         before_m = [m for m in u.moves if m.dep < t.dep and m.dest == t.origin]
-        if before_m and max(m.arr for m in before_m) + turn > t.dep - shift:
+        came = [max(before_m, key=lambda m: m.arr).train, t.headcode] if before_m else []
+        need = plan.margins.turnround(t.origin, c.classes, c.cap.cars, came)
+        turn = max(turn, need)
+        if before_m and max(m.arr for m in before_m) + need > t.dep - shift:
             problems.append(f"unit {u.key} arrives at {plan.name(t.origin)} too late to leave earlier")
+    turn = turn or plan.margins.turnround(t.origin, c.classes, c.cap.cars)
     if not any("too late" in p for p in problems):
         checked.append(f"its units are at {plan.name(t.origin)} at least {_minutes_text([turn])} before (the "
                        "minimum turnaround)")

@@ -263,6 +263,19 @@ def test_major_disruption_days_are_counted_not_measured():
     assert R.disrupted_days(late[:10]) == set()         # too few runs to judge
 
 
+def test_the_report_says_whose_turnaround_was_used_at_london_bridge():
+    """(26 Dec 2026, the owner) The TPR's suburban figure there is for Southern Metro trains only, told by their
+    headcodes, and the report lists them for the planner to check."""
+    from rstools.crowding import METRO_STARTS, Margins
+    margins = Margins(name=str, tprs=("made up",))
+    margins.used_metro = {"LNDNBDC": 6.0}
+    said = R.turn_notes(margins, [], lambda _loc: "London Bridge")
+    assert any(s.startswith("At London Bridge the TPR's suburban turnaround (6 minutes)") for s in said)
+    assert all(start in said[-1] for start in METRO_STARTS)
+    margins.used_metro = {}
+    assert not any("Southern Metro" in s for s in R.turn_notes(margins, [], str))
+
+
 def test_bad_queries_are_refused_in_plain_words():
     q = R.Query(("a.xml",), "replay", source="hsp")
     assert "every train" in R.check_query(q)

@@ -363,13 +363,19 @@ def station_of(place: str, table: Optional[Dict[str, StationLengths]] = None) ->
 
 
 def station_with(what: str, place: str, table: Dict[str, StationLengths]) -> Optional[StationLengths]:
-    """The place's TPR entry that has rows of `what` ('turns', 'reoccupy', 'platforms'): station_of's, else another
-    entry of exactly one of its names (the TPR heads London Bridge's turnarounds 'London Bridge' and its lengths
-    'London Bridge (Central)')."""
-    st = station_of(place, table)
-    if st is not None and getattr(st, what):
-        return st
-    return next((table[v] for v in place_variants(place) if v in table and getattr(table[v], what)), None)
+    """The place's TPR entry that has rows of `what` ('turns', 'reoccupy', 'platforms'), by one of the place's own
+    names, or a longer one the TPR gives it when it has no entry of its own ('London Victoria (Central)' for 'London
+    Victoria'). Never the station a siding, junction or signal is at (26 Dec 2026, the owner: Brighton Wall Siding
+    and signal T1280 were held to Brighton station's turnarounds), nor one its name only starts with (Cambridge
+    South is not Cambridge)."""
+    variants = place_variants(place, at=False)
+    words = variants[0].split() if variants else []
+    if len(words) > 1 and len(words[-1]) == 4 and variants[0].startswith(words[-1]):
+        variants.append(" ".join(words[:-1]))        # ('Ashford International ASHF', the TIPLOC's start after it)
+    here = [table[v] for v in variants if v in table]
+    if not here:
+        here = [st for key, st in table.items() if any(key.startswith(v + " ") for v in variants)][:1]
+    return next((st for st in here if getattr(st, what)), None)
 
 
 @dataclass

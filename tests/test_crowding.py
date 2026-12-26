@@ -316,6 +316,65 @@ def test_a_station_with_two_tpr_entries_takes_the_one_with_the_figure_wanted():
     assert m.turnround("Hove", ("377/4",), 4) == CR.TURN_ROUND and "Hove" in m.assumed_turn
 
 
+LONDON_BRIDGE = [("Main Line Services (Loaded to Loaded) 10", 10.0), ("Suburban Services (Loaded to Loaded) 6", 6.0)]
+
+
+@pytest.mark.parametrize("trains, minutes", [
+    (("2F14BS", "2K15BS"), 6), (("1P20", "1K21"), 6), (("2T02", "2W03"), 6),
+    (("1J10", "1J11"), 10), (("2F14", "1J11"), 10), (("9R04", "9R05"), 10), (("2F14", "5F15"), 10),
+    (("2I14", "2I15"), 10), (("2Z01", "2Z02"), 10), (("", ""), 10), ((), 10)])
+def test_london_bridges_suburban_turnaround_is_for_southern_metro_trains_only(trains, minutes):
+    """(26 Dec 2026, the owner) 6 minutes between two Southern Metro trains, 10 for every other, a train not known
+    among them; it was 10 for all from 5.0.53. Victoria's suburban figure is not split by service."""
+    from rstools.trackmap.lengths import StationLengths, norm_place
+    table = {norm_place(n): StationLengths(n, turns=list(LONDON_BRIDGE)) for n in ("London Bridge",
+                                                                                   "London Victoria (Central)")}
+    m = CR.Margins(stations=table, name=str)
+    assert m.turnround("London Bridge", ("377/4",), 4, trains) == minutes * 60
+    assert m.turnround("London Bridge (C)", ("377/4",), 4, trains) == minutes * 60
+    assert m.turnround("London Victoria (C)", ("377/4",), 4, trains) == 600 and not m.assumed_turn
+    assert m.turn_from_tpr("London Bridge")
+
+
+def test_the_notes_say_both_london_bridge_figures_and_how_metro_trains_were_told():
+    from rstools.trackmap.lengths import StationLengths, norm_place
+    m = CR.Margins(stations={norm_place("London Bridge"): StationLengths("London Bridge", turns=LONDON_BRIDGE)},
+                   name=str)
+    m.turnround("London Bridge", ("377/4",), 4, ("2F14", "2F15"))
+    assert m.notes()[0] == ("Minimum turnarounds: the TPRs' at London Bridge (6 minutes between two Southern Metro "
+                            "trains).")
+    m.turnround("London Bridge", ("377/4",), 4, ("1J14", "2F15"))
+    assert m.notes() == ["Minimum turnarounds: the TPRs' at London Bridge (10 minutes, 6 minutes between two "
+                         "Southern Metro trains).", CR.METRO_NOTE]
+    assert "1K, 1P, 2B," in CR.METRO_NOTE and CR.METRO_NOTE.endswith("2T and 2W.")
+
+
+def test_a_siding_or_signal_beside_a_station_has_none_of_its_figures():
+    """(26 Dec 2026, the owner) Brighton Wall Siding and signal T1280 were given Brighton station's turnarounds, and
+    Cambridge South Cambridge's: only the station itself, by any of its names, has them."""
+    from rstools.trackmap.lengths import StationLengths, norm_place, station_with
+    names = ("Brighton", "Cambridge", "London Victoria (Central)", "Ashford International", "St Albans City",
+             "Luton Airport Parkway", "Carshalton")
+    table = {norm_place(n): StationLengths(n, {"1": 200.0}, turns=[("All trains 8", 8.0)], reoccupy=[("All 3", 3.0)])
+             for n in names}
+
+    def found(place):
+        got = {getattr(station_with(what, place, table), "name", None) for what in ("turns", "reoccupy", "platforms")}
+        assert len(got) == 1
+        return got.pop()
+    for place in ("Brighton Wall Siding", "Brighton Wall Sidings", "BRIGHTON SIGNAL T1280", "Brighton T1280",
+                  "Brighton Reception Road", "Brighton Lovers Walk T&R.S.M.D", "Cambridge South", "Cambridge CA163",
+                  "Cambridge Jn", "Carshalton Beeches", "London Victoria Grosvenor C.S.D."):
+        assert found(place) is None, place
+    for place, name in (("Brighton", "Brighton"), ("London Victoria (C)", "London Victoria (Central)"),
+                        ("London Victoria", "London Victoria (Central)"), ("St. Albans", "St Albans City"),
+                        ("Ashford International ASHF", "Ashford International")):
+        assert found(place) == name
+    m = CR.Margins(stations=table, name=str)
+    assert m.turnround("Brighton Wall Siding", ("377/4",), 4) == CR.TURN_ROUND and m.turnround(
+        "Brighton", ("377/4",), 4) == 480
+
+
 def test_audit5_the_last_checks_loads_are_read_under_a_size_limit(tmp_path, monkeypatch):
     """RW-11: the kept loads file is read only up to a limit from rstools/limits.py."""
     import gzip
