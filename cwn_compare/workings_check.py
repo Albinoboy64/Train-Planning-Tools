@@ -4,8 +4,9 @@ day tab's trains at each platform, from the time they arrive (Due) to the time t
   front part, e.g. 15F, the other behind it in 15) or dividing (the same train in);
 - **leaving or arriving past a train:** where two share a platform, the train in the back part leaving while the one
   in the front part (the F part) still stands there, or arriving after it;
-- **too long:** the trains in a platform at once longer than the platform (the TPRs' platform lengths, the fleet
-  data's unit lengths, else 20.4 m a car);
+- **too long:** the trains in a platform at once longer than the platform (the TPRs' platform lengths, else those of
+  the Sectional Appendix the planner has added: rstools.network.platformlengths; the fleet data's unit lengths, else
+  20.4 m a car);
 - **re-occupation:** a train arriving sooner after the last one left than the TPRs' platform re-occupation margin
   for that platform allows (the largest that applies), else DEFAULT_MARGIN.
 
@@ -228,6 +229,32 @@ def _minutes_text(m: float) -> str:
     return (f"{whole}½ minutes" if m - whole >= 0.5 else plural(whole, "minute"))
 
 
+def _from_appendix(name: str, there: Set[str], plat_metres: Dict[str, float]) -> List[str]:
+    """Give the platforms trains use (`there`) that the TPRs have no length for the Sectional Appendix's, where the
+    planner has added one (put in `plat_metres`), and say where they came from and which still have none."""
+    from rstools.network import platformlengths
+
+    def platforms(ps: Set[str]) -> str:
+        return ("platform " if len(ps) == 1 else "platforms ") + naming.join_and(sorted(ps, key=lambda p: p.rjust(3)))
+    none = there - set(plat_metres)
+    if not none:
+        return []
+    held = platformlengths.held_for(TPR_NAMES.get(name, name))
+    found = {p: held.metres[p] for p in none if p in held.metres}
+    plat_metres.update(found)
+    said = []
+    if found:
+        said.append(f"The lengths of {platforms(set(found))} are the Sectional Appendix's "
+                    f"({naming.join_and(held.books)}), measured ramp to ramp, as the TPRs kept give none.")
+    if none - set(found):
+        said.append(f"No length is held for {platforms(none - set(found))}, so trains there were not checked against "
+                    "one.")
+        if held.unread:
+            said.append(f"Add {naming.join_and(held.unread)} again on the track map (Maps > Add Sectional Appendix "
+                        "PDFs...) to have the platform lengths read from it.")
+    return said
+
+
 def default_stem(path: str) -> str:
     """The name the checked copy is saved under when none is typed (the window's hint too)."""
     return f"{os.path.splitext(os.path.basename(path))[0] if path else '[workings name]'} (platform checks)"
@@ -272,6 +299,12 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     st = TL.station_of(TPR_NAMES.get(lay.name, lay.name))
     plat_metres = dict(st.platforms) if st else {}
     reoccupy = list(st.reoccupy) if st else []
+    fleet = FleetTable.load().rows
+    metres = {r.cls: float(r.length) for r in fleet if r.length}
+    fleet_cars = {r.cls: int(r.cars) for r in fleet if r.cars}
+    there = {s.base for sm in tabs.values() for s in stays(sm, metres, fleet_cars)}
+    lengths_said = _from_appendix(lay.name, there, plat_metres)
+    notes += [f"Note: {said}" for said in lengths_said if plat_metres or not said.startswith("No length")]
     if not plat_metres:
         notes.append(f"Note: no platform lengths are kept for {lay.name}, so lengths were not checked. Add the "
                      "route's Timetable Planning Rules on the track map (Maps > Add PDFs...).")
@@ -280,11 +313,8 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     if not reoccupy:
         notes.append(f"Note: the TPRs kept give no platform re-occupation margin for {lay.name}, so "
                      f"{_minutes_text(default)} was used.")
-    fleet = FleetTable.load().rows
-    metres = {r.cls: float(r.length) for r in fleet if r.length}
-    fleet_cars = {r.cls: int(r.cars) for r in fleet if r.cars}
     findings: List[Finding] = []
-    if not any(stays(sm, metres, fleet_cars) for sm in tabs.values()):
+    if not there:
         unchecked.insert(0, "Nothing was checked: no train on the day tabs has a platform and times.")
     for day, sm in sorted(tabs.items()):
         findings += check_tab(day, sm, plat_metres, reoccupy, metres, fleet_cars, default)
@@ -305,7 +335,7 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
               heading=f"{lay.name} platform workings {DASH} platform checks",
               note="Clashes, trains leaving or arriving past another, trains too long for the platform and arrivals "
                    "inside the platform re-occupation margin. Each train is marked on its platform cell, with a "
-                   "note saying why.")
+                   "note saying why." + "".join(f" {said}" for said in lengths_said))
     made.to_note(wb.worksheets[-1])
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(path)))

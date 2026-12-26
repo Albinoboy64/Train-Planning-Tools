@@ -3,6 +3,7 @@ and bars taken out of a scanned page, the index's names, finding a network place
 the settings folder and, on Windows, a whole made-up book read through Windows' own text recognition."""
 import gzip
 import json
+import os
 import sys
 
 import pytest
@@ -272,6 +273,58 @@ def test_one_page_windows_cannot_read_leaves_the_others_and_a_damaged_book_the_n
     monkeypatch.setattr(appendix, "load", lambda where, strict=False: {})
     done, errors = appendix.add_books([str(tmp_path / "bad.pdf"), str(tmp_path / "good.pdf")])
     assert done == ["good.pdf"] and errors[0].startswith("bad.pdf: ")
+
+
+def _lengths_page(path, continued=True):
+    """A made-up book of one page: the platform lengths as the Kent, Sussex & Wessex book sets them out."""
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path), pagesize=(595, 842))
+    c.setFont("Helvetica", 9)
+    c.drawString(66, 780, "Made up Sectional Appendix Module TST1")
+    for x, text in ((66, "Station"), (196, "Platform"), (380, "Length (cars)"), (453, "Length (metres)")):
+        c.drawString(x, 760, text)
+    rows = [("Alpha Junction", "Platform 1", "8", "161.5"), ("", "Platform 2", "12/10 (N)", "246m"),
+            ("Beta", "Platform A", "4", "81"), ("Gamma", "Platform 9", "12", ""),
+            ("Gamma Continued", "Platform 18 to Signal X1", "12", "254.0"),
+            ("", "Platform 18 to Signal X2", "12", "318.0")]
+    for n, row in enumerate(rows):
+        for x, text in zip((66, 196, 403, 478), row):
+            if text:
+                c.drawString(x, 740 - 13 * n, text)
+    c.showPage()
+    c.drawString(66, 780, "Another page: Platform 5 is 100 metres")
+    c.save()
+
+
+def test_a_books_platform_lengths_are_read_from_its_text_tables(tmp_path):
+    """Each platform's metres by its row, a station going on under '... Continued', the longest of a platform's
+    lengths to several signals, and nothing for a row with no figure or from another page."""
+    from rstools.network import platformlengths as PL
+    _lengths_page(tmp_path / "SA.pdf")
+    assert PL.read_lengths(str(tmp_path / "SA.pdf")) == {
+        "Alpha Junction": {"1": 161.5, "2": 246.0}, "Beta": {"A": 81.0}, "Gamma": {"18": 318.0}}
+    assert PL.table_rows([("Platform 1", 196, 700), ("100", 478, 700)]) == []
+
+
+def test_a_book_added_before_its_lengths_were_read_has_them_read_once(tmp_path, monkeypatch):
+    from rstools import isolate
+    from rstools.network import platformlengths as PL
+    pdf, kept = tmp_path / "SA.pdf", str(tmp_path / "kept.json.gz")
+    _lengths_page(pdf)
+    calls = []
+    monkeypatch.setattr(isolate, "run", lambda fn, path, name="": calls.append(name) or fn(path))
+    stat = os.stat(pdf)
+    book = {"file": str(pdf), "size": stat.st_size, "mtime": int(stat.st_mtime), "pages": 2,
+            "index": {"Gamma": [["SO1", "001"]]}, "tables": []}
+    appendix.save([book, {**book, "file": str(tmp_path / "Gone.pdf")},
+                   {**book, "file": str(tmp_path / "Elsewhere.pdf"), "index": {"Delta": []}}], kept)
+    for _again in range(2):
+        held = PL.held_for("Gamma", kept)
+        assert (held.metres, held.books, held.unread) == ({"18": 318.0}, ["SA.pdf"], ["Gone.pdf"])
+    assert calls == ["SA.pdf"]                                    # (kept with the book)
+    appendix.save([{**book, "size": 1}], kept)                    # (another PDF under that name now)
+    assert PL.held_for("Gamma", kept).unread == ["SA.pdf"]
+    assert PL.held_for("Gamma", str(tmp_path / "none.gz")) == PL.Held()
 
 
 def _scanned_book(path):

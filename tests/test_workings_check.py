@@ -100,7 +100,37 @@ def test_stage14_the_tprs_give_the_lengths_and_margins_and_a_train_arriving_past
     assert long.detail == "With 1X07 the trains in platform 12 are 163 m long; the platform is 150 m."
     assert next(f for f in got.findings if f.kind == W.MARGIN).detail == (
         "Arrives in platform 12 3 minutes after 1X05 leaves; the TPR's re-occupation margin is 4 minutes.")
-    assert not got.notes
+    assert got.notes == ["Note: No length is held for platforms 10, 14, 15, 16 and 19, so trains there were not "
+                         "checked against one."]
+
+
+def test_the_sectional_appendix_gives_the_lengths_the_tprs_do_not(data):
+    """(26 Dec 2026, the owner) Read from the Appendix the planner has added, on that PC only: the platforms the TPRs
+    have no length for take its length, those they have keep theirs, and the report says which came from where and
+    which have none. The macros' data is not given them."""
+    from rstools import stpmacro
+    from rstools.network import appendix
+    _keep_tpr({"10": 248.0, "12": 248.0}, [])
+    src, out = str(data / "Victoria.xlsx"), str(data / "out")
+    os.makedirs(out)
+    wf.make(src, "victoria", edit=_faults)
+    before = W.run(src, out)
+    used = {f.base for sm in W.day_tabs(W.parse_workbook(openpyxl.load_workbook(src))).values()
+            for f in W.stays(sm, {}, {})}
+    gone = sorted(used - {"10", "12"}, key=int)
+    assert f"No length is held for platforms {', '.join(gone[:-1])} and {gone[-1]}, so" in " ".join(before.notes)
+    held_back = stpmacro.data_lines()
+    book = {"file": "Made up.pdf", "size": 1, "mtime": 1, "pages": 1, "index": {}, "tables": [],
+            "lengths": {"Victoria": {"10": 1.0, "16": 60.0}, "Hove": {"9": 1.0}}}
+    appendix.save([book])
+    after = W.run(src, out)
+    kinds = [(f.kind, f.plat) for f in after.findings if f.kind == W.LONG]
+    assert kinds == [(W.LONG, "16")] and not any(f.kind == W.LONG for f in before.findings)
+    said = "The lengths of platform 16 are the Sectional Appendix's (Made up.pdf), measured ramp to ramp"
+    sheet = openpyxl.load_workbook(after.path)["Platform Checks"]
+    text = " ".join(str(c.value) for row in sheet.iter_rows(max_row=4) for c in row if c.value)
+    assert said in text and said in " ".join(after.notes) and not after.unchecked
+    assert stpmacro.data_lines() == held_back
 
 
 def test_stage14_a_margin_typed_for_platforms_the_tprs_do_not_cover():

@@ -5,7 +5,8 @@ route availability, electrification and remarks.
 Network Rail's Table A pages are scanned pictures inside the PDF, so they are read with Windows' own text
 recognition (rstools.winocr) after the fraction bars of stacked speeds are taken out; the index of locations is
 real text and gives each location its exact name. What is read is kept in the user's settings folder only
-(appendix.json.gz): the PDFs and anything made from them are never shipped with the app. Figures read from a picture
+(appendix.json.gz), with the book's platform lengths (rstools.network.platformlengths): the PDFs and anything made from
+them are never shipped with the app. Figures read from a picture
 can be wrong, so the window always offers the page itself beside them."""
 from __future__ import annotations
 
@@ -462,9 +463,11 @@ def _signalling_at(y: float, notes: Sequence[Tuple[float, str, str]]) -> Dict[st
 def read_book(path: str, progress: Optional[Callable[[int, int], None]] = None,
               stopped: Callable[[], bool] = lambda: False, workers: int = 1) -> Dict[str, Any]:
     """Every Table A page of one Sectional Appendix PDF, read in helper processes, with the index's exact names
-    given to the locations read: {"file", "size", "mtime", "pages", "index", "tables"}. progress(done, total) is
-    told as pages are read; stopped() is asked between parts and ends the read with None tables when true."""
+    given to the locations read: {"file", "size", "mtime", "pages", "index", "tables", "lengths"}. progress(done, total)
+    is told as pages are read; stopped() is asked between parts and ends the read with None tables when true."""
     from rstools.isolate import ReaderCrashed, helper
+
+    from .platformlengths import LENGTHS, read_lengths
     name = os.path.basename(path)
     try:
         with helper(name, workers=workers) as call:
@@ -481,6 +484,7 @@ def read_book(path: str, progress: Optional[Callable[[int, int], None]] = None,
                     raise _Stopped()
 
             results = call.all(read_pages, [(path, part) for part in parts], done=told)
+            lengths = call(read_lengths, path)
     except _Stopped:
         raise
     except ReaderCrashed as e:
@@ -490,7 +494,7 @@ def read_book(path: str, progress: Optional[Callable[[int, int], None]] = None,
     _exact_names(tables, index)
     stat = os.stat(path)
     return {"file": os.path.abspath(path), "size": stat.st_size, "mtime": int(stat.st_mtime), "pages": count,
-            "index": {k: [list(c) for c in v] for k, v in index.items()}, "tables": tables}
+            "index": {k: [list(c) for c in v] for k, v in index.items()}, "tables": tables, LENGTHS: lengths}
 
 
 class _Stopped(Exception):

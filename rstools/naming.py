@@ -195,6 +195,12 @@ def plural(n: int, word: str, many: str = "") -> str:
     return f"{n:,} {many}"
 
 
+def join_and(names: Iterable[str]) -> str:
+    """'4', '4 and 5', '4, 5 and 6'."""
+    said = list(names)
+    return " and ".join(x for x in (", ".join(said[:-1]), said[-1] if said else "") if x)
+
+
 def agree(n: int, one: str, many: str) -> str:
     """The verb (or other word) that goes with a count: agree(1, 'does', 'do') -> 'does', agree(3, ...) -> 'do'."""
     return one if n == 1 else many
