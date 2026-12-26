@@ -1,14 +1,18 @@
 """A CWN checked against the Attune XML (cwn_compare.xmlcheck, features plan phase 7): the CWN made from a made-up XML
 has no differences, and each change made to it is found once and nothing else is."""
+import json
 import os
+import subprocess
+import sys
 
 import openpyxl
 import pytest
 
+from cwn_compare import fromxml as FX
 from cwn_compare import xmlcheck as X
 from rstools.sidebyside.model import ADDED, CHANGED, SAME
 from test_berthing import WEEKDAYS, diagram, train, xml as plan
-from test_cwn_build import a_cwn_to_check, make_smoke
+from test_cwn_build import FRI, MON_TO_THU, a_cwn_to_check, make_smoke
 
 
 def files(folder, changes=()):
@@ -77,6 +81,62 @@ def test_the_workbook_and_side_by_side_say_the_same(tmp_path):
     assert [i.state for i in changed] == [CHANGED] * len(changed) and changed[0].group == "BTN"
     assert any(r.cells[1:] == ["05.20", "05.21"] and r.state == CHANGED for r in changed[0].rows)
     assert ADDED not in {i.state for i in side.items}
+
+
+def trains_at_one_time(folder):
+    """(a CWN, its XML): twelve trains leaving Brighton at 05:20, each with another unit on Fridays, with every
+    Worthing platform changed in the CWN and its Monday to Thursday rows' days written another way ('MTWThO', not
+    'FSX')."""
+    os.makedirs(folder, exist_ok=True)
+    trains, diagrams = [], []
+    for n in (7, 3, 11, 1, 9, 5, 12, 2, 8, 4, 10, 6):
+        tid = f"1A{n:02}BS"
+        trains.append(train(tid, str(n), [("BRGHTN", "05:20:00", "WRTHING", "05:40:00", "2", "3")], WEEKDAYS))
+        for num, days in ((n, MON_TO_THU), (50 + n, FRI)):
+            diagrams.append(diagram(num, "387/3", [("BRGHTN", "05:20:00", "WRTHING", "05:40:00", tid, str(n), [])],
+                                    "Stabld", days))
+    xml = os.path.join(folder, "ties.xml")
+    with open(xml, "w", encoding="utf-8") as fh:
+        fh.write(plan(trains, diagrams, start="2026-12-13", end="2027-05-15"))
+    cwn = FX.create_cwn(xml, "", "", "SX", "2026-12-14", str(folder), "ties")["path"]
+    wb = openpyxl.load_workbook(cwn)
+    for ws in wb.worksheets[1:]:
+        for row in ws.iter_rows(min_row=3):
+            for c in row:
+                if c.value == "FSX":
+                    c.value = "MTWThO"
+                elif c.value in ("2", "3") and c.column == 4:
+                    c.value = "9"
+    wb.save(cwn)
+    return cwn, xml
+
+
+SAY_ORDER = """import json, sys
+sys.path[:0] = [%r, %r]
+from cwn_compare import xmlcheck as X
+from rstools.sidebyside.adapters import compute
+got = X.survey(%r, %r)
+side = compute("cwn_check", {"a": [%r], "xa": [%r], "xb": []})
+print(json.dumps([[(d.tab, d.train, d.at, sorted(d.days)) for d in got.found], [i.key for i in got.entries],
+                  [i.key for i in side.items]]))"""
+
+
+def test_trains_at_the_same_time_keep_one_order(tmp_path):
+    """5.0.57: trains at the same time were listed in a set's order, another in each run (and so with each hash seed);
+    they are in the order of their IDs, in the report and side by side alike."""
+    cwn, xml = trains_at_one_time(str(tmp_path / "in"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    code = SAY_ORDER % (here, os.path.dirname(here), cwn, xml, cwn, xml)
+    said = []
+    for seed in "123":
+        env = dict(os.environ, PYTHONHASHSEED=seed)
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, check=True)
+        said.append(json.loads(out.stdout.strip().splitlines()[-1]))
+    assert said[0] == said[1] == said[2]
+    found, entries, side = said[0]
+    assert entries == side
+    monday = [train for tab, train, _at, days in found if tab == "BTN" and 0 in days]
+    assert monday == [f"1A{n:02}BS" for n in range(1, 13)]
 
 
 def test_files_that_cannot_be_checked_are_refused(tmp_path):

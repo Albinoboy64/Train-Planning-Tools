@@ -162,7 +162,7 @@ def compare(cwn: CWNModel, made: CWNModel, days: Iterable[int], cover: Set[int],
                 entry = found.setdefault(same, Entry(sheet.title.strip(), f"{key}|{blk.key}|{day}", cols, o, w, changes,
                                                      set(), bare))
                 entry.days.add(day)
-    out.entries = sorted(found.values(), key=lambda e: (tab_order(e.tab), _minutes(e)))
+    out.entries = sorted(found.values(), key=lambda e: (tab_order(e.tab), _minutes(e), _id(e)))
     return out
 
 
@@ -174,6 +174,12 @@ def _look(b: Optional[Block]) -> Optional[Tuple[Any, ...]]:
 def _minutes(e: Entry) -> int:
     blk = e.cwn or e.xml
     return blk.sort_time if blk is not None and blk.sort_time is not None else 9999
+
+
+def _id(e: Entry) -> str:
+    """The train's ID, for the order of trains at the same time (its rows then stay in the CWN's order)."""
+    blk = e.cwn or e.xml
+    return blk.base_id.upper() if blk is not None else ""
 
 
 @dataclass

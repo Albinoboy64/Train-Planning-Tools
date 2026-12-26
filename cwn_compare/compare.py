@@ -185,7 +185,9 @@ def match_blocks(old: List[Block], new: List[Block], cover_old: Iterable[int] = 
 
     # days changed / split / merged
     absorbed = set()
-    for base in set(old_by_base) & set(new_by_base):
+    for base in new_by_base:                  # (in the CWN's order: a set's order changes from one run to the next)
+        if base not in old_by_base:
+            continue
         oa, na = old_by_base[base], new_by_base[base]
         ol = [o for o in oa if o.key not in used_o]
         nl = [n for n in na if n.key not in used_n]

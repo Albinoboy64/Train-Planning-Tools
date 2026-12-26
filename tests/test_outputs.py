@@ -105,6 +105,11 @@ def every_output(d: str) -> list:
     tc.make_multi_day(multi)
     outputs.append(reorder_cwn(multi, d)["path"])
 
+    # a CWN checked against its XML, with many trains at the same time (5.0.57: their order changed run to run)
+    import test_xmlcheck as txc
+    from cwn_compare.xmlcheck import run as check_cwn
+    outputs.append(check_cwn(*txc.trains_at_one_time(d), "", d)[0])
+
     # station book (with another operator merged in)
     from rstools import stationbook as SB
     x1, x2 = os.path.join(d, "sb.xml"), os.path.join(d, "sb2.xml")
@@ -162,6 +167,10 @@ def every_output(d: str) -> list:
     from rstools.sidebyside.export import export
     live = compute("s4docs", {"a": [f["s4_old"]], "b": [f["s4_new"]]})
     from rstools.sidebyside.export import export_path
+    checked = compute("cwn_check", {"a": [os.path.join(d, "ties.xlsx")], "xa": [os.path.join(d, "ties.xml")], "xb": []})
+    cx = export_path(os.path.join(d, "live check.xlsx"))
+    export(cx, checked, checked.items, "All", "", set())
+    outputs.append(cx)
     lx = export_path(os.path.join(d, "live.xlsx"))           # as the window does: never over an earlier export
     export(lx, live, live.items, "All", "", {live.items[0].key})
     outputs.append(lx)
