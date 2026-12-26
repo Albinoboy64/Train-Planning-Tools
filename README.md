@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.59** - No false destination changes when a CWN is combined with an XML
+* **Combining the CWNs of timetable periods, with the Attune XML:** a train with no unit diagram in a later part was noted as changing destination (*Destination Horsham (was Horsham [Victoria])*) and had its destination coloured. The place in brackets is where its units' own portion ends, which cannot be known without a diagram, so it is no longer counted as a change. The train still says that its unit is blank, and a real change of destination is still marked. Nothing else in the workbook changes.
+
 **5.0.58** - Command names and options that were taken out say what replaced them
 * **Command line only; the window and every output are as in 5.0.57.** `tovr` and `day-merge`, and the options taken out with them (`timetable --s4-check` with its `--vpt` and `--other`, `--operator` on `berthing` and `stationbook`, `--others` and `--merge-xml` on `stationbook`, `--seats-...` on `statspack`), were refused with no word of the new name, or with another option suggested that does something else. The message now names the command or option to use.
 
@@ -142,12 +145,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Track map, Reports menu:** *Trains passing speed restrictions* lists the trains planned to pass each temporary speed restriction Live trains holds. It does not say how much time they lose: what is held of a restriction has no length, so a figure would be a guess.
 * **Track map, Reports menu:** *Where trains wait at signals* lists the signals trains were held at, by hour, from the recordings kept while Live trains is on. It says how much of the railway it covers, and warns when it has fewer than 10 days to go on.
 * **Command line:** the new commands `speed-restrictions` and `signal-waits`, and `--rework` and `--cut-off` for `timetable-work`.
-
-**5.0.55** - An XML checked against Network Rail's own timetable, and a station book's changes marked
-* **Timing Tools, Timetable checks:** the new task *Check an Attune XML against Network Rail's timetable* lists, for one date, the trains only one of them has, and those with other times, platforms, stops, routes or headcodes. It uses the timetable Live trains fetches each day, or a SCHEDULE file you choose, and always says which date it compared and how many trains had a schedule to compare with. Dates before the file's own and short-notice (VSTP) trains cannot be checked. It is in Side by side too.
-* **Station working book, a new option (off until ticked):** *Mark the changes since an earlier timetable* puts what changed in bold and adds a *Changes* tab, which also lists the trains taken out. Without it the book is as before.
-* **Side by side, two CWNs:** a change to the stock, cars, operator or berth of a train's first or only unit is now coloured on the train's row. The train was listed as changed, but nothing in its row showed what.
-* **Command line:** the new command `schedule-check`, and `--earlier` and `--colour` for `stationbook`.
 
 ## Command line (optional)
 

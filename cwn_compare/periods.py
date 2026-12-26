@@ -340,12 +340,23 @@ def _row_pairs(va: List[List[str]], vb: List[List[str]], unit_cols: Set[int], di
     return pairs
 
 
-def _differ(a, b, skip: Set[int], unit_cols: Set[int], diag_col: int = 0
+PORTION = re.compile(r" \[[^\[\]]*\]$")      # where the units' own portion ends: 'Horsham [Victoria]'
+
+
+def _only_portion(x: str, y: str) -> bool:
+    """One destination, with where its units' portion ends given in one of the two only."""
+    return x != y and PORTION.sub("", x) == PORTION.sub("", y) and (PORTION.sub("", x) == x or PORTION.sub("", y) == y)
+
+
+def _differ(a, b, skip: Set[int], unit_cols: Set[int], diag_col: int = 0, dest_col: int = 0
             ) -> Tuple[Set[Tuple[int, int]], Set[Tuple[int, int]], List[str]]:
     """The cells that differ between two versions of a train, as (row offset, column) in each, and what kind of
     change each pair of rows shows ('main:COLUMN', 'units', 'notes'). `diag_col`: the unit diagrams' column, where a
-    letter TRENT adds is no change."""
+    letter TRENT adds is no change. `dest_col`: the destinations' column, given where both are weeks built from the
+    XML: a week with no unit for the train cannot say where its portion ends, which is no change of destination."""
     va, vb = _values(a), _values(b)
+    if dest_col and all(any(c - 1 < len(r) and r[c - 1] for r in v for c in unit_cols) for v in (va, vb)):
+        dest_col = 0
     in_a: Set[Tuple[int, int]] = set()
     in_b: Set[Tuple[int, int]] = set()
     what: List[str] = []
@@ -360,6 +371,8 @@ def _differ(a, b, skip: Set[int], unit_cols: Set[int], diag_col: int = 0
             x = ra[c - 1] if c - 1 < len(ra) else ""
             y = rb[c - 1] if c - 1 < len(rb) else ""
             if x.casefold() == y.casefold() or c == diag_col and same_diagram(x.casefold(), y.casefold()):
+                continue
+            if c == dest_col and i == 0 and j == 0 and _only_portion(x.casefold(), y.casefold()):
                 continue
             if i is not None and x:
                 in_a.add((i, c))
@@ -395,9 +408,11 @@ def _describe(a, b, what: List[str], cols: Dict[str, int]) -> Tuple[str, str]:
 
 
 def compare_tab(base_sm, other_sm, base_cover: Set[int], other_cover: Set[int], period: int,
-                count_diagrams: bool = True, without: AbstractSet[int] = frozenset()) -> List[Diff]:
+                count_diagrams: bool = True, without: AbstractSet[int] = frozenset(), built: bool = False
+                ) -> List[Diff]:
     """Every difference between a base tab and a period's (its columns in the base's places: _as_base), train by
-    train and day by day. `without`: the base's columns the period does not have, which are not compared."""
+    train and day by day. `without`: the base's columns the period does not have, which are not compared. `built`:
+    both are weeks built from the XML."""
     skip = {base_sm.cols.get("days"), *without}
     if not count_diagrams:
         skip.add(base_sm.cols.get("diag"))
@@ -421,7 +436,8 @@ def compare_tab(base_sm, other_sm, base_cover: Set[int], other_cover: Set[int], 
         for x, (b, bd) in enumerate(ours):
             for y, (o, od) in enumerate(others):
                 if bd & od:
-                    cells, theirs_cells, what = _differ(b, o, skip, units, base_sm.cols.get("diag") or 0)
+                    cells, theirs_cells, what = _differ(b, o, skip, units, base_sm.cols.get("diag") or 0,
+                                                        built and base_sm.cols.get("dest") or 0)
                     tried.append((len(what), x, y, cells, theirs_cells, what))
         tried.sort(key=lambda t: (t[0], t[1], t[2]))
         used_b: Dict[int, Set[int]] = defaultdict(set)
@@ -1066,7 +1082,7 @@ def _tab_diffs(base: Period, others: List[Period], against: List[object],
             if asm is None:
                 continue
             laid, missed = _onto(compare_tab(asm, p.model.sheets.get(key), base.cover, base.cover, n,
-                                             count_diagrams), asm, sm, base.cover)
+                                             count_diagrams, built=True), asm, sm, base.cover)
             found += laid
             not_on[n] += missed
         for n, changes in enumerate(full):

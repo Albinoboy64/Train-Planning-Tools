@@ -603,6 +603,46 @@ def test_cwn4_an_xml_with_no_trains_on_the_cwns_days_is_not_said_to_have_no_chan
     assert r["summary"].endswith("07/02/27 to 27/03/27: nothing compared; 28/03/27 to 15/05/27: nothing compared.")
 
 
+def _dividing(path, dest, unit_to):
+    """1A02BS Brighton – Hove – Worthing, whose one unit comes off at Hove; after 6 February it runs to `dest`, its
+    unit to `unit_to` ('': no unit diagram)."""
+    from test_berthing import diagram, train, xml
+    days = "NNYYYYYNN"
+    parts = [("2026-12-13", "2027-02-06", "WRTHING", "HOVE"), ("2027-02-07", "2027-05-15", dest, unit_to)]
+    trains, diagrams = [], []
+    for n, (frm, to, end, off) in enumerate(parts, start=1):
+        legs = [("BRGHTN", "05:20:00", "HOVE", "05:25:00", "2", "1"), ("HOVE", "05:26:00", end, "05:40:00", "1", "3")]
+        trains.append(train("1A02BS", str(n), legs, days).replace(
+            '<train ', f'<train validFrom="{frm}" validUntil="{to}" '))
+        if off:
+            arr = "05:25:00" if off == "HOVE" else "05:40:00"
+            diagrams.append(diagram(n, "387/3", [("BRGHTN", "05:20:00", off, arr, "1A02BS", str(n), [])], "Stabld",
+                                    days).replace('<unitDiagram ', f'<unitDiagram startdate="{frm}" enddate="{to}" '))
+    path.write_text(xml(trains, diagrams))
+    return str(path)
+
+
+@pytest.mark.parametrize("layout", P.LAYOUTS)
+@pytest.mark.parametrize("dest, unit_to, words", [
+    ("WRTHING", "", None),                                         # (no unit diagram: its portion's end is not known)
+    ("LTLHMPT", "", "Destination LTLHMPT (was WRTHING [HOVE])"),   # (the train itself goes somewhere else)
+    ("WRTHING", "WRTHING", "Destination WRTHING (was WRTHING [HOVE])")])      # (its unit goes further than it did)
+def test_a_part_with_no_unit_diagram_does_not_change_the_destination(tmp_path, layout, dest, unit_to, words):
+    """5.0.58 noted 'Destination Horsham (was Horsham [Victoria])' for each train a later part of the XML has no unit
+    diagram for."""
+    plan = _dividing(tmp_path / "plan.xml", dest, unit_to)
+    cwn = X.create_cwn(plan, "", "", "SX", "2026-12-14", str(tmp_path), name="own", title="SX Test")["path"]
+    rows, ws = _rows(P.combine(cwn, [], xml_path=plan, layout=layout, out_dir=str(tmp_path), name="out")["path"], "BTN")
+    row = next(n for n, r in enumerate(rows) if r[0])
+    train, note = rows[row], rows[row][15]
+    assert train[4].upper() == "WRTHING [HOVE]"
+    assert ("Unit / stock blank" in note) == (not unit_to), note
+    got = [w for w in note.split(": ", 1)[1].split("; ") if w.startswith("Destination")]
+    assert [w.upper() for w in got] == ([words.upper()] if words else [])
+    assert (ws.cell(row + 3, 5).fill.fill_type == "solid" and ws.cell(row + 3, 5).fill.fgColor.rgb.endswith("00B0F0")
+            ) == bool(words)
+
+
 @pytest.mark.parametrize("a, b, change", [("19A", "19", False), ("19", "19A", False), ("(19A", "(19", False),
                                           ("19A", "19B", True), ("19A", "20", True), ("19", "191", True)])
 def test_a_diagram_that_differs_only_by_trents_letter_is_no_change(tmp_path, a, b, change):
