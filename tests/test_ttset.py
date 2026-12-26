@@ -90,6 +90,25 @@ def test_the_parts_are_worked_out_once_until_the_xml_changes(tmp_path, monkeypat
         T.parts_for(T.TimetableSet("Empty"))
 
 
+def test_each_part_has_its_likely_cause_and_parts_kept_without_them_are_worked_out_again(tmp_path, monkeypatch):
+    """The files' names were given where the files as read were wanted, so no part ever had a cause. Parts an earlier
+    version kept have none, and are worked out once more though the XML has not changed."""
+    from rstools import splitcause
+    xml, reads = _leaf_fall_xml(monkeypatch, tmp_path)
+    monkeypatch.setattr(splitcause, "cause", lambda change, part: f"{change.slots} trains retimed")
+    tset = T.TimetableSet("May 27", xmls=[xml])
+    said = []
+    parts = T.parts_for(tset, log=said.append)
+    assert parts.causes == {"04/10/27 to 11/12/27": "60 trains retimed"}
+    assert not any("could not be worked out" in x for x in said)
+    before = T.Parts(parts.report, parts.shown, parts.hidden, parts.stamp)
+    assert not T.up_to_date(tset, before) and T.parts_for(tset, before).causes == parts.causes
+    monkeypatch.setattr(splitcause, "cause", lambda change, part: "")         # (none clear: not asked for each time)
+    parts = T.parts_for(tset, before)
+    n = len(reads)
+    assert T.up_to_date(tset, parts) and T.parts_for(tset, parts) is parts and len(reads) == n
+
+
 def test_a_page_is_filled_only_where_its_boxes_are_empty():
     tset = T.TimetableSet("May 27", xmls=["a.xml", "b.xml"], vpts=["p.vpt"])
     wants = {"xml": "xmls", "vpt": "vpts", "cwn": "cwns"}

@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as _dt
 import os
 from dataclasses import asdict, dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from rstools.plainerror import because
 
 VERSION = 1
@@ -109,7 +109,8 @@ class Parts:
     shown: List[dict]
     hidden: List[dict]
     stamp: List[list]                       # [[path, modified time, size]] of the XMLs read
-    causes: Dict[str, str] = field(default_factory=dict)    # a part's dates -> its likely cause (splitcause)
+    causes: Dict[str, str] = field(default_factory=dict)    # a part's dates -> its likely cause (splitcause), ''
+    #                                                         where none is clear; none at all where not worked out
 
     def spans(self, which: str = "report"):
         return [_span(d) for d in getattr(self, which)]
@@ -331,7 +332,7 @@ def parts_for(tset: TimetableSet, kept: Optional[Parts] = None, log: Callable[[s
     if not xmls:
         raise SetError(f"The timetable set {tset.name} has no Attune XML, so it has no date split parts.")
     stamp = _stamp(xmls)
-    if kept is not None and kept.stamp == stamp:
+    if kept is not None and up_to_date(tset, kept):
         return kept
     from rstools.berthing import engine
     from rstools.berthing.splitcheck import survey
@@ -340,30 +341,32 @@ def parts_for(tset: TimetableSet, kept: Optional[Parts] = None, log: Callable[[s
     except engine.BerthingError as exc:
         raise SetError(str(exc)) from None
     return Parts([_dict(s) for s in found.spans], [_dict(s) for s in found.shown], [_dict(s) for s in found.hidden],
-                 stamp, _causes(xmls, found.spans, log))
+                 stamp, _causes(found.xmls, found.spans, log))
 
 
-def _causes(xmls: Sequence[str], spans, log: Callable[[str], None]) -> Dict[str, str]:
+def _causes(xmls: Sequence[Any], spans, log: Callable[[str], None]) -> Dict[str, str]:
     """Each part's likely cause, against the main part (rstools.splitcause: a summer timetable or leaf fall), by
-    its dates; none for the main part or a part with no clear cause. Only a help: {} when it cannot be worked out."""
+    its dates, from the XMLs as read; none for the main part, '' for a part with no clear cause. Only a help: {} when
+    it cannot be worked out."""
     from rstools import splitcause as SC
     try:
-        found = SC.details(SC.from_xml(list(xmls)), spans)
+        found = SC.details(SC.from_xml(xmls), spans)
     except Exception as exc:                # the parts stand without their causes
         log(f"Note: the date split parts' likely causes could not be worked out ({because(exc)}).")
         return {}
     out = {}
     for span in spans:
         c = found.get(span.dates())
-        why = SC.cause(c, span) if c is not None else ""
-        if why:
-            out[span.dates()] = why
+        if c is not None:
+            out[span.dates()] = SC.cause(c, span)
     return out
 
 
 def up_to_date(tset: TimetableSet, parts: Optional[Parts]) -> bool:
-    """The parts were worked out from the set's XMLs as they are now."""
-    return parts is not None and parts.stamp == _stamp(tset.xmls + tset.stp_xmls)
+    """The parts were worked out from the set's XMLs as they are now, their likely causes too (an earlier version
+    kept them without)."""
+    return (parts is not None and parts.stamp == _stamp(tset.xmls + tset.stp_xmls)
+            and (len(parts.report) < 2 or bool(parts.causes)))
 
 
 def parts_text(parts: Parts, names: Optional[Dict[str, str]] = None) -> str:
