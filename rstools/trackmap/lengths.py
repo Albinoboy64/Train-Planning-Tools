@@ -40,8 +40,8 @@ _TURN_TABLE_HEAD = {"margin", "value", "minutes", "minimum", "time"}
 
 def turn_minutes(text: str) -> Optional[float]:
     """A turn-round row's minutes: its first figure that is not a platform, a class or a number of cars ('Class
-    700 10 Passenger to Passenger', 'Services formed of 9 to 12 Cars (passenger to passenger) 12**', '12'), or
-    None for a row with none ('From Middlesbrough, Yorkshire and')."""
+    998 17 for all trains', 'Trains of 9 to 12 Cars 14**', '14'), or None for a row with none ('From Quillby,
+    Thornwick and')."""
     for m in _TURN_FIGURE.finditer(text):
         if _TURN_NOT_BEFORE.search(text[:m.start()]) or _TURN_NOT_AFTER.match(text[m.end():]):
             continue
@@ -50,9 +50,9 @@ def turn_minutes(text: str) -> Optional[float]:
 
 
 def reoccupy_minutes(text: str) -> Optional[float]:
-    """A platform re-occupation row's minutes: the figure its line ends with ('Platforms 9 to 12 and 15 to 19 4*',
-    'Same direction 1½'); None when the line ends with no figure, or with a platform's ('Platforms 3 and 4', but
-    'All Platforms 3' is 3 minutes), so the row goes on to the next line."""
+    """A platform re-occupation row's minutes: the figure its line ends with ('Platforms 10 to 13 and 17 to 18 5*',
+    'Same direction 7½'); None when the line ends with no figure, or with a platform's ('Platforms 3 and 4', but
+    'All Platforms 8' is 8 minutes), so the row goes on to the next line."""
     m = _REOCCUPY_END.search(text)
     if not m or _REOCCUPY_NOT_BEFORE.search(text[:m.start(1)]):
         return None
@@ -60,23 +60,23 @@ def reoccupy_minutes(text: str) -> Optional[float]:
 
 
 def reoccupy_words(text: str) -> str:
-    """A platform re-occupation row less its minutes ('Platforms 9 to 12 and 15 to 19 4*' -> 'Platforms 9 to 12
-    and 15 to 19'), so the figure is not read as a platform."""
+    """A platform re-occupation row less its minutes ('Platforms 10 to 13 and 17 to 18 5*' -> 'Platforms 10 to
+    13 and 17 to 18'), so the figure is not read as a platform."""
     m = _REOCCUPY_END.search(text) if reoccupy_minutes(text) is not None else None
     return text[:m.start(1)].rstrip() if m else text
 
 
 def note_for(words: str, notes: Dict[str, str]) -> str:
-    """The TPR's note a turnaround or re-occupation row points to by the mark after its figure ('... 12**': the
+    """The TPR's note a turnaround or re-occupation row points to by the mark after its figure ('... 14**': the
     note printed under the table after '**'), '' for a row with none."""
     m = re.search(r"\d½?([*#$]+)(?=\s|$)", words)
     return notes.get(m.group(1), "") if m else ""
 
 
 def _length_row(text: str, pending: str) -> Tuple[str, Optional[float]]:
-    """(platform, usable metres) of a row of a platform lengths table: '1 - Up Chatham Main Up 164', '9 Both 269',
-    '18 Both 254 to Signal TVC 497' (the first length given), a row whose platform is on the line above ('# Both
-    433' after '5'). ('', None) for anything else."""
+    """(platform, usable metres) of a row of a platform lengths table: '1 - Up Chatham Main Up 991', '9 Both 992',
+    '18 Both 981 to Signal ZZ 101' (the first length given), a row whose platform is on the line above ('# Both
+    994' after '5'). ('', None) for anything else."""
     tokens = text.replace("\u2013", " - ").replace("\u2014", " - ").split()
     if not tokens:
         return "", None
@@ -95,7 +95,7 @@ def _length_row(text: str, pending: str) -> Tuple[str, Optional[float]]:
 
 def _berth_row(text: str) -> Tuple[str, Optional[int]]:
     """(name, cars) of a row of a berthing facilities table: 'Up No 1 Siding 8', 'Shed Road No 1 8', 'Platform 9
-    12*', '1 20 3x 5 car 720' (siding 1, 20 cars), 'Wall Siding 12 To be used as turnback only'."""
+    12*', '1 14 2x 7 car 999' (siding 1, 14 cars), 'Wall Siding 9 Blue trains only'."""
     tokens = text.split()
     for i, tok in enumerate(tokens):
         if not re.fullmatch(r"\d{1,2}\*?", tok):

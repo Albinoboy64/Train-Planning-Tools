@@ -220,14 +220,14 @@ TPR_LINES = [                                       # (page, font size, bold, te
     (0, 12.0, True, "Brighton"),
     (0, 10.0, True, "Minimum Turnround – Passenger Services"),
     (0, 10.0, True, "Value"),
-    (0, 10.0, False, "Services formed of up to 8 cars from the Main Line (passenger to passenger) 10"),
-    (0, 10.0, False, "Services formed of 9 to 12 Cars (passenger to passenger) 12**"),
-    (0, 10.0, False, "** can be reduced to 10 minutes by agreement"),
+    (0, 10.0, False, "Trains of up to 8 cars off the Quillby line 11"),
+    (0, 10.0, False, "Trains of 9 to 12 Cars 14**"),
+    (0, 10.0, False, "** 13 minutes on a day in June"),
     (0, 12.0, True, "London Victoria (Central)"),
     (0, 10.0, True, "Passenger Stock Turnround Allowances"),
     (0, 10.0, True, "Margin"),
-    (0, 10.0, False, "From Scotland (LNER)"),
-    (0, 10.0, False, "40*"),
+    (0, 10.0, False, "From Thornwick (LNER)"),
+    (0, 10.0, False, "47*"),
     (0, 10.0, False, "Class 999 8 (8-car)"),
     (0, 10.0, False, "10 (12-car)"),
     (0, 10.0, True, "Dwell Times"),
@@ -239,24 +239,25 @@ def test_tpr_turn_round_rows_are_read_with_their_words():
     from rstools.trackmap import lengths as TL
     got = {s.name: s.turns for s in TL.parse_lines(TPR_LINES)}
     assert got["Brighton"] == [
-        ("Services formed of up to 8 cars from the Main Line (passenger to passenger) 10", 10.0),
-        ("Services formed of 9 to 12 Cars (passenger to passenger) 12**", 12.0)]
-    assert got["London Victoria (Central)"] == [("From Scotland (LNER) 40*", 40.0), ("Class 999 8 (8-car)", 8.0),
+        ("Trains of up to 8 cars off the Quillby line 11", 11.0),
+        ("Trains of 9 to 12 Cars 14**", 14.0)]
+    assert got["London Victoria (Central)"] == [("From Thornwick (LNER) 47*", 47.0), ("Class 999 8 (8-car)", 8.0),
                                                 ("Class 999 8 (8-car) 10 (12-car)", 10.0)]
-    assert TL.turn_minutes("Class 700 10 Passenger to Passenger. May be reduced to 8 minutes for 8") == 10.0
-    assert TL.turn_minutes("Platform 2 Down 6*") == 6.0
-    assert TL.turn_minutes("From Middlesbrough, Yorkshire and") is None
+    assert TL.turn_minutes("Class 998 17 for all trains. 9 minutes for 8") == 17.0
+    assert TL.turn_minutes("Platform 7 Down 9*") == 9.0
+    assert TL.turn_minutes("From Quillby, Thornwick and") is None
 
 
 def test_a_train_takes_the_turn_round_row_for_its_class_and_length():
-    rows = [("Services formed of up to 8 cars (passenger to passenger) 10", 10.0),
-            ("Services formed of 9 to 12 Cars (passenger to passenger) 12", 12.0),
-            ("From Scotland (LNER) 40*", 40.0), ("LNER passenger service forming ECS 15", 15.0)]
-    assert CR.turn_row_for(rows, ("377/4",), 4) == (10.0, "")
-    assert CR.turn_row_for(rows, ("377/4", "377/4"), 12) == (12.0, "")
-    assert CR.turn_row_for(rows, ("377/4",), 0) == (12.0, "")              # length not known: the longer
+    rows = [("Trains of up to 8 cars 11", 11.0),
+            ("Trains of 9 to 12 Cars 14", 14.0),
+            ("From Thornwick (LNER) 47*", 47.0), ("LNER trains going on empty 19", 19.0)]
+    assert CR.turn_row_for(rows, ("377/4",), 4) == (11.0, "")
+    assert CR.turn_row_for(rows, ("377/4", "377/4"), 12) == (14.0, "")
+    assert CR.turn_row_for(rows, ("377/4",), 0) == (14.0, "")              # length not known: the longer
     assert CR.turn_row_for([("Class 999 8 (8-car)", 8.0), ("All trains 9", 9.0)], ("999",), 8) == (8.0, "")
-    assert CR.turn_row_for([("From Hull (Hull Trains) 30", 30.0)], ("377/4",), 4) == (None, "other trains only")
+    others = [("Off the Quillby line (Hull Trains) 33", 33.0)]
+    assert CR.turn_row_for(others, ("377/4",), 4) == (None, "other trains only")
     assert CR.turn_row_for([], ("377/4",), 4) == (None, "none given")
 
 
@@ -280,9 +281,9 @@ def test_the_fixes_keep_the_tprs_figures_and_say_where_they_could_not(data, monk
     q.tprs = (str(pdf),)
     rep = CR.run_check(q, where=where)
     sw = next(f for f in rep.fixes if f.kind == CR.SWAP)
-    assert "(at least 4 to 10 minutes each way)" in sw.checked[0]           # Brighton 10 (TPR), Victoria 4 (assumed)
+    assert "(at least 4 to 11 minutes each way)" in sw.checked[0]           # Brighton 11 (TPR), Victoria 4 (assumed)
     notes = [n for n in rep.notes if n.startswith(("Headways", "Minimum turnarounds"))]
-    assert notes == ["Minimum turnarounds: the TPRs' at Brighton (10 minutes).",          # (no retime: no headways)
+    assert notes == ["Minimum turnarounds: the TPRs' at Brighton (11 minutes).",          # (no retime: no headways)
                      "Minimum turnarounds: 4 minutes (assumed) at London Victoria (C), as the TPRs give no "
                      "turnaround for the station."]
     names = {"BTN": "Brighton", "HHE": "Haywards Heath", "VIC": "London Victoria (C)"}
@@ -302,15 +303,15 @@ def test_the_fixes_keep_the_tprs_figures_and_say_where_they_could_not(data, monk
 
 
 def test_a_station_with_two_tpr_entries_takes_the_one_with_the_figure_wanted():
-    """5.0.53: the TPRs head London Bridge's lengths 'London Bridge (Central)' and its turnarounds 'London Bridge';
+    """5.0.53: the TPRs head a station's lengths 'London Bridge (Central)' and its turnarounds 'London Bridge';
     the first entry found was used for both, so its turnaround was the 4 minutes assumed where none is given."""
     from rstools.trackmap.lengths import StationLengths, norm_place
     table = {norm_place(n): st for n, st in (
-        ("London Bridge (Central)", StationLengths("London Bridge (Central)", {"10": 260.0})),
-        ("London Bridge", StationLengths("London Bridge", turns=[("All trains 10", 10.0)])),
-        ("Brighton", StationLengths("Brighton", {"3": 250.0}, turns=[("All trains 8", 8.0)])))}
+        ("London Bridge (Central)", StationLengths("London Bridge (Central)", {"10": 261.0})),
+        ("London Bridge", StationLengths("London Bridge", turns=[("All trains 16", 16.0)])),
+        ("Brighton", StationLengths("Brighton", {"3": 97.0}, turns=[("All trains 8", 8.0)])))}
     m = CR.Margins(stations=table, name=str)
-    assert m.turnround("London Bridge (C)", ("377/4",), 4) == 600
+    assert m.turnround("London Bridge (C)", ("377/4",), 4) == 960
     assert m.turnround("Brighton", ("377/4",), 4) == 480
     assert not m.assumed_turn
     assert m.turnround("Hove", ("377/4",), 4) == CR.TURN_ROUND and "Hove" in m.assumed_turn

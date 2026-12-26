@@ -97,7 +97,7 @@ class TPRResult:
 
 # ------------------------------------------------------------------------------------------- reading the rules
 def _minutes(text: str) -> List[float]:
-    """The headway figures in a cell, in order: '3½ - Non-Stopping 5 - Stopping' -> [3.5, 5.0]."""
+    """The headway figures in a cell, in order: '7½ - Non-Stopping 9 - Stopping' -> [7.5, 9.0]."""
     out = []
     for m in _VALUE.finditer(text or ""):
         out.append(int(m.group(1)) + (0.5 if m.group(2) in _HALF else 0.0))

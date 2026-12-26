@@ -2,8 +2,8 @@
 
 The plan, Mondays to Fridays: at Brighton platform 4 a 377/4 turns round in 6 minutes (07:00 to 07:06), in 8 (09:00 to
 09:08) and in 12 (11:00 to 11:12); at London Victoria platform 15 an empty train arrives 3 minutes after 2V01 has left;
-1L01 calls at Haywards Heath platform 1 as two 377/4s. The TPR gives Brighton 10 minutes from the Main Line and 7* from
-the Coastway, Victoria's platform 15 a margin of 4*, and Haywards Heath's platform 1 a length of 85 metres."""
+1L01 calls at Haywards Heath platform 1 as two 377/4s. The TPR (all of it invented) gives 11 minutes at Brighton
+off one line and 7½* off the other, 5* at Victoria's platform 15, and 97 metres at Haywards Heath's platform 1."""
 import os
 import sys
 
@@ -21,21 +21,21 @@ WEEKDAYS = "NNYYYYYNN"
 LINES = [                                       # (font size, bold, text) of the made-up TPR
     (12, True, "Brighton"),
     (10, True, "Minimum Turnround – Passenger Services"),
-    (10, False, "Services from the Main Line (passenger to passenger) 10"),
-    (10, False, "Services from the Coastway (passenger to passenger) 7*"),
-    (10, False, "* can be reduced to 6 minutes"),
-    (10, False, "if originating from Hove"),
+    (10, False, "Trains off the Quillby line 11"),
+    (10, False, "Trains off the Thornwick line 7½*"),
+    (10, False, "* 5½ minutes will do for a train"),
+    (10, False, "that began at Thornwick"),
     (12, True, "London Victoria (Central)"),
     (10, True, "Platform Re-occupation"),
-    (10, False, "Platforms 9 to 12 and 15 to 19 4*"),
-    (10, False, "* A 3 minute margin can be applied"),
+    (10, False, "Platforms 2 to 5 and 14 to 16 5*"),
+    (10, False, "* 2 minutes on a day in June"),
     (12, True, "Haywards Heath"),
     (10, True, "Platform Re-occupation"),
-    (10, False, "All Platforms 3"),
+    (10, False, "All Platforms 8"),
     (14, True, "5.4.2 Platform Lengths"),
     (12, True, "Haywards Heath"),
     (10, True, "Platform Direction Length"),
-    (10, False, "1 Up 85"),
+    (10, False, "1 Up 97"),
 ]
 
 
@@ -105,26 +105,26 @@ def _parsed(*lines):
 
 def test_the_tprs_notes_are_kept_by_their_marks_and_all_platforms_is_read():
     got = _parsed(*LINES)
-    assert got["Brighton"].turns[1] == ("Services from the Coastway (passenger to passenger) 7*", 7.0)
-    assert got["Brighton"].turn_notes == {"*": "can be reduced to 6 minutes if originating from Hove"}
-    assert got["London Victoria (Central)"].reoccupy_notes == {"*": "A 3 minute margin can be applied"}
-    assert got["Haywards Heath"].reoccupy == [("All Platforms 3", 3.0)]
+    assert got["Brighton"].turns[1] == ("Trains off the Thornwick line 7½*", 7.5)
+    assert got["Brighton"].turn_notes == {"*": "5½ minutes will do for a train that began at Thornwick"}
+    assert got["London Victoria (Central)"].reoccupy_notes == {"*": "2 minutes on a day in June"}
+    assert got["Haywards Heath"].reoccupy == [("All Platforms 8", 8.0)]
     assert TL.reoccupy_minutes("Platforms 3 and 4") is None and TL.reoccupy_minutes("Platform 9") is None
-    assert TL.note_for("Up to 12 cars 12**", {"*": "one", "**": "two"}) == "two"
-    assert TL.note_for("Up to 12 cars 12", {"*": "one"}) == ""
+    assert TL.note_for("Up to 9 cars 14**", {"*": "one", "**": "two"}) == "two"
+    assert TL.note_for("Up to 9 cars 14", {"*": "one"}) == ""
 
 
 def test_what_is_under_the_tprs_figures_is_listed(files):
     xml, pdf = files
     got = S.check(xml, [pdf])
-    (turn,) = got.turns                                             # (8 minutes is between 7 and 10: counted only)
-    assert (turn.place, turn.other, turn.train, turn.needs, turn.given) == ("Brighton", "1B01", "1A01", 7.0, 6.0)
-    assert turn.note.startswith("can be reduced to 6 minutes") and turn.days == {0, 1, 2, 3, 4}
+    (turn,) = got.turns                                             # (8 minutes is between 7½ and 11: counted only)
+    assert (turn.place, turn.other, turn.train, turn.needs, turn.given) == ("Brighton", "1B01", "1A01", 7.5, 6.0)
+    assert turn.note.startswith("5½ minutes will do") and turn.days == {0, 1, 2, 3, 4}
     assert (got.turns_checked, got.turns_unsure) == (3, 1)
     (back,) = got.reoccupied
-    assert (back.plat, back.other, back.train, back.needs, back.given) == ("15", "2V01BS", "5V02BS", 4.0, 3.0)
+    assert (back.plat, back.other, back.train, back.needs, back.given) == ("15", "2V01BS", "5V02BS", 5.0, 3.0)
     (long,) = got.long
-    assert (long.place, long.plat, long.needs, long.units, long.trains) == ("Haywards Heath", "1", 85.0,
+    assert (long.place, long.plat, long.needs, long.units, long.trains) == ("Haywards Heath", "1", 97.0,
                                                                             "377/4 + 377/4", {"1L01"})
     assert S.dates_text(long, got.parts) == "All" and not S.unchecked(got)
 
@@ -155,18 +155,18 @@ def test_a_station_whose_rows_ran_together_or_are_others_is_not_checked(files, m
         st = TL.StationLengths("Brighton", turns=[(w, m) for w, m in rows])
         monkeypatch.setattr("rstools.crowding.tpr_stations", lambda tprs, log=None: {"brighton": st})
         return S.check(xml, ["x.pdf"])
-    got = check(("10 minutes to London 12 minutes to Bedford", 10.0))
+    got = check(("13 minutes to Quillby 14 minutes to Thornwick", 13.0))
     assert not got.turns_checked and "could not be told apart" in got.no_turns["Brighton"]
-    got = check(("From Hull (Hull Trains) 30", 30.0))
+    got = check(("Off the Quillby line (Hull Trains) 33", 33.0))
     assert not got.turns_checked and "other operators' trains" in got.no_turns["Brighton"]
     assert [what for what, _why in S.unchecked(got)] == ["turnarounds", "platform re-occupations", "train lengths"]
     assert any(r[0] == "Turnarounds" and r[1].startswith("None were checked") for r in S.not_checked(got))
 
 
 @pytest.mark.parametrize("words, turned, fits", [
-    ("Same direction 2", False, True), ("Same direction 2", True, False), ("Opposite direction 3", True, True),
-    ("Opposite direction 3", False, False), ("All platforms with following moves 2", True, False),
-    ("Platforms 1 to 4 2½", True, True)])
+    ("Same direction 8", False, True), ("Same direction 8", True, False), ("Opposite direction 9", True, True),
+    ("Opposite direction 9", False, False), ("All platforms, a train following on 8", True, False),
+    ("Platforms 2 to 5 7½", True, True)])
 def test_a_margin_for_one_direction_is_for_such_trains_only(words, turned, fits):
     assert S._direction_fits(words, turned) is fits
 

@@ -239,8 +239,8 @@ def test_stage14_the_data_sheet_carries_the_tpr_lengths_margins_and_fleet(tmp_pa
     with gzip.open(TL.store_path(), "wt", encoding="utf-8") as fh:
         json.dump({"london victoria central": {"name": "London Victoria (Central)", "platforms": {"12": 150.0},
                                                "berths": {}, "turns": [],
-                                               "reoccupy": [["Platforms 9 to 12 4*", 4.0],
-                                                            ["Reoccupation of Platforms 3 and 4 2\u00bd", 2.5]]}}, fh)
+                                               "reoccupy": [["Platforms 9 to 12 7*", 7.0],
+                                                            ["A second train in Platforms 5 and 6 8\u00bd", 8.5]]}}, fh)
     TL._CACHE.clear()
     try:
         lines = stpmacro.data_lines()
@@ -248,9 +248,9 @@ def test_stage14_the_data_sheet_carries_the_tpr_lengths_margins_and_fleet(tmp_pa
         TL._CACHE.clear()
     assert lines[0] == "setting\tdefault_margin\t3"
     vic = [x for x in lines if x.startswith(("length\t", "margin\t")) and "\tVictoria\t" in x]
-    assert vic == ["length\tVictoria\t12\t150", "margin\tVictoria\t3\t2.5", "margin\tVictoria\t4\t2.5",
-                   "margin\tVictoria\t9\t4", "margin\tVictoria\t10\t4", "margin\tVictoria\t11\t4",
-                   "margin\tVictoria\t12\t4"]
+    assert vic == ["length\tVictoria\t12\t150", "margin\tVictoria\t5\t8.5", "margin\tVictoria\t6\t8.5",
+                   "margin\tVictoria\t9\t7", "margin\tVictoria\t10\t7", "margin\tVictoria\t11\t7",
+                   "margin\tVictoria\t12\t7"]
     assert "fleet\t377/4\t80.77\t4" in lines                  # (the built-in fleet list)
     "\n".join(lines).encode("ascii")
     path = stpmacro.write_data(str(tmp_path))

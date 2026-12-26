@@ -52,14 +52,14 @@ def test_a_rule_book_is_read_from_word(tmp_path):
 def test_a_tpr_berthing_table_gives_capacities_and_its_notes_rules():
     items = [("p", ["Townville"]),
              ("t", ["Berthing Facilities", ["Location", "Cars", "Notes"],
-                    ["Up Siding", "12", "12 car Class 700 must not be planned into this siding"],
-                    ["No 2 Siding", "6", "Can hold 10 cars but will block access to/from No 3 Siding"],
+                    ["Up Siding", "12", "12 car Class 700 must not be planned into this road"],
+                    ["No 2 Siding", "5", "Can hold 9 cars but will block access to/from No 3 Siding"],
                     ["Down Siding", "12", "No attaching or detaching permitted"]])]
     got = R.rules_from_tpr_items(items, ["Townville"], "TPR")
     said = {(r.what, r.road, r.cars) for r in got}
     assert ("cars", "Up Siding", 12) in said and ("no_700", "Up Siding", 0) in said
-    assert ("cars", "No 2 Siding", 10) in said                 # it holds 10; over 6 it blocks No 3
-    assert ("block", "No 2 Siding", 6) in said
+    assert ("cars", "No 2 Siding", 9) in said                  # it holds 9; over 5 it blocks No 3
+    assert ("block", "No 2 Siding", 5) in said
     assert ("no_attach", "Down Siding", 0) in said
 
 

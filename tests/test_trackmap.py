@@ -275,8 +275,8 @@ TPR_LINES = [
     (1, 10.0, True, "Cars Notes"),
     (1, 10.0, False, "Up No 1 Siding 8"),
     (1, 10.0, False, "Platform 9 12*"),
-    (1, 10.0, False, "Shed Road No 2 10 Carriage washing facilities"),
-    (1, 10.0, False, "* Maximum to be berthed in Platforms 9-19 = 60 cars"),
+    (1, 10.0, False, "Shed Road No 2 10 Trains are painted here"),
+    (1, 10.0, False, "* No more than 77 cars in Platforms 9-19"),
     (1, 10.0, True, "Junction Margins"),
     (1, 10.0, False, "Between any departure 3"),
     (2, 12.0, True, "SO250A - Testville Wall Sidings"),
@@ -287,12 +287,12 @@ TPR_LINES = [
     (3, 13.0, True, "SO500 TESTVILLE TO NOWHERE"),
     (3, 12.0, True, "Testville"),
     (3, 10.0, True, "Platform Direction Usable Length Notes"),
-    (3, 10.0, False, "1 \u2013 Up Main Up 164"),
-    (3, 10.0, False, "9 Both 269"),
-    (3, 10.0, False, "18 Both 254 to Signal TVC 497"),
-    (3, 10.0, False, "18 Both 318 to Signal TVC 499"),
+    (3, 10.0, False, "1 \u2013 Up Main Up 991"),
+    (3, 10.0, False, "9 Both 992"),
+    (3, 10.0, False, "18 Both 981 to Signal ZZ 101"),
+    (3, 10.0, False, "18 Both 993 to Signal ZZ 102"),
     (3, 10.0, False, "5"),
-    (3, 8.0, False, "# Both 433 International services only"),
+    (3, 8.0, False, "# Both 994 Blue trains only"),
 ]
 
 
@@ -300,13 +300,13 @@ def test_platform_and_siding_lengths_are_read_from_the_tpr():
     from rstools.trackmap.lengths import parse_lines, road_length
     found = {s.name: s for s in parse_lines(TPR_LINES)}
     t = found["Testville"]
-    assert t.platforms == {"1": 164.0, "9": 269.0, "18": 318.0, "5": 433.0}
+    assert t.platforms == {"1": 991.0, "9": 992.0, "18": 993.0, "5": 994.0}
     assert t.berths == {"Up No 1 Siding": 8, "Platform 9": 12, "Shed Road No 2": 10}      # not the footnote
     assert found["Testville Wall Sidings"].berths == {"No 2 Siding": 6}
     from rstools.trackmap.pdfmap import norm_place
     table = {norm_place(n): s for n, s in found.items()}
     p9 = road_length("Testville", "Testville", "9", table)
-    assert (p9.metres, p9.cars) == (269.0, 12)
+    assert (p9.metres, p9.cars) == (992.0, 12)
     assert road_length("Testville", "Testville Wall Siding", "S2", table).cars == 6
     assert road_length("Testville", "Testville Up Siding", "1", table).cars == 8
     assert road_length("Testville", "Testville Down Siding", "", table).cars is None      # not guessed

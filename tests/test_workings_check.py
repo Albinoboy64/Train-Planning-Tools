@@ -75,10 +75,10 @@ def test_stage14_each_fault_is_found_once_and_marked_on_its_platform_cell(data):
 
 
 def test_stage14_the_tprs_give_the_lengths_and_margins_and_a_train_arriving_past(data):
-    """With Victoria's TPR kept: 12 is 150 m, so two 4-car 377s (163 m) are too long, and platforms 9 to 12 have a
-    4-minute margin. A train arriving in the back part past one already in front is found."""
-    _keep_tpr({"12": 150.0}, [["Platforms 9 to 12 and 15 to 19 4*", 4.0], ["Platforms 13 and 14 to/from the Fast "
-                                                                         "Line 3", 3.0]])
+    """With Victoria's TPR kept: 12 is 150 m, so two 4-car 377s (163 m) are too long, and platforms 10 to 13 have a
+    5-minute margin. A train arriving in the back part past one already in front is found."""
+    _keep_tpr({"12": 150.0}, [["Platforms 10 to 13 and 17 to 18 5*", 5.0], ["Platforms 7 and 8 off the Quillby "
+                                                                          "Line 9", 9.0]])
 
     def faults(day, rows):
         if day != "MO":
@@ -99,7 +99,7 @@ def test_stage14_the_tprs_give_the_lengths_and_margins_and_a_train_arriving_past
     long = next(f for f in got.findings if f.kind == W.LONG)
     assert long.detail == "With 1X07 the trains in platform 12 are 163 m long; the platform is 150 m."
     assert next(f for f in got.findings if f.kind == W.MARGIN).detail == (
-        "Arrives in platform 12 3 minutes after 1X05 leaves; the TPR's re-occupation margin is 4 minutes.")
+        "Arrives in platform 12 3 minutes after 1X05 leaves; the TPR's re-occupation margin is 5 minutes.")
     assert got.notes[0].startswith("Note: The lengths of platform 12 are the TPRs' (under ")
     assert got.notes[1:] == ["Note: No length is held for platforms 10, 14, 15, 16 and 19, so trains there were not "
                          "checked against one."]
@@ -275,31 +275,30 @@ def test_tprs_kept_without_their_margins_are_said_and_what_to_do(data, monkeypat
 
 
 def test_stage14_a_margin_typed_for_platforms_the_tprs_do_not_cover():
-    rows = [("Platforms 9 to 12 and 15 to 19 4*", 4.0), ("Platforms 13 and 14 to/from the Fast Line 3", 3.0),
-            ("Platforms 13 and 14 to/from the Slow Line 4*", 4.0), ("Same direction 1½", 1.5)]
-    assert W.margin_for(rows, "13") == (4.0, "Platforms 13 and 14 to/from the Slow Line 4*")
-    assert W.margin_for(rows, "8") == (1.5, "Same direction 1½")
-    assert W.margin_for(rows[:3], "8", 2.5) == (2.5, "")
-    assert W._platforms_named("All platforms with following moves 2") is None
-    assert W._platforms_named("Reoccupation of Platforms 5 or 6 when a change of direction") == {"5", "6"}
-    # A row's own minutes are not a platform: 4 is not among 9 to 12 and 15 to 19, so it keeps its own row's 2½.
-    assert W._platforms_named("Platforms 9 to 12 and 15 to 19 4*") == {str(n) for n in [9, 10, 11, 12, 15, 16, 17,
-                                                                                         18, 19]}
-    rows4 = [("Platforms 9 to 12 and 15 to 19 4*", 4.0), ("Reoccupation of Platforms 3 and 4 2½", 2.5)]
-    assert W.margin_for(rows4, "4") == (2.5, "Reoccupation of Platforms 3 and 4 2½")
+    rows = [("Platforms 10 to 13 and 17 to 18 5*", 5.0), ("Platforms 7 and 8 off the Quillby Line 9", 9.0),
+            ("Platforms 7 and 8 off the Thornwick Line 11*", 11.0), ("Same direction 7½", 7.5)]
+    assert W.margin_for(rows, "7") == (11.0, "Platforms 7 and 8 off the Thornwick Line 11*")
+    assert W.margin_for(rows, "4") == (7.5, "Same direction 7½")
+    assert W.margin_for(rows[:3], "4", 2.5) == (2.5, "")
+    assert W._platforms_named("All platforms, a train following on 8") is None
+    assert W._platforms_named("A second train in Platforms 3 or 9 going back") == {"3", "9"}
+    # A row's own minutes are not a platform: 5 is not among 10 to 13 and 17 to 18, so it keeps its own row's 6½.
+    assert W._platforms_named("Platforms 10 to 13 and 17 to 18 5*") == {"10", "11", "12", "13", "17", "18"}
+    rows4 = [("Platforms 10 to 13 and 17 to 18 5*", 5.0), ("A second train in Platforms 5 and 6 6½", 6.5)]
+    assert W.margin_for(rows4, "5") == (6.5, "A second train in Platforms 5 and 6 6½")
 
 
 def test_stage14_the_tpr_reader_keeps_platform_re_occupation_rows():
     """A station's 'Platform Re-occupation' table: each row ends with its minutes; a line ending with a platform
-    number ('Platforms 13 and 14 to/from the') goes on to the next; a table given twice is kept once."""
+    number ('Platforms 7 and 8 off the') goes on to the next; a table given twice is kept once."""
     st = (1, 12.0, True, "London Victoria (Central)")
-    lines = [st, (1, 10.0, True, "Platform Re-occupation"), (1, 10.0, False, "Platforms 9 to 12 and 15 to 19 4*"),
-             (1, 10.0, False, "Platforms 13 and 14 to/from the"), (1, 10.0, False, "Fast Line 3"),
-             (1, 10.0, False, "Reoccupation of Platforms 3 and 4"), (1, 10.0, False, "in the same direction 2½"),
-             (1, 10.0, True, "Platform Re-occupation"), (1, 10.0, False, "Platforms 9 to 12 and 15 to 19 4*")]
+    lines = [st, (1, 10.0, True, "Platform Re-occupation"), (1, 10.0, False, "Platforms 10 to 13 and 17 to 18 5*"),
+             (1, 10.0, False, "Platforms 7 and 8 off the"), (1, 10.0, False, "Quillby Line 9"),
+             (1, 10.0, False, "A second train in Platforms 5 and 6"), (1, 10.0, False, "in the same direction 6½"),
+             (1, 10.0, True, "Platform Re-occupation"), (1, 10.0, False, "Platforms 10 to 13 and 17 to 18 5*")]
     got = TL.parse_lines(lines)
-    assert [s.reoccupy for s in got] == [[("Platforms 9 to 12 and 15 to 19 4*", 4.0),
-                                          ("Platforms 13 and 14 to/from the Fast Line 3", 3.0),
-                                          ("Reoccupation of Platforms 3 and 4 in the same direction 2½", 2.5)]]
+    assert [s.reoccupy for s in got] == [[("Platforms 10 to 13 and 17 to 18 5*", 5.0),
+                                          ("Platforms 7 and 8 off the Quillby Line 9", 9.0),
+                                          ("A second train in Platforms 5 and 6 in the same direction 6½", 6.5)]]
     assert got[0].turns == []
-    assert TL.reoccupy_minutes("Platforms 1 and 2 2") == 2 and TL.reoccupy_minutes("Platforms 3 and 4") is None
+    assert TL.reoccupy_minutes("Platforms 1 and 2 8") == 8 and TL.reoccupy_minutes("Platforms 5 and 6") is None

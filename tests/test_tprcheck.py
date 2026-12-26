@@ -10,27 +10,27 @@ from rstools.timetable import tprcheck as T
 
 def test_headway_cells_and_sections_are_read():
     assert T._value("3") == (3.0, 3.0)
-    assert T._value("3\u00bd - Non-Stopping 5 - Stopping") == (3.5, 5.0)
-    assert T._value("5 - Stopping 3 - Non-Stopping") == (3.0, 5.0)
-    assert T._value("SINGLE LINE") is None and T._value("N/A") is None and T._value("TCB plan as AB+2") is None
+    assert T._value("7\u00bd - Non-Stopping 9 - Stopping") == (7.5, 9.0)
+    assert T._value("9 - Stopping 7 - Non-Stopping") == (7.0, 9.0)
+    assert T._value("SINGLE LINE") is None and T._value("N/A") is None and T._value("TCB timed as AB+9") is None
     assert T._sections("Brighton \u2013 Falmer") == [("Brighton", "Falmer")]
     assert T._sections("Battersea Park \u2013 Clapham Junction Clapham Junction \u2013 Balham") == [
         ("Battersea Park", "Clapham Junction"), ("Clapham Junction", "Balham")]
-    assert T._sections("Sutton (inclusive of Sutton) - Epsom") == [("Sutton", "Epsom")]
+    assert T._sections("Quillby (inclusive of Quillby) - Thornwick") == [("Quillby", "Thornwick")]
     table = NS(section="5 Running Times > 5.2 Headways > 5.2.1 Headway Values", title="SO620 BRIGHTON TO SEAFORD",
                headers=[], source="C:/x/TPR.pdf", pages=[64],
                rows=[["TIMING POINT", "DOWN", "UP", "NOTES"],
-                     ["Brighton \u2013 Falmer", "3\u00bd - Non-Stopping 5 - Stopping", "3", ""],
-                     ["Falmer \u2013 Lewes Lewes \u2013 Southerham Junction", "6 3", "5 3", ""],
-                     ["Newhaven Harbour \u2013 Seaford", "SINGLE LINE", "One Train Working Only", ""],
+                     ["Brighton \u2013 Falmer", "7\u00bd - Non-Stopping 9 - Stopping", "8", ""],
+                     ["Falmer \u2013 Lewes Lewes \u2013 Southerham Junction", "12 7", "11 8", ""],
+                     ["Quillby Harbour \u2013 Thornwick", "SINGLE LINE", "One Train at a time", ""],
                      ["Odd \u2013 Row", "2 3", "4", ""]])
     other = NS(section="2 Route Description", title="SO620", headers=[], source="", pages=[1],
                rows=[["Brighton \u2013 Falmer", "3", "3", ""]])
     rules, unread = T.headways(NS(tables=[table, other]))
     assert [(h.lor, h.a, h.b, h.down, h.up) for h in rules] == [
-        ("SO620", "Brighton", "Falmer", (3.5, 5.0), (3.0, 3.0)),
-        ("SO620", "Falmer", "Lewes", (6.0, 6.0), (5.0, 5.0)),
-        ("SO620", "Lewes", "Southerham Junction", (3.0, 3.0), (3.0, 3.0)),
+        ("SO620", "Brighton", "Falmer", (7.5, 9.0), (8.0, 8.0)),
+        ("SO620", "Falmer", "Lewes", (12.0, 12.0), (11.0, 11.0)),
+        ("SO620", "Lewes", "Southerham Junction", (7.0, 7.0), (8.0, 8.0)),
         ("SO620", "Odd", "Row", None, (4.0, 4.0))]                     # the Up half read, the Down half listed
     assert rules[0].source == "TPR.pdf page 65" and unread == ["SO620 Odd \u2013 Row Down: 2 3"]
 
