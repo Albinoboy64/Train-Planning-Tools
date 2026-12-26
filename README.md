@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.60** - No false changes in FROM when a CWN is combined with an XML
+* **Combining the CWNs of timetable periods, with the Attune XML:** the same as 5.0.59 did for destinations, now for FROM. A train with no unit diagram in a later part was noted as coming from somewhere else (*From Horsham (was Horsham [Victoria])*), though only where its units' own portion started was unknown. It is no longer noted or coloured. A real change is still marked, and nothing else in the workbook changes.
+
 **5.0.59** - No false destination changes when a CWN is combined with an XML
 * **Combining the CWNs of timetable periods, with the Attune XML:** a train with no unit diagram in a later part was noted as changing destination (*Destination Horsham (was Horsham [Victoria])*) and had its destination coloured. The place in brackets is where its units' own portion ends, which cannot be known without a diagram, so it is no longer counted as a change. The train still says that its unit is blank, and a real change of destination is still marked. Nothing else in the workbook changes.
 
@@ -139,12 +142,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Check a CWN against the Attune XML:** trains at the same time could be listed in another order each time the check was run, in the report and in Side by side. They are now in the order of their IDs. The differences listed were the same and still are.
 * **Comparing two CWNs:** trains at the same time whose days are written another way could change places in the same way. They now keep the CWN's order.
 * **CWNs made from the XML with a VPT** (*Create a CWN from the XML*, combining CWNs with an XML, and the check): a train at a place twice that reverses, attaches or detaches on one visit was shown as starting there (S) on both. Each visit now has its own, so the check no longer lists those as differences.
-
-**5.0.56** - Trains passing speed restrictions, where trains wait at signals, and rework in the timetable work report
-* **Timetable work report, two new options (off until used):** *Count the rework between proofs* sets each proof of a timetable against the one before it, and *Cut-off dates* counts the changes made after a date. XMLs with the same dates are taken as proofs, in the order they were exported. Without them the report is as before.
-* **Track map, Reports menu:** *Trains passing speed restrictions* lists the trains planned to pass each temporary speed restriction Live trains holds. It does not say how much time they lose: what is held of a restriction has no length, so a figure would be a guess.
-* **Track map, Reports menu:** *Where trains wait at signals* lists the signals trains were held at, by hour, from the recordings kept while Live trains is on. It says how much of the railway it covers, and warns when it has fewer than 10 days to go on.
-* **Command line:** the new commands `speed-restrictions` and `signal-waits`, and `--rework` and `--cut-off` for `timetable-work`.
 
 ## Command line (optional)
 

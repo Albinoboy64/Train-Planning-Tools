@@ -340,23 +340,24 @@ def _row_pairs(va: List[List[str]], vb: List[List[str]], unit_cols: Set[int], di
     return pairs
 
 
-PORTION = re.compile(r" \[[^\[\]]*\]$")      # where the units' own portion ends: 'Horsham [Victoria]'
+PORTION = re.compile(r" \[[^\[\]]*\]$")      # where the units' own portion ends or started: 'Horsham [Victoria]'
 
 
 def _only_portion(x: str, y: str) -> bool:
-    """One destination, with where its units' portion ends given in one of the two only."""
+    """One destination or start, with where its units' portion ends or started given in one of the two only."""
     return x != y and PORTION.sub("", x) == PORTION.sub("", y) and (PORTION.sub("", x) == x or PORTION.sub("", y) == y)
 
 
-def _differ(a, b, skip: Set[int], unit_cols: Set[int], diag_col: int = 0, dest_col: int = 0
+def _differ(a, b, skip: Set[int], unit_cols: Set[int], diag_col: int = 0,
+            portion_cols: AbstractSet[int] = frozenset()
             ) -> Tuple[Set[Tuple[int, int]], Set[Tuple[int, int]], List[str]]:
     """The cells that differ between two versions of a train, as (row offset, column) in each, and what kind of
     change each pair of rows shows ('main:COLUMN', 'units', 'notes'). `diag_col`: the unit diagrams' column, where a
-    letter TRENT adds is no change. `dest_col`: the destinations' column, given where both are weeks built from the
-    XML: a week with no unit for the train cannot say where its portion ends, which is no change of destination."""
+    letter TRENT adds is no change. `portion_cols`: DESTINATION and FROM, given where both are weeks built from
+    the XML: a week with no unit for the train cannot say where its portion ends or started, which is no change."""
     va, vb = _values(a), _values(b)
-    if dest_col and all(any(c - 1 < len(r) and r[c - 1] for r in v for c in unit_cols) for v in (va, vb)):
-        dest_col = 0
+    if all(any(c - 1 < len(r) and r[c - 1] for r in v for c in unit_cols) for v in (va, vb)):
+        portion_cols = frozenset()
     in_a: Set[Tuple[int, int]] = set()
     in_b: Set[Tuple[int, int]] = set()
     what: List[str] = []
@@ -372,7 +373,7 @@ def _differ(a, b, skip: Set[int], unit_cols: Set[int], diag_col: int = 0, dest_c
             y = rb[c - 1] if c - 1 < len(rb) else ""
             if x.casefold() == y.casefold() or c == diag_col and same_diagram(x.casefold(), y.casefold()):
                 continue
-            if c == dest_col and i == 0 and j == 0 and _only_portion(x.casefold(), y.casefold()):
+            if c in portion_cols and i == 0 and j == 0 and _only_portion(x.casefold(), y.casefold()):
                 continue
             if i is not None and x:
                 in_a.add((i, c))
@@ -418,6 +419,7 @@ def compare_tab(base_sm, other_sm, base_cover: Set[int], other_cover: Set[int], 
         skip.add(base_sm.cols.get("diag"))
     skip.discard(None)
     units = {base_sm.cols[k] for k in ("unit", "diag", "am", "pm") if base_sm.cols.get(k)}
+    portions = {base_sm.cols[k] for k in ("dest", "from") if built and base_sm.cols.get(k)}
     from .days import sheet_day
     on = sheet_day(base_sm)
     mine: Dict[tuple, list] = defaultdict(list)
@@ -437,7 +439,7 @@ def compare_tab(base_sm, other_sm, base_cover: Set[int], other_cover: Set[int], 
             for y, (o, od) in enumerate(others):
                 if bd & od:
                     cells, theirs_cells, what = _differ(b, o, skip, units, base_sm.cols.get("diag") or 0,
-                                                        built and base_sm.cols.get("dest") or 0)
+                                                        portions)
                     tried.append((len(what), x, y, cells, theirs_cells, what))
         tried.sort(key=lambda t: (t[0], t[1], t[2]))
         used_b: Dict[int, Set[int]] = defaultdict(set)

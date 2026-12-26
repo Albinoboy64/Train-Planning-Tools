@@ -643,6 +643,53 @@ def test_a_part_with_no_unit_diagram_does_not_change_the_destination(tmp_path, l
             ) == bool(words)
 
 
+def _joined(path, start, unit_from):
+    """1A02BS Hove – Brighton – Worthing, whose one unit was brought into it at Hove by 2B01BS from Lovers Walk; after
+    6 February it starts at `start`, its unit from `unit_from` ('': no unit diagram)."""
+    from test_berthing import diagram, train, xml
+    from test_cwn_build import _stop, _with_stop
+    days = "NNYYYYYNN"
+    parts = [("2026-12-13", "2027-02-06", "HOVE", "LOVRSWS"), ("2027-02-07", "2027-05-15", start, unit_from)]
+    trains = [train("2B02BS", "80", [("BRGHTN", "07:00:00", "HOVE", "07:10:00", "2", "1")], days)]     # (a BTN tab)
+    diagrams = []
+    for n, (frm, to, first, brought) in enumerate(parts, start=1):
+        dated = f'<train validFrom="{frm}" validUntil="{to}" '
+        trains.append(train("1A02BS", str(n), [(first, "06:00:00", "BRGHTN", "06:10:00", "1", "2"),
+                                               ("BRGHTN", "06:15:00", "WRTHING", "06:30:00", "2", "1")],
+                            days).replace('<train ', dated))
+        trains.append(train("2B01BS", f"9{n}", [("LOVRSWS", "05:30:00", "HOVE", "05:50:00", "1", "1")],
+                            days).replace('<train ', dated))
+        if brought:
+            moves = [("HOVE", "06:00:00", "WRTHING", "06:30:00", "1A02BS", str(n), [])]
+            if brought == "LOVRSWS":
+                moves.insert(0, ("LOVRSWS", "05:30:00", "HOVE", "05:50:00", "2B01BS", f"9{n}", []))
+            dg = diagram(n, "387/3", moves, "Stabld", days).replace(
+                '<unitDiagram ', f'<unitDiagram startdate="{frm}" enddate="{to}" ')
+            diagrams.append(_with_stop(dg, _stop("HOVE", "ATTTT"), 2) if brought == "LOVRSWS" else dg)
+    path.write_text(xml(trains, diagrams))
+    return str(path)
+
+
+@pytest.mark.parametrize("layout", P.LAYOUTS)
+@pytest.mark.parametrize("start, unit_from, words", [
+    ("HOVE", "", None),                                       # (no unit diagram: its portion's start is not known)
+    ("SHRHMBS", "", "From SHRHMBS (was HOVE [LOVRSWS])"),     # (the train itself starts somewhere else)
+    ("HOVE", "HOVE", "From HOVE (was HOVE [LOVRSWS])")])      # (its unit now starts with the train)
+def test_a_part_with_no_unit_diagram_does_not_change_where_a_train_is_from(tmp_path, layout, start, unit_from, words):
+    """The same in FROM (5.0.59 noted 'From Horsham (was Horsham [Victoria])')."""
+    plan = _joined(tmp_path / "plan.xml", start, unit_from)
+    cwn = X.create_cwn(plan, "", "", "SX", "2026-12-14", str(tmp_path), name="own", title="SX Test")["path"]
+    rows, ws = _rows(P.combine(cwn, [], xml_path=plan, layout=layout, out_dir=str(tmp_path), name="out")["path"], "BTN")
+    row = next(n for n, r in enumerate(rows) if r[0] == "1A02BS")
+    train, note = rows[row], rows[row][15]
+    assert train[10].upper() == "HOVE [LOVRSWS]"
+    assert ("Unit / stock blank" in note) == (not unit_from), note
+    got = [w for w in note.split(": ", 1)[1].split("; ") if w.startswith("From")]
+    assert [w.upper() for w in got] == ([words.upper()] if words else [])
+    fill = ws.cell(row + 3, 11).fill
+    assert (fill.fill_type == "solid" and fill.fgColor.rgb.endswith("00B0F0")) == bool(words)
+
+
 @pytest.mark.parametrize("a, b, change", [("19A", "19", False), ("19", "19A", False), ("(19A", "(19", False),
                                           ("19A", "19B", True), ("19A", "20", True), ("19", "191", True)])
 def test_a_diagram_that_differs_only_by_trents_letter_is_no_change(tmp_path, a, b, change):

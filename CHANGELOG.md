@@ -6,6 +6,12 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.56** - Trains passing speed restrictions, where trains wait at signals, and rework in the timetable work report
+* **Timetable work report, two new options (off until used):** *Count the rework between proofs* sets each proof of a timetable against the one before it, and *Cut-off dates* counts the changes made after a date. XMLs with the same dates are taken as proofs, in the order they were exported. Without them the report is as before.
+* **Track map, Reports menu:** *Trains passing speed restrictions* lists the trains planned to pass each temporary speed restriction Live trains holds. It does not say how much time they lose: what is held of a restriction has no length, so a figure would be a guess.
+* **Track map, Reports menu:** *Where trains wait at signals* lists the signals trains were held at, by hour, from the recordings kept while Live trains is on. It says how much of the railway it covers, and warns when it has fewer than 10 days to go on.
+* **Command line:** the new commands `speed-restrictions` and `signal-waits`, and `--rework` and `--cut-off` for `timetable-work`.
+
 **5.0.55** - An XML checked against Network Rail's own timetable, and a station book's changes marked
 * **Timing Tools, Timetable checks:** the new task *Check an Attune XML against Network Rail's timetable* lists, for one date, the trains only one of them has, and those with other times, platforms, stops, routes or headcodes. It uses the timetable Live trains fetches each day, or a SCHEDULE file you choose, and always says which date it compared and how many trains had a schedule to compare with. Dates before the file's own and short-notice (VSTP) trains cannot be checked. It is in Side by side too.
 * **Station working book, a new option (off until ticked):** *Mark the changes since an earlier timetable* puts what changed in bold and adds a *Changes* tab, which also lists the trains taken out. Without it the book is as before.
