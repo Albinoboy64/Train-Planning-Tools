@@ -123,6 +123,37 @@ def test_every_task_taken_out_of_side_by_side_leads_to_a_tools_own_task():
     assert retired.moved_files(retired.FROM_SIDE_BY_SIDE["crowding"], None) == {}
 
 
+def test_side_by_side_left_on_the_change_summary_gives_its_two_xmls_to_timing_tools(main_window, tmp_path):
+    """(26 Dec 2026, the owner) An update from before 5.0.49 opened Side by side on Compare two CWNs with the change
+    summary's two XMLs gone. They wait in the settings until Timing Tools has shown that task."""
+    pytest.importorskip("PySide6")
+    old, new = str(tmp_path / "old.xml"), str(tmp_path / "new.xml")
+    for p in (old, new):
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("<x/>")
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({**SETTINGS, "live_mode": "changesum", "live_files": {"xa": old, "xb": new}}),
+                    encoding="utf-8")
+    opts = Options.load(str(path))
+    assert (opts.live_mode, opts.live_files, opts.moved_files) == ("", {}, {"cs_old": old, "cs_new": new})
+    assert opts.save(str(path)) and Options.load(str(path)).moved_files == opts.moved_files    # (a later start too)
+    window = main_window()
+    window.opts = opts
+    assert window.page("live").mode() == "cwn" and not any(window.page("live")._boxes().values())
+    page = window.page("timing")
+    page.set_mode("prints")
+    assert opts.moved_files                              # (the change summary not shown yet: kept for next time)
+    page.set_mode("changesum")
+    assert (page._state()["cs_old"], page._state()["cs_new"]) == (old, new) and opts.moved_files == {}
+
+
+def test_side_by_side_left_on_a_moved_task_without_files_loads_as_it_was():
+    for mode in ("crowding", "cwn", "", None, 3):
+        s = {"live_mode": mode, "live_files": {"a": "C:/x/a.xlsx"}}
+        assert retired.carried_over(s) == s
+    assert retired.carried_over({"live_mode": "changesum", "live_files": {"xa": " "}})["moved_files"] == {}
+
+
 def test_a_saved_side_by_side_setting_or_progress_for_one_opens_the_tools_task(main_window, tmp_path):
     pytest.importorskip("PySide6")
     old, new = str(tmp_path / "old.xml"), str(tmp_path / "new.xml")

@@ -139,6 +139,8 @@ class Options:
     live_files: Dict[str, str] = field(default_factory=dict)    # ... its files by box (the other operators' are
     #                                  other_files), and as they were left: the list's Show choice and three ticks
     live_show: str = ""
+    moved_files: Dict[str, str] = field(default_factory=dict)   # files left in a task Side by side listed until
+    #                                  5.0.49, by Timing Tools' box, until its page has shown them (rstools.retired)
     live_auto: bool = True           # ... Refresh when a file is saved
     live_leave_out: bool = False     # ... Leave out trains only in the first file
     live_check: bool = True          # ... Check for differences
@@ -202,6 +204,7 @@ class Options:
             setattr(self, name, find_text(getattr(self, name)))
         self.other_files = [find(p) for p in self.other_files]
         self.live_files = {k: find_text(v) for k, v in self.live_files.items()}
+        self.moved_files = {k: find_text(v) for k, v in self.moved_files.items()}
         self.berth_files = {k: [find_text(p) if isinstance(p, str) else p for p in v] if isinstance(v, list) else v
                             for k, v in self.berth_files.items()}
 
@@ -266,7 +269,9 @@ class Options:
             self.settings_size = ""
         if not isinstance(self.live_window_state, str):
             self.live_window_state = ""
-        self.live_files = {k: v for k, v in self.live_files.items() if isinstance(k, str) and isinstance(v, str)}
+        for name in ("live_files", "moved_files"):
+            setattr(self, name, {k: v for k, v in getattr(self, name).items()
+                                 if isinstance(k, str) and isinstance(v, str)})
         widths = self.live_widths if isinstance(self.live_widths, dict) else {}
         kept = [(k, v[:40]) for k, v in widths.items()      # pixels; the 50 column sets used last
                 if isinstance(k, str) and isinstance(v, list) and all(type(w) is int and 0 <= w <= 4000 for w in v)]

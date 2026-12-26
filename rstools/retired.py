@@ -34,6 +34,22 @@ def task_now(tool: str, mode: Any) -> Any:
 
 
 def carried_over(s: Dict[str, Any]) -> Dict[str, Any]:
+    """settings.json with what a task taken into another, or moved to a tool's page, had left in it put where that
+    work is done now: _cwn_split's and _side_by_side's."""
+    return _side_by_side(_cwn_split(s))
+
+
+def _side_by_side(s: Dict[str, Any]) -> Dict[str, Any]:
+    """Side by side last left on a task it no longer lists: that task's files kept for its tool's page (moved_files,
+    which the page takes when it is first made), and Side by side on its first task with nothing in its boxes."""
+    to = moved(s.get("live_mode"))
+    if to is None or not to.boxes:
+        return s
+    files = {k: v for k, v in moved_files(to, s.get("live_files")).items() if v.strip()}
+    return {**s, "live_mode": "", "live_files": {}, "moved_files": {**files}}
+
+
+def _cwn_split(s: Dict[str, Any]) -> Dict[str, Any]:
     """Stock Tools' settings (settings.json, or saved settings) with those of Split a CWN by date put on Combine the
     CWNs of timetable periods, in its Own tabs layout: its CWN, XML and STP XML in that task's boxes. Its ticks and
     colour are shared settings, so they stay as they are. With another task chosen, files that task has are kept."""

@@ -88,6 +88,7 @@ class TimingTab(RunPage, QWidget):
             "error": self._failed}, self)
         self._build()
         self._apply(choices.saved_choices())
+        self.fill_boxes(window.opts.moved_files)     # (left in Side by side, which had the change summary until 5.0.49)
         self._quiet = False
         changed = getattr(window, "option_changed", None)
         if changed is not None:                      # (settings every tool shares: shown here as they change)
@@ -1163,6 +1164,8 @@ class TimingTab(RunPage, QWidget):
     def _mode_changed(self) -> None:
         if self._quiet:
             return
+        if self._mode == "changesum":
+            self.window_.opts.moved_files = {}       # (its boxes have shown what Side by side had left in them)
         look = choices.layout(self._mode, self._last_cmp)
         self.cmp_card.setVisible(look.section == "compare")
         self.s4_card.setVisible(look.section == "s4")

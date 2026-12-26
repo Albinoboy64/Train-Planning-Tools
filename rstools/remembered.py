@@ -17,7 +17,7 @@ OPTION_FIELDS: List[str] = [
     "book_hidden_ops", "book_days",
     "berth_files", "berth_issue", "berth_timetable", "berth_dates", "berth_period", "berth_leave_out", "berth_add",
     "recent", "recent_outputs",
-    "live_files", "live_folder", "live_route_xml", "live_compare_xa", "live_compare_xb", "trackmap_xml",
+    "live_files", "moved_files", "live_folder", "live_route_xml", "live_compare_xa", "live_compare_xb", "trackmap_xml",
     "trackmap_place", "other_files", "trackmap_vpt", "trackmap_vpt_by_hand", "network_plans",
 ]
 
