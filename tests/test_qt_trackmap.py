@@ -2967,7 +2967,8 @@ def test_a_time_typed_while_the_next_day_is_read_is_kept(page, qtbot, world):
     page.day.setCurrentIndex(0)
     page.set_time(86400 - 60)
     page.toggle_play()
-    qtbot.waitUntil(lambda: page._turning is not None, timeout=10000)
+    page._turn_day(1, 0)                                                # (as a frame past midnight does: waiting to see
+    assert page._turning is not None                                    # the day being read missed it on a busy PC)
     page.toggle_play()                                                   # (paused meanwhile: it stays paused)
     _type_time(page, "07:30")
     qtbot.waitUntil(lambda: page._turning is None, timeout=30000)
