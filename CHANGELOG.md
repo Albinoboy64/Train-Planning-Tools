@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.58** - Command names and options that were taken out say what replaced them
+* **Command line only; the window and every output are as in 5.0.57.** `tovr` and `day-merge`, and the options taken out with them (`timetable --s4-check` with its `--vpt` and `--other`, `--operator` on `berthing` and `stationbook`, `--others` and `--merge-xml` on `stationbook`, `--seats-...` on `statspack`), were refused with no word of the new name, or with another option suggested that does something else. The message now names the command or option to use.
+
 **5.0.57** - Trains at the same time stay in one order in the CWN checks, and a place visited twice in a CWN from the XML
 * **Check a CWN against the Attune XML:** trains at the same time could be listed in another order each time the check was run, in the report and in Side by side. They are now in the order of their IDs. The differences listed were the same and still are.
 * **Comparing two CWNs:** trains at the same time whose days are written another way could change places in the same way. They now keep the CWN's order.

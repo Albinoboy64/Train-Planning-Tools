@@ -276,23 +276,24 @@ def test_one_page_windows_cannot_read_leaves_the_others_and_a_damaged_book_the_n
 
 
 def _lengths_page(path, continued=True):
-    """A made-up book of one page: the platform lengths as the Kent, Sussex & Wessex book sets them out."""
+    """A made-up book of one page: a table of platform lengths laid out as the reader expects. Every station,
+    platform, signal and length is invented (no platform is 900 metres long)."""
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(str(path), pagesize=(595, 842))
     c.setFont("Helvetica", 9)
     c.drawString(66, 780, "Made up Sectional Appendix Module TST1")
-    for x, text in ((66, "Station"), (196, "Platform"), (380, "Length (cars)"), (453, "Length (metres)")):
+    for x, text in ((50, "Place"), (180, "Side"), (360, "Cars"), (440, "Length (metres)")):
         c.drawString(x, 760, text)
-    rows = [("Alpha Junction", "Platform 1", "8", "161.5"), ("", "Platform 2", "12/10 (N)", "246m"),
-            ("Beta", "Platform A", "4", "81"), ("Gamma", "Platform 9", "12", ""),
-            ("Gamma Continued", "Platform 18 to Signal X1", "12", "254.0"),
-            ("", "Platform 18 to Signal X2", "12", "318.0")]
+    rows = [("Alpha Halt", "Platform 41", "977", "911.5"), ("", "Platform 42", "7/6 (Q)", "922m"),
+            ("Beta", "Platform Z", "966", "933"), ("Gamma", "Platform 51", "988", ""),
+            ("Gamma Continued", "Platform 57 to Signal ZZ1", "988", "944.0"),
+            ("", "Platform 57 to Signal ZZ2", "988", "955.0")]
     for n, row in enumerate(rows):
-        for x, text in zip((66, 196, 403, 478), row):
+        for x, text in zip((50, 180, 370, 460), row):
             if text:
                 c.drawString(x, 740 - 13 * n, text)
     c.showPage()
-    c.drawString(66, 780, "Another page: Platform 5 is 100 metres")
+    c.drawString(66, 780, "Another page: Platform 45 is 999 metres")
     c.save()
 
 
@@ -302,8 +303,8 @@ def test_a_books_platform_lengths_are_read_from_its_text_tables(tmp_path):
     from rstools.network import platformlengths as PL
     _lengths_page(tmp_path / "SA.pdf")
     assert PL.read_lengths(str(tmp_path / "SA.pdf")) == {
-        "Alpha Junction": {"1": 161.5, "2": 246.0}, "Beta": {"A": 81.0}, "Gamma": {"18": 318.0}}
-    assert PL.table_rows([("Platform 1", 196, 700), ("100", 478, 700)]) == []
+        "Alpha Halt": {"41": 911.5, "42": 922.0}, "Beta": {"Z": 933.0}, "Gamma": {"57": 955.0}}
+    assert PL.table_rows([("Platform 41", 180, 700), ("999", 460, 700)]) == []
 
 
 def test_a_book_added_before_its_lengths_were_read_has_them_read_once(tmp_path, monkeypatch):
@@ -320,7 +321,7 @@ def test_a_book_added_before_its_lengths_were_read_has_them_read_once(tmp_path, 
                    {**book, "file": str(tmp_path / "Elsewhere.pdf"), "index": {"Delta": []}}], kept)
     for _again in range(2):
         held = PL.held_for("Gamma", kept)
-        assert (held.metres, held.books, held.unread) == ({"18": 318.0}, ["SA.pdf"], ["Gone.pdf"])
+        assert (held.metres, held.books, held.unread) == ({"57": 955.0}, ["SA.pdf"], ["Gone.pdf"])
     assert calls == ["SA.pdf"]                                    # (kept with the book)
     appendix.save([{**book, "size": 1}], kept)                    # (another PDF under that name now)
     assert PL.held_for("Gamma", kept).unread == ["SA.pdf"]

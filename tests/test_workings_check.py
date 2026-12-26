@@ -110,7 +110,7 @@ def test_the_sectional_appendix_gives_the_lengths_the_tprs_do_not(data):
     which have none. The macros' data is not given them."""
     from rstools import stpmacro
     from rstools.network import appendix
-    _keep_tpr({"10": 248.0, "12": 248.0}, [])
+    _keep_tpr({"10": 991.0, "12": 992.0}, [])           # (invented lengths, here and below)
     src, out = str(data / "Victoria.xlsx"), str(data / "out")
     os.makedirs(out)
     wf.make(src, "victoria", edit=_faults)
@@ -121,7 +121,7 @@ def test_the_sectional_appendix_gives_the_lengths_the_tprs_do_not(data):
     assert f"No length is held for platforms {', '.join(gone[:-1])} and {gone[-1]}, so" in " ".join(before.notes)
     held_back = stpmacro.data_lines()
     book = {"file": "Made up.pdf", "size": 1, "mtime": 1, "pages": 1, "index": {}, "tables": [],
-            "lengths": {"Victoria": {"10": 1.0, "16": 60.0}, "Hove": {"9": 1.0}}}
+            "lengths": {"Victoria": {"10": 1.0, "16": 2.0}, "Hove": {"9": 1.0}}}
     appendix.save([book])
     after = W.run(src, out)
     kinds = [(f.kind, f.plat) for f in after.findings if f.kind == W.LONG]

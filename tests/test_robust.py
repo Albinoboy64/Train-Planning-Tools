@@ -268,9 +268,9 @@ def test_the_report_says_whose_turnaround_was_used_at_london_bridge():
     headcodes, and the report lists them for the planner to check."""
     from rstools.crowding import METRO_STARTS, Margins
     margins = Margins(name=str, tprs=("made up",))
-    margins.used_metro = {"LNDNBDC": 6.0}
+    margins.used_metro = {"LNDNBDC": 13.0}
     said = R.turn_notes(margins, [], lambda _loc: "London Bridge")
-    assert any(s.startswith("At London Bridge the TPR's suburban turnaround (6 minutes)") for s in said)
+    assert any(s.startswith("At London Bridge the TPR's suburban turnaround (13 minutes)") for s in said)
     assert all(start in said[-1] for start in METRO_STARTS)
     margins.used_metro = {}
     assert not any("Southern Metro" in s for s in R.turn_notes(margins, [], str))
