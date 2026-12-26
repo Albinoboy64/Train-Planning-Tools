@@ -1421,6 +1421,7 @@ def _tpr_platforms(parts: Sequence[Part], name: Callable[[str], str], table: Dic
         return {}
     out: Dict[Tuple[str, str], float] = {}
     seen: Set[Tuple[str, str]] = set()
+    held: Dict[str, Dict[str, float]] = {}
     for p in parts:
         for t in p.trains:
             for s in t.stops:
@@ -1430,9 +1431,10 @@ def _tpr_platforms(parts: Sequence[Part], name: Callable[[str], str], table: Dic
                 m = re.match(r"^(\d+|[A-Z])", s.plat.upper())
                 if not m:
                     continue
-                st = TL.station_with("platforms", name(s.loc), table)
-                if st is not None and m.group(1) in st.platforms:
-                    out[(s.crs, m.group(1))] = st.platforms[m.group(1)]
+                if s.loc not in held:
+                    held[s.loc] = TL.platforms_at(name(s.loc), table)[0]
+                if m.group(1) in held[s.loc]:
+                    out[(s.crs, m.group(1))] = held[s.loc][m.group(1)]
     return out
 
 

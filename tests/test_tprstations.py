@@ -213,3 +213,22 @@ def test_the_window_and_the_command_line_ask_for_them(files, tmp_path, capsys):
     assert "1 turnaround below" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         timetable_cli(["--tpr", pdf, "--vs-tpr", pdf, "--station-checks"])
+
+
+def test_a_train_is_checked_against_a_length_given_under_a_part_of_the_station():
+    """The TPR check and the crowding check find a platform's length under a side of the station (26 Dec 2026, the
+    owner), and none under a place with a similar name. All invented."""
+    from types import SimpleNamespace as NS
+    from rstools import crowding as CR
+    table = {TL.norm_place(n): TL.StationLengths(n, p) for n, p in (
+        ("Quillby", {}), ("Quillby (Western)", {"1": 991.0}), ("Quillby Parkway", {"2": 992.0}))}
+    name = {"QLLBY": "Quillby (W)"}.__getitem__
+    call = [NS(stops=True, loc="QLLBY", crs="ZZZ", plat=p) for p in ("1", "2")]
+    parts = [NS(label="All", trains=[NS(stops=call, headcode="9Z99", dep=0, weekdays={0},
+                                        classes_at=lambda _i: ["999"])])]
+    out = S.StationChecks(parts=["All"])
+    S._too_long(parts, name, S._Rows(table, name), {"999": NS(length=1999.0)}, out)
+    (long,) = out.long
+    assert (long.plat, long.needs, long.given) == ("1", 991.0, 1999.0)
+    assert out.no_length == {"Quillby (W) platform 2"}
+    assert CR._tpr_platforms(parts, name, table) == {("ZZZ", "1"): 991.0}

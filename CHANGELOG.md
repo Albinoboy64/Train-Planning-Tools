@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.59** - No false destination changes when a CWN is combined with an XML
+* **Combining the CWNs of timetable periods, with the Attune XML:** a train with no unit diagram in a later part was noted as changing destination (*Destination Horsham (was Horsham [Victoria])*) and had its destination coloured. The place in brackets is where its units' own portion ends, which cannot be known without a diagram, so it is no longer counted as a change. The train still says that its unit is blank, and a real change of destination is still marked. Nothing else in the workbook changes.
+
 **5.0.58** - Command names and options that were taken out say what replaced them
 * **Command line only; the window and every output are as in 5.0.57.** `tovr` and `day-merge`, and the options taken out with them (`timetable --s4-check` with its `--vpt` and `--other`, `--operator` on `berthing` and `stationbook`, `--others` and `--merge-xml` on `stationbook`, `--seats-...` on `statspack`), were refused with no word of the new name, or with another option suggested that does something else. The message now names the command or option to use.
 

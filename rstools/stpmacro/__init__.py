@@ -92,11 +92,11 @@ def data_lines() -> List[str]:
     from rstools.trackmap import lengths as TL
     out = [f"setting\tdefault_margin\t{W.DEFAULT_MARGIN:g}"]
     for station, tpr in W.TPR_NAMES.items():
+        for plat, metres in sorted(TL.platforms_at(tpr)[0].items()):     # (the check's own look-up: workings_check.run)
+            out.append(f"length\t{station}\t{plat}\t{metres:g}")
         st = TL.station_of(tpr)
         if st is None:
             continue
-        for plat, metres in sorted(st.platforms.items()):
-            out.append(f"length\t{station}\t{plat}\t{metres:g}")
         plats = sorted(set(st.platforms) | {str(n) for n in range(1, 31)}, key=lambda p: (len(p), p))
         for plat in plats:
             minutes, words = W.margin_for(st.reoccupy, plat)

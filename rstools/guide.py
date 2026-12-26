@@ -786,9 +786,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "else 3 minutes."),
             ('A train from a berth stands there from 03:00, one berthed until the end of the day. Lengths and '
              'margins come from the TPRs added on the track map with Maps > Add PDFs... (add them again to read the '
-             'margins). A platform the TPRs give no length for takes the one in the Sectional Appendix you have added '
-             'there (Maps > Add Sectional Appendix PDFs...), measured ramp to ramp. The Platform Checks sheet names '
-             'those platforms, and any with no length at all.'),
+             "margins). Where the TPRs list a station's platforms under parts of it (a side, a level or a group of "
+             'platforms), all of them count. A platform the TPRs give no length for takes the one in the Sectional '
+             'Appendix you have added there (Maps > Add Sectional Appendix PDFs...), measured ramp to ramp. The '
+             'Platform Checks sheet says which platforms had their length from which, and names any with '
+             'no length at all.'),
         ]),
         ('Add berthing arrangements', [
             ('• Add berthing arrangements to platform workings makes the Berthing Arrangements section under each '

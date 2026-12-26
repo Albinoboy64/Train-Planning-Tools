@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.63** - The TPRs' platform lengths for London Bridge and all of Victoria, in the app and the macros
+* **Check platform workings:** where the TPRs list a station's platforms under parts of it (a side, a level or a group of platforms), all of them are now used. London Bridge had no length from the TPRs before, and Victoria only those of one side. The TPRs' length comes first, and the Sectional Appendix fills any platform they leave out. The Platform Checks sheet says which platforms had their length from which.
+* **STP macro workbook, *Check platform workings*:** it now has the same TPR lengths. Make the workbook again to get them. A length only the Sectional Appendix gives still stays on your PC.
+* **TPR check (*Station checks*) and crowding check:** the same lengths are used at both stations. A place with a similar name still gives a station nothing.
+
 **5.0.62** - Test fixtures replaced with made-up values
 * Test fixtures were replaced with made-up values.
 
@@ -142,9 +147,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.60** - No false changes in FROM when a CWN is combined with an XML
 * **Combining the CWNs of timetable periods, with the Attune XML:** the same as 5.0.59 did for destinations, now for FROM. A train with no unit diagram in a later part was noted as coming from somewhere else (*From Horsham (was Horsham [Victoria])*), though only where its units' own portion started was unknown. It is no longer noted or coloured. A real change is still marked, and nothing else in the workbook changes.
-
-**5.0.59** - No false destination changes when a CWN is combined with an XML
-* **Combining the CWNs of timetable periods, with the Attune XML:** a train with no unit diagram in a later part was noted as changing destination (*Destination Horsham (was Horsham [Victoria])*) and had its destination coloured. The place in brackets is where its units' own portion ends, which cannot be known without a diagram, so it is no longer counted as a change. The train still says that its unit is blank, and a real change of destination is still marked. Nothing else in the workbook changes.
 
 ## Command line (optional)
 

@@ -100,7 +100,8 @@ def test_stage14_the_tprs_give_the_lengths_and_margins_and_a_train_arriving_past
     assert long.detail == "With 1X07 the trains in platform 12 are 163 m long; the platform is 150 m."
     assert next(f for f in got.findings if f.kind == W.MARGIN).detail == (
         "Arrives in platform 12 3 minutes after 1X05 leaves; the TPR's re-occupation margin is 4 minutes.")
-    assert got.notes == ["Note: No length is held for platforms 10, 14, 15, 16 and 19, so trains there were not "
+    assert got.notes[0].startswith("Note: The lengths of platform 12 are the TPRs' (under ")
+    assert got.notes[1:] == ["Note: No length is held for platforms 10, 14, 15, 16 and 19, so trains there were not "
                          "checked against one."]
 
 
@@ -131,6 +132,79 @@ def test_the_sectional_appendix_gives_the_lengths_the_tprs_do_not(data):
     text = " ".join(str(c.value) for row in sheet.iter_rows(max_row=4) for c in row if c.value)
     assert said in text and said in " ".join(after.notes) and not after.unchecked
     assert stpmacro.data_lines() == held_back
+
+
+def _table(*entries):
+    return {TL.norm_place(name): TL.StationLengths(name, dict(plats), {"Up Siding": 999} if not plats else {})
+            for name, plats in entries}
+
+
+def test_a_tpr_entry_for_part_of_a_station_gives_its_platforms_lengths():
+    """(26 Dec 2026, the owner) A station whose own TPR entry has only its sidings, its platforms under a side, a level
+    or a group of platforms: each part gives its own platforms. Every name and length here is invented."""
+    table = _table(("Quillby", {}), ("Quillby (Western)", {"1": 991.0, "2": 992.0}),
+                   ("Quillby (Northern Side)", {"10": 993.0}), ("Quillby Low Level", {"L": 994.0}),
+                   ("Quillby (Platforms 20 to 22)", {"20": 995.0}))
+    want = {"1": 991.0, "2": 992.0, "10": 993.0, "L": 994.0, "20": 995.0}
+    for place in ("Quillby", "Quillby (N)", "Quillby (W)", "Quillby (Western)", "London Quillby"):
+        assert TL.platforms_at(place, table)[0] == want, place
+    assert TL.platforms_at("Quillby", table)[1]["10"] == "Quillby (Northern Side)"
+    assert TL.platforms_at("Quillby Low Level", table)[0] == {"L": 994.0}        # (nothing of the other level's)
+    # The station's own length wins; two parts that disagree on a platform give it none.
+    table.update(_table(("Quillby", {"1": 981.0}), ("Quillby (Southern)", {"2": 982.0, "3": 983.0})))
+    got, under = TL.platforms_at("Quillby", table)
+    assert (got["1"], under["1"], got["3"]) == (981.0, "Quillby", 983.0) and "2" not in got and "2" not in under
+
+
+@pytest.mark.parametrize("other", ["Quillby (Northshire)", "Quillby Parkway", "Quillby Central", "Quillby East",
+                                   "Quillby Road (Western)", "New Quillby (Western)", "Quillby Siding Low Level",
+                                   "Quillby (Painted Green)"])
+def test_a_different_place_with_a_similar_name_gives_a_station_no_length(other):
+    table = _table(("Quillby", {}), (other, {"1": 991.0}))
+    assert TL.platforms_at("Quillby", table) == ({}, {})
+    assert TL.platforms_at(other, table)[0] == {"1": 991.0}
+    part = _table(("Quillby (Western)", {"1": 991.0}))
+    for place in ("Quillby Wall Siding", "QUILLBY SIGNAL T999", "Quillby Parkway", "Quillby (Northshire)",
+                  "Quillby Jn"):
+        assert TL.platforms_at(place, part) == ({}, {}), place
+
+
+def quillby(monkeypatch):
+    """The Victoria book's station called Quillby in the TPRs, its lengths under two parts of it: platform 12 (two
+    trains share it at a time) is 9 m long, so far too short, in the part the look-up once missed. A place with a
+    similar name says 3 m for platform 16. All invented."""
+    monkeypatch.setitem(W.TPR_NAMES, "Victoria", "Quillby")
+    os.makedirs(os.path.dirname(TL.store_path()), exist_ok=True)
+    entries = {"Quillby": {}, "Quillby (Western)": {"1": 991.0, "10": 992.0}, "Quillby (Northern)": {"12": 9.0},
+               "Quillby Parkway": {"16": 3.0}}
+    with gzip.open(TL.store_path(), "wt", encoding="utf-8") as fh:
+        json.dump({TL.norm_place(n): {"name": n, "platforms": p, "berths": {} if p else {"Up Siding": 999}}
+                   for n, p in entries.items()}, fh)
+    TL._CACHE.clear()
+
+
+def test_the_workings_check_and_the_macros_take_a_part_of_a_stations_lengths(data, monkeypatch):
+    """The TPR's length wins over the Appendix's, which fills a platform the TPRs do not give; the report says which
+    came from where; the macros' data holds the TPRs' lengths the check used, and none of the Appendix's."""
+    from rstools import stpmacro
+    from rstools.network import appendix
+    quillby(monkeypatch)
+    src, out = str(data / "Victoria.xlsx"), str(data / "out")
+    os.makedirs(out)
+    wf.make(src, "victoria", edit=_faults)
+    before = W.run(src, out)
+    assert [f.plat for f in before.findings if f.kind == W.LONG] == ["12F"]
+    appendix.save([{"file": "Made up.pdf", "size": 1, "mtime": 1, "pages": 1, "index": {}, "tables": [],
+                    "lengths": {"Quillby": {"12": 998.0, "16": 2.0}}}])
+    got = W.run(src, out)
+    assert [f.plat for f in got.findings if f.kind == W.LONG] == ["16", "12F"]
+    sheet = openpyxl.load_workbook(got.path)["Platform Checks"]
+    text = " ".join(str(c.value) for row in sheet.iter_rows(max_row=3) for c in row if c.value)
+    assert "The lengths of platforms 10 and 12 are the TPRs' (under Quillby (Northern) and Quillby (Western))." in text
+    assert "The lengths of platform 16 are the Sectional Appendix's (Made up.pdf)" in text
+    assert "No length is held for platforms 14, 15 and 19" in text
+    lines = [x for x in stpmacro.data_lines() if x.startswith("length\tVictoria\t")]
+    assert lines == ["length\tVictoria\t1\t991", "length\tVictoria\t10\t992", "length\tVictoria\t12\t9"]
 
 
 def test_stage14_a_margin_typed_for_platforms_the_tprs_do_not_cover():

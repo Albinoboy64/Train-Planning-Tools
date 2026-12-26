@@ -229,13 +229,23 @@ def _minutes_text(m: float) -> str:
     return (f"{whole}½ minutes" if m - whole >= 0.5 else plural(whole, "minute"))
 
 
+def _platforms_text(ps: Set[str]) -> str:
+    return ("platform " if len(ps) == 1 else "platforms ") + naming.join_and(sorted(ps, key=lambda p: p.rjust(3)))
+
+
+def _from_tprs(there: Set[str], headings: Dict[str, str]) -> List[str]:
+    """Which of the platforms trains use have the TPRs' lengths, and the headings the TPRs give them under."""
+    held = there & set(headings)
+    if not held:
+        return []
+    under = naming.join_and(sorted({headings[p] for p in held}))
+    return [f"The lengths of {_platforms_text(held)} are the TPRs' (under {under})."]
+
+
 def _from_appendix(name: str, there: Set[str], plat_metres: Dict[str, float]) -> List[str]:
     """Give the platforms trains use (`there`) that the TPRs have no length for the Sectional Appendix's, where the
     planner has added one (put in `plat_metres`), and say where they came from and which still have none."""
     from rstools.network import platformlengths
-
-    def platforms(ps: Set[str]) -> str:
-        return ("platform " if len(ps) == 1 else "platforms ") + naming.join_and(sorted(ps, key=lambda p: p.rjust(3)))
     none = there - set(plat_metres)
     if not none:
         return []
@@ -244,11 +254,11 @@ def _from_appendix(name: str, there: Set[str], plat_metres: Dict[str, float]) ->
     plat_metres.update(found)
     said = []
     if found:
-        said.append(f"The lengths of {platforms(set(found))} are the Sectional Appendix's "
+        said.append(f"The lengths of {_platforms_text(set(found))} are the Sectional Appendix's "
                     f"({naming.join_and(held.books)}), measured ramp to ramp, as the TPRs kept give none.")
     if none - set(found):
-        said.append(f"No length is held for {platforms(none - set(found))}, so trains there were not checked against "
-                    "one.")
+        said.append(f"No length is held for {_platforms_text(none - set(found))}, so trains there were not checked "
+                    "against one.")
         if held.unread:
             said.append(f"Add {naming.join_and(held.unread)} again on the track map (Maps > Add Sectional Appendix "
                         "PDFs...) to have the platform lengths read from it.")
@@ -296,14 +306,15 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     log(f"Station: {lay.name}")
     notes: List[str] = []
     unchecked: List[str] = []
-    st = TL.station_of(TPR_NAMES.get(lay.name, lay.name))
-    plat_metres = dict(st.platforms) if st else {}
+    tpr_name = TPR_NAMES.get(lay.name, lay.name)
+    plat_metres, headings = TL.platforms_at(tpr_name)      # (the macros are given the same: stpmacro.data_lines)
+    st = TL.station_of(tpr_name)
     reoccupy = list(st.reoccupy) if st else []
     fleet = FleetTable.load().rows
     metres = {r.cls: float(r.length) for r in fleet if r.length}
     fleet_cars = {r.cls: int(r.cars) for r in fleet if r.cars}
     there = {s.base for sm in tabs.values() for s in stays(sm, metres, fleet_cars)}
-    lengths_said = _from_appendix(lay.name, there, plat_metres)
+    lengths_said = _from_tprs(there, headings) + _from_appendix(lay.name, there, plat_metres)
     notes += [f"Note: {said}" for said in lengths_said if plat_metres or not said.startswith("No length")]
     if not plat_metres:
         notes.append(f"Note: no platform lengths are kept for {lay.name}, so lengths were not checked. Add the "

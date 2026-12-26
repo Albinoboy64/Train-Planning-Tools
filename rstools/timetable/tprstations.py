@@ -86,12 +86,20 @@ class _Rows:
     def __init__(self, table: Dict[str, Any], name: Callable[[str], str]) -> None:
         self.table, self.name = table, name
         self._at: Dict[Tuple[str, str], Any] = {}
+        self._usable: Dict[str, Dict[str, float]] = {}
 
     def at(self, what: str, loc: str) -> Any:
         from rstools.trackmap.lengths import station_with
         if (what, loc) not in self._at:
             self._at[(what, loc)] = station_with(what, self.name(loc), self.table) if self.table else None
         return self._at[(what, loc)]
+
+    def usable(self, loc: str) -> Dict[str, float]:
+        """The place's platforms' lengths, those the TPRs give under a part of the station included."""
+        from rstools.trackmap.lengths import platforms_at
+        if loc not in self._usable:
+            self._usable[loc] = platforms_at(self.name(loc), self.table)[0] if self.table else {}
+        return self._usable[loc]
 
 
 def _note(words: str, notes: Dict[str, str]) -> str:
@@ -259,9 +267,8 @@ def _too_long(parts, name, rows: _Rows, fleet, out: StationChecks) -> None:
             for i, s in enumerate(t.stops):
                 if not s.stops or not s.plat:
                     continue
-                st = rows.at("platforms", s.loc)
                 plat = _platform(s.plat)
-                usable = st.platforms.get(plat) if st is not None else None
+                usable = rows.usable(s.loc).get(plat)
                 if usable is None:
                     out.no_length.add(f"{name(s.loc)} platform {plat}")
                     continue

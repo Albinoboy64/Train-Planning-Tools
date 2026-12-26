@@ -14,7 +14,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from rstools.plainerror import because, sentence
 from .pdfmap import TrackMapError, norm_place, place_variants
@@ -362,20 +362,75 @@ def station_of(place: str, table: Optional[Dict[str, StationLengths]] = None) ->
     return None
 
 
-def station_with(what: str, place: str, table: Dict[str, StationLengths]) -> Optional[StationLengths]:
+def station_with(what: str, place: str, table: Dict[str, StationLengths], longer: bool = True
+                 ) -> Optional[StationLengths]:
     """The place's TPR entry that has rows of `what` ('turns', 'reoccupy', 'platforms'), by one of the place's own
     names, or a longer one the TPR gives it when it has no entry of its own ('London Victoria (Central)' for 'London
     Victoria'). Never the station a siding, junction or signal is at (26 Dec 2026, the owner: Brighton Wall Siding
     and signal T1280 were held to Brighton station's turnarounds), nor one its name only starts with (Cambridge
-    South is not Cambridge)."""
+    South is not Cambridge). `longer` False: by its own names only. The platform lengths are platforms_at's to give."""
     variants = place_variants(place, at=False)
     words = variants[0].split() if variants else []
     if len(words) > 1 and len(words[-1]) == 4 and variants[0].startswith(words[-1]):
         variants.append(" ".join(words[:-1]))        # ('Ashford International ASHF', the TIPLOC's start after it)
     here = [table[v] for v in variants if v in table]
-    if not here:
+    if not here and longer:
         here = [st for key, st in table.items() if any(key.startswith(v + " ") for v in variants)][:1]
     return next((st for st in here if getattr(st, what)), None)
+
+
+_SIDE_NAMES = r"(?:central|eastern|western|northern|southern|suburban|main\s+line)"
+_LEVEL_NAMES = r"(?:high|low|upper|lower)[\s-]+level"
+_PLATFORM_NAMES = r"platforms?\s+\d{1,2}[a-z]?(?:\s*(?:,|&|and|to|-|\u2013)\s*\d{1,2}[a-z]?)*"
+_PART = re.compile(rf"^(?P<whole>.*\S)\s*\(\s*(?:(?P<level>{_LEVEL_NAMES})|{_PLATFORM_NAMES}|{_SIDE_NAMES}"
+                   r"(?:\s+(?:side|section|part|lines?|platforms?))?|(?:north|south|east|west)\s+side)\s*\)$"
+                   rf"|^(?P<whole2>.*\S)\s+(?:(?P<level2>{_LEVEL_NAMES})|{_PLATFORM_NAMES})$", re.I)
+
+
+def part_of(name: str) -> Tuple[str, str]:
+    """(the station, its level or '') of a name for a part of a station: a side in brackets ('Anytown (Central)'), a
+    level or a group of platforms, in brackets or not ('Anytown Low Level', 'Anytown Platforms 1 and 2'). ('', '') for
+    any other name: a county or another place in brackets ('Anytown (Northshire)') tells two stations apart, and a
+    side with no brackets ('Anytown Central') is a station's own name."""
+    m = _PART.match(" ".join((name or "").split()))
+    if not m:
+        return "", ""
+    level = m.group("level") or m.group("level2") or ""
+    return m.group("whole") or m.group("whole2"), " ".join(level.casefold().replace("-", " ").split())
+
+
+def platforms_at(place: str, table: Optional[Dict[str, StationLengths]] = None
+                 ) -> Tuple[Dict[str, float], Dict[str, str]]:
+    """({platform: usable metres}, {platform: the TPR's heading it is under}) of a place, for the checks of a train's
+    length and the STP macros. The station's own entry comes first, then the entries the TPR has for parts of it
+    (part_of), each for its own platforms: a station may have an entry with no platforms, only its sidings, and its
+    lengths under its two sides (26 Dec 2026, the owner). Only a place with neither takes a longer name's, as
+    station_with gives it, and not one told apart by a county in brackets. A platform two parts give different lengths
+    has none, and a place that is one level of a station takes nothing from another level."""
+    table = stored() if table is None else table
+    whole, level = part_of(place)
+    own = station_with("platforms", place, table, longer=False)
+    out = dict(own.platforms) if own else {}
+    said = {p: own.name for p in out} if own else {}
+    named = whole or re.sub(r"\(\s*[A-Za-z]{1,2}\s*\)", " ", place or "")
+    names = {norm_place(named)} if "(" in named else set(place_variants(named, at=False))
+    parts: Dict[str, float] = {}
+    unsure: Set[str] = set()
+    for st in table.values():
+        station, its_level = part_of(st.name)
+        if st is own or not station or norm_place(station) not in names or (level and its_level != level):
+            continue
+        for plat, metres in st.platforms.items():
+            if plat in out:
+                continue
+            if parts.setdefault(plat, metres) != metres:
+                unsure.add(plat)
+            said.setdefault(plat, st.name)
+    for plat in unsure:
+        del parts[plat], said[plat]
+    out.update(parts)
+    longer = None if out or unsure or "(" in named else station_with("platforms", place, table)
+    return (dict(longer.platforms), {p: longer.name for p in longer.platforms}) if longer else (out, said)
 
 
 @dataclass

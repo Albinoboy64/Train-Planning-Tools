@@ -259,6 +259,26 @@ def test_stage14_the_data_sheet_carries_the_tpr_lengths_margins_and_fleet(tmp_pa
 
 
 @NEEDS_LIBREOFFICE
+def test_the_macro_takes_a_part_of_a_stations_lengths_as_the_app_does(tmp_path, monkeypatch):
+    """A platform's length under a side of the station in the TPRs (26 Dec 2026, the owner; all invented): the macro and
+    the app both list the train too long for it, and nothing from the place with a similar name."""
+    import macro_check_fn5
+    import test_workings_check as T
+    from cwn_compare import workings_check as W
+    from rstools.trackmap import lengths as TL
+    import workings_fixture as wf
+    own_folders(monkeypatch, tmp_path)
+    T.quillby(monkeypatch)
+    try:
+        src, out = str(tmp_path / "Victoria.xlsx"), str(tmp_path / "run")
+        wf.make(src, "victoria", edit=T._faults)
+        assert macro_check_fn5.check_workings(src, out) == []            # (the same findings, each on the same cell)
+        assert [f.plat for f in W.run(src, out).findings if f.kind == W.LONG] == ["12F"]
+    finally:
+        TL._CACHE.clear()
+
+
+@NEEDS_LIBREOFFICE
 def test_stage14_the_macro_finds_what_the_app_finds_in_platform_workings(tmp_path, monkeypatch):
     """Function 5 run as VBA (in LibreOffice) and by the app on made-up workings with every kind of fault: the same
     summary and findings, each marking the same cell (packaging/macro_check_fn5.py)."""
