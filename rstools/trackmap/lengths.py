@@ -121,6 +121,7 @@ class StationLengths:
     reoccupy: List[Tuple[str, float]] = field(default_factory=list)  # platform re-occupation rows, the same way
     turn_notes: Dict[str, str] = field(default_factory=dict)         # the notes under those tables, by mark ('**')
     reoccupy_notes: Dict[str, str] = field(default_factory=dict)
+    margins_read: bool = True                        # False: kept by an app that did not read the re-occupation rows
 
 
 # --------------------------------------------------------------------------- reading a TPR (in a helper process)
@@ -341,7 +342,8 @@ def stored() -> Dict[str, StationLengths]:
                                           {str(p): float(m) for p, m in (v.get("platforms") or {}).items()},
                                           {str(n): int(c) for n, c in (v.get("berths") or {}).items()},
                                           [(str(w), float(m)) for w, m in (v.get("turns") or [])],
-                                          [(str(w), float(m)) for w, m in (v.get("reoccupy") or [])])
+                                          [(str(w), float(m)) for w, m in (v.get("reoccupy") or [])],
+                                          margins_read="reoccupy" in v)
             except (TypeError, ValueError, AttributeError):
                 continue
         _CACHE["all"] = out
@@ -399,6 +401,20 @@ def part_of(name: str) -> Tuple[str, str]:
     return m.group("whole") or m.group("whole2"), " ".join(level.casefold().replace("-", " ").split())
 
 
+def parts_at(place: str, table: Dict[str, StationLengths]) -> List[StationLengths]:
+    """The entries the TPRs have for parts of a place (part_of), in the TPRs' order. A place that is one level of a
+    station has none of another level."""
+    whole, level = part_of(place)
+    named = whole or re.sub(r"\(\s*[A-Za-z]{1,2}\s*\)", " ", place or "")
+    names = {norm_place(named)} if "(" in named else set(place_variants(named, at=False))
+    out = []
+    for st in table.values():
+        station, its_level = part_of(st.name)
+        if station and norm_place(station) in names and not (level and its_level != level):
+            out.append(st)
+    return out
+
+
 def platforms_at(place: str, table: Optional[Dict[str, StationLengths]] = None
                  ) -> Tuple[Dict[str, float], Dict[str, str]]:
     """({platform: usable metres}, {platform: the TPR's heading it is under}) of a place, for the checks of a train's
@@ -408,17 +424,13 @@ def platforms_at(place: str, table: Optional[Dict[str, StationLengths]] = None
     station_with gives it, and not one told apart by a county in brackets. A platform two parts give different lengths
     has none, and a place that is one level of a station takes nothing from another level."""
     table = stored() if table is None else table
-    whole, level = part_of(place)
     own = station_with("platforms", place, table, longer=False)
     out = dict(own.platforms) if own else {}
     said = {p: own.name for p in out} if own else {}
-    named = whole or re.sub(r"\(\s*[A-Za-z]{1,2}\s*\)", " ", place or "")
-    names = {norm_place(named)} if "(" in named else set(place_variants(named, at=False))
     parts: Dict[str, float] = {}
     unsure: Set[str] = set()
-    for st in table.values():
-        station, its_level = part_of(st.name)
-        if st is own or not station or norm_place(station) not in names or (level and its_level != level):
+    for st in parts_at(place, table):
+        if st is own:
             continue
         for plat, metres in st.platforms.items():
             if plat in out:
@@ -429,7 +441,8 @@ def platforms_at(place: str, table: Optional[Dict[str, StationLengths]] = None
     for plat in unsure:
         del parts[plat], said[plat]
     out.update(parts)
-    longer = None if out or unsure or "(" in named else station_with("platforms", place, table)
+    county = "(" in (part_of(place)[0] or re.sub(r"\(\s*[A-Za-z]{1,2}\s*\)", " ", place or ""))
+    longer = None if out or unsure or county else station_with("platforms", place, table)
     return (dict(longer.platforms), {p: longer.name for p in longer.platforms}) if longer else (out, said)
 
 

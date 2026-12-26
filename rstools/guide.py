@@ -784,11 +784,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "TPRs' lengths, else the Sectional Appendix's, the fleet data's unit lengths); and a train "
              "arriving sooner after the last one left than the TPRs' platform re-occupation margin for that platform, "
              "else 3 minutes."),
-            ('A train from a berth stands there from 03:00, one berthed until the end of the day. Lengths and '
-             'margins come from the TPRs added on the track map with Maps > Add PDFs... (add them again to read the '
-             "margins). Where the TPRs list a station's platforms under parts of it (a side, a level or a group of "
-             'platforms), all of them count. A platform the TPRs give no length for takes the one in the Sectional '
-             'Appendix you have added there (Maps > Add Sectional Appendix PDFs...), measured ramp to ramp. The '
+            ("A train from a berth stands there from 03:00, one berthed until the end of the day. Lengths and margins "
+             "come from the TPRs added on the track map (Maps > Add PDFs...). Where the TPRs list a station's "
+             "platforms under parts of it (a side, a level or a group of platforms), all of them count, and each "
+             "part's margins are for its own platforms. TPRs added before the app read margins have to be "
+             "added once more: the run says so, and names the stations. A platform the TPRs give no length for takes "
+             "the one in the Sectional Appendix you have added there (Maps > Add Sectional Appendix PDFs...), measured "
+             "ramp to ramp. The "
              'Platform Checks sheet says which platforms had their length from which, and names any with '
              'no length at all.'),
         ]),
@@ -856,7 +858,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "PC, so Check platform workings here can list a train too long that the macro does not. It carries "
              "this PC's lists the macros need (the TPRs' platform lengths and "
              "re-occupation margins, the fleet, the berthing chart's berths and facilities), as they are on the day "
-             "it is made. Its Trial sheet's Run the trial says whether the macros run on that PC."),
+             "it is made. If the run says the re-occupation margins are missing, add those TPRs again and make the "
+             "workbook again. Its Trial sheet's Run the trial says whether the macros run on that PC."),
             ("The workbook is made with the PC's own Excel, which needs Trust access to the VBA project object "
              'model ticked (File > Options > Trust Center > Trust Center Settings > Macro Settings); the planners '
              'who use it do not need that. Make it again after an update to get the latest macros.'),

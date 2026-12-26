@@ -108,7 +108,11 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     If DataValue("length", station, "", 4, "") = "" Then     ' (the app's notes, workings_check.run)
         notes = notes & vbLf & "Note: no platform lengths are kept for " & station & ", so lengths were not checked."
     End If
-    If DataValue("margin", station, "", 4, "") = "" Then
+    If DataValue("margin", station, "", 4, "") = "" And DataValue("unread", station, "", 4, "") <> "" Then
+        notes = notes & vbLf & "Note: this workbook was made without the TPRs' re-occupation margins for " & _
+                station & ", so " & Minutes(Val(CStr(DataValue("setting", "default_margin", "", 3, 3)))) & _
+                " was used. Ask whoever makes it to add the TPR to the app again, then make the workbook again."
+    ElseIf DataValue("margin", station, "", 4, "") = "" Then
         notes = notes & vbLf & "Note: the TPRs kept give no platform re-occupation margin for " & station & ", so " & _
                 Minutes(Val(CStr(DataValue("setting", "default_margin", "", 3, 3)))) & " was used."
     End If

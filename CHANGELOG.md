@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.60** - No false changes in FROM when a CWN is combined with an XML
+* **Combining the CWNs of timetable periods, with the Attune XML:** the same as 5.0.59 did for destinations, now for FROM. A train with no unit diagram in a later part was noted as coming from somewhere else (*From Horsham (was Horsham [Victoria])*), though only where its units' own portion started was unknown. It is no longer noted or coloured. A real change is still marked, and nothing else in the workbook changes.
+
 **5.0.59** - No false destination changes when a CWN is combined with an XML
 * **Combining the CWNs of timetable periods, with the Attune XML:** a train with no unit diagram in a later part was noted as changing destination (*Destination Horsham (was Horsham [Victoria])*) and had its destination coloured. The place in brackets is where its units' own portion ends, which cannot be known without a diagram, so it is no longer counted as a change. The train still says that its unit is blank, and a real change of destination is still marked. Nothing else in the workbook changes.
 

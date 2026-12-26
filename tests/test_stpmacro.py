@@ -279,6 +279,32 @@ def test_the_macro_takes_a_part_of_a_stations_lengths_as_the_app_does(tmp_path, 
 
 
 @NEEDS_LIBREOFFICE
+def test_the_macro_uses_a_part_of_a_stations_margins_as_the_app_does(tmp_path, monkeypatch):
+    """Re-occupation margins under a side of the station in the TPRs (26 Dec 2026, the owner; all invented): the macro
+    and the app list the same trains. Where the TPR was kept without them, the macro's summary says so."""
+    import macro_check_fn5
+    import test_workings_check as T
+    from cwn_compare import workings_check as W
+    from rstools.trackmap import lengths as TL
+    import workings_fixture as wf
+    own_folders(monkeypatch, tmp_path)
+    T.quillby(monkeypatch, T.MARGINS)
+    try:
+        src, out = str(tmp_path / "Victoria.xlsx"), str(tmp_path / "run")
+        wf.make(src, "victoria", edit=T._faults)
+        assert macro_check_fn5.check_workings(src, out) == []            # (the same findings, each on the same cell)
+        assert any("is 41 minutes" in f.detail for f in W.run(src, out).findings)
+        T.quillby(monkeypatch)
+        os.makedirs(tmp_path / "old")
+        said = macro_check_fn5.run_vba(stpmacro.modules(), [
+            ("Front", "SetUp", ["9.9", stpmacro.write_data(str(tmp_path / "old"))]),
+            ("Platforms", "CheckWorkings", [src, str(tmp_path / "old" / "copy.xlsx")])], str(tmp_path / "old"))
+        assert "made without the TPRs' re-occupation margins for Victoria, so 3 minutes was used" in str(said[1])
+    finally:
+        TL._CACHE.clear()
+
+
+@NEEDS_LIBREOFFICE
 def test_stage14_the_macro_finds_what_the_app_finds_in_platform_workings(tmp_path, monkeypatch):
     """Function 5 run as VBA (in LibreOffice) and by the app on made-up workings with every kind of fault: the same
     summary and findings, each marking the same cell (packaging/macro_check_fn5.py)."""

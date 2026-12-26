@@ -247,7 +247,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from rstools import stpmacro
             path = stpmacro.build(o.output_dir, o.output_name, log=log)
             res = engine.Result(path, "", f"Saved as {os.path.basename(path)}. Copy it to the shared drive to try it.",
-                                [])
+                                [], look=[n for n in [stpmacro.unread_note()] if n])
         elif mode == "add_others":
             from .other_trains import add_other_trains
             res = add_other_trains(files[0], _split(files[1]), o.output_dir, o.output_name, log)

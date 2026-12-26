@@ -169,16 +169,18 @@ def test_a_different_place_with_a_similar_name_gives_a_station_no_length(other):
         assert TL.platforms_at(place, part) == ({}, {}), place
 
 
-def quillby(monkeypatch):
+def quillby(monkeypatch, margins=None):
     """The Victoria book's station called Quillby in the TPRs, its lengths under two parts of it: platform 12 (two
     trains share it at a time) is 9 m long, so far too short, in the part the look-up once missed. A place with a
-    similar name says 3 m for platform 16. All invented."""
+    similar name says 3 m for platform 16. `margins`: {entry: its re-occupation rows}; None as an app that did not read
+    them kept the file. All invented."""
     monkeypatch.setitem(W.TPR_NAMES, "Victoria", "Quillby")
     os.makedirs(os.path.dirname(TL.store_path()), exist_ok=True)
     entries = {"Quillby": {}, "Quillby (Western)": {"1": 991.0, "10": 992.0}, "Quillby (Northern)": {"12": 9.0},
                "Quillby Parkway": {"16": 3.0}}
     with gzip.open(TL.store_path(), "wt", encoding="utf-8") as fh:
-        json.dump({TL.norm_place(n): {"name": n, "platforms": p, "berths": {} if p else {"Up Siding": 999}}
+        json.dump({TL.norm_place(n): {"name": n, "platforms": p, "berths": {} if p else {"Up Siding": 999},
+                                      **({} if margins is None else {"reoccupy": margins.get(n, [])})}
                    for n, p in entries.items()}, fh)
     TL._CACHE.clear()
 
@@ -205,6 +207,71 @@ def test_the_workings_check_and_the_macros_take_a_part_of_a_stations_lengths(dat
     assert "No length is held for platforms 14, 15 and 19" in text
     lines = [x for x in stpmacro.data_lines() if x.startswith("length\tVictoria\t")]
     assert lines == ["length\tVictoria\t1\t991", "length\tVictoria\t10\t992", "length\tVictoria\t12\t9"]
+
+
+MARGINS = {"Quillby (Western)": [("Any platform at all 41", 41.0)],
+           "Quillby (Northern)": [("Platforms 12 and 16 43", 43.0), ("Platforms 1 and 12 42", 42.0)],
+           "Quillby Parkway": [("Any platform at all 59", 59.0)]}       # (made up: no TPR gives 41 minutes)
+
+
+def test_a_part_of_a_station_gives_its_own_platforms_their_margins():
+    """(26 Dec 2026, the owner) Re-occupation rows under a side of a station: a row for all platforms is for those the
+    side lists, and a row naming a platform is not for one another side lists."""
+    table = _table(("Quillby", {}), ("Quillby (Western)", {"1": 991.0, "10": 992.0}),
+                   ("Quillby (Northern)", {"12": 993.0}), ("Quillby Parkway", {"16": 994.0}))
+    for name, rows in MARGINS.items():
+        table[TL.norm_place(name)].reoccupy = rows
+
+    def of(place, plat):
+        return W.margin_for(W.Margins(place, table).rows(plat), plat)[0]
+    for place in ("Quillby", "Quillby (N)"):
+        assert [of(place, p) for p in ("1", "10", "12", "16", "20")] == [41.0, 41.0, 43.0, 43.0, W.DEFAULT_MARGIN]
+    table[TL.norm_place("Quillby")].reoccupy = [("Any platform at all 42", 42.0)]   # (the station's own: everywhere)
+    assert [of("Quillby", p) for p in ("1", "12", "20")] == [42.0, 43.0, 42.0]
+    assert of("Quillby Parkway", "3") == 59.0
+
+
+def test_the_workings_check_and_the_macros_use_a_part_of_a_stations_margins(data, monkeypatch):
+    from rstools import stpmacro
+    quillby(monkeypatch, MARGINS)
+    src, out = str(data / "Victoria.xlsx"), str(data / "out")
+    os.makedirs(out)
+    wf.make(src, "victoria", edit=_faults)
+    got = W.run(src, out)
+    late = {(f.plat, f.train): f.detail for f in got.findings if f.kind == W.MARGIN}
+    assert late[("10", "1X03")] == ("Arrives in platform 10 1 minute after 2F08 leaves; the TPR's re-occupation margin "
+                                    "is 41 minutes.")
+    assert not any("re-occupation" in x for x in got.notes + got.unchecked)
+    lines = [x for x in stpmacro.data_lines() if x.startswith(("margin\tVictoria\t", "unread\tVictoria\t"))]
+    assert lines == ["margin\tVictoria\t1\t41", "margin\tVictoria\t10\t41", "margin\tVictoria\t12\t43",
+                     "margin\tVictoria\t16\t43"]
+    assert stpmacro.unread_note() == ""
+
+
+def test_tprs_kept_without_their_margins_are_said_and_what_to_do(data, monkeypatch):
+    """A TPR added before the app read re-occupation margins: the run names its headings and says to add it again, not
+    that the TPR gives none."""
+    from rstools import stpmacro
+    quillby(monkeypatch)
+    src, out = str(data / "Victoria.xlsx"), str(data / "out")
+    os.makedirs(out)
+    wf.make(src, "victoria", edit=_faults)
+    got = W.run(src, out)
+    said = [x for x in got.unchecked if "without re-occupation margins" in x]
+    assert said == ["The TPR figures kept for Quillby, Quillby (Northern) and Quillby (Western) were read by an "
+                    "earlier version of the app, without re-occupation margins, so 3 minutes was used there. Add the "
+                    "Timetable Planning Rules PDFs they came from again on the track map (Maps > Add PDFs...), then "
+                    "run this check again."]
+    assert f"Note: {said[0]}" in got.notes and not any("give no platform re-occupation" in x for x in got.notes)
+    assert "unread\tVictoria\t*\tQuillby, Quillby (Northern) and Quillby (Western)" in stpmacro.data_lines()
+    assert stpmacro.unread_note().endswith("(Maps > Add PDFs...), then make the workbook again.")
+    # read, and none given: the TPRs' own silence, as before; a part whose platforms no train uses is not asked for
+    quillby(monkeypatch, {})
+    got = W.run(src, out)
+    assert not got.unchecked and any("give no platform re-occupation margin for Victoria" in x for x in got.notes)
+    table = _table(("Quillby (Western)", {"1": 991.0}), ("Quillby (Northern)", {"12": 992.0}))
+    table[TL.norm_place("Quillby (Western)")].margins_read = False
+    assert W.Margins("Quillby", table).unread({"12"}) == [] and W.Margins("Quillby", table).unread({"1"})
 
 
 def test_stage14_a_margin_typed_for_platforms_the_tprs_do_not_cover():

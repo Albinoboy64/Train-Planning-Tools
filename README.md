@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.64** - The TPRs' re-occupation margins at Victoria, in the app and the macros
+* **Check platform workings:** where the TPRs give re-occupation margins under a part of a station, they are now used for that part's platforms. Victoria's were missed, and 3 minutes was used there instead.
+* **Add the TPRs again if the run asks:** TPRs added to the track map by an earlier version may have been kept without their margins. The run now says so, and names the stations. Add those PDFs again on the track map with *Maps > Add PDFs...*.
+* **STP macro workbook, *Check platform workings*:** it has the same margins. Make the workbook again to get them, after adding the TPRs again. Making it, and the check in it, now say if the margins are missing.
+
 **5.0.63** - The TPRs' platform lengths for London Bridge and all of Victoria, in the app and the macros
 * **Check platform workings:** where the TPRs list a station's platforms under parts of it (a side, a level or a group of platforms), all of them are now used. London Bridge had no length from the TPRs before, and Victoria only those of one side. The TPRs' length comes first, and the Sectional Appendix fills any platform they leave out. The Platform Checks sheet says which platforms had their length from which.
 * **STP macro workbook, *Check platform workings*:** it now has the same TPR lengths. Make the workbook again to get them. A length only the Sectional Appendix gives still stays on your PC.
@@ -144,9 +149,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Check platform workings:** a platform the TPRs give no length for takes the one in the Sectional Appendix you have added on the track map. The report names those platforms, and any with no length at all. If the PDF has moved since you added it, add it again. These lengths stay on your PC: the STP macro workbook does not have them.
 * **STP macro workbook, *Find missing activities* with a berthing chart:** where the timetable's parts differ, the notes on the chart are now for the same dates and berths as the app's. The findings listed are as before. Make the workbook again to get it.
 * **Side by side:** if the change summary was the last thing open there before it moved to Timing Tools, its two XML files are now carried to its new place, and Side by side opens on a comparison it still has.
-
-**5.0.60** - No false changes in FROM when a CWN is combined with an XML
-* **Combining the CWNs of timetable periods, with the Attune XML:** the same as 5.0.59 did for destinations, now for FROM. A train with no unit diagram in a later part was noted as coming from somewhere else (*From Horsham (was Horsham [Victoria])*), though only where its units' own portion started was unknown. It is no longer noted or coloured. A real change is still marked, and nothing else in the workbook changes.
 
 ## Command line (optional)
 

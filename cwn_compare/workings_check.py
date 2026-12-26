@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import TYPE_CHECKING, Callable, Collection, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools.plainerror import sentence
 from rstools import naming
@@ -30,6 +30,9 @@ from rstools.naming import DASH, plural
 
 from .model import Block, SheetModel, parse_workbook
 from .workings_berthing import WorkingsError, day_tabs, station_layout
+
+if TYPE_CHECKING:
+    from rstools.trackmap.lengths import StationLengths
 
 Log = Callable[[str], None]
 DAY_FROM = CWN_DAY_FROM              # the workings' day starts at 03:00: earlier times are after midnight
@@ -164,9 +167,49 @@ def margin_for(rows: Sequence[Tuple[str, float]], plat: str, default: float = DE
     return max(fit)
 
 
-def check_tab(day: int, sm: SheetModel, plat_metres: Dict[str, float], reoccupy: Sequence[Tuple[str, float]],
-              metres: Dict[str, float], fleet_cars: Dict[str, int], default: float = DEFAULT_MARGIN
-              ) -> List[Finding]:
+class Margins:
+    """A station's re-occupation rows, for each of its platforms (the macros are given the same: stpmacro.data_lines).
+    The TPRs may give them under a part of the station (Quillby (Western)): that part's rows are for its own
+    platforms, so a row for all platforms, or one naming none, is for those the part lists, and a row naming a platform
+    is for it unless another part lists it. The station's own rows are for every platform; the largest that applies is
+    used (margin_for). A station with no entry of its own and no parts keeps the entry station_of finds."""
+
+    def __init__(self, tpr_name: str, table: Optional[Dict[str, StationLengths]] = None) -> None:
+        from rstools.trackmap import lengths as TL
+        table = TL.stored() if table is None else table
+        self.parts = TL.parts_at(tpr_name, table)
+        found = TL.station_of(tpr_name, table)
+        self.own = found if found and not any(found is p for p in self.parts) else None
+        self.entries = ([self.own] if self.own else []) + self.parts
+        self.any = any(st.reoccupy for st in self.entries)
+
+    def unread(self, plats: Optional[Collection[str]] = None) -> List[str]:
+        """The TPR headings kept by an app that did not read these rows yet, so their TPR needs adding again; with
+        `plats`, not a part of the station that lists only other platforms."""
+        return sorted(st.name for st in self.entries if not st.margins_read and (
+            plats is None or st is self.own or not st.platforms or any(p in st.platforms for p in plats)))
+
+    def rows(self, plat: str) -> List[Tuple[str, float]]:
+        """The rows that may apply to a platform, for margin_for."""
+        out = list(self.own.reoccupy) if self.own else []
+        holders = [p for p in self.parts if plat in p.platforms]
+        for part in self.parts:
+            if any(part is h for h in holders):
+                out += part.reoccupy
+            elif not holders:
+                out += [(w, m) for w, m in part.reoccupy if plat in (_platforms_named(w) or ())]
+        return out
+
+
+def unread_margins(names: Sequence[str], used: str, then: str) -> str:
+    """What to say where the TPRs were kept without their re-occupation margins."""
+    return (f"The TPR figures kept for {naming.join_and(list(names))} were read by an earlier version of the app, "
+            f"without re-occupation margins, so {used}. Add the Timetable Planning Rules PDFs they came from again on "
+            f"the track map (Maps > Add PDFs...){then}.")
+
+
+def check_tab(day: int, sm: SheetModel, plat_metres: Dict[str, float], reoccupy: Margins, metres: Dict[str, float],
+              fleet_cars: Dict[str, int], default: float = DEFAULT_MARGIN) -> List[Finding]:
     """One day tab's findings, in time order."""
     found: List[Finding] = []
     by_plat: Dict[str, List[Stay]] = {}
@@ -206,7 +249,7 @@ def check_tab(day: int, sm: SheetModel, plat_metres: Dict[str, float], reoccupy:
                     others = [s.train for s in there if s is not b]
                     add(LONG, b, None, b.arrive, f"With {', '.join(others)} the trains in platform {base} are "
                         f"{total:.0f} m long; the platform is {long:.0f} m.")
-        margin, words = margin_for(reoccupy, base, default)
+        margin, words = margin_for(reoccupy.rows(base), base, default)
         for b in group:
             if b.from_start:
                 continue
@@ -308,8 +351,7 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     unchecked: List[str] = []
     tpr_name = TPR_NAMES.get(lay.name, lay.name)
     plat_metres, headings = TL.platforms_at(tpr_name)      # (the macros are given the same: stpmacro.data_lines)
-    st = TL.station_of(tpr_name)
-    reoccupy = list(st.reoccupy) if st else []
+    reoccupy = Margins(tpr_name)
     fleet = FleetTable.load().rows
     metres = {r.cls: float(r.length) for r in fleet if r.length}
     fleet_cars = {r.cls: int(r.cars) for r in fleet if r.cars}
@@ -321,7 +363,12 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
                      "route's Timetable Planning Rules on the track map (Maps > Add PDFs...).")
         unchecked.append(f"Train lengths were not checked: no platform lengths are kept for {lay.name}.")
     default = DEFAULT_MARGIN if margin is None else margin
-    if not reoccupy:
+    unread = reoccupy.unread(there)
+    if unread:
+        unchecked.append(unread_margins(unread, f"{_minutes_text(default)} was used there",
+                                        ", then run this check again"))
+        notes.append(f"Note: {unchecked[-1]}")
+    elif not reoccupy.any:
         notes.append(f"Note: the TPRs kept give no platform re-occupation margin for {lay.name}, so "
                      f"{_minutes_text(default)} was used.")
     findings: List[Finding] = []

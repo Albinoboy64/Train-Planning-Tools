@@ -89,19 +89,20 @@ def data_lines() -> List[str]:
     covers), the fleet's unit lengths and the default margin. Plain ASCII, as VBA reads it."""
     from cwn_compare import workings_check as W
     from rstools.statspack.fleet import FleetTable
+    from rstools.naming import join_and
     from rstools.trackmap import lengths as TL
     out = [f"setting\tdefault_margin\t{W.DEFAULT_MARGIN:g}"]
     for station, tpr in W.TPR_NAMES.items():
         for plat, metres in sorted(TL.platforms_at(tpr)[0].items()):     # (the check's own look-up: workings_check.run)
             out.append(f"length\t{station}\t{plat}\t{metres:g}")
-        st = TL.station_of(tpr)
-        if st is None:
-            continue
-        plats = sorted(set(st.platforms) | {str(n) for n in range(1, 31)}, key=lambda p: (len(p), p))
-        for plat in plats:
-            minutes, words = W.margin_for(st.reoccupy, plat)
+        rules = W.Margins(tpr)
+        plats = {p for st in rules.entries for p in st.platforms} | {str(n) for n in range(1, 31)}
+        for plat in sorted(plats, key=lambda p: (len(p), p)):
+            minutes, words = W.margin_for(rules.rows(plat), plat)
             if words:
                 out.append(f"margin\t{station}\t{plat}\t{minutes:g}")
+        if rules.unread():
+            out.append(f"unread\t{station}\t*\t{join_and(rules.unread())}")
     for r in FleetTable.load().rows:
         if r.length:
             out.append(f"fleet\t{r.cls}\t{float(r.length):g}\t{r.cars or ''}")
@@ -114,6 +115,14 @@ def data_lines() -> List[str]:
     from rstools import rsid
     out += rsid.data_lines()
     return [line.encode("ascii", "replace").decode("ascii") for line in out]
+
+
+def unread_note() -> str:
+    """What to say as the workbook is made where the TPRs were kept without their re-occupation margins ('': none)."""
+    from cwn_compare import workings_check as W
+    names = [n for tpr in W.TPR_NAMES.values() for n in W.Margins(tpr).unread()]
+    return W.unread_margins(names, "the workbook's Check platform workings uses its default margin there",
+                            ", then make the workbook again") if names else ""
 
 
 def _facility_lines() -> List[str]:
@@ -212,6 +221,8 @@ def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]
                              "made, so it was not saved. Make it again.") from None
         if log and not has_lengths:
             log(NO_TPRS)
+        if log and unread_note():
+            log(f"Note: {unread_note()}")
         return final
     finally:
         shutil.rmtree(work, ignore_errors=True)
