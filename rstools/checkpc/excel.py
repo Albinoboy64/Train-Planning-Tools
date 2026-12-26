@@ -197,12 +197,15 @@ def _read_lines(stream: Optional[IO[str]], out: "queue.Queue[Optional[str]]") ->
         out.put(None)
 
 
-def run(script: str, extra_env: Dict[str, str], timeout: float, dialogs: bool = False) -> _Ran:
+def run(script: str, extra_env: Dict[str, str], timeout: float, dialogs: bool = False,
+        expected: str = "") -> _Ran:
     """Run one child, reading its lines as they come so a `PID n` line is known even if Office then hangs. Out of
     time, the child and the Office process it named are ended; after a normal finish, that process gets a few seconds
     to close by itself and is then ended. `dialogs`: (18 Dec 2026) every second, look for a message box the Office
     process is showing (hidden, Office waits on it for ever: a macro's error, say); if there is one, its text goes in
-    `dialog` and both are ended at once, as when out of time."""
+    `dialog` and both are ended at once, as when out of time. `expected`: the start of a message box the script
+    means Office to show and deals with itself (the compiler's, when a fault is looked for): it counts only once
+    it has stayed up for EXPECTED_FOR seconds."""
     try:
         child = start(script, extra_env)
     except OSError:
@@ -211,6 +214,7 @@ def run(script: str, extra_env: Dict[str, str], timeout: float, dialogs: bool = 
     threading.Thread(target=_read_lines, args=(child.stdout, lines), daemon=True).start()
     ran = _Ran([], [], False)
     deadline = time.monotonic() + timeout
+    first_seen = 0.0                    # when the expected message box was first seen
     while True:
         left = max(0.0, deadline - time.monotonic())
         try:
@@ -218,6 +222,11 @@ def run(script: str, extra_env: Dict[str, str], timeout: float, dialogs: bool = 
         except queue.Empty:
             if dialogs and time.monotonic() < deadline:
                 ran.dialog = next(filter(None, (dialog_text(pid) for pid in ran.pids)), "")
+                # (a box caught as it opens has its title and not yet its words)
+                if ran.dialog and expected and (ran.dialog.startswith(expected) or expected.startswith(ran.dialog)):
+                    first_seen = first_seen or time.monotonic()
+                    if time.monotonic() - first_seen < EXPECTED_FOR:
+                        ran.dialog = ""
                 if not ran.dialog:
                     continue
             ran.timed_out = True
@@ -282,6 +291,7 @@ def kill(pid: int) -> None:
 
 
 DIALOG_EVERY = 1.0                      # seconds between looks for a message box (run(..., dialogs=True))
+EXPECTED_FOR = 30.0                     # seconds a message box the script expects may stay up before it counts
 
 
 def dialog_text(pid: int) -> str:

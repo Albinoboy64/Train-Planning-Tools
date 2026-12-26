@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.62** - Test fixtures replaced with made-up values
+* Test fixtures were replaced with made-up values.
+
 **5.0.61** - The AM column in a CWN made from the XML, London Bridge's turnarounds, platform lengths from the Sectional Appendix, and the macros' chart notes
 * **A CWN made from the XML:** give an earlier CWN and it now fills the AM column and the letters TRENT adds to some diagram numbers (19A), which the XML does not hold. The run says how many trains and diagrams were matched and how many the earlier CWN does not have.
 * **Crowding, robustness and TPR checks:** at London Bridge, two Southern Metro trains turn round in the TPR's suburban 6 minutes, and every other train in the main line's 10. The XML gives no service group, so metro trains are told by their headcodes, which the reports list.

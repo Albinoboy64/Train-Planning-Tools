@@ -32,6 +32,7 @@ for _p in (ROOT, HERE):
         sys.path.insert(0, _p)
 
 CANNOT = 2
+COMPILE_BOX = "Microsoft Visual Basic for Applications: Compile error"
 
 # A test's profile folders are its own, but Excel started with them can neither save nor open some files.
 REAL_FOLDERS = r"""
@@ -72,7 +73,7 @@ try {
             if ($code.Enabled) {
                 [int]$l = 0; [int]$c1 = 0; [int]$m = 0; [int]$c2 = 0
                 $pane.GetSelection([ref]$l, [ref]$c1, [ref]$m, [ref]$c2)
-                Say ('ERROR not compiled: ' + $pane.CodeModule.Name + ': ' + $pane.CodeModule.Lines($l, 1).Trim())
+                throw ('not compiled: ' + $pane.CodeModule.Name + ': ' + $pane.CodeModule.Lines($l, 1).Trim())
             } else { Say 'COMPILED' }
         }
         foreach ($c in $job.calls) {
@@ -123,7 +124,10 @@ def run_vba(modules: Sequence[str], calls: Sequence[Tuple[str, str, Sequence]], 
     # this PC would say that one before it never ended; Excel's Temp is the real one, as a test's TEMP is)
     step = os.path.join(os.environ.get("TEMP", folder), "tpt-macro-step.txt")
     had = os.path.exists(step)
-    ran = excel.run(excel._COMMON + REAL_FOLDERS + _SCRIPT, {"TPT_MACRO_JOB": job}, timeout, dialogs=True)
+    # (the compiler's own message about a fault stays up, unseen, until Excel is closed a moment later: it is the
+    # script that names the line, so that box is no stop; one look in five once fell on it and lost the line)
+    ran = excel.run(excel._COMMON + REAL_FOLDERS + _SCRIPT, {"TPT_MACRO_JOB": job}, timeout, dialogs=True,
+                    expected=COMPILE_BOX if compile_all else "")
     if not had and os.path.exists(step):
         os.remove(step)
     if not ran.started or "NO-EXCEL" in ran.lines:

@@ -269,6 +269,29 @@ def test_a_message_box_office_stops_at_ends_the_run_at_once(fake, monkeypatch):
     assert fake["children"][0].was_killed and fake["kills"] == [4100]
 
 
+def test_a_message_box_the_script_expects_counts_only_once_it_has_stayed_up(fake, monkeypatch):
+    # (5.0.66) the compiler's own box is up until Excel closes: a look that fell on it ended the run before the script
+    # had named the faulty line, about one run in five
+    fake["lines"], fake["hang"] = ["PID 4100"], True
+    monkeypatch.setattr(excel, "DIALOG_EVERY", 0.02)
+    monkeypatch.setattr(excel, "EXPECTED_FOR", 0.3)
+    looks = []
+    said = "Microsoft Visual Basic for Applications: Compile error: ByRef argument type mismatch"
+    # (the first look catches the box as it opens, with its title and not yet its words)
+    monkeypatch.setattr(excel, "dialog_text", lambda pid: said if looks.append(pid) or len(looks) > 1 else said[:38])
+    ran = excel.run("script", {}, 60.0, dialogs=True, expected="Microsoft Visual Basic for Applications: Compile")
+    assert len(looks) > 3 and ran.dialog == said and fake["kills"] == [4100]     # (seen many times before it counted)
+
+
+def test_another_message_box_still_ends_the_run_at_once(fake, monkeypatch):
+    fake["lines"], fake["hang"] = ["PID 4100"], True
+    monkeypatch.setattr(excel, "DIALOG_EVERY", 0.02)
+    looks = []
+    monkeypatch.setattr(excel, "dialog_text", lambda pid: looks.append(pid) or "Microsoft Excel: Out of memory")
+    ran = excel.run("script", {}, 60.0, dialogs=True, expected="Microsoft Visual Basic for Applications: Compile")
+    assert looks == [4100] and ran.dialog == "Microsoft Excel: Out of memory"
+
+
 def test_without_dialogs_the_run_never_looks_for_one(fake, monkeypatch):
     fake["lines"] = ["PID 4100", "SAVED"]
     monkeypatch.setattr(excel, "dialog_text", lambda pid: pytest.fail("looked for a message box"))

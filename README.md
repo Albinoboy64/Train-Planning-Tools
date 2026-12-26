@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.66** - The check of the macros in Excel no longer fails by chance
+* Nothing changes in the app or the macro workbook. The check made before a release, which has Excel compile a macro with a fault in it, failed about one time in five: it took Excel's own *Compile error* message for Excel being stuck, before the faulty line had been named. It now waits for the line.
+
 **5.0.65** - The likely cause of each date split on the Timetables page
 * **Timetables:** the *Likely cause* column of the date split parts is now filled in (*Summer timetable* or *Leaf fall*, where one is clear). It was always blank. Timetable sets made before are worked out again once, the next time you open them.
 * Test fixtures were replaced with made-up values.
@@ -142,9 +145,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Check platform workings:** where the TPRs list a station's platforms under parts of it (a side, a level or a group of platforms), all of them are now used. London Bridge had no length from the TPRs before, and Victoria only those of one side. The TPRs' length comes first, and the Sectional Appendix fills any platform they leave out. The Platform Checks sheet says which platforms had their length from which.
 * **STP macro workbook, *Check platform workings*:** it now has the same TPR lengths. Make the workbook again to get them. A length only the Sectional Appendix gives still stays on your PC.
 * **TPR check (*Station checks*) and crowding check:** the same lengths are used at both stations. A place with a similar name still gives a station nothing.
-
-**5.0.62** - Test fixtures replaced with made-up values
-* Test fixtures were replaced with made-up values.
 
 ## Command line (optional)
 

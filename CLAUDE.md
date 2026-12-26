@@ -658,6 +658,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   access violation in 4 of 132 replays of the tests' own runs, against none of 396 since (5.0.46). An ended run is
   made again once, and said (`LibreOfficeEnded`, and beside *passed* in `prepush.py`): look into one that comes often.
   An access violation leaves no Windows dump or event: the exit code and the step are in the warning.
+- **A message box a check means Excel to show is named to the run** (`excel.run(..., expected=)`): the compiler's
+  box stays up until Excel closes, and the once-a-second look for a stuck Excel fell on it one run in five, so
+  the fault test failed by chance (5.0.66). A box caught as it opens has its title and not yet its words.
 - **Never set a new hidden Excel's `Visible` to false:** real Excel then refuses the next calls (0x800AC472), so opening
   a good file failed most times (5.0.40; no PC that ran the tests had Excel before).
 - **VBA copies a whole array when a Variant holding one is assigned, returned or sorted by swapping:** sort places
