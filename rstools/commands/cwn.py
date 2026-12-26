@@ -250,7 +250,8 @@ def cwn_build_cli(argv):
     ap.add_argument("--vpt", default="", help="the timetable's VPT: its activities show where a train reverses, "
                                               "attaches or detaches")
     ap.add_argument("--learn-from", default="", metavar="CWN",
-                    help="an earlier CWN made in TRENT: its place names, tabs and route lines are used")
+                    help="an earlier CWN made in TRENT: its place names, tabs, route lines, AM column and the "
+                         "letters after its diagram numbers are used")
     ap.add_argument("--days", default="SX", choices=("SX", "SO", "SU", "sx", "so", "su"),
                     help="the days the CWN is for (default SX)")
     ap.add_argument("--week", default="", help="the Monday of the week to make it for, YYYY-MM-DD (default the "

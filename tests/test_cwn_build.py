@@ -173,6 +173,92 @@ def test_the_whole_run_writes_a_cwn(tmp_path):
     assert {b.base_id.upper() for b in m.sheets["BTN"].blocks if not b.is_berth} == {"1A02BS"}
 
 
+def _earlier_cwn(tmp_path, name, changes, days="SX", week="2026-12-14"):
+    """The plan's own CWN as TRENT might have sent it earlier: `changes` puts text in a column of the rows it names,
+    {(tab, train or 'Berth', diagram's cell): {column: text}}."""
+    out = tmp_path / "earlier"
+    out.mkdir(exist_ok=True)
+    made = FX.create_cwn(plan_xml(tmp_path), "", "", days, week, str(out), name)["path"]
+    wb = openpyxl.load_workbook(made)
+    done = set()
+    for tab, headcode, diag in changes:
+        shown = ""
+        for row in wb[tab].iter_rows(min_row=3):
+            shown = row[0].value or ("Berth" if str(row[4].value or "").startswith("Berth") else shown)
+            if (shown, row[8].value) == (headcode, diag):
+                for col, text in changes[tab, headcode, diag].items():
+                    row[col].value = text
+                done.add((tab, headcode, diag))
+    assert done == set(changes)
+    wb.save(made)
+    return made
+
+
+def _units_in(path):
+    """{(tab, train or 'Berth', DAYS): [(AM, diagram)]} of a CWN's rows."""
+    out = {}
+    for ws in openpyxl.load_workbook(path).worksheets[1:]:
+        key = None
+        for r in ws.iter_rows(min_row=3, values_only=True):
+            if r[0] or str(r[4] or "").startswith("Berth"):
+                key = (ws.title, r[0] or "Berth", r[1])
+            if r[8]:
+                out.setdefault(key, []).append((r[6], r[8]))
+    return out
+
+
+AM, DIAG = 6, 8
+
+
+def test_the_am_column_and_the_diagram_letters_come_from_an_earlier_cwn(tmp_path):
+    """(26 Dec 2026, the owner) Neither is in the XML. Friday's 1A02BS has BI3 where the other days have BI2: each
+    takes its own; a train the earlier CWN lettered nothing for stays plain, and the counts are said."""
+    earlier = _earlier_cwn(tmp_path, "Earlier SX", {
+        ("BTN", "1A02BS", "1)"): {AM: "LVW", DIAG: "1A)"}, ("BTN", "1A02BS", "2)"): {AM: "HOV", DIAG: "2A)"},
+        ("WRTHING", "Berth", "1"): {DIAG: "1B"}})
+    out = tmp_path / "out"
+    out.mkdir()
+    logged = []
+    res = FX.create_cwn(plan_xml(tmp_path), "", earlier, "SX", "2026-12-14", str(out), log=logged.append)
+    got = _units_in(res["path"])
+    assert got[("BTN", "1A02BS", "FSX")] == [("LVW", "1A)"), ("HOV", "2A)")]
+    assert got[("BTN", "1A02BS", "FO")] == [("LVW", "1A)"), (None, "3)")]
+    assert [v for k, v in got.items() if k[:2] == ("WRTHING", "Berth")] == [[(None, "1B")]]
+    assert res["summary"].endswith("From the earlier CWN: AM for 1 train (1 have none there, 0 are not in it) and "
+                                   "letters for 2 diagrams (0 are not in it).")
+    assert not any("by the train alone" in x for x in logged)
+    plain = FX.create_cwn(plan_xml(tmp_path), "", "", "SX", "2026-12-14", str(out))
+    assert {a for rows in _units_in(plain["path"]).values() for a, _d in rows} == {None}
+    assert "earlier CWN" not in plain["summary"]
+
+
+def test_a_train_on_another_diagram_takes_am_by_the_train_alone_and_no_letter(tmp_path):
+    from cwn_compare import amletters as AL
+    earlier = AL.Earlier({("5A01BS", "9", 0, False): ("LVW", "A"), ("1A02BS", "7", 0, False): ("BTN", "A")},
+                         {("5A01BS", 0): "LVW"}, {("9", 0), ("7", 0)}, frozenset({0}))
+    tab = built(tmp_path)["HOV"]
+    tab.blocks = [FX.Block(FX.Content("5A01BS", "S", "05+00", "1", "Hove", (FX.Unit("387/3", "19"),)), {0, 1}, (0, 0)),
+                  FX.Block(FX.Content("1A02BS", "S", "05.20", "1", "Hove", (FX.Unit("387/3", "7"),)), {4}, (1, 4))]
+    counts = AL.fill([tab], earlier)
+    assert [(b.content.units[0].am, b.content.units[0].diag, b.days) for b in tab.blocks] == [
+        ("LVW", "19", {0, 1}), ("", "7", {4})]         # (a day it does not cover teaches nothing)
+    assert counts.notes() == ["1 train took AM by the train alone, as the diagram number is not the earlier CWN's."]
+    assert (len(counts.with_am), len(counts.not_in_it), counts.lettered) == (1, 1, set())
+
+
+def test_an_earlier_cwn_of_other_days_gives_no_am_or_letters(tmp_path):
+    trains = [train("5A01BS", "1", [("BRGHTN", "05:00:00", "HOVE", "05:10:00", "1", "1")], "NNNNNNNYN")]
+    unit = diagram(1, "387/3", [("BRGHTN", "05:00:00", "HOVE", "05:10:00", "5A01BS", "1", [1])], "Stabld", "NNNNNNNYN")
+    sat = tmp_path / "sat.xml"
+    sat.write_text(xml(trains, [unit], start="2026-12-13", end="2027-05-15"))
+    out = tmp_path / "out"
+    out.mkdir()
+    earlier = FX.create_cwn(str(sat), "", "", "SO", "2026-12-14", str(out), "Earlier SO")["path"]
+    res = FX.create_cwn(plan_xml(tmp_path), "", earlier, "SX", "2026-12-14", str(out))
+    assert any(w.startswith("The earlier CWN is not for SX days") for w in res["warnings"])
+    assert "From the earlier CWN" not in res["summary"]
+
+
 def test_bad_choices_are_refused(tmp_path):
     with pytest.raises(FX.BuildError):
         FX.create_cwn(plan_xml(tmp_path), days="XX")

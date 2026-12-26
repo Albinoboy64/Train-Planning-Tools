@@ -20,7 +20,8 @@ What each column holds (as TRENT's CWN, read against SNGX's May 27 books):
 - An earlier CWN (optional) gives TRENT's own names for places, its tabs and their order, and the route lines it
   wrote for each route: a train's '(via ...)' lines are taken from a train with the same route, and only
   otherwise worked out from its reversals.
-Nothing else is guessed: the AM column is left empty (how TRENT sets it is still to be confirmed)."""
+- The AM column and the letters after diagram numbers ('19A') are not in the XML: they are copied from the earlier CWN
+  (cwn_compare.amletters), and left out without one."""
 from __future__ import annotations
 
 import datetime
@@ -864,10 +865,13 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
                progress: Callable[[float, str], None] = lambda f, m: None) -> dict:
     """A CWN for `days` ('SX', 'SO' or 'SU') of the week starting `week` (a Monday, 'yyyy-mm-dd'; default the
     first of the XML), from the Attune XML at `xml_path`; `vpt_path` the timetable's VPT for its activities;
-    `learn_from` an earlier CWN for TRENT's names, tabs and route lines. Returns {'path', 'summary', 'warnings'}."""
+    `learn_from` an earlier CWN for TRENT's names, tabs, route lines, AM column and diagram letters. Returns
+    {'path', 'summary', 'warnings'}."""
     from rstools.berthing.xmlread import BerthingError, read_xml
     from rstools.fsutil import atomic_new_path, output_folder, save_output, unique_stem
     from rstools.naming import output_stem
+
+    from . import amletters
     days = days.upper()
     if days not in BASES:
         raise BuildError("Choose the days the CWN is for: SX, SO or SU.")
@@ -896,7 +900,7 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
         warnings.append("No VPT was given, so reversals, attaching and detaching are not known: a train is marked S "
                         "only where it starts or its units change.")
     crs = _crs()
-    learned = Learned()
+    learned, earlier = Learned(), None
     if learn_from:
         from .loader import LoadError, load_any
         from .model import parse_workbook
@@ -916,6 +920,7 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
         if not model.sheets:
             raise BuildError("No CWN location tabs (with an ID / TIME heading row) were found in the earlier CWN.")
         learned = learn(model, xml, titles, crs)
+        earlier = amletters.read(model, learn_from)
         del wb, model, titles                    # (not held while the new one is written)
         log(f"Learned {plural(len(learned.names), 'place name')} and {plural(len(learned.tabs), 'tab')}")
     progress(0.3, "Working out the trains...")
@@ -925,6 +930,15 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
         where = " at the earlier CWN's locations" if learned.tabs else ""
         raise BuildError(f"The Attune XML has no {days} trains{where} in the week of {monday:%d/%m/%Y}, so no CWN was "
                          "made.")
+    copied = ""
+    if earlier is not None and earlier.days & BASES[days]:
+        counts = amletters.fill(tabs, earlier)
+        copied = " " + counts.words()
+        for note in counts.notes():
+            log(f"Note: {note}")
+    elif earlier is not None:
+        warnings.append(f"The earlier CWN is not for {days} days, so the AM column and the letters after diagram "
+                        "numbers are left out.")
     folder = output_folder(out_dir)
     stem = output_stem(name) or default_stem(xml_path, days)
     out = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")
@@ -943,5 +957,5 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
     progress(1.0, "Done")
     rows = sum(len(t.blocks) for t in tabs)
     return {"path": out, "warnings": warnings,
-            "summary": f"{plural(len(tabs), 'tab')} and {plural(rows, 'train row')} made from the XML."}
+            "summary": f"{plural(len(tabs), 'tab')} and {plural(rows, 'train row')} made from the XML.{copied}"}
 

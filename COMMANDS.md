@@ -48,7 +48,7 @@ Day variants in order.
 TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU] [--week YYYY-MM-DD] [--title NAME] [--name NAME] [--out FOLDER]
 ```
 
-A CWN made from the XML for one week, in TRENT's layout; the VPT gives reversals, attaching and detaching; an earlier CWN gives names, tabs and route lines.
+A CWN made from the XML for one week, in TRENT's layout; the VPT gives reversals, attaching and detaching; an earlier CWN gives names, tabs, route lines, the AM column and the letters after diagram numbers.
 
 ## cwn-check
 
