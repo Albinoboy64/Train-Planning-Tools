@@ -305,14 +305,20 @@ class _Plan:
             found.sort(key=lambda f: order.index(f[0].key) if f[0].key in order else len(order))
         return found
 
-    def activities(self, t, loc: str, day: int) -> Optional[FrozenSet[str]]:
+    def activities(self, t, i: int, day: int) -> Optional[FrozenSet[str]]:
+        """The VPT's activities of train `t` at its call `i`: those of that visit alone where it is at the place more
+        than once, or of the place's every visit when the VPT has another number of them."""
+        loc = t.calls[i].loc
         for days, at in self.acts.get(t.id, ()):
             if day in days:
+                visits = [j for j, c in enumerate(t.calls[:-1]) if c.loc == loc]
+                if i in visits and (loc, len(visits) - 1) in at and (loc, len(visits)) not in at:
+                    return at[loc, visits.index(i)]
                 return at.get(loc, frozenset())
         return None
 
     def reverses(self, t, i: int, day: int) -> bool:
-        a = self.activities(t, t.calls[i].loc, day) or frozenset()
+        a = self.activities(t, i, day) or frozenset()
         return any("RM" in x for x in a)
 
     # -- one train at one place --
@@ -324,7 +330,7 @@ class _Plan:
             loc = "S"
         else:
             came = {dg.key for dg, _ in self.units_leaving(t, i - 1, day)}
-            acts = self.activities(t, c.loc, day) or frozenset()
+            acts = self.activities(t, i, day) or frozenset()
             changed = came != {dg.key for dg, _ in units}
             loc = "S" if changed or self.reverses(t, i, day) or acts & set(STOCK_CHANGES) else ("C" if c.stops else "P")
         sep = "/" if loc == "P" else ("+" if ecs else ".")

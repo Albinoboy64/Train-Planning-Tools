@@ -20,7 +20,7 @@ import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple, Union
 
 from rstools.plainerror import because
 from .prints import Call, PrintError, PrintTrain
@@ -294,17 +294,27 @@ def headers(path: str) -> Dict[str, List[Header]]:
     return dict(out)
 
 
-def activities(path: str) -> Dict[str, List[Tuple[frozenset, Dict[str, frozenset]]]]:
+def activities(path: str) -> Dict[str, List[Tuple[frozenset, Dict[Union[str, Tuple[str, int]], frozenset]]]]:
     """Each train's activities at its locations, by train id: (days, {TIPLOC: activity codes}) for each version.
-    Codes as the VPT writes them, split into their parts ('RM', '-D', '-U', 'OP', 'TRM'...)."""
+    Codes as the VPT writes them, split into their parts ('RM', '-D', '-U', 'OP', 'TRM'...). A place the train leaves
+    more than once (out and back) also has each visit's own, by (TIPLOC, which visit, from 0): it may reverse on one
+    and only pass on the other."""
     _top, heads, legs = _records(path)
-    out: Dict[str, List[Tuple[frozenset, Dict[str, frozenset]]]] = defaultdict(list)
+    out: Dict[str, List[Tuple[frozenset, Dict[Union[str, Tuple[str, int]], frozenset]]]] = defaultdict(list)
     for h in heads:
-        at: Dict[str, set] = defaultdict(set)
-        for r in legs.get(h[6], []):
-            code = r[20].strip()
-            if code:
-                at[r[3].strip()].update(re.sub(r"(?<=\S)(?=-)", " ", code).split())    # 'TRM-D': TRM, -D
+        at: Dict[Union[str, Tuple[str, int]], set] = defaultdict(set)
+        visits: Dict[str, List[Set[str]]] = defaultdict(list)
+        for r in sorted(legs.get(h[6], []), key=lambda r: _num(r[2], "leg order")):
+            loc, code = r[3].strip(), r[20].strip()
+            codes = set(re.sub(r"(?<=\S)(?=-)", " ", code).split())                    # 'TRM-D': TRM, -D
+            if codes:
+                at[loc].update(codes)
+            if loc != r[4].strip():                     # (not the closing line, where the train ends)
+                visits[loc].append(codes)
+        for loc, each in visits.items():
+            if len(each) > 1:
+                for n, codes in enumerate(each):
+                    at[loc, n] = codes
         out[h[1].strip()].append((days_from_bits(_num(h[13], "days field")),
                                   {k: frozenset(v) for k, v in at.items()}))
     return dict(out)

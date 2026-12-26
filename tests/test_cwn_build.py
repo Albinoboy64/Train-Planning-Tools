@@ -115,6 +115,31 @@ def test_a_reversal_in_the_vpt_makes_a_through_train_start(tmp_path):
             assert (c.frm, c.dep, c.in_id) == ("Brighton", "05.20", "1A02BS")
 
 
+def test_a_place_left_twice_has_each_visits_own_activities(tmp_path):
+    """5.0.57: a train that calls at Hove, turns at Worthing and reverses at Hove on the way back calls (C) the first
+    time and starts (S) the second: the reversal was given to both. A VPT with another number of visits than the XML
+    does not say which it is at, so both have it, as before."""
+    from rstools.timetable import vpt
+    route = ["BRGHTN", "HOVE", "WRTHING", "HOVE", "LOVRSWS"]
+    legs = [(a, f"05:{20 + 5 * n}:00", b, f"05:{25 + 5 * n}:00", "1", "1")
+            for n, (a, b) in enumerate(zip(route, route[1:]))]
+    trains = [train("1A02BS", "2", legs, WEEKDAYS)]
+    diagrams = [diagram(1, "387/3", [("BRGHTN", "05:20:00", "LOVRSWS", "05:40:00", "1A02BS", "2", [])], "Stabld",
+                        WEEKDAYS)]
+    head = vpt_fixture.row(vpt_fixture.TRAIN, {0: "01", 1: "1A02BS  ", 2: "20261214", 3: "L", 6: "7", 12: "20270514",
+                                               13: "62"})
+    rows = [_vleg("7", n, a, b, 19200 + 300 * n, 19500 + 300 * n, "RM" if n == 3 else "")
+            for n, (a, b) in enumerate(zip(route, route[1:]))]
+    rows.append(_vleg("7", 4, "LOVRSWS", "LOVRSWS", 20400, 0))
+    whole = vpt.activities(vpt_fixture.write(tmp_path / "a.vpt", "20261213", "20270515", [head, *reversed(rows)]))
+    at = whole["1A02BS"][0][1]
+    assert at["HOVE"] == at["HOVE", 1] == {"RM"} and at["HOVE", 0] == frozenset() and ("BRGHTN", 0) not in at
+    once = vpt.activities(vpt_fixture.write(tmp_path / "b.vpt", "20261213", "20270515", [head, rows[0], *rows[2:]]))
+    for acts, first in ((whole, "C"), (once, "S")):
+        blocks = _tabs(tmp_path, trains, diagrams, TABS, acts=acts)["HOV"]
+        assert [(b.content.time, b.content.loc) for b in blocks] == [("05.25", first), ("05.35", "S")]
+
+
 def test_learned_route_lines_are_used_for_the_same_route(tmp_path):
     learned = FX.Learned(dest_lines={("BRGHTN", "HOVE", "WRTHING"): ("(via Hove)",)})
     tab = {t.code: t for t in FX.build(read_xml(plan_xml(tmp_path)), None, learned, MONDAY, FX.WEEKDAYS, crs={},
