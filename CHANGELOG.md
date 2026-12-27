@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.69** - Packages brought up to date, and a small tidy
+* **Under the hood:** the PDF writer (reportlab 5.2.0) and PDF reader (pypdfium2 5.16.1) are the current versions, as are the tools that check the code and the step that publishes a release. Every tool was run on real files afterwards and its outputs are unchanged. Six lines of code were simplified.
+
 **5.0.68** - A quicker Stats Pack as PDF
 * **Stats Pack, and every other report saved as PDF:** a long table is now laid out a page of rows at a time. A full Stats Pack of about 4,850 pages takes 37 seconds where it took 50. The PDF is the same on every page: only the time it was made differs.
 

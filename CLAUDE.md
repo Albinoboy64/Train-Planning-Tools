@@ -222,8 +222,9 @@
     mileage a train covers without a gap). It goes by a restriction's two location names and gives no time lost. Since
     5.0.71 `tsr.parse` keeps the feed's mileages and the map draws by them (`tsr.placed`: on a route by the named
     locations whose own mileage there is near the restriction's; else by the names, said on the card). A saved file
-    keeps them under `miles`, apart from the rows: a version before 5.0.71 drops a route group whose rows have a
-    field it does not know, so a new field of a restriction goes there too. The report does not use them yet.
+    keeps them under `miles`, apart from the rows and row by row (5.0.73: a TSRID can come twice): a version before
+    5.0.71 drops a route group whose rows have a field it does not know, so a new field of a restriction goes there
+    too. `merge` and `parse` never raise, whatever the file holds. The report does not use them yet.
   - Where trains wait at signals, from TD recordings: `rstools/livefeed/waits.py` (5.0.56). Time in a berth against its
     usual time, never the signal's aspect (few are known). Under `ENOUGH_DAYS` days the report itself says so.
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the

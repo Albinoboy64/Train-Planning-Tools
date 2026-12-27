@@ -1738,7 +1738,7 @@ class NetworkView(QWidget):
             item: Any = what[1]
             self.container.setCursor(Qt.CursorShape.ArrowCursor)
             rows = tsr_card(item.restriction, item.how)
-            self.card.show_at(("tsr", item.restriction.tsr_id), rows, x, y, self.colours)
+            self.card.show_at(("tsr", item.restriction.tsr_id, id(item)), rows, x, y, self.colours)
             return
         if what is not None and what[0] == "mark":
             mark: Any = what[1]

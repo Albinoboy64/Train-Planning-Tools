@@ -893,7 +893,7 @@ def test_a_restrictions_mileages_are_read_and_kept_where_older_versions_do_not_t
     assert all(set(row) == {"tsr_id", "route", "reference", "start", "end", "line", "direction", "passenger",
                             "freight", "valid_from", "valid_to", "reason", "comments"}
                for row in data["routes"]["Testshire"])               # (the fields every version knows, no more)
-    assert data["miles"]["Testshire"]["1"] == [12.5, 13.0, "TS101"]
+    assert data["miles"]["Testshire"][:2] == [[12.5, 13.0, "TS101"], [3.5, 3.5, "TS101"]]     # (row by row)
     path = str(tmp_path / "tsr.json")
     store.save(path)
     again = tsr.Restrictions()
@@ -903,10 +903,56 @@ def test_a_restrictions_mileages_are_read_and_kept_where_older_versions_do_not_t
     older = tsr.Restrictions()
     assert older.merge({"routes": data["routes"], "received": data["received"]}) == ["Testshire"]
     assert older.by_route["Testshire"][0].miles_from is None and len(older.by_route["Testshire"]) == 4
-    odd = tsr.Restrictions()                                         # (mileages that are no mileages: rows left out)
-    odd.merge(dict(data, miles={"Testshire": {"1": ["far", 13.0, "TS101"], "2": [1.0], "3": [1.0, 2.0, 7]}}))
-    assert [r.tsr_id for r in odd.by_route["Testshire"]] == ["2", "4"]
+    by_id = tsr.Restrictions()                                       # (as 5.0.71 wrote them: by TSRID)
+    by_id.merge(dict(data, miles={"Testshire": {"1": [12.5, 13.0, "TS101"]}}))
+    assert [r.miles_from for r in by_id.by_route["Testshire"]] == [12.5, None, None, None]
+    odd = tsr.Restrictions()             # (mileages that are no mileages: the restriction kept, without them)
+    odd.merge(dict(data, miles={"Testshire": [["far", 13.0, "TS101"], [1.0], [1.0, 2.0, 7], [True, 2.0, "x"]]}))
+    assert [(r.tsr_id, r.miles_from) for r in odd.by_route["Testshire"]] == [("1", None), ("2", None), ("3", None),
+                                                                              ("4", None)]
+    for bad in ({"Testshire": 7}, {"Testshire": {"1": 7}}, [1], {"Testshire": [[1e9, 2.0, "x"]]}):
+        again = tsr.Restrictions()
+        assert again.merge(dict(data, miles=bad)) == ["Testshire"] and len(again.by_route["Testshire"]) == 4
     assert ("12m 40ch to 13m 00ch", "") in tsr.card(rows[0]) and ("3m 40ch", "") in tsr.card(rows[1])
+
+
+def test_restrictions_with_one_id_keep_their_own_mileages_and_odd_files_never_raise(tmp_path):
+    """Two restrictions of a route group with the same TSRID (or none) each keep their own mileages through a
+    save. A file of any shape is read without an error: a time of receipt too big for a number or not finite
+    counts as not known, a date past the year 3000 leaves its row out (it cannot be written on the card), a row
+    whose ID is a list is left out alone, and a message nested too deep to walk reads as none."""
+    from rstools.livefeed import tsr
+    store = tsr.Restrictions()
+    store.take(_tsr_rows((7, "Test A", "Test B", "1", "0", "2", "0"), (7, "Test A", "Test B", "50", "0", "51", "0"),
+                         ("", "Test A", "Test B", "9", "0", "9", "40")), at=5.0)
+    path = str(tmp_path / "tsr.json")
+    store.save(path)
+    again = tsr.Restrictions()
+    again.load(path)
+    assert [(r.miles_from, r.miles_to) for r in again.by_route["Testshire"]] == [(1.0, 2.0), (50.0, 51.0), (9.0, 9.5)]
+    data = store.as_data()
+    row = dict(data["routes"]["Testshire"][0])
+    for when, want in ((10 ** 400, 0.0), (float("inf"), 0.0), (float("nan"), 0.0), (-5, 0.0), ("soon", 0.0),
+                       (2000.5, 2000.5)):
+        got = tsr.Restrictions()
+        assert got.merge({"routes": {"Testshire": [row]}, "received": {"Testshire": when}}) == ["Testshire"]
+        assert got.received["Testshire"] == want
+    odd = tsr.Restrictions()
+    odd.merge({"routes": {"Testshire": [dict(row, tsr_id="a", valid_to=4e10), dict(row, tsr_id=[1]),
+                                        dict(row, tsr_id="b", valid_to=1.9e9), "text", dict(row, miles_from="x")]}})
+    assert [r.tsr_id for r in odd.by_route["Testshire"]] == ["b", "7"]
+    for r in odd.by_route["Testshire"]:
+        assert tsr.card(r)                                           # (a card can be written for every row kept)
+    deep = ("[" * 3000 + "]" * 3000).encode()
+    assert tsr.parse(deep) == ("", []) and tsr.parse(b'{"a":' * 3000 + b"1" + b"}" * 3000) == ("", [])
+
+
+def test_a_restrictions_line_and_direction_read_as_one_plain_row():
+    from rstools.livefeed import tsr
+    said = lambda line, direction: tsr._line_text(line, direction)
+    assert said("Down Main", "down") == "Down Main line" and said("Single", "both") == "Single line, both"
+    assert said("Up Direction Single Line", "up") == "Up Direction Single Line"
+    assert said("", "up") == "up" and said("Reversible", "") == "Reversible line"
 
 
 def test_a_restrictions_named_locations_are_found_as_the_feed_writes_them():
@@ -927,6 +973,9 @@ def test_a_restrictions_named_locations_are_found_as_the_feed_writes_them():
     assert find("Test A Tunnel (Up portal)") == ([(0.0, 0.0)], False)
     assert find("Fenby South Jn") == ([(40.0, 0.0)], False)
     assert find("Leighford-on-Sea Viaduct")[1] is False and find("Nowhere at all") == ([], False)
+    net.places["NORTHX"], net.names["NORTHX"] = (300.0, 0.0), "North Exampleton"
+    find = tsr.Finder(net, net.places.get).find
+    assert find("North Nowhere Jn") == ([], False)       # (a compass word alone finds no 'North ...' place)
 
 
 def test_a_restriction_is_drawn_at_its_mileages_else_between_or_near_its_locations():
@@ -958,10 +1007,12 @@ def test_a_restriction_is_drawn_at_its_mileages_else_between_or_near_its_locatio
                                (4, "Test A Tunnel", "Test A Tunnel", None, None, None, None),
                                (5, "Leighford", "Leighford", None, None, None, None),  # two of the name: not placed
                                (6, "Nowhere at all", "Test B", None, None, None, None),
-                               (7, "Leighford", "Otherton", None, None, None, None)))[1]  # too far apart: neither
+                               (7, "Leighford", "Otherton", None, None, None, None),   # too far apart: neither
+                               (8, "Test B", "Test B Tunnel", None, None, None, None)))[1]  # both names one place
     got, lost = tsr.placed(net, rows, net.places.get, way, around, miles)
     by = {g.restriction.tsr_id: g for g in got}
-    assert lost == 2 and sorted(by) == ["1", "2", "3", "4", "6"]
+    assert lost == 2 and sorted(by) == ["1", "2", "3", "4", "6", "8"]
+    assert by["8"].how == tsr.NEAR and by["8"].way == [(160.0 - tsr.MARK, 0.0), (160.0 + tsr.MARK, 0.0)]
     assert by["1"].how == tsr.MILEAGE and by["1"].way == [(3200.0 / U, 0.0), (5600.0 / U, 0.0)]
     assert by["2"].how == tsr.MILEAGE and by["2"].way == [(80.0 - tsr.MARK, 0.0), (80.0 + tsr.MARK, 0.0)]
     assert by["3"].how == tsr.NAMED and by["3"].way == [(0.0, 0.0), (160.0, 0.0)]
