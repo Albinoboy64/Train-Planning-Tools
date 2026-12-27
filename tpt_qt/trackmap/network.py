@@ -1737,7 +1737,8 @@ class NetworkView(QWidget):
             from rstools.livefeed.tsr import card as tsr_card
             item: Any = what[1]
             self.container.setCursor(Qt.CursorShape.ArrowCursor)
-            self.card.show_at(("tsr", item.restriction.tsr_id), tsr_card(item.restriction), x, y, self.colours)
+            rows = tsr_card(item.restriction, item.how)
+            self.card.show_at(("tsr", item.restriction.tsr_id), rows, x, y, self.colours)
             return
         if what is not None and what[0] == "mark":
             mark: Any = what[1]

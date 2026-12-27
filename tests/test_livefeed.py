@@ -851,11 +851,145 @@ def test_temporary_speed_restrictions_read_kept_and_placed(tmp_path):
     net.names = {"TESTA": "Test A", "TESTB": "Test B"}
     names = tsr.place_names(net)
     assert names("Test A") == "TESTA" and names("Test B Stn") == "TESTB" and names("Nowhere at all") is None
-    got, lost = tsr.placed(net, rows, net.places.get, lambda a, b: [a, (5.0, 1.0), b], names)
-    assert len(got) == 1 and lost == 1 and got[0].way[1] == (5.0, 1.0)
+    got, lost = tsr.placed(net, rows, net.places.get, lambda a, b, *_line: [a, (5.0, 1.0), b])
+    assert len(got) == 1 and lost == 1 and got[0].way[1] == (5.0, 1.0) and got[0].how == tsr.NAMED
     card = tsr.card(r)
     assert card[0] == ("Speed restriction 50 mph (freight 40 mph)", "title")
     assert "Reason: Track" in [c for c, _k in card]
+    assert tsr.card(r, tsr.NAMED)[-1] == (tsr.NOT_EXACT, "") and tsr.card(r, tsr.NEAR)[-1] == (tsr.NEAR_ONLY, "")
+
+
+def _tsr_rows(*rows) -> bytes:
+    """A made-up batch for the route group Testshire: (id, from, to, miles from, chains, miles to, chains[, more])."""
+    out = []
+    for i, start, end, m1, c1, m2, c2, *more in rows:
+        out.append({"TSRID": str(i), "RouteGroupName": "Testshire", "RouteCode": "TS101", "FromLocation": start,
+                    "ToLocation": end, "LineName": "Up Slow", "Direction": "up", "PassengerSpeed": "30",
+                    "SubunitType": "chains", "MileageFrom": m1, "SubunitFrom": c1, "MileageTo": m2,
+                    "SubunitTo": c2, **(more[0] if more else {})})
+    return json.dumps({"TSRBatchMsgV1": {"TSRBatchMsg": {"routeGroup": "Testshire", "tsr": out}}}).encode()
+
+
+def test_a_restrictions_mileages_are_read_and_kept_where_older_versions_do_not_trip(tmp_path):
+    """The feed's mileages (miles with chains or yards) and route code are read. A saved file keeps them apart
+    from the rows, as a version before 5.0.71 drops a route group whose rows have a field it does not know, and
+    every version reads the weekly file; a file without them still loads."""
+    from rstools.livefeed import tsr
+    body = _tsr_rows((1, "Test A", "Test B", "12", "40", "13", "0"),
+                     (2, "Test A", "Test A", "3", "880", "3", "880", {"SubunitType": "yards"}),
+                     (3, "Test A", "Test B", None, None, "x", "1"), (4, "Test A", "Test B", "5", "9999", "-1", "0"))
+    rows = tsr.parse(body)[1]
+    assert [(r.miles_from, r.miles_to) for r in rows] == [(12.5, 13.0), (3.5, 3.5), (None, None), (None, None)]
+    assert rows[0].route_code == "TS101"
+    store = tsr.Restrictions()
+    store.take(body, at=5.0)
+    data = store.as_data()
+    assert all(set(row) == {"tsr_id", "route", "reference", "start", "end", "line", "direction", "passenger",
+                            "freight", "valid_from", "valid_to", "reason", "comments"}
+               for row in data["routes"]["Testshire"])               # (the fields every version knows, no more)
+    assert data["miles"]["Testshire"]["1"] == [12.5, 13.0, "TS101"]
+    path = str(tmp_path / "tsr.json")
+    store.save(path)
+    again = tsr.Restrictions()
+    again.load(path)
+    assert [(r.miles_from, r.miles_to, r.route_code) for r in again.by_route["Testshire"]][:2] == [
+        (12.5, 13.0, "TS101"), (3.5, 3.5, "TS101")] and list(again.by_route) == ["Testshire"]
+    older = tsr.Restrictions()
+    assert older.merge({"routes": data["routes"], "received": data["received"]}) == ["Testshire"]
+    assert older.by_route["Testshire"][0].miles_from is None and len(older.by_route["Testshire"]) == 4
+    odd = tsr.Restrictions()                                         # (mileages that are no mileages: rows left out)
+    odd.merge(dict(data, miles={"Testshire": {"1": ["far", 13.0, "TS101"], "2": [1.0], "3": [1.0, 2.0, 7]}}))
+    assert [r.tsr_id for r in odd.by_route["Testshire"]] == ["2", "4"]
+    assert ("12m 40ch to 13m 00ch", "") in tsr.card(rows[0]) and ("3m 40ch", "") in tsr.card(rows[1])
+
+
+def test_a_restrictions_named_locations_are_found_as_the_feed_writes_them():
+    """The feed's names against the map's: brackets, Jn and Junction, a level crossing by its name, and a name
+    found only in part ('Test A Tunnel' at Test A, 'Fenby South Jn' at Fenby Jn), which is said not to be whole."""
+    from rstools.livefeed import tsr
+    from rstools.network import model as net_model
+    net = net_model.Network()
+    net.places = {"TESTA": (0.0, 0.0), "FENBYJ": (40.0, 0.0), "LEIGHA": (80.0, 0.0), "LEIGHB": (900.0, 0.0),
+                  "LNDNX": (120.0, 0.0)}
+    net.names = {"TESTA": "Test A (Testshire)", "FENBYJ": "Fenby Junction", "LEIGHA": "Leighford (North)",
+                 "LEIGHB": "Leighford (South)", "LNDNX": "London Exampleton"}
+    find = tsr.Finder(net, net.places.get, [((60.0, 0.0), "Drovers Lane"), ((61.0, 0.0), "")]).find
+    assert find("Test A") == ([(0.0, 0.0)], True) and find("Test A (Testshire)") == ([(0.0, 0.0)], True)
+    assert find("Fenby Jn") == ([(40.0, 0.0)], True) and find("Exampleton Stn") == ([(120.0, 0.0)], True)
+    assert find("Drovers Lane LC (AHB)") == ([(60.0, 0.0)], True)
+    assert find("Leighford") == ([(80.0, 0.0), (900.0, 0.0)], True)          # (two of the name: both given)
+    assert find("Test A Tunnel (Up portal)") == ([(0.0, 0.0)], False)
+    assert find("Fenby South Jn") == ([(40.0, 0.0)], False)
+    assert find("Leighford-on-Sea Viaduct")[1] is False and find("Nowhere at all") == ([], False)
+
+
+def test_a_restriction_is_drawn_at_its_mileages_else_between_or_near_its_locations():
+    """With mileages held, a restriction is put at them on the route by its named locations, whichever of two
+    places of a name that is; without, between the two locations, or as a short mark at the one location; one
+    named only by a name two places have is not placed. The card says when it is not at its mileages."""
+    from rstools.livefeed import tsr
+    from rstools.network import mileage
+    from rstools.network import model as net_model
+    net = net_model.Network()
+    net.north = 100000.0
+    U = net_model.UNIT
+    net.places = {"TESTA": (0.0, 0.0), "TESTB": (160.0, 0.0), "LEIGHA": (80.0, 0.0), "LEIGHB": (80.0, 500.0),
+                  "OTHER": (80.0, 2000.0)}
+    net.names = {"TESTA": "Test A", "TESTB": "Test B", "LEIGHA": "Leighford (North)", "LEIGHB": "Leighford (South)",
+                 "OTHER": "Otherton"}
+    # one made-up route, TST: 10 miles at Test A, a mile every 1,600 m east, through Leighford (North) to Test B
+    miles = mileage.Mileages([("TST", [(0.0, 100000.0, 10.0), (16000.0, 100000.0, 20.0)]),
+                              ("FAR", [(8000.0, 50000.0, 70.0), (8000.0, 40000.0, 80.0)])])
+    asked: list = []
+
+    def way(a, b, direction, line):
+        asked.append((direction, line))
+        return [a, b]
+    around = lambda p, direction, line, each: [(p[0] - each, p[1]), (p[0] + each, p[1])]
+    rows = tsr.parse(_tsr_rows((1, "Test A", "Test B", "12", "0", "13", "40"),       # at its mileages
+                               (2, "Leighford", "Leighford", "15", "0", "15", "0"),    # ... which tell which Leighford
+                               (3, "Test A", "Test B", "55", "0", "56", "0"),          # mileages of nowhere near
+                               (4, "Test A Tunnel", "Test A Tunnel", None, None, None, None),
+                               (5, "Leighford", "Leighford", None, None, None, None),  # two of the name: not placed
+                               (6, "Nowhere at all", "Test B", None, None, None, None),
+                               (7, "Leighford", "Otherton", None, None, None, None)))[1]  # too far apart: neither
+    got, lost = tsr.placed(net, rows, net.places.get, way, around, miles)
+    by = {g.restriction.tsr_id: g for g in got}
+    assert lost == 2 and sorted(by) == ["1", "2", "3", "4", "6"]
+    assert by["1"].how == tsr.MILEAGE and by["1"].way == [(3200.0 / U, 0.0), (5600.0 / U, 0.0)]
+    assert by["2"].how == tsr.MILEAGE and by["2"].way == [(80.0 - tsr.MARK, 0.0), (80.0 + tsr.MARK, 0.0)]
+    assert by["3"].how == tsr.NAMED and by["3"].way == [(0.0, 0.0), (160.0, 0.0)]
+    assert by["4"].how == tsr.NEAR and by["4"].way == [(-tsr.MARK, 0.0), (tsr.MARK, 0.0)]
+    assert by["6"].how == tsr.NEAR and by["6"].way == [(160.0 - tsr.MARK, 0.0), (160.0 + tsr.MARK, 0.0)]
+    assert set(asked) == {("up", "Up Slow")}                         # (the way is asked for its direction and line)
+    assert tsr.card(by["1"].restriction, by["1"].how)[-1][0].startswith(("Network Rail reference", "12m 00ch"))
+    assert tsr.card(by["3"].restriction, by["3"].how)[-1] == (tsr.NOT_EXACT, "")
+    assert tsr.card(by["4"].restriction, by["4"].how)[-1] == (tsr.NEAR_ONLY, "")
+
+
+def test_a_restriction_runs_along_the_track_of_its_direction_and_line(monkeypatch):
+    """Between two places the restriction follows a track of its own direction, and of its line where the track
+    model tells main from slow; with none said, or no such track, the nearest."""
+    from rstools.livefeed import position
+    from rstools.network import model as net_model
+    from rstools.network import tracks
+    # three tracks side by side, 4 m apart, 2 km long: Up main, Down main, Up slow (made-up track IDs)
+    graph = {"nodes": [[0, 1000], [2000, 1000], [0, 1004], [2000, 1004], [0, 1008], [2000, 1008]],
+             "edges": [[0, 1, []], [2, 3, []], [4, 5, []]],
+             "info": [("TST", "1100", 0, 0.0, 1.2), ("TST", "2100", 0, 0.0, 1.2), ("TST", "1200", 0, 0.0, 1.2)]}
+    monkeypatch.setattr(tracks, "load", lambda *a: graph)
+    net = net_model.Network()
+    net.north = 2000.0
+    way, around = position.restriction_ways(net)
+    y = lambda northing: (net.north - northing) / net_model.UNIT
+    a, b = (5.0, y(1003)), (15.0, y(1003))                           # (both nearest the Down main)
+    assert {p[1] for p in way(a, b)} == {y(1004)}
+    assert {p[1] for p in way(a, b, "up", "Up Main")} == {y(1000)}
+    assert {p[1] for p in way(a, b, "up", "Up Slow")} == {y(1008)}
+    assert {p[1] for p in way(a, b, "down", "Down Fast")} == {y(1004)}
+    assert around(a, "up", "Up Relief", 1.0) == [(4.0, y(1008)), (6.0, y(1008))]
+    assert around((0.5, y(1000)), "up", "", 1.0) == [(0.0, y(1000)), (1.5, y(1000))]     # (no further than its end)
+    assert way(a, a) is None and around((5.0, y(90000)), "up", "", 1.0) is None
 
 
 def test_the_weekly_speed_restrictions_are_merged_newest_first(tmp_path):

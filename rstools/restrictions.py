@@ -2,8 +2,9 @@
 trains holds (rstools.livefeed.tsr), the trains of an Attune XML planned to pass it. The track map's Reports menu and
 the speed-restrictions command save it.
 
-What is held of a restriction is two location names, a line, a direction, speeds, dates and a reason: no mileage and
-no length, so the time a train loses cannot be worked out, and the report says so in place of an estimate.
+What this report uses of a restriction is two location names, a line, a direction, speeds, dates and a reason: no
+mileage and no length (the mileages kept since 5.0.71 place it on the map only), so the time a train loses is not
+worked out, and the report says so in place of an estimate.
 
 How a train is matched. A restriction between two locations is passed by a train that runs from the first to the second
 (the feed names them in the direction of travel; a restriction both ways, either way). Two tests, either enough:

@@ -6,13 +6,19 @@ The JSON (as the Open Rail Data wiki shows it): {"TSRBatchMsgV1": {"TSRBatchMsg"
 "publishDate", "tsr": [{"TSRID", "RouteGroupName", "RouteCode", "TSRReference", "FromLocation", "ToLocation",
 "LineName", "MileageFrom", "SubunitFrom", "MileageTo", "SubunitTo", "PassengerSpeed", "FreightSpeed",
 "ValidFromDate", "ValidToDate", "Reason", "Requestor", "Comments", "Direction"}]}}}; dates in milliseconds since
-1970. The reader looks for the list of restrictions wherever it is, and takes the fields it finds."""
+1970. The reader looks for the list of restrictions wherever it is, and takes the fields it finds.
+
+Where one is drawn (5.0.71). The feed names two locations, often the stations or junctions either side, and gives
+the mileage of each end, with no route (ELR). A restriction is put at its mileages on the route by its named
+locations where the two agree (`placed`); else between the locations named, and said to be so on its card."""
 from __future__ import annotations
 
 import json
 import threading
 import time
 from dataclasses import dataclass
+import math
+import re
 from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 from rstools.plainerror import because
 
@@ -34,6 +40,9 @@ class Restriction:
     valid_to: Optional[float]
     reason: str = ""
     comments: str = ""
+    miles_from: Optional[float] = None      # its ends' mileages, in miles (kept apart in a saved file: MILES)
+    miles_to: Optional[float] = None
+    route_code: str = ""                    # Network Rail's route code ('SW105')
 
     def in_force(self, at: Optional[float] = None) -> bool:
         now = at if at is not None else time.time()
@@ -54,6 +63,19 @@ def _num(v) -> Optional[int]:
         return None
 
 
+def _miles(whole, part, kind) -> Optional[float]:
+    """A mileage of the feed (whole miles, and chains or yards as `kind` says; chains when it does not) in miles;
+    None for one that is no mileage."""
+    try:
+        miles, sub = float(str(whole).strip()), float(str(part).strip() or 0) if part is not None else 0.0
+    except (TypeError, ValueError, OverflowError):
+        return None
+    each = 1 if str(kind or "").strip().casefold().startswith("y") else 22
+    if not (0 <= miles < 1000 and 0 <= sub < 1760):
+        return None
+    return miles + sub * each / 1760
+
+
 def _when(v) -> Optional[float]:
     """A time in the feed (milliseconds, or seconds) as seconds since 1970; None for one that is no date."""
     n = _num(v)
@@ -65,9 +87,11 @@ def _when(v) -> Optional[float]:
 def _sound(r: "Restriction") -> bool:
     """Whether a restriction read back from a file has the values one is made with (audit 5: a date that was text
     stopped the whole layer from being drawn)."""
-    texts = (r.tsr_id, r.route, r.reference, r.start, r.end, r.line, r.direction, r.reason, r.comments)
+    texts = (r.tsr_id, r.route, r.reference, r.start, r.end, r.line, r.direction, r.reason, r.comments,
+             r.route_code)
     return (all(isinstance(v, str) for v in texts)
             and all(v is None or type(v) is int for v in (r.passenger, r.freight))
+            and all(v is None or type(v) in (int, float) and 0 <= v < 1000 for v in (r.miles_from, r.miles_to))
             and all(v is None or type(v) in (int, float) and 0 <= v < 10 ** 12 for v in (r.valid_from, r.valid_to)))
 
 
@@ -105,6 +129,20 @@ def _route_of(obj) -> str:
     return ""
 
 
+def _kind(r: dict) -> str:
+    """'chains' or 'yards' (the wiki's sample writes the key SubunitType, its table SubUnitType)."""
+    return str(r.get("SubunitType") or r.get("SubUnitType") or "")
+
+
+MILES = ("miles_from", "miles_to", "route_code")    # kept under 'miles' in a saved file, by route group and TSRID:
+#                                                     a version before 5.0.71 drops a route group whose rows have a
+#                                                     field it does not know, and the weekly file is read by all
+
+
+def _row(r: Restriction) -> dict:
+    return {k: v for k, v in vars(r).items() if k not in MILES}
+
+
 def parse(body: bytes) -> Tuple[str, List[Restriction]]:
     """(the batch's route group, its restrictions) from one message ('' and [] when it holds none)."""
     try:
@@ -121,7 +159,10 @@ def parse(body: bytes) -> Tuple[str, List[Restriction]]:
                                    str(r.get("Direction", "")).strip(), _num(r.get("PassengerSpeed")),
                                    _num(r.get("FreightSpeed")), _when(r.get("ValidFromDate")),
                                    _until(r.get("ValidToDate")), str(r.get("Reason", "")).strip(),
-                                   str(r.get("Comments", "")).strip()))
+                                   str(r.get("Comments", "")).strip(),
+                                   _miles(r.get("MileageFrom"), r.get("SubunitFrom"), kind := _kind(r)),
+                                   _miles(r.get("MileageTo"), r.get("SubunitTo"), kind),
+                                   str(r.get("RouteCode") or "").strip()))
     return route, out
 
 
@@ -150,8 +191,11 @@ class Restrictions:
 
     def as_data(self) -> dict:
         with self._lock:
-            return {"routes": {route: [vars(r) for r in rows] for route, rows in self.by_route.items()},
-                    "received": dict(self.received)}
+            return {"routes": {route: [_row(r) for r in rows] for route, rows in self.by_route.items()},
+                    "received": dict(self.received),
+                    "miles": {route: {r.tsr_id: [r.miles_from, r.miles_to, r.route_code] for r in rows
+                                      if r.miles_from is not None or r.miles_to is not None or r.route_code}
+                              for route, rows in self.by_route.items()}}
 
     def save(self, path: str) -> None:
         """Kept on this PC (Network Rail publishes them weekly, so the last batches are shown at once next time)."""
@@ -175,12 +219,18 @@ class Restrictions:
         got_routes, got_when = data.get("routes"), data.get("received")
         routes: dict = got_routes if isinstance(got_routes, dict) else data
         when: dict = got_when if isinstance(got_when, dict) else {}
+        got_miles = data.get("miles") if isinstance(got_routes, dict) else None
+        miles: dict = got_miles if isinstance(got_miles, dict) else {}
         got: Dict[str, Tuple[List[Restriction], float]] = {}
         for route, rows in routes.items():
-            if not isinstance(rows, list) or route in ("routes", "received"):
+            if not isinstance(rows, list) or route in ("routes", "received", "miles"):
                 continue
+            group = miles.get(route)
+            theirs: dict = group if isinstance(group, dict) else {}
             try:
-                kept = [x for x in (Restriction(**r) for r in rows if isinstance(r, dict)) if _sound(x)]
+                kept = [x for x in (Restriction(**{k: v for k, v in r.items() if k not in MILES},
+                                                **_kept_miles(theirs.get(r.get("tsr_id"))))
+                                    for r in rows if isinstance(r, dict)) if _sound(x)]
                 at = float(when.get(route, 0.0) or 0.0)
             except (TypeError, ValueError):
                 continue
@@ -194,6 +244,14 @@ class Restrictions:
                 self.by_route[route], self.received[route] = rows, at
                 taken.append(route)
         return taken
+
+
+def _kept_miles(got) -> dict:
+    """A saved file's [from, to, route code] of one restriction as the fields they fill ({} for anything else)."""
+    if not (isinstance(got, list) and len(got) == 3):
+        return {}
+    a, b, code = got
+    return {"miles_from": a, "miles_to": b, "route_code": code}
 
 
 STALE_AFTER = 7 * 86400            # seconds: a route group's batch older than a week is said to be old
@@ -294,10 +352,15 @@ def collect(login: str, passcode: str, until: float, quiet: float = 900.0, host:
     return got
 
 
+MILEAGE, NAMED, NEAR = "mileage", "named", "near"   # how a restriction was placed (Placed.how)
+
+
 @dataclass
 class Placed:
     restriction: Restriction
     way: List[Point]                # along the rails from its start to its end (network units)
+    how: str = NAMED                # MILEAGE: at its mileages; NAMED: between the locations named; NEAR: by a
+    #                                 location of part of a name, or by one of its two names alone
 
 
 def place_names(net) -> Callable[[str], Optional[str]]:
@@ -328,32 +391,212 @@ def place_names(net) -> Callable[[str], Optional[str]]:
     return find
 
 
+FAR_APART = 800.0                   # network units (80 km): two named locations further apart are not one's ends ...
+NEAR_APART = 150.0                  # ... (15 km) where either was found by part of its name only
+FROM_GROUP = 600.0                  # (60 km): a location found by part of its name, or one of several of its name,
+#                                     is taken only this near a location its route group surely has
+ELR_REACH = 1500.0                  # metres: a route this near a named location may be the restriction's
+MILES_NEAR = 6.0                    # miles: its mileages on that route are its place when the location's own
+#                                     mileage there is this near them (the feed names the locations either side)
+LONGEST = 30.0                      # miles: two mileages further apart are not one restriction's on one route
+MARK = 1.0                          # (100 m): a restriction with no length held is drawn this far each way
+_CROSSING = frozenset("lc level crossing xing ahb ahbc abcl aocl aoclr aocr cctv mcb mcbod mcg mg od oc uwc uwcm "
+                      "uwct uwcp fp fpc fpg bw mwl mwlo mwlf tmo tmob public footpath bridleway x".split())
+_COMPASS = frozenset("north south east west".split())
+_SAME = {"junction": "jn", "jcn": "jn", "junc": "jn", "stn": "", "station": "", "and": "", "sdgs": "sidings",
+         "sdg": "siding", "st": "street", "rd": "road"}
+
+
+def _key(name: str, brackets: bool = True) -> str:
+    """A location's name as it is looked up: lower case, the words railwaymen shorten written one way, with or
+    without what is in brackets ('Appledore (Kent)')."""
+    from rstools.network.model import _norm
+    words = _norm(name if brackets else re.sub(r"\(.*?\)", " ", name)).split()
+    return " ".join(w for w in (_SAME.get(w, w) for w in words) if w)
+
+
+class Finder:
+    """Where the locations the feed names may be: timing points, stations and level crossings by name. A name may
+    be several places' ('Leigh'); `find` gives them all, and whether the name itself was found or only part of it
+    ('Frodsham Tunnel' at Frodsham, 'Colton South Jn' at Colton Jn)."""
+
+    def __init__(self, net, place: Callable[[str], Optional[Point]],
+                 crossings: Sequence[Tuple[Point, str]] = ()) -> None:
+        from rstools.network import places as place_list
+        from rstools.network import stations as station_list
+        self.named: Dict[str, List[Point]] = {}
+        self.crossings: Dict[str, List[Point]] = {}
+        listed = [(tip, p.name) for tip, p in place_list.load().items()]
+        listed += [(tip, row[0]) for tip, row in station_list.load().items()]
+        listed += list(net.names.items())
+        spots: Dict[str, Optional[Point]] = {}
+        for tip, name in listed:
+            if tip not in spots:
+                spots[tip] = place(tip)
+            at = spots[tip]
+            if at is None:
+                continue
+            keys = {_key(name), _key(name, False)}
+            keys |= {k[len("london "):] for k in keys if k.startswith("london ")}
+            for key in keys:
+                if key and at not in self.named.setdefault(key, []):
+                    self.named[key].append(at)
+        self.keys = sorted(self.named)
+        for at, name in crossings:
+            key = " ".join(w for w in _key(name, False).split() if w not in _CROSSING)
+            if key:
+                self.crossings.setdefault(key, []).append(at)
+
+    def find(self, name: str) -> Tuple[List[Point], bool]:
+        """(the places the name may be, whether the whole name was found)."""
+        import bisect
+        key = _key(name)
+        if key in self.named:
+            return self.named[key], True
+        words = _key(name, False).split()
+        if any(w in _CROSSING for w in words):
+            got = self.crossings.get(" ".join(w for w in words if w not in _CROSSING))
+            if got:
+                return got, True
+        parts = [" ".join(words), " ".join(w for w in words if w not in _COMPASS)]
+        parts += [" ".join(words[:n]) for n in range(len(words) - 1, 0, -1)]
+        out: List[Point] = []
+        for part in parts:                               # (the name less its brackets, its compass words, its last
+            if len(part) >= 4 and part in self.named:    # words: the first of them that is a name)
+                out += self.named[part]
+                break
+        first = words[0] + " " if words and len(words[0]) >= 5 and not out else ""
+        i = bisect.bisect_left(self.keys, first) if first else len(self.keys)
+        while i < len(self.keys) and self.keys[i].startswith(first):      # (else every name that starts as it does)
+            out += self.named[self.keys[i]]
+            i += 1
+        return list(dict.fromkeys(out)), False
+
+
+Ends = Tuple[Optional[Point], Optional[Point]]
+
+
+def _choices(rows: Sequence[Restriction], finder: Finder) -> List[Tuple[List[Ends], bool]]:
+    """For each restriction, the places its two named locations may be, the likeliest first (one end None where
+    only the other was found; no choice where neither was), and whether both whole names were found. Two
+    locations are an end each when they are near enough each other; a location found by part of its name, or one
+    of several of its name, only when it is near a location the route group surely has."""
+    found = [(finder.find(r.start), finder.find(r.end) if r.end and r.end != r.start else None) for r in rows]
+    sure: Dict[str, List[Point]] = {}
+    for r, (a, b) in zip(rows, found):
+        for got in (a, b):
+            if got is not None and got[1] and len(got[0]) == 1:
+                sure.setdefault(r.route, []).append(got[0][0])
+
+    def in_group(route: str, got: Tuple[List[Point], bool]) -> List[Point]:
+        if got[1] and len(got[0]) == 1:
+            return got[0]
+        theirs = sure.get(route, [])
+        return [p for p in got[0] if any(math.dist(p, q) <= FROM_GROUP for q in theirs)]
+    out: List[Tuple[List[Ends], bool]] = []
+    for r, (a, b) in zip(rows, found):
+        pa, pb = in_group(r.route, a), in_group(r.route, b) if b is not None else []
+        whole = a[1] and (b is None or b[1])
+        if b is None:
+            out.append(([(p, p) for p in pa], whole))
+            continue
+        reach = FAR_APART if whole else NEAR_APART
+        pairs = sorted(((p, q) for p in pa for q in pb if math.dist(p, q) <= reach),
+                       key=lambda pq: math.dist(pq[0], pq[1]))
+        if pairs:
+            out.append((list(pairs), whole))
+            continue
+        ones: List[Ends] = [(p, None) for p in pa] if a[1] or not b[1] else []
+        ones += [(None, q) for q in pb] if b[1] or not a[1] else []       # (the surer end, when one is)
+        out.append((ones, False))
+    return out
+
+
+def _at_mileages(r: Restriction, choices: Sequence[Ends], miles, to_grid, to_units
+                 ) -> Optional[Tuple[Point, Point]]:
+    """Where the restriction's two mileages are, on a route by one of the places its named locations may be: the
+    route and place whose own mileage is nearest the restriction's, a route both its locations are on first (the
+    feed gives no route). None when no route there has those mileages within MILES_NEAR of the place."""
+    if miles is None or (r.miles_from is None and r.miles_to is None):
+        return None
+    m1 = r.miles_from if r.miles_from is not None else r.miles_to
+    m2 = r.miles_to if r.miles_to is not None else m1
+    assert m1 is not None and m2 is not None
+    best: Optional[Tuple[Tuple[int, float], Point, Point]] = None
+    at: Dict[Point, List[Tuple[str, float, float]]] = {}
+    for ends in choices:
+        here: Dict[str, List[float]] = {}
+        for end in dict.fromkeys(p for p in ends if p is not None):
+            if end not in at:
+                at[end] = miles.at(*to_grid(end), ELR_REACH)
+            for elr, m, _d in at[end]:
+                here.setdefault(elr, []).append(m)
+        for elr, theirs in here.items():
+            gap = min(min(abs(m - m1), abs(m - m2)) for m in theirs)
+            if gap > MILES_NEAR or abs(m1 - m2) > LONGEST:
+                continue
+            g1, g2 = miles.place(elr, m1), miles.place(elr, m2)
+            if g1 is None or g2 is None:
+                continue
+            score = (0 if len(theirs) > 1 else 1, gap)
+            if best is None or score < best[0]:
+                best = (score, to_units(g1), to_units(g2))
+    return (best[1], best[2]) if best is not None else None
+
+
 def placed(net, rows: Sequence[Restriction], place: Callable[[str], Optional[Point]],
-           way: Callable[[Point, Point], Optional[List[Point]]],
-           names: Optional[Callable[[str], Optional[str]]] = None) -> Tuple[List[Placed], int]:
-    """(the restrictions whose two ends are places on the network, along the rails between them; how many could
-    not be placed)."""
-    names = names or place_names(net)
+           way: Callable[..., Optional[List[Point]]], around: Optional[Callable[..., Optional[List[Point]]]] = None,
+           miles=None, crossings: Sequence[Tuple[Point, str]] = ()) -> Tuple[List[Placed], int]:
+    """(the restrictions placed, each along the rails; how many could not be placed).
+
+    `way(a, b, direction, line)` is the run along the rails between two places on the tracks of that direction and
+    line, `around(p, direction, line, each_way)` the track either side of one place, `miles` Network Rail's routes
+    and mileages (rstools.network.mileage.Mileages) and `crossings` the level crossings by name. A restriction
+    whose mileages are held is put at them, on a route by its named locations that has those mileages near them;
+    else between the locations named, or at the one found. One named by a location alone that several places are
+    called, with no mileage to tell which, is not placed."""
+    from rstools.network.model import UNIT
+    finder = Finder(net, place, crossings)
+    north = getattr(net, "north", 0.0) or 0.0
+    to_grid = lambda p: (p[0] * UNIT, north - p[1] * UNIT)
+    to_units = lambda g: (g[0] / UNIT, (north - g[1]) / UNIT)
     out: List[Placed] = []
     lost = 0
-    for r in rows:
-        a, b = names(r.start), names(r.end) if r.end else None
-        pa = place(a) if a else None
-        pb = place(b) if b else pa
-        if pa is None or pb is None:
+    for r, (choices, whole) in zip(rows, _choices(rows, finder)):
+        exact = _at_mileages(r, choices, miles, to_grid, to_units) if north and choices else None
+        if exact is not None:
+            a, b, how = exact[0], exact[1], MILEAGE
+        elif choices and (choices[0][0] is not None and choices[0][1] is not None
+                          and choices[0][0] != choices[0][1] or len(choices) == 1):
+            pa, pb = choices[0]                          # (two ends: the nearest two; one: the only place of the name)
+            one = pa if pa is not None else pb
+            assert one is not None
+            a, b, how = pa or one, pb or one, NAMED if whole else NEAR
+        else:
             lost += 1
             continue
-        got = way(pa, pb) if pa != pb else None
-        out.append(Placed(r, got if got and len(got) > 1 else [pa, pb]))
+        got = way(a, b, r.direction, r.line) if a != b else None
+        if (not got or len(got) < 2) and around is not None and (a == b or how == MILEAGE):
+            got = around(a, r.direction, r.line, MARK)           # (no length held, or its ends on no one run)
+        out.append(Placed(r, got if got and len(got) > 1 else [a, b], how))
     return out, lost
 
 
-def card(r: Restriction) -> List[Tuple[str, str]]:
-    """A restriction's hover card: (text, kind) rows."""
+NOT_EXACT = "Drawn between the locations named: its exact place is not held."
+NEAR_ONLY = "Drawn near the locations named: its exact place is not held."
+
+
+def card(r: Restriction, how: str = MILEAGE) -> List[Tuple[str, str]]:
+    """A restriction's hover card: (text, kind) rows; with how it was placed (Placed.how), a last row saying so
+    where it is not drawn at its mileages."""
+    from rstools.network.mileage import miles_chains
     rows: List[Tuple[str, str]] = [(f"Speed restriction {r.speed_text}", "title")]
     rows.append((f"{r.start} to {r.end}" if r.end and r.end != r.start else r.start, ""))
     if r.line or r.direction:
         rows.append(((f"{r.line} line" if r.line else "") + (f", {r.direction}" if r.direction else ""), ""))
+    if r.miles_from is not None or r.miles_to is not None:
+        ends = [miles_chains(m) for m in (r.miles_from, r.miles_to) if m is not None]
+        rows.append((ends[0] if len(set(ends)) == 1 else f"{ends[0]} to {ends[1]}", ""))
     if r.valid_from or r.valid_to:
         f = time.strftime("%d %b %Y", time.localtime(r.valid_from)) if r.valid_from else "?"
         t = time.strftime("%d %b %Y", time.localtime(r.valid_to)) if r.valid_to else "further notice"
@@ -362,4 +605,6 @@ def card(r: Restriction) -> List[Tuple[str, str]]:
         rows.append((f"Reason: {r.reason}", ""))
     if r.reference:
         rows.append((f"Network Rail reference {r.reference}", ""))
+    if how != MILEAGE:
+        rows.append((NEAR_ONLY if how == NEAR else NOT_EXACT, ""))
     return rows

@@ -210,6 +210,19 @@ def _network_signalling(self: MapPage) -> None:
                                               self.show_ticks["livetrack"].isChecked(), build=False))
 
 
+def _placed_restrictions(net, rows) -> tuple:
+    """The restrictions on the network's rails (tsr.placed, with the map's routes, mileages and level crossings)."""
+    from rstools.livefeed import position, tsr
+    from rstools.network import mileage, osm
+    from rstools.network.model import UNIT
+    way, around = position.restriction_ways(net)
+    lines = mileage.load()
+    north = net.north or 0.0
+    crossings = [((e / UNIT, (north - n) / UNIT), name) for e, n, name in osm.load().get("crossings", []) if name]
+    return tsr.placed(net, rows, position.place_finder(net), way, around,
+                      mileage.Mileages(lines) if lines else None, crossings if north else ())
+
+
 def _live_restrictions(self: MapPage) -> None:
     """Network Rail's temporary speed restrictions in force, along the rails on the network (Show)."""
     net, feed = self.network, self.feed
@@ -219,10 +232,9 @@ def _live_restrictions(self: MapPage) -> None:
         net.restrictions = []
         net._draw()
         return
-    from rstools.livefeed import position, tsr
+    from rstools.livefeed import tsr
     from rstools.naming import plural
-    net.restrictions, lost = tsr.placed(net.net, feed.tsr.now(), position.place_finder(net.net),
-                                        position.way_finder(net.net))
+    net.restrictions, lost = _placed_restrictions(net.net, feed.tsr.now())
     net._draw()
     if not feed.tsr.by_route:
         self.status.setText("Speed restrictions: none received yet. Network Rail sends them once a week, on "

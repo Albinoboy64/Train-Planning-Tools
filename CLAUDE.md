@@ -219,8 +219,11 @@
   - What changed in a station working book since an earlier timetable: `rstools/bookchanges.py` (5.0.55), an option of the
     book. Only the cells the book shows are compared, day by day, never on a day one of the files lacks.
   - The trains planned to pass each speed restriction: `rstools/restrictions.py` (5.0.56; `runs_of` gives the route
-    mileage a train covers without a gap). A restriction held has two location names and no mileage, so no time lost is
-    given: the feed sends mileages, but `tsr.parse` does not keep them, and none have been seen to check them with.
+    mileage a train covers without a gap). It goes by a restriction's two location names and gives no time lost. Since
+    5.0.71 `tsr.parse` keeps the feed's mileages and the map draws by them (`tsr.placed`: on a route by the named
+    locations whose own mileage there is near the restriction's; else by the names, said on the card). A saved file
+    keeps them under `miles`, apart from the rows: a version before 5.0.71 drops a route group whose rows have a
+    field it does not know, so a new field of a restriction goes there too. The report does not use them yet.
   - Where trains wait at signals, from TD recordings: `rstools/livefeed/waits.py` (5.0.56). Time in a berth against its
     usual time, never the signal's aspect (few are known). Under `ENOUGH_DAYS` days the report itself says so.
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the

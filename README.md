@@ -129,6 +129,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.71** - Speed restrictions drawn where they are on the track map
+* **Track map, temporary speed restrictions:** each is now put at its own mileages. Network Rail names two locations for a restriction, often the stations either side, and gives the mileage of each end; the app kept only the names, so it drew the whole stretch between them. The mileages are now read and kept, and a restriction is drawn from one to the other on the route by its named locations. They come with the next weekly batch (Friday at 06:00): the restrictions already held have none, and are drawn by their names as below.
+* **More of them are placed:** a location is found when Network Rail writes it another way (*Appledore* for *Appledore (Kent)*, *Jn* for *Junction*, *Waterloo* for *London Waterloo*), level crossings are found by name, and a tunnel, viaduct or junction not on the map is put at the location it is named after. Of the 374 restrictions held on 27 December, 314 are placed where 206 were.
+* **None is drawn as a dot:** a restriction at one location with no mileage held (102 of those 206) had no length, so nothing showed but its speed. It is now a short red mark, 100 m each way.
+* **The right track:** a restriction runs along a track of its own direction (Up or Down), and of its line where the track model tells main from slow, where it once took the shortest way on any track.
+* **Its card says how it was placed:** the mileages where held, and *Drawn between the locations named: its exact place is not held.* or *Drawn near the locations named: its exact place is not held.* when it is not at them. A restriction named by one location that several places are called, with no mileage to tell which, is not placed (it is counted in the status line).
+* *Trains passing speed restrictions* is unchanged: it does not use the mileages yet.
+
 **5.0.70** - Reports saved a little sooner, and one run-log line
 * **Delay, crowding, robustness and timetable reports:** their Excel report is saved the quicker way the comparison uses: up to 2 seconds sooner on a big delay report. The file is the same, byte for byte.
 * **Compare CWNs, onto an earlier comparison:** the run log says *The earlier comparison contains ...* (once *Previous comparison*), as the window does.
@@ -138,11 +146,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.68** - A quicker Stats Pack as PDF
 * **Stats Pack, and every other report saved as PDF:** a long table is now laid out a page of rows at a time. A full Stats Pack of about 4,850 pages takes 37 seconds where it took 50. The PDF is the same on every page: only the time it was made differs.
-
-**5.0.67** - Quicker date splits, reorders and running checks, and small wording fixes
-* **Combine CWN periods, *Own tabs* (once Split a CWN by date) and Reorder a CWN:** the copies are saved the quicker way the comparison already uses. On a full week's CWN the date split takes about 18 seconds where it took 32, and the reorder 12 where it took 18. The files are the same, byte for byte.
-* **Crowding check, robustness check and delay check with Live records:** about a fifth quicker on two days' records (the delay check 22 seconds where it took 29). The reports are unchanged.
-* **Wording in the window and the guide:** 22 small fixes. Among them: *Copy from earlier timetable* (once *previous*), *Show on the track map* and *Follow on the track map* in Side by side, *Forget the account and keys...* and *Remove all tables...* now end in dots as they ask first, a saved progress file's time reads 26/12/2026 at 14:03, and the Section 4 line on the track map gives its date as dd/mm/yyyy. No report, chart or CWN changes its words.
 
 ## Command line (optional)
 

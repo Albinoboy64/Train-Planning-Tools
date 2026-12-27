@@ -3396,8 +3396,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Speed restrictions and real times kept', [
             ("• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
-             'rails with their speed; hover one for its line, dates and reason (Show > Temporary speed '
-             'restrictions). Network Rail sends them once a week, on Friday at 06:00, to those connected then; the '
+             'rails with their speed; hover one for its line, mileages, dates and reason (Show > Temporary speed '
+             'restrictions). Each is drawn at its own mileages where they are held, else between the locations '
+             'Network Rail names for it, and its card then says so. Network Rail sends them once a week, on '
+             'Friday at 06:00, to those connected then; the '
              "project's own job on GitHub listens every week and publishes what it hears, and Live trains fetches "
              'that file when it starts. The last ones are kept on this PC. The status line names the route groups '
              "held (Network Rail sends each its own batch), and says when a group's are over a week old, as "

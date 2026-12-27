@@ -146,6 +146,10 @@ class Railway:
         out = [self._at(k, lo)] + pts[i:j] + [self._at(k, hi)]
         return out if s0 <= s1 else out[::-1]
 
+    def around(self, k: int, s: float, each_way: float) -> List[Point]:
+        """Edge k from `each_way` before distance s along it to `each_way` after (no further than its ends)."""
+        return self._piece(k, max(0.0, s - each_way), min(self.runs[k][-1], s + each_way))
+
     def _at(self, k: int, s: float) -> Point:
         pts, run = self.edges[k], self.runs[k]
         i = min(max(bisect.bisect_right(run, s) - 1, 0), len(pts) - 2)

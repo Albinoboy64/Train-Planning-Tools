@@ -316,6 +316,51 @@ def way_finder(net) -> Callable[..., Optional[List[Point]]]:
     return way
 
 
+def restriction_ways(net) -> Tuple[Callable[..., Optional[List[Point]]], Callable[..., Optional[List[Point]]]]:
+    """For speed restrictions (rstools.livefeed.tsr.placed): `way(a, b, direction, line)`, the run along the shipped
+    tracks between two places, from a track of the restriction's direction and line beside each where the track
+    model has one (its track ID: Up, Down or both ways; main or slow), and `around(p, direction, line, each_way)`,
+    that track either side of one place. Each None when there is none."""
+    from rstools.network import model, tracks
+
+    graph = tracks.load()
+    rail = model._railway(graph, net.north) if graph.get("edges") and net.north else None
+
+    def fit(k: int, direction: str, line: str) -> int:
+        """How well edge k's track suits: 2 for the direction (1 for a track used both ways), 1 more for the line."""
+        tag = rail.info[k] if rail is not None and rail.info is not None else None
+        track = str(tag[1]) if tag else ""
+        want = {"up": "1", "down": "2"}.get(direction.strip().casefold(), "")
+        words = line.casefold().split()
+        kind = "2" if any(w in ("slow", "relief") for w in words) else \
+            "1" if any(w in ("fast", "main", "through") for w in words) else ""
+        score = (2 if track[:1] == want else 1 if track[:1] == "3" else 0) if want else 0
+        return score + (1 if kind and track[1:2] == kind else 0)
+
+    def own(p: Point, direction: str, line: str) -> Optional[Tuple[int, float, Point, float]]:
+        if rail is None:
+            return None
+        near = rail.nearby(p, SNAP_REACH, BESIDE, 12)
+        return max(near, key=lambda b: (fit(b[0], direction, line), -b[3])) if near else None
+
+    def way(a: Point, b: Point, direction: str = "", line: str = "") -> Optional[List[Point]]:
+        if rail is None or a == b:
+            return None
+        pa, pb = own(a, direction, line), own(b, direction, line)
+        got = rail.way(pa[2], pb[2], exact=True) if pa is not None and pb is not None and pa[2] != pb[2] else None
+        plain = rail.way(a, b)
+        if got and plain and paths.length(got) > paths.length(plain) * PIECE_ROOM + PIECE_SLACK:
+            return plain                    # (that track's own way there is a long way round: not the restriction's)
+        return got or plain
+
+    def around(p: Point, direction: str = "", line: str = "", each_way: float = 1.0) -> Optional[List[Point]]:
+        at = own(p, direction, line)
+        got = rail.around(at[0], at[1], each_way) if rail is not None and at is not None else None
+        return got if got and len(got) > 1 and got[0] != got[-1] else None
+    return way, around
+
+
+BESIDE = 0.5                        # tracks this much (50 m) further from a place than the nearest are beside it
 BACK_TURN = 0.85                    # a way turning back by more than about 150 degrees at a point doubles back ...
 SAME_POINT = 0.02                   # ... (points closer than this, 2 m, are one)
 SNAP_REACH = 10.0                   # a train placed off the rails is put on the nearest track within this (1 km: as
