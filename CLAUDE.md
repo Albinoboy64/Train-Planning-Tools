@@ -588,6 +588,10 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   table, reportlab styles every remaining row again at each page break. The pieces carry the grid commands
   reportlab leaves after a split (`_grid`), so the file is the same stroke for stroke; a change to a table's
   styles must keep `test_a_pdf_laid_out_a_page_of_rows_at_a_time_is_the_same_file` passing.
+- **The other saves were timed both ways on the real files and left** (5.0.70): only `timetable.xlstyle.save` gained
+  (2 s of a big delay report) and was switched; the berthing chart, station working book and associations saves
+  gain under half a second, and the platform workings, *Find other trains*, changes report and track map saves
+  were not reached by the real-file runs. Don't switch those without a measured gain and a same-file test.
 - **A task that saves a planner's CWN again saves it with `quick=True`** (5.0.67): the date split and the reorder
   still wrote every cell through openpyxl, a third of their time, two releases after the comparison stopped. A new
   such task gets its *same file either way* test in `tests/test_xlrows.py`.

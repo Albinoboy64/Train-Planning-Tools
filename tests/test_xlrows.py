@@ -318,6 +318,44 @@ def test_a_marked_copy_of_a_planners_cwn_is_the_same_file_either_way(tmp_path, p
         assert any(c.value == "1A05" and c.font.strike for row in ws.iter_rows() for c in row)     # (put back, struck)
 
 
+def test_a_report_is_the_same_file_either_way(tmp_path, ways, monkeypatch):
+    """Every report saved through timetable.xlstyle.save (the delay, crowding, robustness and timetable checks)."""
+    from rstools import made
+    from rstools.timetable import xlstyle
+    monkeypatch.setattr(made, "text", lambda: "25/12/2026 12:00 by the app")
+
+    def book():
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Summary"
+        ws.append(["Item", "Detail"])
+        ws.append(["Trains", 1234])
+        ws.append(["Note", AWKWARD[2]])
+        rows = wb.create_sheet("Trains & <more>")
+        rows.append(["Train", "From", "Mins late", "Share", "When", "Note"])
+        for c in rows[1]:
+            c.font = Font(bold=True)
+            c.fill = PatternFill("solid", fgColor="D9E1F2")
+        for n in range(300):
+            rows.append([f"1A{n % 100:02d}", "Brighton", n % 7 - 2, n / 300, datetime.datetime(2026, 12, 25, 6, n % 60),
+                         AWKWARD[n % len(AWKWARD)]])
+            if n % 9 == 0:
+                rows.cell(row=n + 2, column=3).fill = PatternFill("solid", fgColor="FFC7CE")
+        rows.freeze_panes = "A2"
+        rows.auto_filter.ref = "A1:F301"
+        rows.column_dimensions["F"].width = 40
+        wb.create_sheet("Empty")
+        return wb
+
+    def make(way):
+        os.makedirs(tmp_path / way)
+        out = str(tmp_path / way / "report.xlsx")
+        xlstyle.save(book(), out, "A report")
+        return [out]
+    path, = ways(make)
+    assert load_workbook(path)["Trains & <more>"]["C3"].value == -1
+
+
 # ---- the reorder's copy (5.0.67: it and the date split now write their rows the quick way too)
 @pytest.mark.parametrize("given", [{}, {"by_time": True, "merge": True}])
 def test_a_reordered_cwn_is_the_same_file_either_way(tmp_path, ways, given):

@@ -176,7 +176,7 @@ def save(wb, path: str, title: str, sections=None):
         from rstools import made
         from rstools.xlsave import save_workbook
         made.add(wb)
-        save_workbook(wb, path)
+        save_workbook(wb, path, quick=True)          # (the same file sooner: 2 s of a big delay report)
     else:
         from rstools.docexport import sections_from_workbook, write_document
         write_document(path, title, sections if sections is not None else sections_from_workbook(wb))

@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.66** - The check of the macros in Excel no longer fails by chance
+* Nothing changes in the app or the macro workbook. The check made before a release, which has Excel compile a macro with a fault in it, failed about one time in five: it took Excel's own *Compile error* message for Excel being stuck, before the faulty line had been named. It now waits for the line.
+
 **5.0.65** - The likely cause of each date split on the Timetables page
 * **Timetables:** the *Likely cause* column of the date split parts is now filled in (*Summer timetable* or *Leaf fall*, where one is clear). It was always blank. Timetable sets made before are worked out again once, the next time you open them.
 * Test fixtures were replaced with made-up values.

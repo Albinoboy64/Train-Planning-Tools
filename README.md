@@ -129,6 +129,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.70** - Reports saved a little sooner, and one run-log line
+* **Delay, crowding, robustness and timetable reports:** their Excel report is saved the quicker way the comparison uses: up to 2 seconds sooner on a big delay report. The file is the same, byte for byte.
+* **Compare CWNs, onto an earlier comparison:** the run log says *The earlier comparison contains ...* (once *Previous comparison*), as the window does.
+
 **5.0.69** - Packages brought up to date, and a small tidy
 * **Under the hood:** the PDF writer (reportlab 5.2.0) and PDF reader (pypdfium2 5.16.1) are the current versions, as are the tools that check the code and the step that publishes a release. Every tool was run on real files afterwards and its outputs are unchanged. Six lines of code were simplified.
 
@@ -139,9 +143,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Combine CWN periods, *Own tabs* (once Split a CWN by date) and Reorder a CWN:** the copies are saved the quicker way the comparison already uses. On a full week's CWN the date split takes about 18 seconds where it took 32, and the reorder 12 where it took 18. The files are the same, byte for byte.
 * **Crowding check, robustness check and delay check with Live records:** about a fifth quicker on two days' records (the delay check 22 seconds where it took 29). The reports are unchanged.
 * **Wording in the window and the guide:** 22 small fixes. Among them: *Copy from earlier timetable* (once *previous*), *Show on the track map* and *Follow on the track map* in Side by side, *Forget the account and keys...* and *Remove all tables...* now end in dots as they ask first, a saved progress file's time reads 26/12/2026 at 14:03, and the Section 4 line on the track map gives its date as dd/mm/yyyy. No report, chart or CWN changes its words.
-
-**5.0.66** - The check of the macros in Excel no longer fails by chance
-* Nothing changes in the app or the macro workbook. The check made before a release, which has Excel compile a macro with a fault in it, failed about one time in five: it took Excel's own *Compile error* message for Excel being stuck, before the faulty line had been named. It now waits for the line.
 
 ## Command line (optional)
 
