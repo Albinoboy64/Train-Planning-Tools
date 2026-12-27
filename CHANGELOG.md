@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.64** - The TPRs' re-occupation margins at Victoria, in the app and the macros
+* **Check platform workings:** where the TPRs give re-occupation margins under a part of a station, they are now used for that part's platforms. Victoria's were missed, and 3 minutes was used there instead.
+* **Add the TPRs again if the run asks:** TPRs added to the track map by an earlier version may have been kept without their margins. The run now says so, and names the stations. Add those PDFs again on the track map with *Maps > Add PDFs...*.
+* **STP macro workbook, *Check platform workings*:** it has the same margins. Make the workbook again to get them, after adding the TPRs again. Making it, and the check in it, now say if the margins are missing.
+
 **5.0.63** - The TPRs' platform lengths for London Bridge and all of Victoria, in the app and the macros
 * **Check platform workings:** where the TPRs list a station's platforms under parts of it (a side, a level or a group of platforms), all of them are now used. London Bridge had no length from the TPRs before, and Victoria only those of one side. The TPRs' length comes first, and the Sectional Appendix fills any platform they leave out. The Platform Checks sheet says which platforms had their length from which.
 * **STP macro workbook, *Check platform workings*:** it now has the same TPR lengths. Make the workbook again to get them. A length only the Sectional Appendix gives still stays on your PC.

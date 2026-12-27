@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.68** - A quicker Stats Pack as PDF
+* **Stats Pack, and every other report saved as PDF:** a long table is now laid out a page of rows at a time. A full Stats Pack of about 4,850 pages takes 37 seconds where it took 50. The PDF is the same on every page: only the time it was made differs.
+
 **5.0.67** - Quicker date splits, reorders and running checks, and small wording fixes
 * **Combine CWN periods, *Own tabs* (once Split a CWN by date) and Reorder a CWN:** the copies are saved the quicker way the comparison already uses. On a full week's CWN the date split takes about 18 seconds where it took 32, and the reorder 12 where it took 18. The files are the same, byte for byte.
 * **Crowding check, robustness check and delay check with Live records:** about a fifth quicker on two days' records (the delay check 22 seconds where it took 29). The reports are unchanged.
@@ -140,11 +143,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.65** - The likely cause of each date split on the Timetables page
 * **Timetables:** the *Likely cause* column of the date split parts is now filled in (*Summer timetable* or *Leaf fall*, where one is clear). It was always blank. Timetable sets made before are worked out again once, the next time you open them.
 * Test fixtures were replaced with made-up values.
-
-**5.0.64** - The TPRs' re-occupation margins at Victoria, in the app and the macros
-* **Check platform workings:** where the TPRs give re-occupation margins under a part of a station, they are now used for that part's platforms. Victoria's were missed, and 3 minutes was used there instead.
-* **Add the TPRs again if the run asks:** TPRs added to the track map by an earlier version may have been kept without their margins. The run now says so, and names the stations. Add those PDFs again on the track map with *Maps > Add PDFs...*.
-* **STP macro workbook, *Check platform workings*:** it has the same margins. Make the workbook again to get them, after adding the TPRs again. Making it, and the check in it, now say if the margins are missing.
 
 ## Command line (optional)
 

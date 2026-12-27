@@ -584,6 +584,10 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   for byte: `tests/test_xlrows.py` saves each workbook both ways. A workbook holding anything `why_not` does not know
   is written the old way; `TPT_OLD_ROWS=1` in the environment always takes it (for support: compare the two files).
   An openpyxl past 3.1 takes the old way until `KNOWN` is changed and those tests pass on it.
+- **A PDF's long table goes to reportlab a page of rows at a time** (`docexport._PdfRows`, 5.0.68): given the whole
+  table, reportlab styles every remaining row again at each page break. The pieces carry the grid commands
+  reportlab leaves after a split (`_grid`), so the file is the same stroke for stroke; a change to a table's
+  styles must keep `test_a_pdf_laid_out_a_page_of_rows_at_a_time_is_the_same_file` passing.
 - **A task that saves a planner's CWN again saves it with `quick=True`** (5.0.67): the date split and the reorder
   still wrote every cell through openpyxl, a third of their time, two releases after the comparison stopped. A new
   such task gets its *same file either way* test in `tests/test_xlrows.py`.
