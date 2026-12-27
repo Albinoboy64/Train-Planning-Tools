@@ -429,7 +429,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     if calendar:
         from rstools.berthing import splitother
         splitother.add_calendar(wb, spans)
-    save_output(lambda: save_workbook(wb, out, trim="data"), out, SplitError)
+    save_output(lambda: save_workbook(wb, out, trim="data", quick=True), out, SplitError)
     log(f"Saved: {out}")
     progress(1.0, "Done")
     return {"path": out, "paths": [out], "spans": spans, "warnings": warnings, "notes": notes,
@@ -499,7 +499,7 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
         if calendar:
             from rstools.berthing import splitother
             splitother.add_calendar(book, spans)
-        save_output(lambda b=book, o=out: save_workbook(b, o, trim="data"), out, SplitError)
+        save_output(lambda b=book, o=out: save_workbook(b, o, trim="data", quick=True), out, SplitError)
         log(f"Saved: {out}")
         outs.append(out)
     if bare:

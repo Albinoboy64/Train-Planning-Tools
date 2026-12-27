@@ -584,6 +584,11 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   for byte: `tests/test_xlrows.py` saves each workbook both ways. A workbook holding anything `why_not` does not know
   is written the old way; `TPT_OLD_ROWS=1` in the environment always takes it (for support: compare the two files).
   An openpyxl past 3.1 takes the old way until `KNOWN` is changed and those tests pass on it.
+- **A task that saves a planner's CWN again saves it with `quick=True`** (5.0.67): the date split and the reorder
+  still wrote every cell through openpyxl, a third of their time, two releases after the comparison stopped. A new
+  such task gets its *same file either way* test in `tests/test_xlrows.py`.
+- **Work a date's rule out once, not for every report** (`livefeed.model._summer`, 5.0.67): summer time's two
+  Sundays were found again for each of half a million times, a quarter of the crowding check.
 - **openpyxl changes a workbook as it writes it** (a column's outline level is added the second time): decide which way
   to write before the first tab, and put back what it changed before writing again (`_save_quick`, 5.0.45).
 - **Data worked out at build time** (`detail_off`, `fitted`) carries a fingerprint of its sources and a test that

@@ -169,7 +169,7 @@ def _kb_status_in(self: MapPage, rows, error: str):
                   error or "The service status could not be read.")
         return None
     from tpt_qt.dialogs import place_details as show
-    self.status.setText("Operators' service status from National Rail Enquiries.")
+    self.status.setText("Operators' service status from National Rail.")
     return show(self, "Operators' service status", rows or [("Operators", "None listed")])
 
 
@@ -207,7 +207,7 @@ def _kb_stations_in(self: MapPage, found, error: str) -> None:
     if self.network is not None:
         self.network.kb_stations = found
     crs = {s.crs for s in found.values()}
-    self.status.setText(f"Station details: {plural(len(crs), 'station')} from National Rail Enquiries, kept "
+    self.status.setText(f"Station details: {plural(len(crs), 'station')} from National Rail, kept "
                         "on this PC. Hover a station, or open its Details, to see them.")
 
 

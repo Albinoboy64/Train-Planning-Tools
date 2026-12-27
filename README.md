@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.67** - Quicker date splits, reorders and running checks, and small wording fixes
+* **Combine CWN periods, *Own tabs* (once Split a CWN by date) and Reorder a CWN:** the copies are saved the quicker way the comparison already uses. On a full week's CWN the date split takes about 18 seconds where it took 32, and the reorder 12 where it took 18. The files are the same, byte for byte.
+* **Crowding check, robustness check and delay check with Live records:** about a fifth quicker on two days' records (the delay check 22 seconds where it took 29). The reports are unchanged.
+* **Wording in the window and the guide:** 22 small fixes. Among them: *Copy from earlier timetable* (once *previous*), *Show on the track map* and *Follow on the track map* in Side by side, *Forget the account and keys...* and *Remove all tables...* now end in dots as they ask first, a saved progress file's time reads 26/12/2026 at 14:03, and the Section 4 line on the track map gives its date as dd/mm/yyyy. No report, chart or CWN changes its words.
+
 **5.0.66** - The check of the macros in Excel no longer fails by chance
 * Nothing changes in the app or the macro workbook. The check made before a release, which has Excel compile a macro with a fault in it, failed about one time in five: it took Excel's own *Compile error* message for Excel being stuck, before the faulty line had been named. It now waits for the line.
 
@@ -140,11 +145,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Check platform workings:** where the TPRs give re-occupation margins under a part of a station, they are now used for that part's platforms. Victoria's were missed, and 3 minutes was used there instead.
 * **Add the TPRs again if the run asks:** TPRs added to the track map by an earlier version may have been kept without their margins. The run now says so, and names the stations. Add those PDFs again on the track map with *Maps > Add PDFs...*.
 * **STP macro workbook, *Check platform workings*:** it has the same margins. Make the workbook again to get them, after adding the TPRs again. Making it, and the check in it, now say if the margins are missing.
-
-**5.0.63** - The TPRs' platform lengths for London Bridge and all of Victoria, in the app and the macros
-* **Check platform workings:** where the TPRs list a station's platforms under parts of it (a side, a level or a group of platforms), all of them are now used. London Bridge had no length from the TPRs before, and Victoria only those of one side. The TPRs' length comes first, and the Sectional Appendix fills any platform they leave out. The Platform Checks sheet says which platforms had their length from which.
-* **STP macro workbook, *Check platform workings*:** it now has the same TPR lengths. Make the workbook again to get them. A length only the Sectional Appendix gives still stays on your PC.
-* **TPR check (*Station checks*) and crowding check:** the same lengths are used at both stations. A place with a similar name still gives a station nothing.
 
 ## Command line (optional)
 

@@ -558,7 +558,7 @@ class TimetablesPage(RunPage, QWidget):
         self.tell(f"{self._title} {ended}" + (": some checks failed" if done.failed else ""), summary, done.look(),
                   failed=done.failed, actions=open_actions([done.checklist], self.window_))
         if done.stopped:
-            self.status.setText("Stopped: the checklist lists what was checked")
+            self.status.setText("Stopped: the checklist lists what was checked.")
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self.stopped_run(saved)

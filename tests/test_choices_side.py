@@ -111,6 +111,12 @@ def test_a_progress_file_of_another_kind_is_refused_in_the_new_words(tmp_path):
         progress.load(str(p))
 
 
+def test_when_progress_was_saved_reads_as_the_windows_dates_do():
+    from rstools.sidebyside import progress
+    assert progress.saved_text("2026-12-26 14:03:11") == "26/12/2026 at 14:03"
+    assert progress.saved_text("yesterday") == "yesterday" and progress.saved_text(None) == "None"
+
+
 # ------------------------------------------------------------------------------------------------------ the window
 @pytest.fixture
 def tab(main_window):

@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.63** - The TPRs' platform lengths for London Bridge and all of Victoria, in the app and the macros
+* **Check platform workings:** where the TPRs list a station's platforms under parts of it (a side, a level or a group of platforms), all of them are now used. London Bridge had no length from the TPRs before, and Victoria only those of one side. The TPRs' length comes first, and the Sectional Appendix fills any platform they leave out. The Platform Checks sheet says which platforms had their length from which.
+* **STP macro workbook, *Check platform workings*:** it now has the same TPR lengths. Make the workbook again to get them. A length only the Sectional Appendix gives still stays on your PC.
+* **TPR check (*Station checks*) and crowding check:** the same lengths are used at both stations. A place with a similar name still gives a station nothing.
+
 **5.0.62** - Test fixtures replaced with made-up values
 * Test fixtures were replaced with made-up values.
 

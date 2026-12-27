@@ -81,8 +81,8 @@ UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workin
 UNIT_REPORT_CHOICES = tuple((k, UNIT_REPORTS[k]) for k in ("washes", "cets", "fuel", "depots", "captive"))
 ALLOWANCES_TIP = ("Attach, detach and change-ends times in the Attune XML's unit diagrams shorter than the crew "
                   "diagram compendium's allowances.")
-PREP_TIP = ("Crew turns with less time to prepare or dispose a train than the crew diagram compendium allows: the crew "
-            "prints read under Settings > Crew rules, with the Attune XML for each train's cars.")
+PREP_TIP = ("Crew turns with less time to prepare or dispose of a train than the crew diagram compendium allows: the "
+            "crew prints read under Settings > Crew rules, with the Attune XML for each train's cars.")
 NO_PREPS = "Read a crew diagram compendium and the crew prints first, under Settings > Crew rules."
 NO_ALLOWANCES = "Read a crew diagram compendium first, under Settings > Crew rules."
 COMPARE_CHOICES = (("summary", "Summary of key figures"), ("changed_tabs_only", "Changed tabs only"),

@@ -17,8 +17,10 @@ Train Movements page); _summer_fix takes the hour off, judging from each movemen
 the message was queued (always right) whether Network Rail still sends them so."""
 from __future__ import annotations
 
+import functools
 import gzip
 import json
+import math
 import os
 import threading
 import time
@@ -132,14 +134,21 @@ def _ms_exact(v) -> int:
 def summer_time(t: float) -> bool:
     """Whether the moment t (seconds since 1970) is in British Summer Time: from 01:00 GMT on the last Sunday of
     March to 01:00 GMT on the last Sunday of October."""
-    import calendar
-    year = time.gmtime(t).tm_year
+    start, end = _summer(time.gmtime(t).tm_year)
+    return start <= t < end
 
-    def last_sunday(month: int) -> float:
+
+@functools.lru_cache(maxsize=64)
+def _summer(year: int) -> Tuple[int, int]:
+    """(start, end) of British Summer Time in a year, in seconds since 1970. Kept by year: a check asks for every
+    report of every train, and working the two Sundays out each time was a quarter of the crowding check (5.0.67)."""
+    import calendar
+
+    def last_sunday(month: int) -> int:
         day = max(d for d in range(25, 32) if d <= calendar.monthrange(year, month)[1]
                   and calendar.weekday(year, month, d) == 6)
         return calendar.timegm((year, month, day, 1, 0, 0))
-    return last_sunday(3) <= t < last_sunday(10)
+    return last_sunday(3), last_sunday(10)
 
 
 def _num(v) -> Optional[int]:
@@ -1004,9 +1013,12 @@ def _read_kept(path: str, out: dict, since: Optional[float], wanted: Optional[Ca
 
 def _well_typed(m: Movement) -> bool:
     """Whether a kept report read back has the types Movement is written with (texts, and seconds as numbers)."""
-    import math
+    # (written out plainly: it is asked of every kept report, over a million for two days' records)
+    return (isinstance(m.train_id, str) and isinstance(m.headcode, str) and isinstance(m.tiploc, str)
+            and isinstance(m.stanox, str) and isinstance(m.event, str) and isinstance(m.platform, str)
+            and isinstance(m.toc, str) and _whole(m.actual) and (m.planned is None or _whole(m.planned))
+            and (m.late is None or _whole(m.late)))
 
-    def whole(v) -> bool:
-        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-    return (all(isinstance(v, str) for v in (m.train_id, m.headcode, m.tiploc, m.stanox, m.event, m.platform, m.toc))
-            and whole(m.actual) and all(v is None or whole(v) for v in (m.planned, m.late)))
+
+def _whole(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)

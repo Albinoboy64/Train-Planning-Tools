@@ -297,7 +297,7 @@ NR_MULTI, NR_OPTIONAL = ("xml",), ("file",)
 NR_XML_TIP = "The timetable's LTP Attune XML, with any STP XMLs of it."
 NR_FILE_TIP = ("Network Rail's whole timetable (SCHEDULE). Leave blank for the file Live trains fetches each day and "
                "keeps on this PC.")
-NR_DAY_TIP = ("The date to compare. Leave blank for the first Wednesday that both the XML and Network Rail's file "
+NR_DAY_TIP = ("The date to compare; leave blank for the first Wednesday that both the XML and Network Rail's file "
               "cover. Dates before the file's own cannot be compared.")
 NR_STP_TEXT = "Include short-term (STP) changes"
 NR_STP_TIP = ("Compares the date as each side's STP changes and cancellations leave it. Left clear, the XML's LTP "

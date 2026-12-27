@@ -234,7 +234,7 @@ def _table_a_in(self: MapPage, value, error: str) -> None:
             self.tell("The page could not be shown.", error)
         else:
             self.tell("The page could not be shown: its PDF could not be read. Check the PDF opens in a PDF "
-                      "reader, then add it again. Details are in the error log.")
+                      "reader, then add it again. The details are in the error log.")
         return
     from tpt_qt.dialogs import table_a_page
     (pixels, w, h), title, original = value

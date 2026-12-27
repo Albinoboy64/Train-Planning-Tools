@@ -78,7 +78,8 @@ class ExchangeWatch(QObject):
         share = sharing.due(setup)
         if not setup.ready() and not share:
             if not quiet:
-                self._say(f"Set up the file exchange first: {', '.join(setup.missing())} still needed.")
+                self._say("Set up the file exchange first in Settings > Accounts and keys: "
+                          f"{', '.join(setup.missing())} still needed.")
             return
         folder = exchange.received_folder(self.shell.opts.save_folder())
         self.busy = True

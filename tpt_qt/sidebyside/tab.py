@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QGridL
 from rstools.filetypes import dialog_filter
 from rstools.sidebyside import choices, listing, watch
 from rstools.sidebyside.adapters import MODE_GROUPS
+from rstools.sidebyside.progress import saved_text
 from rstools.sidebyside.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
 from rstools.sidebyside.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, NAME, OTHERS, OTHERS_TIP, POLL_MS, READY,
                                 SEP, STATS_MODES, TITLE, type_words)
@@ -1544,7 +1545,7 @@ class SideTab(RunPage, QWidget):
         self.confirmed, self.reopened = dict(data["confirmed"]), set(data["changed"])
         self._progress_for = comparison_id(self.mode(), choices.files_now(self.mode(), self._boxes()))
         self._save_loaded = True
-        self.status.setText(f"Progress loaded ({len(self.confirmed)} confirmed, saved {data['saved']}).")
+        self.status.setText(f"Progress loaded ({len(self.confirmed)} confirmed, saved {saved_text(data['saved'])}).")
         self.run()
 
     # ================================================================================================ export

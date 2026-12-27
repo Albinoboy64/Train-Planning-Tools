@@ -34,7 +34,7 @@ WORDS = {
     "Berthing locations": "Chart for SNGX TLGN Make from XML Open in Excel berth list Insert row Paste "
                           "rows Undo paste Move up Move down",
     "Berthing notes": "Chart for SNGX TLGN Timetable Location Text beside the name Notes, one per line Copy from "
-                      "previous timetable Remove notes",
+                      "earlier timetable Remove notes",
     "Track map names": "labels sidings roads",
     "Section 4 rules": "Built into the app Section 4 rule sets Add Section 4 rule set Use this set Remove Latest "
                        "rules Network Rail's operational rules page Timetable Planning Rules Engineering Access "

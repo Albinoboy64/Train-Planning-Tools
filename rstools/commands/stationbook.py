@@ -7,7 +7,7 @@ from rstools.commands.base import _colour, _fail, _local_out, _parser
 
 def stationbook_cli(argv):
     ap = _parser(prog="TrainPlanningTools stationbook",
-                 description="Station Working Book (TRACS-RS layout) from an Attune XML")
+                 description="Station working book (TRACS-RS layout) from an Attune XML")
     ap.add_argument("--xml", required=True, help="Attune diagram XML (preferred: with every day's unit diagrams) or "
                                                  "a VPT (no stock column)")
     ap.add_argument("--station", required=True, help="station name as in the XML, e.g. 'London Kings Cross'; "

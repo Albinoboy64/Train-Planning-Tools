@@ -665,7 +665,7 @@ class ColourPicker(QWidget):
         if name in self.presets:
             self.set(self.presets[name])
             return
-        got = QColorDialog.getColor(QColor("#" + self.value), self, "Choose highlight colour")
+        got = QColorDialog.getColor(QColor("#" + self.value), self, "Choose the highlight colour")
         self.set(got.name().lstrip("#") if got.isValid() else self.value)
 
 

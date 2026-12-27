@@ -1151,7 +1151,7 @@ def test_section4_possessions_for_today_without_a_plan(page, qtbot, monkeypatch)
     page.show_ticks["possessions"].setChecked(True)
     qtbot.waitUntil(lambda: page.status.text().startswith("Section 4"), timeout=60000)
     assert page.status.text() == ("Section 4: no possession of the rule set in use applies today. Its periods start "
-                                  f"on {later:%A} {later.day} {later:%B %Y}.")
+                                  f"on {later:%A} {later:%d/%m/%Y}.")
     page.show_ticks["possessions"].setChecked(False)
 
 
@@ -1281,7 +1281,7 @@ def test_station_details_usage_and_daylight_on_a_place(page, qtbot, tmp_path, mo
     body = tm.STATIONS.replace(b"<Tiploc>BRGHTN</Tiploc>", f"<Tiploc>{tip}</Tiploc>".encode())
     page.fetch_station_details(lambda req, timeout=0: tm.Answer(body))
     qtbot.waitUntil(lambda: page.status.text().startswith(("Station details:", "The station")), timeout=30000)
-    assert page.status.text().startswith("Station details: 2 stations from National Rail Enquiries")
+    assert page.status.text().startswith("Station details: 2 stations from National Rail")
     from rstools.statspack import loadings
     monkeypatch.setattr(loadings, "crs_table", lambda path=None: {"BTN": [tip]})
     table = tmp_path / "1410.csv"

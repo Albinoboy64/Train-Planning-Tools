@@ -1008,7 +1008,7 @@ class MapPage(QWidget):
             title = "No track maps yet"
             first = ("Press Network to see every train of the plan on the whole railway" if chosen else
                      "Press Network to see the whole railway, and choose the Attune XML to see its trains on it")
-            text = (f"{first}: it needs no PDFs. To see units at a station, drop its track diagram PDF here (or "
+            text = (f"{first}: it needs no PDFs. To see units at a location, drop its track diagram PDF here (or "
                     "Maps > Add PDFs...).")
         elif not chosen:
             title, text = "Choose a timetable", "Choose the Attune XML (Browse..., or drop it here), then a location."
@@ -2588,7 +2588,7 @@ class MapPage(QWidget):
             net._draw()
             if not bands and starts is not None and not lost:
                 self.status.setText(f"Section 4: no possession of the rule set in use applies today. Its periods "
-                                    f"start on {starts:%A} {starts.day} {starts:%B %Y}.")
+                                    f"start on {starts:%A} {starts:%d/%m/%Y}.")
                 return
             text = f"Section 4 today: {plural(len(bands), 'possession')} on the network"
             if lost:

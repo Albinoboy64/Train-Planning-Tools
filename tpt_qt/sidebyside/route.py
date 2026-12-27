@@ -141,7 +141,7 @@ class RoutePane(QWidget):
         self.time_label.setAccessibleName("Time shown")
         self.time_label.setMinimumWidth(70)
         bar.addWidget(self.time_label)
-        for text, follow in (("Show on track map", False), ("Follow on track map", True)):
+        for text, follow in (("Show on the track map", False), ("Follow on the track map", True)):
             b = QPushButton(text)
             if follow:
                 b.setToolTip(routeview.FOLLOW_TIP)

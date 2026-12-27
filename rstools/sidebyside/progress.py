@@ -73,6 +73,15 @@ def save(path: str, mode: str, files: Dict[str, List[str]], confirmed: Dict[str,
     return bool(write_json(path, data))
 
 
+def saved_text(saved: str) -> str:
+    """When a progress file was saved, as the window says it: '26/12/2026 at 14:03' (the file's own words when
+    they are not the date and time this app writes)."""
+    try:
+        return time.strftime("%d/%m/%Y at %H:%M", time.strptime(saved, "%Y-%m-%d %H:%M:%S"))
+    except (TypeError, ValueError):
+        return str(saved)
+
+
 def load(path: str) -> dict:
     """A progress file read back and checked: {'mode', 'files', 'state', 'confirmed', 'changed', 'saved'}.
     Raises ValueError for a file that is not Side by side progress."""

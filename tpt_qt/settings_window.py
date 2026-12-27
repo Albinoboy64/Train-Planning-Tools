@@ -577,7 +577,7 @@ class AccountsPage(QWidget):
                               "Open Rail Data wiki page saved from the browser, or text with one line for each bit, "
                               "e.g. XA0D:3 R505A(M).")
         add_tables.clicked.connect(self.add_tables)
-        self.remove_tables_button = QPushButton("Remove all tables")
+        self.remove_tables_button = QPushButton("Remove all tables...")
         self.remove_tables_button.setToolTip("Remove every signalling table added. Live trains goes on learning "
                                              "signals itself.")
         self.remove_tables_button.clicked.connect(self.remove_tables)
@@ -642,7 +642,7 @@ class AccountsPage(QWidget):
         body.addStretch(1)
         self.status = _note("")
         self.status.setAccessibleName("Accounts and keys status")
-        forget = QPushButton("Forget the account and keys")      # (every card's, so beside Save and in none of them)
+        forget = QPushButton("Forget the account and keys...")      # (every card's, so beside Save and in none of them)
         forget.setToolTip("Remove the saved Network Rail open data account, HSP and Knowledgebase keys, and the file "
                           "exchange's GitHub keys and passphrase from this PC. The days to keep and the signalling "
                           "tables stay.")
@@ -1798,7 +1798,7 @@ class NotesPage(QWidget):
         form.add_row("Text beside the name", self.side)
         lay.addLayout(grid)
         lay.addWidget(QLabel("Notes, one per line. For a note in two columns, type "
-                             f" '{notes.SPLIT.strip()}' between them:"))
+                             f"'{notes.SPLIT.strip()}' between them:"))
         self.text = QPlainTextEdit()
         self.text.setAccessibleName("Notes")
         self.text.textChanged.connect(self._edited)
@@ -1807,7 +1807,7 @@ class NotesPage(QWidget):
         self.state.setAccessibleName("Notes state")
         lay.addWidget(self.state)
         for label, slot, tip in (
-                ("Copy from previous timetable", self.copy, "Put the previous timetable's notes for this location in "
+                ("Copy from earlier timetable", self.copy, "Put the earlier timetable's notes for this location in "
                                                             "the boxes, to change. Press Save to keep them."),
                 ("Remove notes", self.remove, "Show no notes for this location in this timetable."),
                 ("Back to built-in", self.reset, "Use the built-in layout's notes for this location again.")):

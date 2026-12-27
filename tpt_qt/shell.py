@@ -702,7 +702,7 @@ class MainWindow(QMainWindow):
         name = menus.TAB_NAMES[tab]
         if replace:
             label = ss.name_of(self.opts.saved, replace)
-            if not sure(self, f"Replace '{label}' with {name}'s current files and options?"):
+            if not sure(self, f"Replace '{label}' with the current {name} files and options?"):
                 return
             self.opts.saved.pop(replace, None)
             chosen = label
@@ -718,7 +718,7 @@ class MainWindow(QMainWindow):
                 self.opts.saved.pop(clash, None)
         ss.store(self.opts.saved, tab, chosen, page.get_state())                  # type: ignore[attr-defined]
         self.save_app_settings()
-        self.statusBar().showMessage(f"Saved the {name} settings '{chosen}'")
+        self.statusBar().showMessage(f"Saved the {name} settings '{chosen}'.")
 
     def rename_saved(self, key: str) -> None:
         from rstools import saved_settings as ss
@@ -808,7 +808,7 @@ class MainWindow(QMainWindow):
                 page.clear_inputs()
         self.host.recent([])
         self.save_app_settings()
-        self.statusBar().showMessage("Remembered inputs cleared")
+        self.statusBar().showMessage("Remembered inputs cleared.")
         return True
 
     # ------------------------------------------------------------------------------------------------ drops

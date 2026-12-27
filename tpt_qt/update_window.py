@@ -20,7 +20,7 @@ from tpt_qt import APP_TITLE, __version__, theme, workers
 TITLE = f"{APP_TITLE} - Check for updates"
 _DOWNLOADING = threading.Event()     # a download is running (in any update window: one closed while it downloads
 #                                      ends at its next piece, and a new window must not start a second before then)
-STOPPED = f"The update's download was stopped. You still have version {__version__}."
+STOPPED = f"The update's download was cancelled. You still have version {__version__}."
 
 
 def _token(window) -> str:
@@ -117,7 +117,8 @@ class UpdateWindow(QDialog):
             except Exception:                        # anything unexpected still ends the check
                 from rstools import errorlog
                 errorlog.write("Update check: " + errorlog.format_exc())
-                q.put(("error", "Check the internet connection, then press Try again. Details are in the error log."))
+                q.put(("error", "Check the internet connection, then press Try again. The details are in the error "
+                       "log."))
         workers.start(work, "tpt-update-check")
 
     def _closed(self) -> None:
@@ -244,7 +245,7 @@ class UpdateWindow(QDialog):
             except Exception:
                 from rstools import errorlog
                 errorlog.write("Update download: " + errorlog.format_exc())
-                said = ("error", f"{again} Details are in the error log.")
+                said = ("error", f"{again} The details are in the error log.")
             finally:
                 _DOWNLOADING.clear()                 # (before the window hears: its button can start another)
             q.put(said)

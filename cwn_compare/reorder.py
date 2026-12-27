@@ -615,8 +615,8 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     from rstools.naming import output_stem
     stem = output_stem(name) or default_stem(path, by_time, merge)
     out = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")
-    save_output(lambda: save_workbook(wb, out, trim="data", progress=lambda f: progress(0.85 + 0.15 * f, "Saving...")),
-                out, ReorderError)                     # a plain message if it cannot be saved
+    save_output(lambda: save_workbook(wb, out, trim="data", progress=lambda f: progress(0.85 + 0.15 * f, "Saving..."),
+                                       quick=True), out, ReorderError)    # a plain message if it cannot be saved
     log(f"Saved: {out}")
     progress(1.0, "Done")
     return {"path": out, "trains": trains, "merged": merged_n, "tabs": tabs, "warnings": warnings,

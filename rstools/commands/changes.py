@@ -19,7 +19,7 @@ def change_summary_cli(argv):
     ap.add_argument("--new-tprs", nargs="+", default=[], help="the TPR PDFs for the new timetable")
     ap.add_argument("--old-s4", nargs="+", default=[], help="the Section 4 PDFs in force with the earlier timetable")
     ap.add_argument("--new-s4", nargs="+", default=[], help="the Section 4 PDFs for the new timetable")
-    ap.add_argument("--loadings", nargs="+", default=[], help="GTR's passenger loading workbooks from the old "
+    ap.add_argument("--loadings", nargs="+", default=[], help="GTR's passenger loading workbooks from the earlier "
                     "timetable (evidence of crowding)")
     ap.add_argument("--reasons-from", nargs="+", default=[], help="change summaries made earlier, with their Reason "
                     "lines filled in: the reasons are suggested when the same change turns up again")

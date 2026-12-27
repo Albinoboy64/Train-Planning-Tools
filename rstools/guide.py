@@ -1110,7 +1110,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'no capacity) and its notes, one per line (A | B for the two columns; a long note goes across the day '
              'columns).'),
             ("Remove notes leaves that berth without notes for the timetable, Back to built-in uses the layout's "
-             'own again and Copy from previous timetable starts from the timetable before. Every chart made for '
+             'own again and Copy from earlier timetable starts from the timetable before. Every chart made for '
              "that timetable (from the XML's start date) uses them; a berth not changed keeps its notes. They are "
              'kept in berth_notes.json in the settings folder.'),
         ]),
@@ -1715,7 +1715,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Prep and dispose times', [
             ('Prep and dispose times (tick, off until chosen): the Prep and Dispose tab lists each crew turn with less '
-             'time to prepare or dispose a train than the crew diagram compendium allows for its traction and cars. '
+             'time to prepare or dispose of a train than the crew diagram compendium allows for its traction and cars. '
              'It needs the compendium and the crew prints read under Settings > Crew rules, and the Attune XML, which '
              "gives each train's cars."),
             ("• Prep: the time from the crew's last work before it (an arrival, the end of a break, or signing on) to "
@@ -2354,7 +2354,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Before the first run: sign up (free) at raildata.org.uk, subscribe to Historical Service '
              'Performance (HSP), copy the Consumer key from its API access page and paste it into Settings > Accounts '
              'and keys > HSP key, then Save. The key is kept protected for your Windows login and is sent only to the '
-             'Rail Data Marketplace. Forget the account and keys removes it.'),
+             'Rail Data Marketplace. Forget the account and keys... removes it.'),
             ('• Inputs: the two stations, picked by name or typed as three-letter codes (BTN, VIC), the booked '
              'departures from the first station to include (07:00 to 10:00, say), the first and last dates (up to a '
              "year, before today) and the days of the week. Operators narrows it to some operators, by Darwin's codes "
@@ -3457,7 +3457,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'is used in their place for its area.'),
             ("A table's signals show at once, without learning, their card names any route set from them, and bits "
              "a table does not cover are still learned. Tables can be old: if an area's signals do not match its "
-             'trains, remove the tables (Remove all tables, which asks first).'),
+             'trains, remove the tables (Remove all tables..., which asks first).'),
             ("• Where a table's signals and track sections show: a table's signal is placed at the signal of its "
              "own plate (S(TW)103 is TW103) from Network Rail's list of signals, else from OpenStreetMap's numbered "
              "signals, else near its berth's timing point or between the signals numbered either side of it, and "
@@ -3670,7 +3670,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Help > Error log...: the log of unexpected errors, to send with a support request. It opens as a '
              'preview with file paths, your user and computer names (and any email address) and text quoted from '
              'your files hidden; untick any of these to show it. Only what the preview shows is copied (Copy) or '
-             'saved (Export..., as error log YYYY-MM-DD.txt on this PC, never over an existing file). Clear log '
+             'saved (Export..., as error log YYYY-MM-DD.txt on this PC, never over an existing file). Clear log... '
              'empties it.'),
             ('The log only ever holds error details, never the contents of your XML, workbook or PDF files: a line '
              'long enough to be file contents is cut short when it is written. The list at the top shows each kind '

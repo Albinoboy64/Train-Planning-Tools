@@ -1067,7 +1067,7 @@ def test_accounts_refuse_nonsense_and_ask_for_an_email_only_when_one_is_missing(
     assert page.save() is True and page.status.text() == "Saved." and account._read()["hsp_key"]
     page.email.setText("me@example.com")
     assert page.save() is True and page.status.text() == "Saved. Live trains also needs the account's password."
-    forget = next(b for b in page.findChildren(QPushButton) if b.text() == "Forget the account and keys")
+    forget = next(b for b in page.findChildren(QPushButton) if b.text() == "Forget the account and keys...")
     above = forget.parentWidget()
     while above is not page:
         assert not isinstance(above, QGroupBox)

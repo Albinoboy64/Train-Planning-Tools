@@ -1261,7 +1261,7 @@ class StockTab(RunPage, QWidget):
                             form.add_full(_row(_beside("Days"), self.pl_days)),
                             form.add_full(_row(_beside("Show"), self.pl_show)),
                             form.add_full(_row(_beside("Operators"), self.pl_ops)),
-                            form.add_full(_row(_beside("Compare with date (optional)"), self.pl_texts["cdate"])),
+                            form.add_full(_row(_beside("Date to compare with (optional)"), self.pl_texts["cdate"])),
                             form.add_full(_row(_beside("Real dwells"), self.pl_real))]
         self.pl_texts["places"].setMinimumWidth(320)
 
@@ -1475,7 +1475,7 @@ class StockTab(RunPage, QWidget):
             return
         self.tokens["prev"] += 1
         token = self.tokens["prev"]
-        self.prev_info.setText("Reading previous comparison...")
+        self.prev_info.setText("Reading the earlier comparison...")
         workers.start(lambda: stock_jobs.previous_rounds(path, token, self.q))
 
     def _prev_info_read(self, token, text: str, colours) -> None:

@@ -316,3 +316,18 @@ def test_a_marked_copy_of_a_planners_cwn_is_the_same_file_either_way(tmp_path, p
     if not given:
         assert ws["S3"].value == "both" and "My notes" in load_workbook(path).sheetnames
         assert any(c.value == "1A05" and c.font.strike for row in ws.iter_rows() for c in row)     # (put back, struck)
+
+
+# ---- the reorder's copy (5.0.67: it and the date split now write their rows the quick way too)
+@pytest.mark.parametrize("given", [{}, {"by_time": True, "merge": True}])
+def test_a_reordered_cwn_is_the_same_file_either_way(tmp_path, ways, given):
+    import test_compare as C
+    from cwn_compare import reorder
+    src = str(tmp_path / "multi.xlsx")
+    C.make_multi_day(src)
+
+    def make(way):
+        os.makedirs(tmp_path / way)
+        return [reorder.reorder_cwn(src, out_dir=str(tmp_path / way), name="o", **given)["path"]]
+    path, = ways(make)
+    assert os.path.basename(path) == "o.xlsx" and "BTN" in load_workbook(path).sheetnames
