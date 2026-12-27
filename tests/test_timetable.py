@@ -32,7 +32,7 @@ def _nr_book(path, trains, stations=STATIONS):
     name = ""
     for i, (station, role) in enumerate(stations):
         name = station.replace(" (HHE)", "") if station else name
-        ws.append([name if station or role == "d" and i == 2 else name, role]
+        ws.append([name, role]
                   + [t["times"][i] or ". ." for t in trains])
     notes = wb.create_sheet("OUT_K_D26_SX_14_12_2026_Notes")
     notes.append(["A", "From Littlehampton to London Bridge"])

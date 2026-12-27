@@ -660,7 +660,7 @@ def change_kind(c: "PrintChange") -> str:
     """The broad nature of a change: 'Timing', 'TID', 'Days run', 'UID', 'Header', 'Calling points'..."""
     what = c.change
     if c.location == "(train details)":
-        key = what[:-len(" changed")] if what.endswith(" changed") else what
+        key = what.removesuffix(" changed")
         if key in ("Days Pattern", "Days run"):
             return "Days run"
         if key in _TID_KEYS:

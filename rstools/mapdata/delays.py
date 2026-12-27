@@ -226,7 +226,7 @@ def stretches(found: Delays, placer, hours: Optional[Tuple[int, int]] = None,
             minutes_of[key] = sec.minutes
         else:
             lo, hi = hours
-            span = range(lo, hi) if lo < hi else list(range(lo, 24)) + list(range(0, hi))
+            span = range(lo, hi) if lo < hi else list(range(lo, 24)) + list(range(hi))
             minutes_of[key] = sum(sec.hours[h] for h in span)
     merged: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = defaultdict(list)
     lost = 0.0

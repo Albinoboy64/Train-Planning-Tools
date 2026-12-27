@@ -129,6 +129,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.69** - Packages brought up to date, and a small tidy
+* **Under the hood:** the PDF writer (reportlab 5.2.0) and PDF reader (pypdfium2 5.16.1) are the current versions, as are the tools that check the code and the step that publishes a release. Every tool was run on real files afterwards and its outputs are unchanged. Six lines of code were simplified.
+
 **5.0.68** - A quicker Stats Pack as PDF
 * **Stats Pack, and every other report saved as PDF:** a long table is now laid out a page of rows at a time. A full Stats Pack of about 4,850 pages takes 37 seconds where it took 50. The PDF is the same on every page: only the time it was made differs.
 
@@ -139,10 +142,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.66** - The check of the macros in Excel no longer fails by chance
 * Nothing changes in the app or the macro workbook. The check made before a release, which has Excel compile a macro with a fault in it, failed about one time in five: it took Excel's own *Compile error* message for Excel being stuck, before the faulty line had been named. It now waits for the line.
-
-**5.0.65** - The likely cause of each date split on the Timetables page
-* **Timetables:** the *Likely cause* column of the date split parts is now filled in (*Summer timetable* or *Leaf fall*, where one is clear). It was always blank. Timetable sets made before are worked out again once, the next time you open them.
-* Test fixtures were replaced with made-up values.
 
 ## Command line (optional)
 

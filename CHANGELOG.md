@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.65** - The likely cause of each date split on the Timetables page
+* **Timetables:** the *Likely cause* column of the date split parts is now filled in (*Summer timetable* or *Leaf fall*, where one is clear). It was always blank. Timetable sets made before are worked out again once, the next time you open them.
+* Test fixtures were replaced with made-up values.
+
 **5.0.64** - The TPRs' re-occupation margins at Victoria, in the app and the macros
 * **Check platform workings:** where the TPRs give re-occupation margins under a part of a station, they are now used for that part's platforms. Victoria's were missed, and 3 minutes was used there instead.
 * **Add the TPRs again if the run asks:** TPRs added to the track map by an earlier version may have been kept without their margins. The run now says so, and names the stations. Add those PDFs again on the track map with *Maps > Add PDFs...*.

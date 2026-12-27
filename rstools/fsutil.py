@@ -75,7 +75,7 @@ def is_network_path(path: str) -> bool:
     for p in dict.fromkeys((full, _real(full))):
         if _is_unc(p):
             return True
-        local = p[4:] if p.startswith("\\\\?\\") else p
+        local = p.removeprefix("\\\\?\\")
         if len(local) >= 2 and local[1] == ":" and _drive_is_remote(local[:2]):
             return True
     return False

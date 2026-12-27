@@ -100,8 +100,7 @@ def write_zip(path: str, items: Iterable[Tuple[str, object]]):
                 central.append(struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 20, 20, flags, 8, dos_t, dos_d,
                                            crc, len(comp), size, len(raw), 0, 0, 0, 0, 0, offset) + raw)
             start = fh.tell()
-            for entry in central:
-                fh.write(entry)
+            fh.writelines(central)
             size = fh.tell() - start
             if max(start, size, fh.tell()) >= 0xFFFFFFFF:
                 raise _too_large("over 4 GB")

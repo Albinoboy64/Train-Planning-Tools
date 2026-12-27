@@ -137,7 +137,7 @@ def _days(code: str) -> List[int]:
     a, b = nums[0], nums[-1]
     if "/" in code:
         return [a, b] if a != b else [a]
-    return list(range(a, b + 1)) if a <= b else list(range(a, 7)) + list(range(0, b + 1))
+    return list(range(a, b + 1)) if a <= b else list(range(a, 7)) + list(range(b + 1))
 
 
 MAX_WINDOW = 4 * 1440                  # a possession window longer than this is not read as one (minutes)

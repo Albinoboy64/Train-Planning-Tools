@@ -69,7 +69,7 @@ class Tracks:
                     if abs(dx * gx + dy * gy) < PARALLEL * root:
                         continue                           # (across the way: not this stretch's track)
                     t = ((px - ax) * dx + (py - ay) * dy) / d2
-                    t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
+                    t = 0.0 if t < 0.0 else min(t, 1.0)
                     qx, qy = ax + dx * t, ay + dy * t
                     d = math.hypot(px - qx, py - qy)
                     if d <= reach and (k not in best or d < best[k][0]):
