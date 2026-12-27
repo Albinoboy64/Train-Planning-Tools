@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.72** - The track map's hover cards show all of their text
+* **Track map, hover cards:** a row too long for the card now goes on to more lines, where it was cut short with *...* (a speed restriction's last row, *Drawn between the locations named: its exact place is not held.*, lost its end). This holds for every card on the map: trains, signals, stretches and restrictions.
+* **Speed restrictions:** the card also shows Network Rail's own comment on a restriction where it sent one, which often says what the restriction is for or exactly where it is.
+* The speeds themselves were checked and are as Network Rail sent them: nothing changes there.
+
 **5.0.71** - Speed restrictions drawn where they are on the track map
 * **Track map, temporary speed restrictions:** each is now put at its own mileages. Network Rail names two locations for a restriction, often the stations either side, and gives the mileage of each end; the app kept only the names, so it drew the whole stretch between them. The mileages are now read and kept, and a restriction is drawn from one to the other on the route by its named locations. They come with the next weekly batch (Friday at 06:00): the restrictions already held have none, and are drawn by their names as below.
 * **More of them are placed:** a location is found when Network Rail writes it another way (*Appledore* for *Appledore (Kent)*, *Jn* for *Junction*, *Waterloo* for *London Waterloo*), level crossings are found by name, and a tunnel, viaduct or junction not on the map is put at the location it is named after. Of the 374 restrictions held on 27 December, 314 are placed where 206 were.
@@ -143,9 +148,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 
 **5.0.69** - Packages brought up to date, and a small tidy
 * **Under the hood:** the PDF writer (reportlab 5.2.0) and PDF reader (pypdfium2 5.16.1) are the current versions, as are the tools that check the code and the step that publishes a release. Every tool was run on real files afterwards and its outputs are unchanged. Six lines of code were simplified.
-
-**5.0.68** - A quicker Stats Pack as PDF
-* **Stats Pack, and every other report saved as PDF:** a long table is now laid out a page of rows at a time. A full Stats Pack of about 4,850 pages takes 37 seconds where it took 50. The PDF is the same on every page: only the time it was made differs.
 
 ## Command line (optional)
 

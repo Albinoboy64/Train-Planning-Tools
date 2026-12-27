@@ -6,6 +6,9 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.68** - A quicker Stats Pack as PDF
+* **Stats Pack, and every other report saved as PDF:** a long table is now laid out a page of rows at a time. A full Stats Pack of about 4,850 pages takes 37 seconds where it took 50. The PDF is the same on every page: only the time it was made differs.
+
 **5.0.67** - Quicker date splits, reorders and running checks, and small wording fixes
 * **Combine CWN periods, *Own tabs* (once Split a CWN by date) and Reorder a CWN:** the copies are saved the quicker way the comparison already uses. On a full week's CWN the date split takes about 18 seconds where it took 32, and the reorder 12 where it took 18. The files are the same, byte for byte.
 * **Crowding check, robustness check and delay check with Live records:** about a fifth quicker on two days' records (the delay check 22 seconds where it took 29). The reports are unchanged.

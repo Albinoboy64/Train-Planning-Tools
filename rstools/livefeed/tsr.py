@@ -582,6 +582,7 @@ def placed(net, rows: Sequence[Restriction], place: Callable[[str], Optional[Poi
     return out, lost
 
 
+COMMENT_MOST = 300                  # characters of Network Rail's comment shown on the card
 NOT_EXACT = "Drawn between the locations named: its exact place is not held."
 NEAR_ONLY = "Drawn near the locations named: its exact place is not held."
 
@@ -603,6 +604,10 @@ def card(r: Restriction, how: str = MILEAGE) -> List[Tuple[str, str]]:
         rows.append((f"From {f} to {t}", ""))
     if r.reason:
         rows.append((f"Reason: {r.reason}", ""))
+    said = " ".join(r.comments.split())
+    if said:
+        rows.append(("Network Rail's comment: " + (said if len(said) <= COMMENT_MOST else
+                                                   said[:COMMENT_MOST].rstrip() + "..."), ""))
     if r.reference:
         rows.append((f"Network Rail reference {r.reference}", ""))
     if how != MILEAGE:

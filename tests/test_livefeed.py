@@ -857,6 +857,12 @@ def test_temporary_speed_restrictions_read_kept_and_placed(tmp_path):
     assert card[0] == ("Speed restriction 50 mph (freight 40 mph)", "title")
     assert "Reason: Track" in [c for c, _k in card]
     assert tsr.card(r, tsr.NAMED)[-1] == (tsr.NOT_EXACT, "") and tsr.card(r, tsr.NEAR)[-1] == (tsr.NEAR_ONLY, "")
+    assert not any(t.startswith("Network Rail's comment") for t, _k in card)          # (none sent: no row)
+    r.comments = "An acceleration board\n is  provided."
+    assert ("Network Rail's comment: An acceleration board is provided.", "") in tsr.card(r)
+    r.comments = "word " * 200
+    long = next(t for t, _k in tsr.card(r) if t.startswith("Network Rail's comment: "))
+    assert long.endswith("word...") and len(long) <= len("Network Rail's comment: ") + tsr.COMMENT_MOST + 3
 
 
 def _tsr_rows(*rows) -> bytes:

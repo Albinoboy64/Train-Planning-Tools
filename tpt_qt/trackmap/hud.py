@@ -246,17 +246,38 @@ HINT = "hint"                    # a hover card row's kind: what a click or a ri
 RIGHT_CLICK = ("Right-click for more", HINT)     # the card's last row where a right-click has a menu
 
 
+def wrapped(text: str, width: float, advance: Callable[[str], float], most: int) -> List[str]:
+    """The text on as many lines as it needs at that width (`advance` measures a piece of it), broken between
+    words; `most` lines at the most, the last then ending '...'. A word wider than a line is left whole, for the
+    caller to cut."""
+    lines: List[str] = []
+    for word in text.split():
+        if lines and advance(f"{lines[-1]} {word}") <= width:
+            lines[-1] = f"{lines[-1]} {word}"
+        else:
+            lines.append(word)
+    if len(lines) > most:
+        lines = lines[:most]
+        while lines[-1] and advance(lines[-1] + "...") > width:
+            lines[-1] = lines[-1][:-1].rstrip()
+        lines[-1] += "..."
+    return lines or [""]
+
+
 class HoverCard(QQuickPaintedItem):
     """The card beside the pointer over a train: rows of (text, kind), kind 'title' (bold, larger), 'warn' (in the
     over-length colour), 'hint' (what a click or right-click does: smaller, in a quieter colour) or '' (a plain
-    line). Never takes the pointer: the map under it still gets it."""
+    line). A row wider than the card goes on to more lines (5.0.72: it was cut short with '...'). Never takes the
+    pointer: the map under it still gets it."""
 
     PAD = 10
     WIDTH_MAX = 320
+    MOST_LINES = 6                            # of one row
 
     def __init__(self, parent: QQuickItem) -> None:
         super().__init__(parent)
         self.rows: List[Tuple[str, str]] = []
+        self.lines: List[Tuple[str, str]] = []            # the rows as drawn: a long one on several lines
         self.colours: Dict[str, str] = {}
         self.key: object = None               # what it is about (the same train: not drawn again)
         self.setAntialiasing(True)
@@ -280,7 +301,10 @@ class HoverCard(QQuickPaintedItem):
             self.key, self.rows, self.colours = key, list(rows), dict(colours)
             w = min(max(self._metrics(k).horizontalAdvance(t) for t, k in self.rows) + 2 * self.PAD + 8,
                     self.WIDTH_MAX)
-            h = sum(self._metrics(k).lineSpacing() for _t, k in self.rows) + 2 * self.PAD + 2
+            room = w - 2 * self.PAD - 2
+            self.lines = [(line, k) for t, k in self.rows
+                          for line in wrapped(t, room, self._metrics(k).horizontalAdvance, self.MOST_LINES)]
+            h = sum(self._metrics(k).lineSpacing() for _t, k in self.lines) + 2 * self.PAD + 2
             self.setSize(QRectF(0, 0, w, h).size())
             self.update()
         parent = self.parentItem()
@@ -310,7 +334,7 @@ class HoverCard(QQuickPaintedItem):
         y = float(self.PAD)
         ink = QColor(c.get("label_text", "#202020"))
         quiet = _between(ink, QColor(c.get("label", "#FFFFFF")), 0.62)
-        for text, kind in self.rows:
+        for text, kind in self.lines:
             m = self._metrics(kind)
             p.setFont(_font(self._size(kind), kind == "title"))
             p.setPen(QColor(style.OVER) if kind == "warn" else quiet if kind == HINT else ink)

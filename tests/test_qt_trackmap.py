@@ -1318,6 +1318,30 @@ def test_operators_service_status_and_lateness_with_nothing_kept(page, qtbot, mo
     page.network_button.setChecked(False)
 
 
+def test_a_card_row_wider_than_the_card_goes_on_to_more_lines(page):
+    """A long row of a hover card is broken between words onto more lines, every word of it shown, and the card is
+    as tall as its lines (it was cut short with '...'); a very long one ends '...' after the most lines."""
+    from tpt_qt.trackmap import hud
+    assert hud.wrapped("one two three", 7, len, 6) == ["one two", "three"]
+    assert hud.wrapped("one two three four five", 3, len, 2) == ["one", "..."]
+    assert hud.wrapped("one two three four", 9, len, 2) == ["one two", "three..."]
+    assert hud.wrapped("", 5, len, 2) == [""]
+    card, colours = page.card, {"label": "#FFFFFF", "label_text": "#202020"}
+    long = "Drawn between the locations named: its exact place is not held, as this made-up row says at length."
+    card.show_at("short", [("A title", "title"), ("A row", "")], 10, 10, colours)
+    short = card.height()
+    assert card.lines == card.rows
+    card.show_at("long", [("A title", "title"), (long, "")], 10, 10, colours)
+    assert card.rows[1][0] == long and len(card.lines) > 2 and card.width() <= card.WIDTH_MAX
+    assert " ".join(t for t, _k in card.lines[1:]) == long               # (every word, in order)
+    room = card.width() - 2 * card.PAD - 2
+    assert all(card._metrics(k).horizontalAdvance(t) <= room for t, k in card.lines)
+    assert card.height() > short
+    card.show_at("longest", [(" ".join(["word"] * 400), "")], 10, 10, colours)
+    assert len(card.lines) == card.MOST_LINES and card.lines[-1][0].endswith("...")
+    card.hide_card()
+
+
 def test_speed_restrictions_none_received_says_when_they_come(page, qtbot):
     """Show > Temporary speed restrictions with none received yet says Network Rail sends them on Friday morning,
     not '0 restrictions'."""
