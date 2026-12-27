@@ -75,9 +75,9 @@ class RoutePane(ttk.Frame):
         self.slider.pack(side="left", fill="x", expand=True, padx=6)
         from rstools.widgets import jump_on_click
         jump_on_click(self.slider)                   # a click on the bar goes to that point of the journey
-        self.map_btn = ttk.Button(bar, text="Show on track map", command=lambda: self.to_map(False))
+        self.map_btn = ttk.Button(bar, text="Show on the track map", command=lambda: self.to_map(False))
         self.map_btn.pack(side="left")
-        self.follow_btn = ttk.Button(bar, text="Follow on track map", command=lambda: self.to_map(True))
+        self.follow_btn = ttk.Button(bar, text="Follow on the track map", command=lambda: self.to_map(True))
         self.follow_btn.pack(side="left", padx=(4, 0))
         Tooltip(self.follow_btn, routeview.FOLLOW_TIP)
         self.xml_btn = ttk.Button(bar, text="Plan XML...", command=self._choose_xml)

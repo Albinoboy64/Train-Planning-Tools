@@ -353,3 +353,47 @@ def test_statspack_options_that_would_be_ignored_are_refused(argv, msg, capsys, 
     with pytest.raises(SystemExit) as exc:
         T.main(["statspack"] + argv + ["--out", str(tmp_path)])
     assert exc.value.code == 2 and msg in capsys.readouterr().err
+
+
+def test_a_pdf_laid_out_a_page_of_rows_at_a_time_is_the_same_file(tmp_path, monkeypatch):
+    """A long table goes to reportlab a page's rows at a time (3.42.165). The file must be the one reportlab makes of
+    the whole table, stroke for stroke: tables that start part-way down a page, end at a page's foot, have tall rows,
+    fills in no order and bold rows."""
+    import random
+    import re
+
+    from rstools import docexport as D
+    words = "one two three four five six seven eight nine ten".split()
+
+    def sections():
+        r = random.Random(5)
+        out = []
+        for k, (nrows, ncols) in enumerate([(3, 4), (900, 6), (41, 12), (1, 3), (300, 9), (58, 5), (59, 5), (60, 5),
+                                            (61, 5), (0, 3), (400, 14)]):
+            rows = [[" ".join(r.choice(words) for _ in range(r.choice([1, 1, 2, 3, 30, 90]))) if c % 3 == 0
+                     else str(r.randint(0, 99999)) for c in range(ncols)] for _ in range(nrows)]
+            marked = [i for i in range(nrows) if r.random() < 0.15]
+            r.shuffle(marked)
+            fills = {(i, r.choice([-1, 0, ncols - 1])): r.choice(["FFFF00", "C6EFCE", "FFC7CE"]) for i in marked}
+            fills.update({(i, 1): "FFD966" for i in marked[:5]})                 # a cell's fill over its row's
+            out.append(D.Section(f"Section {k}", [f"Head {c}" + " and more words" * (c % 2) for c in range(ncols)],
+                                 rows, fills, bold_rows={i for i in range(nrows) if r.random() < 0.05},
+                                 note="A note" if k % 2 else ""))
+        return out
+
+    def written(name):
+        D.write_pdf(str(tmp_path / name), "A made-up pack", sections())
+        raw = (tmp_path / name).read_bytes()
+        return re.sub(rb"/ID\s*\[[^\]]*\]", b"", re.sub(rb"/(CreationDate|ModDate) \(D:[^)]*\)", b"", raw))
+    windows = []
+    past = D._PdfRows.past
+
+    def noted(self, at, avail):
+        windows.append(past(self, at, avail))
+        return windows[-1]
+    monkeypatch.setattr(D._PdfRows, "past", noted)
+    by_page = written("by page.pdf")
+    monkeypatch.setattr(D._PdfRows, "past", lambda self, at, avail: None)       # (the whole table, as it was)
+    whole = written("whole.pdf")
+    assert by_page == whole and len(whole) > 200_000
+    assert sum(1 for w in windows if w) > 100 and None in windows

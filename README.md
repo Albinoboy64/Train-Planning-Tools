@@ -203,6 +203,11 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.165** - A quicker PDF, small wording fixes and packages brought up to date
+* **Reports saved as PDF** (the Stats Pack above all): a long table is laid out a page of rows at a time, so a full Stats Pack of about 4,840 pages takes 79 seconds where it took 93. The PDF is the same on every page.
+* **Wording**: *Copy from earlier timetable* in Settings > Berthing notes (once *previous*), *Show on the track map* and *Follow on the track map* in Live View, *Reading the earlier comparison...*, *Choose the highlight colour*, and the run log's *The earlier comparison contains ...*. No report, chart or CWN changes its words.
+* **Under the hood**: the PDF writer (reportlab 5.2.0) and PDF reader (pypdfium2 5.16.1) are the current versions. The same changes as Train Planning Tools 5.0.67 to 5.0.70, where Classic has the code they apply to.
+
 **3.42.164** - CWNs: three faults fixed
 * **Trains with no DAYS**: a train with nothing in DAYS that is split into day versions (FX and FO, say), or the other way round, is compared with them; its time and platform changes were missing, in Live View too.
 * **LOC column**: an original CWN with no LOC column no longer stops the comparison with an unexpected error.
@@ -243,10 +248,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **3.42.156** - Stats Pack's groundwork for the Qt 6 window
 * **No change in use**: the Stats Pack tab looks and works as before, and every output is the same. Its rules (which boxes and choices each task shows, the output name hint, where dropped files go, the fleet list, the notes, the checks before a run and its settings) are now in shared code, so the Qt 6 window's Stats Pack follows them too.
 * **Checked**: the full test suite passes, with tests for the shared rules. The Qt 6 preview's Stats Pack makes every task's files the same, cell for cell, as the app's Stats Pack engine.
-
-**3.42.155** - The empty track map's hint stays in the middle
-* **Track map**: the words on the empty map (what to drop or choose next) could stay too high and too narrow when the window opened, if they were drawn before the map had its size, and resizing the window never moved them. They are now drawn again in the middle whenever the map changes size.
-* **Checked**: the full test suite passes, with a test that the hint is moved to the middle.
 
 ## Command line (optional)
 

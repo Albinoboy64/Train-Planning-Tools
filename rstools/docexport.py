@@ -220,8 +220,8 @@ def write_pdf(path: str, title: str, sections: Sequence[Section]):
             if part.note:
                 story.append(Paragraph(escape(part.note), note))
             if part.headers:
-                story.append(_Deferred(lambda part=part: _pdf_table(part, width, colors, LongTable, TableStyle,
-                                                                     Paragraph, ParagraphStyle)))
+                story.append(_Deferred(lambda part=part: _PdfRows(part, width, colors, LongTable, TableStyle,
+                                                                  Paragraph, ParagraphStyle)))
             story.append(Spacer(1, 4))
     from .fsutil import atomic_new_path
     with atomic_new_path(path) as tmp:          # saved in full first; never written over an existing file
@@ -235,25 +235,52 @@ def _deferred_class():
 
     class Deferred(Flowable):
         """A table built only when the page layout reaches it (and dropped once drawn), so a document of
-        thousands of pages never holds every table's cells and cell styles in memory at once."""
+        thousands of pages never holds every table's cells and cell styles in memory at once.
 
-        def __init__(self, make):
+        A table too long for the page is handed to reportlab a page's rows at a time (3.42.165): given the whole of
+        it, each page break made the rest into a new table and set every remaining cell's style and place again,
+        a third of a big Stats Pack's time. Each piece is still split by reportlab itself, so the pages are the
+        same. `at` is the first row of the rows still to come, and `splits` how many pages it has been split over so
+        far, which sets how reportlab would have drawn its grid."""
+
+        def __init__(self, make, at=0, rows=None, splits=0):
             super().__init__()
-            self._make, self._table = make, None
+            self._make, self._rows, self._at, self._splits, self._table = make, rows, at, splits, None
+
+        def _source(self):
+            if self._rows is None:
+                self._rows = self._make()
+            return self._rows
 
         def _real(self):
             if self._table is None:
-                self._table = self._make()
+                self._table = self._source().table(self._at, None, self._splits)
             return self._table
 
         def wrap(self, availWidth, availHeight):
+            rows = self._source()
+            if rows.known and self._table is None:
+                return rows.width, rows.height_from(self._at)
             return self._real().wrap(availWidth, availHeight)
 
         def split(self, availWidth, availHeight):
-            return self._real().split(availWidth, availHeight)
+            rows = self._source()
+            end = rows.past(self._at, availHeight) if rows.known else None
+            if end is None:                                   # (all of it, as before)
+                return self._real().split(availWidth, availHeight)
+            parts = rows.table(self._at, end, self._splits).split(availWidth, availHeight)
+            if not parts:
+                return []
+            done = parts[0]._nrows - 1                        # (its heading row is not one of the rows)
+            if len(parts) < 2 or done < 1:
+                return self._real().split(availWidth, availHeight)
+            return [parts[0], Deferred(self._make, self._at + done, rows, self._splits + 1)]
 
         def drawOn(self, canvas, x, y, _sW=0):
-            return self._real().drawOn(canvas, x, y, _sW)
+            table = self._real()
+            if not hasattr(table, "_rowpositions"):          # (measured from the known heights: laid out only now)
+                table.wrap(self._source().width, 1e12)
+            return table.drawOn(canvas, x, y, _sW)
     return Deferred
 
 
@@ -267,44 +294,109 @@ def _Deferred(make):
 _DEFERRED = None
 
 
-def _pdf_table(sec: Section, width: float, colors, LongTable, TableStyle, Paragraph, ParagraphStyle):
-    ncols = len(sec.headers)
-    size = 7 if ncols <= 10 else 6
-    cell_style = ParagraphStyle("c", fontName="Helvetica", fontSize=size, leading=size + 1.5)
-    head_style = ParagraphStyle("hc", parent=cell_style, fontName="Helvetica-Bold")
-    rows = [[_cell(v) for v in row] + [""] * (ncols - len(row)) for row in sec.rows]
-    widths = [w * width for w in column_weights(sec)]
-    wrap_at = [w / (size * 0.5) for w in widths]          # roughly how many characters fit
+SPARE_ROWS = 2                          # rows past the page's foot given to reportlab with a page's rows
 
-    def para(text, c, style):
-        text = _BAD_XML.sub("", text)
-        if len(text) <= wrap_at[c]:
-            return text
-        cap = max(200, int(wrap_at[c] * PDF_CELL_LINES))       # a row taller than a page cannot be laid out
-        if len(text) > cap:
-            text = text[:cap] + f" ... ({len(text) - cap:,} more characters, in the Word or Excel output)"
-        return Paragraph(escape(text), style)
-    data = [[Paragraph(escape(h), head_style) for h in sec.headers]]
-    data += [[para(v, c, cell_style) for c, v in enumerate(r)] for r in rows]
-    cmds = [("FONT", (0, 0), (-1, -1), "Helvetica", size), ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#A6A6A6")),
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#" + HEAD_FILL)), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
-            ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 2)]
-    for (r, c), colour in sec.fills.items():
-        start, end = ((0, r + 1), (-1, r + 1)) if c == -1 else ((c, r + 1), (c, r + 1))
-        cmds.append(("BACKGROUND", start, end, colors.HexColor("#" + colour)))
-    for r in sec.bold_rows:
-        cmds.append(("FONT", (0, r + 1), (-1, r + 1), "Helvetica-Bold", size))
-    table = LongTable(data, colWidths=widths, repeatRows=1)
-    table.setStyle(TableStyle(cmds))
-    # every row's height worked out once and given to the table: otherwise each page split works out the
-    # heights of all the rows still to come again (minutes for a stats pack of thousands of pages)
-    table.wrap(width, 1e12)
-    heights = list(getattr(table, "_rowHeights", None) or [])
-    if len(heights) == len(data) and None not in heights:
-        table = LongTable(data, colWidths=widths, rowHeights=heights, repeatRows=1)
-        table.setStyle(TableStyle(cmds))
-    return table
+
+class _PdfRows:
+    """One section's rows ready for reportlab, and tables of any run of them."""
+
+    def __init__(self, sec: Section, width: float, colors, LongTable, TableStyle, Paragraph, ParagraphStyle):
+        self._Table, self._Style, self._colors = LongTable, TableStyle, colors
+        ncols = len(sec.headers)
+        self.size = size = 7 if ncols <= 10 else 6
+        cell_style = ParagraphStyle("c", fontName="Helvetica", fontSize=size, leading=size + 1.5)
+        head_style = ParagraphStyle("hc", parent=cell_style, fontName="Helvetica-Bold")
+        rows = [[_cell(v) for v in row] + [""] * (ncols - len(row)) for row in sec.rows]
+        self.widths = widths = [w * width for w in column_weights(sec)]
+        self.width = width
+        wrap_at = [w / (size * 0.5) for w in widths]          # roughly how many characters fit
+
+        def para(text, c, style):
+            text = _BAD_XML.sub("", text)
+            if len(text) <= wrap_at[c]:
+                return text
+            cap = max(200, int(wrap_at[c] * PDF_CELL_LINES))       # a row taller than a page cannot be laid out
+            if len(text) > cap:
+                text = text[:cap] + f" ... ({len(text) - cap:,} more characters, in the Word or Excel output)"
+            return Paragraph(escape(text), style)
+        self.head = [Paragraph(escape(h), head_style) for h in sec.headers]
+        self.data = [[para(v, c, cell_style) for c, v in enumerate(r)] for r in rows]
+        self.grey = colors.HexColor("#A6A6A6")
+        self.fills: Dict[int, List[Tuple[int, int, str]]] = {}  # a row -> (place in the order given, column, colour)
+        for k, ((r, c), colour) in enumerate(sec.fills.items()):
+            self.fills.setdefault(r, []).append((k, c, colour))
+        self.bold = set(sec.bold_rows)
+        self.known, self.heights = False, []
+        self.common = [("FONT", (0, 0), (-1, -1), "Helvetica", size),
+                       ("GRID", (0, 0), (-1, -1), 0.25, self.grey),
+                       ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#" + HEAD_FILL)),
+                       ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                       ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+                       ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 2)]
+        # every row's height worked out once and given to the table: otherwise each page split works out the
+        # heights of all the rows still to come again (minutes for a stats pack of thousands of pages)
+        whole = self.table()
+        whole.wrap(width, 1e12)
+        heights = list(getattr(whole, "_rowHeights", None) or [])
+        self.known = len(heights) == len(self.data) + 1 and None not in heights
+        self.heights = heights if self.known else []
+        self._after: List[float] = []                          # the height of row i and every row after it
+
+    def height_from(self, at: int) -> float:
+        """The height of the table of the rows from `at` on, its heading row included."""
+        if not self._after:
+            total, after = 0.0, [0.0] * (len(self.data) + 1)
+            for i in range(len(self.data) - 1, -1, -1):
+                total += self.heights[i + 1] or 0.0
+                after[i] = total
+            self._after = after
+        return (self.heights[0] or 0.0) + self._after[at]
+
+    def past(self, at: int, avail: float) -> Optional[int]:
+        """The row to end a table at so that it overruns `avail` with rows to spare; None when the rows left are too
+        few for that, and the whole table is as quick."""
+        used, spare = self.heights[0] or 0.0, -1
+        for i in range(at, len(self.data)):
+            used += self.heights[i + 1] or 0.0
+            if used > avail:
+                spare += 1
+                if spare >= SPARE_ROWS:
+                    return i + 1 if i + 1 < len(self.data) else None
+        return None
+
+    def _grid(self, splits: int, last: int) -> list:
+        """The grid as reportlab leaves it on the rest of a table it has split `splits` times: the same lines, the
+        heading row's drawn apart from the rows', in reportlab's own order (which settles at the second split).
+        Drawn as one grid instead, the lines' joins come out a shade different on screen."""
+        right = len(self.widths) - 1
+        line = (0.25, self.grey)
+        grid = [("LINEABOVE", (0, 0), (right, 0)), ("LINEBEFORE", (0, 0), (0, 0)), ("LINEBEFORE", (0, 1), (0, last)),
+                ("LINEAFTER", (right, 0), (right, 0)), ("LINEAFTER", (right, 1), (right, last)),
+                ("LINEBELOW", (0, last), (right, last))]
+        tail = [("LINEABOVE", (0, 1), (right, 1)), ("INNERGRID", (0, 0), (right, 0))]
+        grid += (tail if splits == 1 else tail[::-1]) + [("INNERGRID", (0, 1), (right, last))]
+        return [cmd + line for cmd in grid]
+
+    def table(self, at: int = 0, end: Optional[int] = None, splits: int = 0):
+        """reportlab's table of the heading row and the rows at..end (to the last by default), styled as reportlab
+        styles the rest of the whole table once it has split it `splits` times."""
+        end = len(self.data) if end is None else end
+        colors = self._colors
+        cmds = list(self.common)
+        if splits and end > at:
+            cmds[1:2] = self._grid(splits, end - at)
+        fills = sorted(f + (r,) for r in range(at, end) for f in self.fills.get(r, ()))     # (in the order given)
+        for _k, c, colour, r in fills:
+            row = r - at + 1
+            start, stop = ((0, row), (-1, row)) if c == -1 else ((c, row), (c, row))
+            cmds.append(("BACKGROUND", start, stop, colors.HexColor("#" + colour)))
+        for r in range(at, end):
+            if r in self.bold:
+                cmds.append(("FONT", (0, r - at + 1), (-1, r - at + 1), "Helvetica-Bold", self.size))
+        heights = [self.heights[0]] + self.heights[at + 1:end + 1] if self.known else None
+        table = self._Table([self.head] + self.data[at:end], colWidths=self.widths, rowHeights=heights, repeatRows=1)
+        table.setStyle(self._Style(cmds))
+        return table
 
 
 def sections_from_workbook(wb) -> List[Section]:

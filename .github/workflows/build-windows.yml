@@ -671,7 +671,7 @@ jobs:
       # never GitHub's 'latest' release: that is the Qt app's, which 3.42.x copies (reading /releases/latest) move to
       - name: Publish the Classic release (tk-classic's version, once, or a classic-v tag)
         if: steps.rel.outputs.tag != ''
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
           name: Train Planning Tools Classic ${{ steps.rel.outputs.tag }}
@@ -733,7 +733,7 @@ jobs:
 
       - name: Publish release (the exe the branch build made of this commit)
         if: steps.rel.outputs.tag != ''
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
           name: Train Planning Tools ${{ steps.rel.outputs.tag }}

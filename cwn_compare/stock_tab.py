@@ -53,7 +53,7 @@ class ColourPicker(theme.Frame):
         if name in PRESET_COLOURS:
             self.set(PRESET_COLOURS[name])
             return
-        res = colorchooser.askcolor(color="#" + self.value, title="Choose highlight colour", parent=self)
+        res = colorchooser.askcolor(color="#" + self.value, title="Choose the highlight colour", parent=self)
         if res and res[1]:
             self.set(res[1].lstrip("#"))
         else:
@@ -859,7 +859,7 @@ class StockToolsMixin(BerthingMixin):
             return
         self.prev_info_token += 1
         token = self.prev_info_token
-        self.prev_info.configure(text="Reading previous comparison...")
+        self.prev_info.configure(text="Reading the earlier comparison...")
         self.pump.start(partial(stock_jobs.previous_rounds, path, token, self.q))
         self.pump.kick()
 

@@ -190,7 +190,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         m_old = baseline_model(meta, opts.original)
         if cumulative:
             prev_changes, rounds = _history(meta, opts.original)
-            lg(f"Previous comparison contains {plural(len(rounds), 'round')} and "
+            lg(f"The earlier comparison contains {plural(len(rounds), 'round')} and "
                f"{plural(len(prev_changes), 'change')}")
             if opts.colour.upper()[-6:] in {r["colour"].upper()[-6:] for r in rounds}:
                 lg("WARNING: the highlight colour chosen is already used by a previous round - "

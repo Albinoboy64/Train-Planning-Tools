@@ -327,7 +327,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'then edit the note beside its name (shown where the berth has no capacity) and its notes, one '
              'per line (A | B for the two columns; a long note goes across the day columns). Remove notes '
              "leaves that berth without notes for the timetable, Back to built-in uses the layout's own again "
-             'and Copy from previous timetable starts from the timetable before. Every chart made for that '
+             'and Copy from earlier timetable starts from the timetable before. Every chart made for that '
              "timetable (from the XML's start date) uses them; a berth not changed keeps its notes. They are "
              'kept in berth_notes.json in the settings folder.'),
             ("• STP charts: attach the STP XML as well. Each day's STP diagrams replace the LTP ones, and STP "
