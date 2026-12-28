@@ -31,6 +31,8 @@ RING_ROOM = 4.0                      # pixels round a named station kept clear o
 LEVEL = 0.8                          # a line this level (within about 37 degrees of straight across) has its
 #                                      stations' names above or below it, not along it
 SAME_NAME_NEAR = 120.0               # pixels: a town's name is not written this near its own station's
+LABEL_UP = 10.0                      # pixels a signal's or milepost's label is written above its dot, clear of
+#                                      a line running across the map (5.0.78: at 6 it lay on the line)
 DETAIL_FULL = 40.0                   # pixels per 100 m: the railway's dots (signals, points, posts) are full size
 #                                      from this zoom, and smaller below it down to model.POINTS_FROM, where they
 #                                      crowded the lines (5.0.77)
@@ -1247,7 +1249,7 @@ class NetworkView(QWidget):
             dots.append((x, y, 1.0 + 0.4 * grown, quiet, None))
             if model.post_written(miles, k):         # (whole miles only until well zoomed in)
                 text = f"{elr} {miles_chains(miles)}"
-                crowd.append((x + 5 + _half(text, 8), y - 6, text, 8, quiet, False, x, y))
+                crowd.append((x + 5 + _half(text, 8), y - LABEL_UP, text, 8, quiet, False, x, y))
         crowd.sort(key=lambda c: (c[4] != signal, c[7], c[6]))   # (signals first, then by place: the same
         #                                                          ones kept wherever the view is)
         # A word is drawn about its middle: its room is from its left and baseline (5.0.77: it was taken from
@@ -1281,7 +1283,7 @@ class NetworkView(QWidget):
                 elif not (squares and n < len(numbered)):
                     dots.append((x, y, 1.8 + 0.8 * f.grown, signal, back))
                 if ref:
-                    crowd.append((x + 6 + _half(ref, 8), y - 6, ref, 8, signal, False, x, y))
+                    crowd.append((x + 6 + _half(ref, 8), y - LABEL_UP, ref, 8, signal, False, x, y))
 
     def _draw_places(self, f: _Frame, dots: list) -> None:
         """The stations as rings and the other points as dots."""

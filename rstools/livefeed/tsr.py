@@ -438,16 +438,18 @@ def noted(r: Restriction) -> Noted:
     return Noted("", None, None, routes, free)
 
 
-def mileages(r: Restriction) -> Tuple[Optional[float], Optional[float], Tuple[str, ...], str]:
+def mileages(r: Restriction, said: Optional[Noted] = None
+             ) -> Tuple[Optional[float], Optional[float], Tuple[str, ...], str]:
     """A restriction's mileages and where they are from: (from, to, the route codes its comment may name, 'feed',
-    a comment's RANGE or AT, or '' where neither holds them). The feed's own come first."""
-    said = noted(r)
+    a comment's RANGE or AT, or '' where neither holds them). The feed's own come first. `said`: the comment as
+    already read (noted), to save reading it again."""
+    if said is None:
+        said = noted(r)
     if r.miles_from is not None or r.miles_to is not None:
         return r.miles_from, r.miles_to, said.routes, "feed"
     if said.kind in (RANGE, AT):
         return said.miles_from, said.miles_to, said.routes, said.kind
     return None, None, said.routes, ""
-
 
 
 MILEAGE, NAMED, NEAR = "mileage", "named", "near"   # how a restriction was placed (Placed.how)
@@ -714,7 +716,7 @@ def placed(net, rows: Sequence[Restriction], place: Callable[[str], Optional[Poi
     lost = 0
     for r, (choices, whole) in zip(rows, _choices(rows, finder)):
         said = noted(r)
-        first, second, routes, source = mileages(r)
+        first, second, routes, source = mileages(r, said)
         exact = _at_mileages(r, choices, miles, to_grid, to_units, (first, second), routes) \
             if north and choices and source else None
         begins = _at_mileages(r, choices, miles, to_grid, to_units, (said.miles_from, None), routes) \

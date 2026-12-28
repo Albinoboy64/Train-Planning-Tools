@@ -6,6 +6,16 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.74** - A second polish pass: quicker CWN tools, and faults two reviews found
+* **Quicker runs:** while a tool runs, Python tidies its memory less often. Comparing two full-week CWNs takes about 27 seconds where it took 31, the CWN check 19 where it took 22, a reorder about 7% less. The files are the same.
+* **Station checks:** a platform re-occupied after midnight on the last day checked (Friday night of Monday to Friday, or a single day's own night) is now checked. It was passed over.
+* **Robustness check, platform stays:** a train that calls at a station twice has each call's own platform and booked departure. The second call was given the first's, so a train on time could show a long overstay.
+* **Command line, `--name`:** a name typed with *.xlsx*, or too long, is saved under the name the note gives by every command (some saved *name.xlsx.xlsx*).
+* **Clearer messages:** a speed restrictions file or recordings folder of your own with nothing readable in it is said as that, not as *nothing held on this PC yet*; printing the map says when the printer could not start; a compendium that cannot be opened no longer says *Word* for a PDF.
+* **Track map:** on a large plan opened straight on the network, *Show it on the network*, *Details...* and the checks' marks wait for the trains to be read (they did nothing, or marked nothing); the network view's zoom and fit buttons have tooltips; the TPR check's line counts the locations once they are marked; placing delays and another layer at once no longer share one helper unguarded.
+* **Small things in the window:** a list opened in Excel from Settings is no longer listed under Recent outputs; date boxes take today's date after the app has been open past midnight; *1 day* and *1 minute* in number boxes; *1 other train shows the same headcode*; files dropped on Timetables during a run leave the run's status alone; two guide lines now name the button and task as the window does.
+* **Quicker where it was needless work:** the robustness check's connections, the schedule check's STP choice (2 seconds for 4,000 trains) and Side by side's greyed rows.
+
 **5.0.73** - Speed restrictions: faults a review found, before the first mileages arrive
 * **Two restrictions with one Network Rail ID keep their own mileages:** saved by ID, the second took the first's place on the map after a restart. They are now saved row by row.
 * **A restriction whose two names are one place on the map** (a station and its tunnel) is drawn at it, where it was counted as not placed.

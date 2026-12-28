@@ -129,6 +129,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.78** - A small tidy after the map work
+* **Network map:** a signal's number and a milepost's label are written a little higher above their dot, clear of a line running across the map, where some still lay on the line.
+* **Tidying:** a speed restriction's comment is read once when it is placed, not twice.
+
 **5.0.77** - The network map: names and labels that read cleanly
 * **Station names on a line running across the map** are written above the line (below it where there is no room above), where they were written along it with the line through the words. More stations fit their names in as a result.
 * **Signal numbers and mileposts** are written beside their dot, clear of each other and of the stations' names: they sat on their own dots and on one another.
@@ -158,16 +162,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Crowding check:** drafting rules keeps a column you added to a list, never writes over a list it could not read, and counts only what was saved; with two XMLs a train's fixes use its own XML's unit diagrams.
 * **Track map, smaller faults:** an earlier Section 4 check no longer draws over a later one, and *no rule set* is said plainly, not as an unexpected error; emptying the XML box while a page is read no longer brings the plan's trains back.
 * **Small things:** Stats Pack no longer runs a task chosen after Run was pressed during the TRENT read; a screen reader reads the loading and result bars' words and the location heading; *1 track map read again with every page*; a failed *Read the report* is titled *Report not read*; quicker lists of trains at locations over many dates.
-
-**5.0.74** - A second polish pass: quicker CWN tools, and faults two reviews found
-* **Quicker runs:** while a tool runs, Python tidies its memory less often. Comparing two full-week CWNs takes about 27 seconds where it took 31, the CWN check 19 where it took 22, a reorder about 7% less. The files are the same.
-* **Station checks:** a platform re-occupied after midnight on the last day checked (Friday night of Monday to Friday, or a single day's own night) is now checked. It was passed over.
-* **Robustness check, platform stays:** a train that calls at a station twice has each call's own platform and booked departure. The second call was given the first's, so a train on time could show a long overstay.
-* **Command line, `--name`:** a name typed with *.xlsx*, or too long, is saved under the name the note gives by every command (some saved *name.xlsx.xlsx*).
-* **Clearer messages:** a speed restrictions file or recordings folder of your own with nothing readable in it is said as that, not as *nothing held on this PC yet*; printing the map says when the printer could not start; a compendium that cannot be opened no longer says *Word* for a PDF.
-* **Track map:** on a large plan opened straight on the network, *Show it on the network*, *Details...* and the checks' marks wait for the trains to be read (they did nothing, or marked nothing); the network view's zoom and fit buttons have tooltips; the TPR check's line counts the locations once they are marked; placing delays and another layer at once no longer share one helper unguarded.
-* **Small things in the window:** a list opened in Excel from Settings is no longer listed under Recent outputs; date boxes take today's date after the app has been open past midnight; *1 day* and *1 minute* in number boxes; *1 other train shows the same headcode*; files dropped on Timetables during a run leave the run's status alone; two guide lines now name the button and task as the window does.
-* **Quicker where it was needless work:** the robustness check's connections, the schedule check's STP choice (2 seconds for 4,000 trains) and Side by side's greyed rows.
 
 ## Command line (optional)
 
