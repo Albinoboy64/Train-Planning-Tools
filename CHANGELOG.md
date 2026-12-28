@@ -6,6 +6,12 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.79** - The network map: names kept clear of the tracks
+* **A station's name is written where no line runs through it.** It goes to the right of the station as before where that is clear; otherwise to the left, above, below or off a corner, whichever is free of the lines drawn (or, where none is, the one the least line crosses). The big termini read cleanly now (London Bridge, Liverpool Street, Farringdon, Fenchurch Street, Charing Cross), and more stations fit their names in on a wide view.
+* **A town's name moves just above or below its place** where a line would run through it.
+* This replaces 5.0.77's rule, which went only by which way the line ran at the station.
+* **Speed:** the room for each name is worked out once for a zoom and kept while the map is moved; the first placing at a new zoom takes 20 to 50 thousandths of a second longer on the busiest views.
+
 **5.0.78** - A small tidy after the map work
 * **Network map:** a signal's number and a milepost's label are written a little higher above their dot, clear of a line running across the map, where some still lay on the line.
 * **Tidying:** a speed restriction's comment is read once when it is placed, not twice.

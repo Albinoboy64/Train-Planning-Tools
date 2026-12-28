@@ -129,6 +129,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.83** - Housekeeping
+* **Updated:** coverage 7.18.1, for the tests. Every other package, GitHub action and the Python version were checked and are already the latest.
+* Nothing else to remove: the dead-code check is clean, and no script, test helper or whitelisted name is unused.
+
 **5.0.82** - Two small fixes from a review of every window
 * **Help > Error log:** the list of errors fills its width at any window size, with *What happened* taking the room; it left a gap on the right and a stray scroll bar under the list.
 * **User guide:** its search box has the search icon every other search box has.
@@ -143,12 +147,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.80** - The network map: signal numbers and mileposts clear of the tracks
 * **A signal's number or a milepost's label moves to the other side of its dot, or below it,** where a track would run through it in its usual place up and to the right. A platform's number stays on its platform.
 * **A junction's or siding's name** is placed clear of the tracks as a station's is (5.0.79 did this for stations only).
-
-**5.0.79** - The network map: names kept clear of the tracks
-* **A station's name is written where no line runs through it.** It goes to the right of the station as before where that is clear; otherwise to the left, above, below or off a corner, whichever is free of the lines drawn (or, where none is, the one the least line crosses). The big termini read cleanly now (London Bridge, Liverpool Street, Farringdon, Fenchurch Street, Charing Cross), and more stations fit their names in on a wide view.
-* **A town's name moves just above or below its place** where a line would run through it.
-* This replaces 5.0.77's rule, which went only by which way the line ran at the station.
-* **Speed:** the room for each name is worked out once for a zoom and kept while the map is moved; the first placing at a new zoom takes 20 to 50 thousandths of a second longer on the busiest views.
 
 ## Command line (optional)
 

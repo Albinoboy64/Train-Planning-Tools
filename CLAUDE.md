@@ -219,7 +219,7 @@
   - What changed in a station working book since an earlier timetable: `rstools/bookchanges.py` (5.0.55), an option of the
     book. Only the cells the book shows are compared, day by day, never on a day one of the files lacks.
   - The trains planned to pass each speed restriction: `rstools/restrictions.py` (5.0.56; `runs_of` gives the route
-    mileage a train covers without a gap). It goes by a restriction's two location names and gives no time lost. Since
+    mileage a train covers without a gap). At first it went by a restriction's two location names. Since
     5.0.71 `tsr.parse` keeps the feed's mileages and the map draws by them (`tsr.placed`: on a route by the named
     locations whose own mileage there is near the restriction's; else by the names, said on the card). A saved file
     keeps them under `miles`, apart from the rows and row by row (5.0.73: a TSRID can come twice): a version before
