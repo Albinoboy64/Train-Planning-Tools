@@ -3145,9 +3145,15 @@ def test_the_networks_status_is_about_the_network(page, qtbot, world):
     assert not net.spots and "Tick an operator under the map" in page.status.text()
 
 
-def test_the_first_visit_and_the_sample_plan_show_the_network(qtbot, tmp_path, monkeypatch):
-    """UXM-6: the first hint spoke only of PDFs, and the sample plan's trains (at night) were not there at 08:00."""
+def test_the_first_visit_and_the_sample_plan_show_the_network(qtbot, tmp_path, monkeypatch, record_property):
+    """UXM-6: the first hint spoke only of PDFs, and the sample plan's trains (at night) were not there at 08:00.
+    The waits are for work in helper threads (the sample plan read, its network made, each train put on its booked
+    tracks): 9 s here, and over a minute on a busy GitHub runner, where the last wait's 60 s failed a build
+    (5.0.81). They are long, and the time taken is reported, not checked."""
+    import time
+
     from tpt_qt import workers
+    began = time.monotonic()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     qt_app.make_app()
     w = shell.MainWindow(Options(output_root=str(tmp_path)), save_settings=False)
@@ -3159,14 +3165,15 @@ def test_the_first_visit_and_the_sample_plan_show_the_network(qtbot, tmp_path, m
     qtbot.waitUntil(lambda: page.empty_hint.title == "No track maps yet", timeout=5000)
     assert page.empty_hint.text.startswith("Press Network") and "it needs no PDFs" in page.empty_hint.text
     assert page.timetable_line.try_samples()
-    qtbot.waitUntil(lambda: bool(page._routes), timeout=60000)
+    qtbot.waitUntil(lambda: bool(page._routes), timeout=200000)
     page.network_button.setChecked(True)
-    qtbot.waitUntil(lambda: bool(page.network.net.routes) and not page._loads, timeout=60000)
+    qtbot.waitUntil(lambda: bool(page.network.net.routes) and not page._loads, timeout=200000)
     assert page.network.spots and "0 trains" not in page.status.text()
     page.set_time(8 * 3600)                                              # moved once only: the time is yours after
     page._read_places()
-    qtbot.waitUntil(lambda: not page._loads and not workers.busy(), timeout=60000)
+    qtbot.waitUntil(lambda: not page._loads and not workers.busy(), timeout=200000)
     assert page.t == 8 * 3600
+    record_property("timing", f"the sample plan on the network: {time.monotonic() - began:.1f} s")
 
 
 def test_the_map_page_remembers_on_close_and_clears_when_told(page, qtbot, world):
