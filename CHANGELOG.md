@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.78** - A small tidy after the map work
+* **Network map:** a signal's number and a milepost's label are written a little higher above their dot, clear of a line running across the map, where some still lay on the line.
+* **Tidying:** a speed restriction's comment is read once when it is placed, not twice.
+
 **5.0.77** - The network map: names and labels that read cleanly
 * **Station names on a line running across the map** are written above the line (below it where there is no room above), where they were written along it with the line through the words. More stations fit their names in as a result.
 * **Signal numbers and mileposts** are written beside their dot, clear of each other and of the stations' names: they sat on their own dots and on one another.

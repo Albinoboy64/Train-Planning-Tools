@@ -428,11 +428,13 @@ class ErrorLogDialog(QDialog):
             item.setToolTip(0, self.errorlog.redact(kind.what, **hide))
             item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.summary.addTopLevelItem(item)
+        from PySide6.QtWidgets import QHeaderView
+        head = self.summary.header()                     # (what happened takes the room the other three leave, at
+        head.setStretchLastSection(False)                # any width: set once from the list's width before it was
+        head.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)     # shown, it left a gap and a scroll bar)
         for column in (1, 2, 3):
             self.summary.resizeColumnToContents(column)
             self.summary.setColumnWidth(column, self.summary.columnWidth(column) + theme.GAP * 2)
-        self.summary.setColumnWidth(0, max(360, self.summary.width() - sum(self.summary.columnWidth(c)
-                                                                          for c in (1, 2, 3)) - 24))
         self.fit_summary()
         self.summary.blockSignals(False)
         chosen = self.summary.topLevelItem(min(row, len(self.kinds) - 1)) if self.kinds else None
@@ -534,6 +536,9 @@ class GuideWindow(QDialog):
         self.search.setPlaceholderText("Search the guide (Enter goes to the next match)")
         self.search.setAccessibleName("Search the guide")
         self.search.setClearButtonEnabled(True)
+        from tpt_qt import icons                         # (the search icon, as every other search box has)
+        self.search.addAction(icons.icon("search", theme.colours(theme.current_setting()).get("muted", "#606060"), 14),
+                              QLineEdit.ActionPosition.LeadingPosition)
         self._search_wait = QTimer(self)
         self._search_wait.setSingleShot(True)
         self._search_wait.setInterval(SEARCH_WAIT_MS)
