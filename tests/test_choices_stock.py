@@ -431,4 +431,4 @@ def test_the_next_day_numbers_show_no_tick_that_changes_nothing(tab):
     tab.set_mode("date_check")
     from PySide6.QtWidgets import QLabel
     shown = [x.text() for x in tab.findChildren(QLabel) if x.isVisibleTo(tab)]
-    assert "Operators" in shown and "Add tabs" in shown
+    assert "Operators:" in shown and "Add tabs:" in shown

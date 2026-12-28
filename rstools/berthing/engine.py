@@ -1450,7 +1450,7 @@ def _pick_sheets(layout: Layout, xmls, berthing, operator: str, table, leave_out
     if not layout.sheets:
         raise BerthingError("No locations are left on the chart. Choose at least one location." if leave_out
                             or operator == "SNGX" or sets_used(operator) else
-                            f"The XML has no place where {operator} units berth overnight, so the chart would be "
+                            f"The XML has no location where {operator} units berth overnight, so the chart would be "
                             f"empty. Check it is {operator}'s XML, or add locations with Locations on this chart...")
     return picked
 

@@ -92,7 +92,7 @@ def _block(label: str, widget: QWidget, tip: str = "") -> QWidget:
 
 def _beside(text: str) -> QLabel:
     """A few words before a box in the same row, always on one line."""
-    label = _small(text)
+    label = _small(text if ":" in text else text + ":")      # (a colon, as every other label before a box has)
     label.setWordWrap(False)
     return label
 
@@ -530,7 +530,7 @@ class StockTab(RunPage, QWidget):
     def _build_split_report(self, form: Form) -> None:
         """The date splits report's staggers and operators, and the merge check's day groups."""
         self.split_staggers = QCheckBox("Show staggered changes as their own part")
-        self.split_staggers.setToolTip("A change that starts on different weekdays is shown as part of the part it "
+        self.split_staggers.setToolTip("A change that starts on different weekdays is shown in the part it "
                                        "belongs to, as in a chart. Tick to show it as a part of its own.")
         self.split_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
         self.split_ops.setToolTip("The operators whose diagrams the report covers. None chosen: all of them.")
@@ -597,7 +597,7 @@ class StockTab(RunPage, QWidget):
         self.cell_notes["acts"].setToolTip("A note on each unit's cells with its activities where it stands, such as "
                                            "CET or WASH, and their times.")
         self.cell_notes["trains"].setToolTip("A note on each unit's cells with the train it comes in on and the "
-                                             "train it leaves on, their places and times.")
+                                             "train it leaves on, their locations and times.")
         self.cell_notes_row = _row(*self.cell_notes.values())
         self.only_changed = QCheckBox("Highlight only what changed")
         self.only_changed.setToolTip("Mark the changed words in bold in a darker shade of the highlight colour, in "
@@ -1189,8 +1189,8 @@ class StockTab(RunPage, QWidget):
 
     def _build_cwn_tools(self, form) -> None:
         """The choices of Create a CWN from an Attune XML (its days) and Combine the CWNs of timetable periods."""
-        self.build_days = Pills([(k, k) for k in ("SX", "SO", "SU")], exclusive=True, label="Days")
-        self.build_days.setToolTip("The days the CWN is for: Monday to Friday (SX), Saturday (SO) or Sunday (SU).")
+        self.build_days = Pills([("SX", "SX"), ("SO", "SO"), ("SU", "Su")], exclusive=True, label="Days")
+        self.build_days.setToolTip("The days the CWN is for: Monday to Friday (SX), Saturday (SO) or Sunday (Su).")
         self.build_row = form.add_full(_row(_beside("Days"), self.build_days))
         self.period_layout = QComboBox()
         self.period_layout.setAccessibleName("Layout")

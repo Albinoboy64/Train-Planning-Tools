@@ -343,8 +343,8 @@ class MapPage(QWidget):
                                open_files("Choose the VPT of the same plan", dialog_filter("vpt")))
         self.vpt = self.vpt_box.edit
         self.vpt.setText(self._vpt)
-        self.vpt_box.setToolTip("Keeps moving trains on their booked running lines (fast, slow...). A VPT beside "
-                                "the XML is used by itself.")
+        self.vpt_box.setToolTip("Keeps moving trains on their booked running lines (fast, slow...). A VPT in "
+                                "the XML's folder is used without being chosen.")
         self.vpt.editingFinished.connect(self._vpt_typed)
         self.vpt_timer = QTimer(self)                    # (Browse..., a recent file or the clear button: used once
         self.vpt_timer.setSingleShot(True)               # the box has settled)

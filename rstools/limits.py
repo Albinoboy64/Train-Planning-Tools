@@ -153,7 +153,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "HSP_MAX_BYTES": "One HSP answer", "HSP_MAX_TRAINS": "Runs in one HSP report",
           "HSP_MAX_DAYS": "Days in one HSP report", "SERVICE_CODES_MAX_BYTES": "Train service codes list",
           "DELAY_REASONS_MAX_BYTES": "Late running reasons list",
-          "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",
+          "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station locations (unpacked)",
           "BPLAN_MAX_BYTES": "BPLAN file", "TPS_MAX_BYTES": "TPS network model",
           "OSM_MAX_BYTES": "OpenStreetMap file",
           "LIVE_REFERENCE_MAX_BYTES": "Live trains reference file", "LIVE_KEPT_MAX_BYTES": "Live records of one day",

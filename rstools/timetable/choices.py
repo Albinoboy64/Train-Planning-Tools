@@ -22,7 +22,7 @@ MODE_TEXT = {
     "print_tt": ("Check a timetable against train prints or an Attune train list", "Check timetable"),
     "prints": ("Compare two sets of train prints or VPT exports", "Compare train prints"),
     "lists": ("Compare two Attune train lists", "Compare train lists"),
-    "s4docs": ("Compare two sets of Section 4 documents", "Compare Section 4 documents"),
+    "s4docs": ("Compare two sets of Section 4 PDFs", "Compare Section 4 PDFs"),
     "tprs": ("Compare two sets of Timetable Planning Rules", "Compare TPRs"),
     "tprcheck": ("Check an Attune XML against the Timetable Planning Rules", "Check against the TPRs"),
 }
@@ -80,7 +80,7 @@ DL_TRAINS_TIP = ("Headcodes (1F23), service groups (1F, or any start of a headco
 DL_DATES_TIP = "The first and last days to look at. HSP holds trains that have run, so it is asked only before today."
 DL_SOURCE_TIP = ("HSP (Historical Service Performance) needs your Rail Data Marketplace key; Live records are "
                  "the train movements kept on this PC while Live trains was on. Where both have a run, HSP's is used.")
-DL_DAILY_TEXT = "Late day after day (trains late at the same place on most days)"
+DL_DAILY_TEXT = "Late day after day (trains late at the same location on most days)"
 DL_SECTIONS_TEXT = "Section running against the plan (real running times against the planned ones)"
 DL_DWELLS_TEXT = "Dwells (the time stood at each stop, booked and actual)"
 DL_RUNS_TEXT = "Every run (each run's stops, with their booked and actual times)"
@@ -193,7 +193,7 @@ CR_SOURCE_TIP = ("Where the real running comes from: HSP (Historical Service Per
                  "checks crowding only.")
 CR_DROP = ("Drop the Attune XML (.xml), GTR's passenger loading files (.xlsx) and, if you like, the routes' "
            "Timetable Planning Rules (.pdf): each goes in its own box.")
-CR_TPR_TIP = ("The routes' TPRs give each place's headway and minimum turnaround, and the platform lengths, for the "
+CR_TPR_TIP = ("The routes' TPRs give each location's headway and minimum turnaround, and the platform lengths, for the "
               "fixes. Without them the fixes keep 3 and 4 minutes, and the report says where.")
 RB_BOXES = (("xml", "Attune XML of the timetable that ran (and its STP XMLs):", (".xml",), _XML_TYPES),
             ("new", "New timetable's Attune XML to compare (optional):", (".xml",), _XML_TYPES),
@@ -216,8 +216,8 @@ RB_SOURCE_TIP = ("Where the real running comes from: Live records are the train 
                  "turnarounds or connections only.")
 RB_DROP = ("Drop the Attune XML of the timetable that ran (.xml), then, if you like, the new timetable's XML and the "
            "routes' Timetable Planning Rules (.pdf).")
-RB_TPR_TIP = ("The routes' TPRs give each place's minimum turnaround. Without them every turnaround needs 4 minutes, "
-              "and the report says where.")
+RB_TPR_TIP = ("The routes' TPRs give each location's minimum turnaround. Without them every turnaround needs 4 "
+              "minutes, and the report says where.")
 _PLAN_EXTS = (".xml", ".vpt", ".cif", ".mca", ".pdf", ".docx", ".docm")
 _PLAN_TYPES = dialog_filter("xml", "vpt", "cif", "prints", name="Timetable files")
 PL_BOXES = (("files", "Timetable (Attune XML and its STP XMLs, other operators' files):", _PLAN_EXTS, _PLAN_TYPES),

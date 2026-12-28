@@ -37,8 +37,8 @@ def _outdated_ask(self: MapPage, value, error: str) -> None:
     again, self._outdated = value
     self._fill_notes()
     if again and QMessageBox.question(
-            self, TITLE, "Read again from its PDF each track map an older version of the app read (it may miss "
-                         "some track)? It can take a few minutes.\n\n" + "\n".join(again)) == \
+            self, TITLE, "Read again, from their PDFs, the track maps an older version of the app read (they may "
+                         "miss some track)? It can take a few minutes.\n\n" + "\n".join(again)) == \
             QMessageBox.StandardButton.Yes:
         from rstools.trackmap.engine import refresh_outdated
         self._maps_work("outdated", "Reading the older track maps again from their PDFs...",

@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.80** - The network map: signal numbers and mileposts clear of the tracks
+* **A signal's number or a milepost's label moves to the other side of its dot, or below it,** where a track would run through it in its usual place up and to the right. A platform's number stays on its platform.
+* **A junction's or siding's name** is placed clear of the tracks as a station's is (5.0.79 did this for stations only).
+
 **5.0.79** - The network map: names kept clear of the tracks
 * **A station's name is written where no line runs through it.** It goes to the right of the station as before where that is clear; otherwise to the left, above, below or off a corner, whichever is free of the lines drawn (or, where none is, the one the least line crosses). The big termini read cleanly now (London Bridge, Liverpool Street, Farringdon, Fenchurch Street, Charing Cross), and more stations fit their names in on a wide view.
 * **A town's name moves just above or below its place** where a line would run through it.

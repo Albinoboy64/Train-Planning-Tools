@@ -150,7 +150,8 @@ def _header(path: str) -> Dict[str, str]:
                 break
     except (OSError, SyntaxError, ValueError) as exc:
         raise WorkError(f"{os.path.basename(path)} could not be read as an Attune XML: {because(exc)}") from None
-    raise WorkError(f"{os.path.basename(path)} is not an Attune diagram XML (no export header found).")
+    raise WorkError(f"{os.path.basename(path)} is not an Attune diagram XML. Choose the diagram XML exported from "
+                    "Attune.")
 
 
 def _date(text: str) -> Optional[_dt.date]:

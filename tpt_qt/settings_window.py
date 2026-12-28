@@ -716,7 +716,8 @@ class AccountsPage(QWidget):
         form.add_full(row, under_label=True)
         form.add_note(
             "Sends files between your home and work copies of the app through a private GitHub repository of your "
-            "own: Recent outputs > Send to my other PC..., or Send on a tool's Open menu. Each file is encrypted on "
+            "own: Recent outputs > Send to my other PC..., or Send to my other PC on a tool's Open menu. Each file is "
+            "encrypted on "
             "this PC with the passphrase, which only your two PCs know, so GitHub holds only scrambled copies, and "
             "each is deleted from GitHub once your other PC has it and you confirm. Files arrive in From my other PC "
             "beside your outputs. The key and passphrase are kept protected for your Windows login; the key is only "
@@ -2183,7 +2184,7 @@ class CrewRulesPage(QWidget):
         folder_button.setToolTip("Open the folder the lists are kept in.")
         folder_button.clicked.connect(lambda: self._open(compendium.folder()))
         self.points_button = QPushButton("Read crew prints...")
-        self.points_button.setToolTip("Read TRENT crew prints saved as Word, then the Attune XML whose places "
+        self.points_button.setToolTip("Read TRENT crew prints saved as Word, then the Attune XML whose locations "
                                       "they are linked to: the relief points, and each turn's trains for the date "
                                       "splits report. Rows you add to the relief points yourself are kept.")
         self.points_button.clicked.connect(self.points)
@@ -2271,7 +2272,7 @@ class CrewRulesPage(QWidget):
         said, n, work = result
         self.fill()
         self._ended(f"{said}. The relief points list has {plural(n, 'row')}; "
-                    f"{plural(work, 'train')} worked kept for the date splits report.")
+                    f"the work of its turns ({plural(work, 'train')}) is kept for the date splits report.")
 
     def fill(self) -> None:
         from rstools.crew import compendium

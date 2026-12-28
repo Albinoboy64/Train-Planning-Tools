@@ -136,7 +136,7 @@ def run_vba(modules: Sequence[str], calls: Sequence[Tuple[str, str, Sequence]], 
         raise CannotRun("Excel gave a copy that was already open, so it was left alone.")
     if "NO-ACCESS" in ran.lines:
         raise CannotRun("Excel's setting 'Trust access to the VBA project object model' is off. Only the PC's owner "
-                        "turns it on (File > Options > Trust Center > Trust Center Settings > Macro Settings).")
+                        "turns it on (File > Options > Trust Centre > Trust Centre Settings > Macro Settings).")
     if ran.dialog:
         raise RuntimeError(f"Excel stopped at a message: {ran.dialog}")
     bad = next((x for x in ran.lines if x.startswith("ERROR ")), "")

@@ -687,7 +687,7 @@ def test_locations_can_be_left_out_and_added(data):
                         leave_out=["Brighton", "Hove Yard"])
     # K16: a TLGN chart from an XML with no TLGN units says so, not that the planner left every location out
     (data / "sngx.xml").write_text(xml(trains, diagrams))
-    with pytest.raises(BerthingError, match="The XML has no place where TLGN units berth overnight"):
+    with pytest.raises(BerthingError, match="The XML has no location where TLGN units berth overnight"):
         engine.generate([str(data / "sngx.xml")], "", str(data), "none", operator="TLGN")
 
 

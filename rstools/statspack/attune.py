@@ -146,7 +146,8 @@ def from_records(path: str, records: Iterable[AX.Record]) -> AttuneData:
         elif kind == "meta":
             meta = cast(Dict[str, str], item)
     if not meta:
-        raise AttuneError("This is not an Attune diagram XML (no <diagramExchange> element found).")
+        raise AttuneError(f"'{os.path.basename(path)}' is not an Attune diagram XML. Choose the diagram XML exported "
+                          "from Attune.")
     if not trains:
         raise AttuneError("The XML file contains no trains.")
     return AttuneData(path=path, plan=meta.get("plantype", ""), start=meta.get("startdate", ""),

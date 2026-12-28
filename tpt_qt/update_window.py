@@ -20,7 +20,7 @@ from tpt_qt import APP_TITLE, __version__, theme, workers
 TITLE = f"{APP_TITLE} - Check for updates"
 _DOWNLOADING = threading.Event()     # a download is running (in any update window: one closed while it downloads
 #                                      ends at its next piece, and a new window must not start a second before then)
-STOPPED = f"The update's download was cancelled. You still have version {__version__}."
+STOPPED = f"The update's download was stopped. You still have version {__version__}."
 
 
 def _token(window) -> str:
@@ -63,7 +63,7 @@ class UpdateWindow(QDialog):
         self.again_button.setProperty("role", "primary")
         self.again_button.setToolTip("Check for a newer version again.")
         self.again_button.hide()
-        self.cancel_button = QPushButton("Cancel download")
+        self.cancel_button = QPushButton("Stop download")
         self.cancel_button.setToolTip("Stop the download. The version you have stays as it is.")
         self.cancel_button.hide()
         self.page_button = QPushButton("Open release page")
@@ -192,14 +192,14 @@ class UpdateWindow(QDialog):
         if self.downloading:
             self._stop.set()
             self.cancel_button.setEnabled(False)
-            self.sub.setText("Cancelling...")
+            self.sub.setText("Stopping...")
 
     def cancelled(self) -> None:
         self.downloading = False
         self.cancel_button.hide()
         if self.release is not None:
             self.found(self.release)
-        self.sub.setText(f"The download was cancelled. You still have version {__version__}.")
+        self.sub.setText(f"The download was stopped. You still have version {__version__}.")
 
     def progress(self, fraction: float) -> None:
         self.bar.setValue(int(max(0.0, min(1.0, fraction)) * 1000))

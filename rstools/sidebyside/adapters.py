@@ -36,7 +36,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("lists", "Compare two Attune train lists"),
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
                       ("tprcheck", "Check an Attune XML against the Timetable Planning Rules"),
-                      ("s4docs", "Compare two sets of Section 4 documents"),
+                      ("s4docs", "Compare two sets of Section 4 PDFs"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
                       ("changes", "Create a changes sheet from an Attune changes report")]),
 ]

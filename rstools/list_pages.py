@@ -48,7 +48,7 @@ def page(name: str) -> ListPage:
         from rstools.statspack import stabling
         return ListPage("Where units stable overnight that is not a depot: sidings, yards and stations. These never "
                         "count as a depot, even when the name says 'Shed'. The TIPLOC column holds the location as the "
-                        "XML gives it: a TIPLOC, or a name where the XML has none. A place found in a run's XML or "
+                        "XML gives it: a TIPLOC, or a name where the XML has none. A location found in a run's XML or "
                         "TRENT unit print that is in neither list is added automatically (with the file and date it "
                         "was found in); change or remove rows as you like.", stabling.ensure_user_stabling,
                         stabling.DEFAULT_STABLING, keys=["TIPLOC"])

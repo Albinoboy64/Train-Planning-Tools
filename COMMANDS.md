@@ -184,7 +184,7 @@ TrainPlanningTools-cli timetable --prints OLD.pdf --vs NEW.pdf --passenger-only
 TrainPlanningTools-cli timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...]
 ```
 
-Two sets of Section 4 documents.
+Two sets of Section 4 PDFs.
 
 ```
 TrainPlanningTools-cli timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...]

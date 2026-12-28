@@ -129,6 +129,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.84** - Wording and labels from a review of every task
+* **Stock Tools:** the labels beside choices (*Operators:*, *Days:*, *Layout:*, *Locations:* and the like) end in a colon as every other label does, and *Create a CWN*'s Sunday choice reads *Su* as elsewhere.
+* **Messages:** one wording for a file that is not an Attune diagram XML and for a comparison CWN chosen by mistake; the missing PDF reader, the reused highlight colour, reading track maps again and the crew prints' result are said more plainly, with no internal names.
+* **Timing Tools:** *Compare two sets of Section 4 PDFs* (it was *...Section 4 documents*), to match its own boxes and every other mention. Saved settings carry over.
+* ***Location*, not *place*,** for anywhere with a TIPLOC, in the window's notes and messages and through the user guide; Excel's *Trust Centre* is spelt as UK Excel shows it.
+* **Updates:** *Stop download* (it was *Cancel download*), as every other run is stopped.
+* **User guide:** the run button *Add new round*, the error log's lower list and *Send to my other PC* are named as the window names them.
+* Every task's page was pictured and timed: a task opens in under a quarter of a second, and nothing needed changing in the layouts.
+
 **5.0.83** - Housekeeping
 * **Updated:** coverage 7.18.1, for the tests. Every other package, GitHub action and the Python version were checked and are already the latest.
 * Nothing else to remove: the dead-code check is clean, and no script, test helper or whitelisted name is unused.
@@ -143,10 +152,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Network map, names:** a city's name moves a little up or down where station names stand in its place, where it was left out (Brighton and Hove). A station's name keeps the side of its station it had as you zoom, where it could change sides at each step.
 * **Network map, small labels:** a signal's number or a milepost's label also keeps clear of a platform's outline.
 * **Quicker zooming in:** the room for the names was worked out from all of the railway's lines at each new zoom (up to 160 thousandths of a second zoomed in); now from the lines round the view only (about 12).
-
-**5.0.80** - The network map: signal numbers and mileposts clear of the tracks
-* **A signal's number or a milepost's label moves to the other side of its dot, or below it,** where a track would run through it in its usual place up and to the right. A platform's number stays on its platform.
-* **A junction's or siding's name** is placed clear of the tracks as a station's is (5.0.79 did this for stations only).
 
 ## Command line (optional)
 

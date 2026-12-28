@@ -1169,10 +1169,10 @@ def test_the_update_window_tries_again_and_cancels_a_download(window, qtbot, mon
         win.install_button.click()
         assert started.wait(5) and win.cancel_button.isVisible() and not win.install_button.isEnabled()
         win.cancel_button.click()
-        assert win.sub.text() == "Cancelling..." and not win.cancel_button.isEnabled()
+        assert win.sub.text() == "Stopping..." and not win.cancel_button.isEnabled()
         go.set()
         qtbot.waitUntil(lambda: not win.downloading, timeout=5000)
-        assert win.sub.text().startswith("The download was cancelled.") and win.install_button.isEnabled()
+        assert win.sub.text().startswith("The download was stopped.") and win.install_button.isEnabled()
         assert win.head.text() == "Version 99.0.0 is available" and win.cancel_button.isHidden()
         assert os.listdir(tmp_path) == [] and not asked
     win.close()

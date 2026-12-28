@@ -169,7 +169,7 @@ def _read_pdf(path: str, doc: TPRDoc):
     try:
         import pypdfium2 as pdfium
     except ImportError:
-        raise TPRError("The PDF reader (pypdfium2) is not available.")
+        raise TPRError("The app's PDF reader is missing. Install the app again.")
     from rstools import limits
     try:
         limits.check_pdf(path)

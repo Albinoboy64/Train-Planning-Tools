@@ -178,7 +178,7 @@ def places_of(wanted: Sequence[str], names: Dict[str, str]) -> List[Tuple[str, S
         else:
             missing.append(text)
     if missing:
-        raise PlaceListError(f"Not found in the timetable: {', '.join(missing)}. Type a place's name as the XML "
+        raise PlaceListError(f"Not found in the timetable: {', '.join(missing)}. Type a location's name as the XML "
                              "names it, its TIPLOC or its three-letter code (CRS).")
     return out
 

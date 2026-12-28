@@ -408,7 +408,7 @@ def _read_pdf(path: str, st: Statement):
     try:
         import pypdfium2 as pdfium
     except ImportError:
-        raise Section4Error("The PDF reader (pypdfium2) is not available.")
+        raise Section4Error("The app's PDF reader is missing. Install the app again.")
     from rstools import limits
     try:
         limits.check_pdf(path)

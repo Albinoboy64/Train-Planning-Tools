@@ -298,7 +298,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Choose the Highlight colour, Save to folder and the Output name; Highlight tabs that contain changes '
              'colours those tabs too, and Highlight only what changed marks only the changed words of a cell, in '
              'bold in a darker shade of the colour, in place of filling it (old values are still struck through '
-             "above).  If you leave the name blank, today's date and the two CWN names are used, e.g. 19-11-2026 "
+             "above). If you leave the name blank, today's date and the two CWN names are used, e.g. 19-11-2026 "
              'Proof 1 vs Proof 2.'),
             ('Keep links between tabs (makes the CWN much slower to open) keeps the clickable headcode links. It is '
              'off by default, because the links make the file much slower to open in Excel.'),
@@ -312,7 +312,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'differences only in spacing or punctuation (on by default), Count unit diagram changes (off by '
              'default) and Highlight only (no previous values) are in the same card, with Back to built-in, which asks '
              'first.'),
-            ('Run – Press Compare (or Compare folders / Add round), then Open: the button opens the output, and its '
+            ('Run – Press Compare (or Compare folders / Add new round), then Open: the button opens the output, and '
+             'its '
              'arrow has Open output, Open report, Open folder and the tick Open outputs when finished (the same '
              'setting as in Settings > General).'),
             'Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always .xlsx.',
@@ -471,9 +472,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'off a berth with no inward working.'),
             ("• Give the timetable's VPT as well: its activities show where a train reverses, attaches or detaches, "
              'which TRENT marks S. Without it, S is only where a train starts or its units change.'),
-            ('• Give an earlier CWN made in TRENT to use its place names, its tabs and their order, and the route '
+            ('• Give an earlier CWN made in TRENT to use its location names, its tabs and their order, and the route '
              'lines it wrote, (via ...) and (Reverses at ...): a train takes the lines of a train on the same '
-             'route, and only otherwise its reversals. Without one, each place a train starts or ends gets a tab.'),
+             'route, and only otherwise its reversals. Without one, each location a train starts or ends gets a tab.'),
             ('• The earlier CWN also gives the AM column and the letters TRENT adds to some diagram numbers (19A), as '
              'the XML holds neither: a train takes the AM of the same train on the same diagram there, and a diagram '
              'the letter it has there. The rest stay blank or plain. The run says how many were found and how many '
@@ -540,7 +541,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'codes).'),
             ("• Tabs: The main part (the timetable that runs on the most days, as for berthing charts) is the CWN's "
              'own. For every other part, each location tab where something changes gets a copy beside it: a unit '
-             'whose diagram does not run then shows the diagram that works the same place in the same train in that '
+             'whose diagram does not run then shows the diagram that works the same location in the same train in that '
              'part (highlighted in the Highlight colour), and a train no diagram works then is left off.'),
             ("The CWN's own tab is the base tab: it keeps its name and comes first, and its title lists every part "
              'that runs it as the base timetable does (a return to it after the summer, say). Each copy is named '
@@ -625,7 +626,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Check a CWN against the XML', [
             'Choose Check a CWN against the Attune XML, then the CWN and the Attune XML of the same proof.',
-            ("The CWN is made again from the XML, with the CWN's own place names, tabs and route lines, and the two "
+            ("The CWN is made again from the XML, with the CWN's own location names, tabs and route lines, and the two "
              'are compared day by day. A difference is something the CWN and the XML do not agree on: a train only one '
              'of them has, a time, a platform, where a train starts or ends, its units and unit diagrams, its inward '
              'working, where its units berth and what they work next, and CET, WASH and FUEL REQUIRED.'),
@@ -690,7 +691,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'say), the run flags it with the dates and service groups of each (the end of a summer, going back to '
              'the earlier diagrams, and a diagram that simply ends are not flagged); so it does for a temporary '
              'change that goes back as it was. On a berthing chart only the diagrams it shows make date splits: the '
-             "operator's own, and another operator's that berth at a place on the chart."),
+             "operator's own, and another operator's that berth at a location on the chart."),
             ('• Cause and area: each part is compared with the main part, diagram by diagram and weekday by '
              'weekday: trains retimed (and whether their running times are longer or shorter), added, taken out, '
              'renumbered, running from or to somewhere else, with more or fewer units or coupled differently, unit '
@@ -699,7 +700,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('The cause is named for two kinds of part only: Summer timetable, for a part within 10 July to 15 '
              'September with fewer or shorter trains, and Leaf fall, for a part within 15 September to 20 December '
              'with longer running times; any other is left blank, with the facts beside it. A part whose diagrams '
-             "go back to an earlier part's says so (Back to the main part). The area is the routes and places of "
+             "go back to an earlier part's says so (Back to the main part). The area is the routes and locations of "
              'the trains changed.'),
             ("Name the date splits..., the chart's and CWN split's run notes, the report and the Stats Pack's "
              'Mileage by Date Split all show it.'),
@@ -708,17 +709,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Add tabs (none until chosen): Train changes lists each train (headcode and days) that runs '
              'differently in a part from the main part, as the unit diagrams work it: added, removed, renumbered '
              '(the same journey and times under another headcode), retimed (from its first call, and the most at '
-             'any call), rerouted, turned short or running further, its platforms, the places it calls at, its '
+             'any call), rerouted, turned short or running further, its platforms, the locations it calls at, its '
              'formation and unit type.'),
             ('• Crew: adds six tabs: the parts crews can share (their trains run alike, so one set of crew diagrams '
              'covers them); what splits a crew diagram (trains retimed at relief points, formation, unit type, '
              'next-day working and activity changes); unit starts and finishes (first departure, last arrival, '
-             'stabling place); the crew turns that work each train that changes, and those that only prepare it '
+             'stabling location); the crew turns that work each train that changes, and those that only prepare it '
              '(marked prep), attach to it or assist with it; crew rules after the change (connections and breaks a '
              'retiming cuts, a train that no '
              'longer calls where the crew leaves it, a sign-on or sign-off that moves; diagram length and break '
              'windows are not checked); and route knowledge (trains sent somewhere new, with the depots whose turns '
-             'work them and work no other train through those places). The last three need the crew prints read '
+             'work them and work no other train through those locations). The last three need the crew prints read '
              'under Settings > Crew rules > Read crew prints...'),
             ("• Crew also adds Crew turn splits: every crew turn in the timetable's dates printed as more than one "
              "version, split by days, dates or both. Each version's crew work is compared with the first version's: "
@@ -751,7 +752,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "trains are merged, that differ only in unit numbers (the coupled units' and next-day numbers; not "
              'their unit types), or that a renumbering lets merge.'),
             ('• Next-day merges: day versions that differ only in the next-day number, where the next-day diagrams '
-             'match too: unit type, formation, first departure time and place, and platform.'),
+             'match too: unit type, formation, first departure time and location, and platform.'),
             ("• Train merges: versions of a headcode that differ in nothing but their days and Attune's train key "
              '(times, platforms, stops, dates by week and formation), weekdays only. Choose the VPT of the same '
              'plan too, and every other detail of the trains is compared as well: lines, allowances, activities, '
@@ -863,7 +864,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "it is made. If the run says the re-occupation margins are missing, add those TPRs again and make the "
              "workbook again. Its Trial sheet's Run the trial says whether the macros run on that PC."),
             ("The workbook is made with the PC's own Excel, which needs Trust access to the VBA project object "
-             'model ticked (File > Options > Trust Center > Trust Center Settings > Macro Settings); the planners '
+             'model ticked (File > Options > Trust Centre > Trust Centre Settings > Macro Settings); the planners '
              'who use it do not need that. Make it again after an update to get the latest macros.'),
             ('• The Check RSIDs button, on the same sheet, checks a VPT or an RSID list as Check every passenger '
              "train's RSID does (Timing Tools)."),
@@ -1000,7 +1001,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "2 is never copied onto a new chart). Add a round of changes keeps the chart's issue unless you choose "
              'another.'),
             ('• Chart for: SNGX or TLGN. SNGX uses the built-in layout (or a chart you choose). TLGN has no '
-             'built-in layout: the chart gets a sheet for every place Thameslink / Great Northern units berth '
+             'built-in layout: the chart gets a sheet for every location Thameslink / Great Northern units berth '
              'overnight in the XML, except depots (as the depot list and depot names say), with a berth for each '
              'platform or siding road the XML uses there, only TLGN units on it (the TLGN types in the fleet data), '
              'and a TLGN cover listing its own unit types.'),
@@ -1008,7 +1009,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Browse... to add several). Their units are put on the chart in grey wherever they berth at a location '
              "the chart has. An Attune XML with unit diagrams and next-day workings is followed like the chart's "
              'own XML (with its unit types).'),
-            ('Any other file is matched by place: a train ending at a location forms the next train starting there '
+            ('Any other file is matched by location: a train ending at a location forms the next train starting there '
              '(from the same platform or road where both say), and a pair that runs into another day is a stay; '
              'with no unit type known, the headcodes are shown in its place (1X50 2300 ... 1X51 0600). A round of '
              "changes uses the same files on both sides, so only the chart's own trains are compared."),
@@ -1062,7 +1063,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'days it stands there first, and listed in the Notes; where a unit came in on that road with no next '
              "working, it goes on that unit's row, so the chart shows no gap."),
             ('One that leaves coupled to units that are on the chart goes next to them. One a unit of its type '
-             'stabled at the same place can form (it came in up to three nights before and its diagram ends there '
+             'stabled at the same location can form (it came in up to three nights before and its diagram ends there '
              'with Stabld, no next working) is shown the same way but not filled, and listed apart in the Notes '
              'under Departures formed by a unit stabled there.'),
             ('A departure on the day after one the XML has no diagrams for (an export of part of the week) is shown '
@@ -1075,7 +1076,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Locations on the chart', [
             ('• Locations on this chart...: untick a sheet to leave it off the chart, or press Find berthing '
-             'locations in the XML to list every place units berth overnight, with how many stays, and tick one to '
+             'locations in the XML to list every location units berth overnight, with how many stays, and tick one to '
              'add it (a TLGN chart lists them all ticked, depots unticked). The search box finds one in a long list. '
              'A location can also be typed by name or '
              'TIPLOC. An added location gets its own sheet, laid out from the XML like a TLGN sheet, with a TIPLOC '
@@ -1203,11 +1204,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• CET: it berths overnight on a road where units get a CET, no further from the end it leaves by than '
              'the furthest that does (how far the CET point reaches is learned from the XML), with none of its own.'),
             ('• CET and wash: another version of the same stand (the same diagram on other days or dates, or the '
-             'same train in another diagram) has it, and this one stands at the same place and road at least as '
+             'same train in another diagram) has it, and this one stands at the same location and road at least as '
              'long.'),
             ("• Where they are looked for: Where the berthing rules (the chart's own CET notes, the TPRs and the "
-             "rule book added under Berthing rules...) name a place's CET roads, CET is looked for on those roads "
-             'only, and a wash only at places with a carriage washer.'),
+             "rule book added under Berthing rules...) name a location's CET roads, CET is looked for on those roads "
+             'only, and a wash only at locations with a carriage washer.'),
             ('• Shunts with a wash: Where the rule book gives the time a shunt into the sidings takes with a wash '
              '(its Shunt Moves), each shunt is checked against it: Wash (the time, but no WASH), Wash without the '
              "time (WASH, but not the time) and Wash could fit (not the time, but the unit's own wait and the other "
@@ -1228,7 +1229,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "that kind's colour and listed in the Notes."),
             ("The rules are the berthing chart's own capacities and notes (NO ATTACH, blocking notes), and those of "
              'each TPR (PDF) or station-by-station rule book (Word) added under Berthing rules..., which also '
-             'chooses the colours. The files are read when the chart is made and never kept in the app; a place or '
+             'chooses the colours. The files are read when the chart is made and never kept in the app; a location or '
              'road the XML does not use is left out. Where two sources give a road different capacities, the '
              "smaller is used; berths of one sheet the XML cannot tell apart (Preston Park's two sidings) hold "
              'their capacities together.'),
@@ -1247,7 +1248,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Create a blank chart', [
             ('• Create a blank berthing chart: a chart with no units, to fill in by hand. SNGX has every sheet, '
              'berth, capacity and note of the built-in layout (or of a chart chosen under Layout from chart) and '
-             'the cover with all its notes; TLGN has a sheet for every place TLGN units berth overnight in an '
+             'the cover with all its notes; TLGN has a sheet for every location TLGN units berth overnight in an '
              'Attune XML if you choose one (not depots), or with no XML only the locations you add.'),
             ('Locations on this chart... leaves sheets off and adds any location by name or TIPLOC (found in the '
              "XML, else in the app's location list); an added location's berths come from the XML, else from the "
@@ -1377,7 +1378,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'above the row selected, and Move up and Move down move the rows selected. If your saved locations '
              "cannot be read, the page, each run and the chart's Notes say so, and the built-in ones are used until "
              'you restore yours from a backup or save them again.'),
-            ('TLGN has no built-in set: press Make from XML..., choose a TLGN Attune XML, and every place TLGN '
+            ('TLGN has no built-in set: press Make from XML..., choose a TLGN Attune XML, and every location TLGN '
              'units berth overnight (not depots) is listed with a berth for each platform or road used, the '
              "locations of one station or siding together on one sheet (a Location each, as on SNGX's charts); add "
              'capacities, rename or remove rows, then Save.'),
@@ -1408,7 +1409,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'on and off allowances, walking times and taxi times.'),
             ("• The route codes file (D006-B) gives the route codes and their routes, and which code's booked work "
              "keeps up a code with few or no turns. With the crew prints' route codes signed, the date splits "
-             "report's and the changes for crew's Route Knowledge tabs count a place as known to a depot when a "
+             "report's and the changes for crew's Route Knowledge tabs count a location as known to a depot when a "
              'code its turns sign names it, as well as when its turns work a train through it.'),
             ("• A compendium only in PDF (as the GN/TL drivers' compendium is): its walking times tables (Location, "
              'From, To, Mins) are read from the pages, each walk named with its location. Only the walking times '
@@ -1424,20 +1425,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'two give the same walk, the one read last is used (of files read together, the walking times file). '
              'Rows you add yourself, with nothing under Source, are kept and used first.'),
             ('• Where a compendium allows a time for walks it does not list, that is kept as a row of its own, Any '
-             'walk within a place not listed. Relief points and walking uses it between two platforms of a station the '
-             'compendium names, where there is no listed walk and no estimate from the map.'),
+             'walk within a location not listed. Relief points and walking uses it between two platforms of a station '
+             'the compendium names, where there is no listed walk and no estimate from the map.'),
         ]),
         ('Read crew prints', [
             ("• Read crew prints... reads TRENT's crew diagram prints saved as Word (SNGX drivers and on-board "
-             'staff, TLGN drivers) and lists every place a crew takes over or hands over a train it works, busiest '
+             'staff, TLGN drivers) and lists every location a crew takes over or hands over a train it works, busiest '
              "first, each linked to the TIPLOC of the Attune XML you choose by the trains' headcodes and times. "
              "Rows you add to the list yourself are kept when it is worked out again. It also keeps each turn's "
              "trains worked (Crew work), and those it only prepares, attaches to, assists with, detaches, berths, "
              "disposes of or immobilises, which the date splits report's crew tabs use. "
              'Reading one kind of print (SNGX or TLGN) replaces only what was read from that kind before.'),
             ("• Choose the XML of the prints' own trains. A print with fewer than 1 in 10 of its train times in the "
-             'XML is read but not linked, so its places have no TIPLOC, and the result says so. It also names any '
-             'place left without a TIPLOC because the XML has hardly any of its trains.'),
+             'XML is read but not linked, so its locations have no TIPLOC, and the result says so. It also names any '
+             'location left without a TIPLOC because the XML has hardly any of its trains.'),
             ('• Where a turn gives a choice of work (Either, Or), Choice in the Crew work list says which part each '
              'train is in, such as 1 A or 1 B. Trains in different parts are not counted as a connection.'),
             ('• Dropping them: crew prints and crew diagram compendiums dropped anywhere on the app open Settings > '
@@ -1461,7 +1462,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'changed train, or only prepare it, attach to it or assist with it, each marked), Crew Rules '
              '(connections or breaks a retime cuts, a '
              'train left where it no longer calls, sign-on or sign-off moved), Route Knowledge (trains sent through '
-             "places the depot's turns do not go), Unit Types (a unit type its turns do not use), What Splits and "
+             "locations the depot's turns do not go), Unit Types (a unit type its turns do not use), What Splits and "
              "Unit Starts and Finishes. These are the date splits report's crew checks, run between the two "
              'timetables.'),
             ('• A turn is marked with what it does if it does not work the train: (DVR, prep), (DVR, attaches) or '
@@ -1740,7 +1741,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'together, where it is the one train of its kind to stable there and the one to leave the next day.'),
             ('Those links are shown as > and counted under Linked by as Siding or platform. In a train of two or '
              'more units, the unit at the front on arrival is taken to leave at the rear, as against the buffers. '
-             'Anything else is matched to a diagram on the same fleet starting where it stabled (same place, then '
+             'Anything else is matched to a diagram on the same fleet starting where it stabled (same location, then '
              'the same depot, then the same station area); those links are shown as >? and counted under Linked by '
              'as inferred, and the Notes tab says which days were inferred.'),
             ("A unit's cycle ends at the major depots' own roads, where units are sorted out on the ground: Lovers "
@@ -1754,7 +1755,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'its roads is listed on Next-Day Checks, so the work it gets there can be checked.'),
             ('• Where the XML gives no next-day number and the siding road or platform does not settle it, a unit '
              "is linked to the next day's diagram only if it is the only one it could form (same fleet, starting "
-             'where it stabled, best match first: same place, same depot, same station area); it is marked inferred '
+             'where it stabled, best match first: same location, same depot, same station area); it is marked inferred '
              'with the reason next-day number missing.'),
             ('If more than one could be formed, or another unit could form the same one, the unit is not followed '
              'further: it is listed on Next-Day Checks with the candidates, one row for the units that stood '
@@ -1834,7 +1835,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Data Marketplace (OpenTrainTimes' product: one file a day, e.g. passenger-consist-20261203.log.gz, "
              "about 60 MB). It records which units formed each train as it ran, from GTR's allocations."),
             ('With one or more days chosen, Capacity by Train adds the days its formation is known, the days it ran '
-             'short-formed (fewer cars than planned at the places the report counts it), the fewest cars it ran '
+             'short-formed (fewer cars than planned at the locations the report counts it), the fewest cars it ran '
              'with and the formation run (As planned, or the one run most often, e.g. 377/4+377/4 (3 of 5 days)). A '
              'Short-formed Trains tab lists every train that ran short on any day, the most days first; with GTR '
              'loadings chosen too, Busiest Trains shows both.'),
@@ -1850,7 +1851,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'drop-downs on the page follow your changes once you save them and go back to Stats Pack. A copy of an '
              'older built-in list that you never edited is replaced by the new one (with the TLGN routes) '
              'automatically (the old copy is kept as groups.csv.old). From 5.0.36 the built-in names have an en dash '
-             'between the places, as in Redhill – Tonbridge: a built-in row you had not changed takes the new name, '
+             'between the locations, as in Redhill – Tonbridge: a built-in row you had not changed takes the new name, '
              'one you had changed keeps its own, and saved settings and commands with the old hyphen still find their '
              'corridor. Each row has:'),
             'Column – Meaning',
@@ -2144,7 +2145,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'time), and compared location by location, so an added or removed call is reported once instead of '
              'shifting every line. Reported: trains added / removed, arrival / departure / passing times changed, '
              'added or removed, other call details (platform, line, path, activities) and heading details.'),
-            ('• Passenger times only (tickbox): passing times and calls without a public time (timing points, '
+            ('• Passenger times only (tick box): passing times and calls without a public time (timing points, '
              'working-only stops) are left out, for prints where one side does not show the intermediate timing '
              "points. The report's Notes say so."),
             ("• Side by side, like the timetable comparison: in Side by side and on the report's Side by Side "
@@ -2185,10 +2186,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "Hill 110.3), each night (WEEK END, SUN/MON, MID WEEK), each period's windows (e.g. 0140 T-F to 0350 "
              'T-F is 01:40-03:50 on Tuesday to Friday mornings) and what is blocked.'),
             ('• A train clashes when it calls at or passes both ends of a section at a time inside a window, on a '
-             "day and in a period the possession applies to (only periods the XML's dates cover). Places are "
+             "day and in a period the possession applies to (only periods the XML's dates cover). Locations are "
              "matched to the XML by name (Network Rail's and Attune's spellings, e.g. Victoria Eastern / London "
-             'Victoria); sections whose places are not in the XML are listed under Places Not Checked, by line of '
-             'route (a place on two lines of route is listed under each).'),
+             'Victoria); sections whose locations are not in the XML are listed under Places Not Checked, by line of '
+             'route (a location on two lines of route is listed under each).'),
             ('• Not Checked lists everything the check left out and why: each possession window that could not be '
              'read (5 in the built-in rules), then the rows, sections and trains left out, with the sheet that has '
              'them. The result is amber when trains in this timetable run through the section of a window that '
@@ -2199,7 +2200,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Section 4: lines used and other operators', [
             ('• Without a VPT, the XML has no running lines, so each clash says Every line blocked or Some lines: '
              'check the line used. Where only the Down (or Up) line is blocked, a train is taken as Down when it '
-             'reaches the first-named place first, and trains the other way are left out. Midweek possessions '
+             'reaches the first-named location first, and trains the other way are left out. Midweek possessions '
              'available only some weeks show it (e.g. 8 weeks a year).'),
             ('• GTR VPT (optional): add a VPT of the same plan and a clash where only some lines are blocked is '
              'settled by the line each train runs on through the section, which the XML does not have. Each XML '
@@ -2259,12 +2260,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'the main line one. A note in the TPR that '
              "may allow less is shown beside the train. Only a station's own figures are used, not the TPRs' "
              'standard values, and selective door opening is not known: the locations not checked are listed.'),
-            ('• Junction margins and dwells are not checked. Headways whose places are not in the XML, and table '
+            ('• Junction margins and dwells are not checked. Headways whose locations are not in the XML, and table '
              'rows that could not be read, are listed on Not checked. Output: Excel, PDF or Word. Side by side can '
              "show it train by train, and the track map's Reports > Check the trains against the Timetable Planning "
-             'Rules... marks the places on the network; neither has the station checks.'),
+             'Rules... marks the locations on the network; neither has the station checks.'),
         ]),
-        ('Compare two sets of Section 4 documents', [
+        ('Compare two sets of Section 4 PDFs', [
             ('• Choose the original and the updated Network Rail Section 4 PDFs (several on each side for several '
              'routes). Each possession row is paired by section number, night and what is blocked (a section often '
              'has several possessions for a night, one for each line blocked, so the number and night alone repeat; '
@@ -2314,7 +2315,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Check delays for chosen services', [
             ('• What it shows: how chosen trains really ran over a range of dates, measured as Network Rail '
              'publishes it (On Time, Time to 3, Time to 15, PPM and CaSL), with their lateness, the minutes lost '
-             'between places and the delay reasons. Task: How the plan ran > Check delays for chosen services.'),
+             'between locations and the delay reasons. Task: How the plan ran > Check delays for chosen services.'),
             ('• Trains from: An Attune XML takes the XML of the timetable that ran (each train is matched to it) and '
              'the trains (headcodes such as 1F23, service groups such as 1F or 2H, or corridors from Settings > '
              'Corridors, separated by commas). Two stations needs no XML: see Check delays between two stations. '
@@ -2328,9 +2329,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'measures, the average and most minutes late at the destination, and the days with no arrival recorded '
              '(cancelled, or not recorded), which are left out of PPM and CaSL. Lateness is against the public '
              'times; where the XML has none at a stop, the working time stands in for it.'),
-            ('• Minutes Lost by Section: lateness gained between two places recorded in turn. Delay Reasons: '
+            ('• Minutes Lost by Section: lateness gained between two locations recorded in turn. Delay Reasons: '
              "Darwin's codes from HSP, in words."),
-            ('• Options, each off until ticked: Late day after day (trains 3 minutes late or more at the same place '
+            ('• Options, each off until ticked: Late day after day (trains 3 minutes late or more at the same location '
              'on most days recorded there: candidates for a retime), Section running against the plan (each '
              "section's median and 90th percentile running time against the planned one), Dwells (the time stood at "
              'each stop, booked and actual; a train that arrives early is counted from its booked arrival, so waiting '
@@ -2406,11 +2407,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'into a long gap. Each is checked against the unit diagrams, the platform lengths and the attach '
              'allowances in the compendium lists, names the crew turns it touches (from the crew prints read in '
              'Settings) and lists what was not checked.'),
-            ("• Headways and turnarounds: with the TPRs given, a retimed train keeps each place's headway (section "
-             "5.2, the longest of the sections the place ends) and units keep each station's minimum turnaround "
+            ("• Headways and turnarounds: with the TPRs given, a retimed train keeps each location's headway (section "
+             "5.2, the longest of the sections the location ends) and units keep each station's minimum turnaround "
              "(section 5.3: the row for the train's class, else the rows naming no class, leaving out other "
              "operators', empty stock and shunting rows; the longest that fits its length). Where the TPRs give "
-             "none, the fixes keep 3 minutes and 4 minutes, and the report's notes list those places and why. At "
+             "none, the fixes keep 3 minutes and 4 minutes, and the report's notes list those locations and why. At "
              "London Bridge the suburban turnaround is for Southern Metro trains, told by their headcodes, and the "
              'main line one for every other train.'),
             ("• Rules you confirm first: the first run makes two lists in the data folder's crowding_rules folder, "
@@ -2441,7 +2442,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "worked nine days in ten. With the TPRs given, each station's minimum turnaround is used; without "
              "them, 4 minutes. At London Bridge the suburban one is used between two Southern Metro trains only."),
             ('• Connections: at the stations in the interchanges list, each booked arrival and the next departure '
-             'to each place it serves, how often the connection was missed and how long people waited instead. The '
+             'to each location it serves, how often the connection was missed and how long people waited instead. The '
              "first run makes the list in the data folder's robustness_rules folder, drafted with GTR's main "
              'interchanges, each with a 5-minute minimum connection and a 30-minute longest wait: change it to suit.'),
             ("• Platform use (Live records only): each station and hour's trains that stayed in a platform longer "
@@ -2453,11 +2454,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'minutes, and days with widespread disruption are counted but left out. The report first shows how '
              'close the replay of the plan that ran comes to what really happened.'),
             ('• Crew changeovers (needs the crew prints read in Settings > Crew rules > Read crew prints...): each '
-             'place a crew leaves one train and joins another (a relief, a change of train, or travel as a '
+             'location a crew leaves one train and joins another (a relief, a change of train, or travel as a '
              'passenger), how often the train left arrived too late for the crew to reach the next one, with the '
-             "walk between the places or platforms from the walking times list (or the compendium's allowance for one "
-             "it does not list), or the crew's own journey where the turn shows a PASS, taxi or staff car, the minutes "
-             'passed on and the margin that would have '
+             "walk between the locations or platforms from the walking times list (or the compendium's allowance for "
+             "one it does not list), or the crew's own journey where the turn shows a PASS, taxi or staff car, the "
+             'minutes passed on and the margin that would have '
              'worked nine days in ten. A changeover whose arriving train follows a unit turnaround that is often '
              'too late is marked, as the two risks add up. Give a new timetable and its prints to see its '
              'changeovers tighter or looser.'),
@@ -2487,7 +2488,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Output: an Excel workbook with SX, Sat and Sun tabs, one row a train: TID, Days run, Time, From, '
              'To, Alteration and Other information (blank for the reasons, which the report does not give, unless '
              'you type your own words for it). A train goes on the tab of every day type it runs on (Daily on all '
-             'three); one whose days cannot be read goes on the SX tab, and Details names it. Places are shortened '
+             'three); one whose days cannot be read goes on the SX tab, and Details names it. Locations are shortened '
              'as the planners write them (Victoria, Lovers Walk, Hove Yd, E Grinstead). Tick Add an Operator column '
              "(it needs the XML) for each row's operator in a column after Other information."),
             ("• Operators to show: with the plan's Attune XML, each train's operator (Southern, Gatwick Express, "
@@ -2544,7 +2545,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "(PDF or Word) or NR's own CIF; choose one or more files. With the VPT or XML of the plan now as well, "
              'each train on the sheet is compared with that plan: its days, calls, times, platforms and lines, only '
              'where both files give them (a VPT and an XML mark some stops differently, so between those two only '
-             'times and places are compared).'),
+             'times and locations are compared).'),
             ('A train changed and then changed back is the same as the previous plan; a train added since and now '
              'cancelled was never in it. Neither needs telling NR, so Details lists them and, with a tracker, names '
              "their rows there that can come off. Each row's result shows in the Previous plan column. Day splits "
@@ -2578,15 +2579,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• Inputs: each timetable's Attune XML (with its STP XMLs if it has them), and its VPT if you have it. "
              'Each is read as the date splits report reads it, and the two main parts are compared on the days of '
              'the week both have, as the unit diagrams work the trains.'),
-            ("• Groups: the same retime from the same place across a service group; a section's running time "
-             "changed for several trains; calls added or dropped at a place; a station's platforms reshuffled; "
+            ("• Groups: the same retime from the same location across a service group; a section's running time "
+             "changed for several trains; calls added or dropped at a location; a station's platforms reshuffled; "
              'trains added or removed in a time band on the same days; trains renumbered, rerouted, turned short or '
              'running further; formations lengthened or shortened; unit types changed. The largest group comes '
              'first. A retime caused by a call added or dropped, or by a slower section, is said in that group '
              'rather than listed twice. A one-train retime or platform change is listed under Smaller changes, '
              "unless its unit's next working changes with it."),
             ("• Where the time comes from: each retime and each section's running time change says what made it: a "
-             'later or earlier start, a dwell at the place the retime starts, or the running time. With both '
+             'later or earlier start, a dwell at the location the retime starts, or the running time. With both '
              "timetables' VPTs (the Attune XML holds no allowances), the running time is split again into the "
              'engineering, pathing, performance and adjustment allowances and the sectional running time, the rest '
              'once the allowances are taken off. Trains in a group that differ are counted apart.'),
@@ -2610,7 +2611,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('The change summary: evidence, reasons and history', [
             ("• Evidence, each optional: both issues of the TPRs and of Section 4 (their changes at the group's "
-             'places), real running in the earlier timetable from the Live records on this PC (its last eight '
+             'locations), real running in the earlier timetable from the Live records on this PC (its last eight '
              "weeks; HSP is not asked), and GTR's loading files from the earlier timetable. A group with none says "
              'so.'),
             ('• Reason: each group has a Reason line to fill in, in Word. Give the finished summary in Earlier '
@@ -2619,7 +2620,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'train once crew prints have been read under Settings > Crew rules.'),
             ('• Change history: each summary keeps its train changes on this PC, and Check whether timetable '
              'changes worked adds its verdicts to them. When a later summary undoes one of those changes (a train '
-             'added back, removed again or retimed back within a minute at the same place), a line under its group '
+             'added back, removed again or retimed back within a minute at the same location), a line under its group '
              'says so, naming the earlier summary and what the change check found (and Details has the same Note:).'),
         ]),
         ('Check whether timetable changes worked', [
@@ -2631,12 +2632,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'runs come from: HSP (needs the key in Settings > Accounts and keys), the Live records on this PC, or '
              "both. For a crowding reason, GTR's loading files of each period. The dates start as the 12 weeks "
              'before the last timetable change and the weeks since it.'),
-            ('• Reasons it understands: to improve punctuality at a place (e.g. "to improve punctuality at Haywards '
-             'Heath") or at destination, to cut journey time (between two places, or end to end), to recover '
+            ('• Reasons it understands: to improve punctuality at a location (e.g. "to improve punctuality at Haywards '
+             'Heath") or at destination, to cut journey time (between two locations, or end to end), to recover '
              'lateness (reliability) and to cut crowding. A reason in other words is listed under Reasons not '
              'understood, with the forms that work. Each block says what the reason was understood as.'),
             ('• How it judges: the changed trains are compared with similar unchanged trains (the same way through '
-             'the same place at nearby times), before and after the change, so the season, the weather and '
+             'the same location at nearby times), before and after the change, so the season, the weather and '
              'disruption on the route cancel out. Trains just ahead of or behind a changed one are kept out of the '
              'comparison and shown apart as knock-on. Bank holidays and 24 December to 2 January are left out, and '
              'so are days of major disruption (judged on the comparison trains); a line gives the result with every '
@@ -2646,7 +2647,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and clear of the day-to-day swing. At least 4 weeks of each kind of day after the change are needed; '
              'the report says how many more days would settle it. Where far fewer runs were recorded on one side '
              'than the other, there is no verdict.'),
-            ("• Beside each verdict: Time to 3 at the place; the trains' journey time and arrival time as run, so "
+            ("• Beside each verdict: Time to 3 at the location; the trains' journey time and arrival time as run, so "
              'added time in the plan shows (a train judged against a slacker plan looks better without running any '
              'better); the first two weeks after the change, which can differ while it settles in; and a warning '
              'when the changed trains were at their worst just before the change. A verdict says what happened '
@@ -2699,17 +2700,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("Timing Tools: the GTR timetable or an Attune XML against Network Rail's, "
              'a timetable against train prints or an Attune '
              'train list, two sets of train prints or VPT exports, two Attune train lists, the Section 4 check '
-             '(watching the XML as you correct it), the TPR check, two sets of Section 4 documents or TPRs, the '
+             '(watching the XML as you correct it), the TPR check, two sets of Section 4 PDFs or TPRs, the '
              'associations check and the changes sheet.'),
             ('Checks that have nothing to set side by side are on their own tool only: the trains at chosen '
              'locations (Stock Tools), and delays, crowding, robustness, the change summary and the change check '
              '(Timing Tools). A saved setting or progress file made for one of them in Side by side before 5.0.49 '
              'opens it there.'),
             ('• Choose the task and its files (or drag them onto the tool), then press its run button or F5. The '
-             "run button says what the tool's own page says for the same task (Compare, Add round, Compare plans, "
+             "run button says what the tool's own page says for the same task (Compare, Add new round, Compare plans, "
              "Check timetable...). The Stats Pack tasks use that tool's days, operators, fleets, "
              'unit reports, mileage flag and capacity choices (group, corridor or stations, and time window). For '
-             'CWNs Side by side has the same day tickboxes as Stock Tools, and follows its Ignore differences only '
+             "CWNs Side by side has Stock Tools' day tick boxes, and follows its Ignore differences only "
              "in spacing or punctuation and Count unit diagram changes ticks. The check of an XML against Network "
              "Rail's timetable uses Timing Tools' date and STP tick. Other operators boxes show the app's one list."),
             ('• After a run, Make the report in Stock Tools... (or Stats Pack..., Timing Tools...) beside Refresh '
@@ -2775,12 +2776,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and F5 compares again. Bring back, or closing the window, puts the results back. Its size and place '
              'are remembered; if that place is no longer on a screen, it opens on the main screen.'),
             ('• Right-click a train in the list (or press the menu key or Shift+F10) for, with 1A23 standing for '
-             "its headcode: Show 1A23's planned route, Show 1A23 on the track map (the map opens at the place the "
+             "its headcode: Show 1A23's planned route, Show 1A23 on the track map (the map opens at the location the "
              "train is, with its units picked), Follow 1A23 on the track map, Compare 1A23's two versions on the "
              "track map, Mark as confirmed or Take off the confirmed mark, Copy the train's name, Copy the "
              'differences, and Next difference or Previous difference.'),
             ('• Where the results say where they are (CWN location tabs, Section 4 clashes, associations, TPR '
-             "breaches), Show where the differences are on the network marks each place on the track map's network "
+             "breaches), Show where the differences are on the network marks each location on the track map's network "
              'in its colour (red an issue, purple removed, amber changed, green added) with how many are there; '
              'hover a mark to list them.'),
             ('• Export... saves the trains listed (with the filter and search applied) to Excel, PDF or Word: a '
@@ -2809,9 +2810,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'time shown.'),
             ('• A headcode that runs more than once is matched to the one in the item, by its days and first time; '
              'the others are offered in the box beside the heading. Right-click a row of the table to show that '
-             'place on the track map at that time.'),
+             'location on the track map at that time.'),
             ('• Every timing point is kept even where the XML leaves something out: where one leg does not start '
-             'where the one before ended, both places are shown and the train is taken to run straight on; a '
+             'where the one before ended, both locations are shown and the train is taken to run straight on; a '
              'missing time is estimated evenly between the times either side and shown with ~; a location the XML '
              "does not name is named from the app's list of TIPLOCs. The line under the strip says what was filled "
              'in.'),
@@ -2829,7 +2830,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• The two versions come from the task's original and updated Attune XMLs when it has them. For train "
              'prints, VPTs and timetables no XML is needed: the two trains Side by side compared are drawn straight '
              'from them, with no other trains shown. For other tasks (CWNs, lists) choose the two XMLs once with '
-             'Choose the two XMLs to compare... (remembered). Stop comparing, or picking a place by hand, ends it.'),
+             'Choose the two XMLs to compare... (remembered). Stop comparing, or picking a location by hand, ends it.'),
         ]),
         ('Berthing charts and the Section 4 check', [
             ('• Two berthing charts: each berth with a difference is listed under its sheet and siding location, '
@@ -2914,7 +2915,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'can run between their timing points. A VPT of the same plan (a GTR VPT) in the VPT box beside the XML '
              'gives each train its booked lines, passing points and platforms (a platform the XML gives is kept). '
              'Trains are matched by headcode, first timing point and a start within 5 minutes. A VPT in the same '
-             "folder as the XML is used by itself (the one with the XML's name, else the only one there, else the "
+             "folder as the XML is used without being chosen (the one with the XML's name, else the only one there, "
+             'else the '
              'newest) unless you chose one by hand; clear the box to stop using it.'),
             ("• Loading: while the Attune XML is read (a few seconds for a large one), and while the network's "
              'railway, background map and trains are made, the bar above the map fills and says what it is loading. '
@@ -2923,7 +2925,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and names what is still to come.'),
         ]),
         ('Locations and pages', [
-            ('Type or pick the station or siding in the Location box: it lists the places units stand at in the '
+            ('Type or pick the station or siding in the Location box: it lists the locations units stand at in the '
              'XML, A to Z, and suggests names as you type (any part of the name: victoria finds London Victoria). '
              'The page showing most of its platforms and roads is found in every book added and drawn, zoomed to '
              'the location.'),
@@ -3112,7 +3114,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "C.H.S. is a carriage siding), and the XML's short forms are written out (Dn Sdg Nth, C.S.), including "
              'names it cuts short (Selhurst Depot Field Sidin). A siding is listed under its station even where the '
              'XML shortens its name (3Bdgs Down Thameslink Sdgs at Three Bridges). Junctions, signals and stations '
-             "that only share a name (Streatham Common at Streatham) are not counted as part of a place. A book's "
+             "that only share a name (Streatham Common at Streatham) are not counted as part of a location. A book's "
              'overview map or index page is never taken for the page of a location.'),
             ('• Where the XML gives no platform at a station the map draws two or more platforms for (West '
              'Worthing, Polegate), the unit is drawn on the platform of the line its train runs in on; empty stock '
@@ -3403,7 +3405,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'restrictions). Each is drawn at its own mileages where they are held, else as a dashed line '
              'between the locations Network Rail names for it, and its card then says so. Where the mileages are '
              "not held, Network Rail's comment is read for them: two mileages there place it as its own would; "
-             'the mileage it starts at, or a place the comment names within the stretch, narrows the dashed line '
+             'the mileage it starts at, or a location the comment names within the stretch, narrows the dashed line '
              'to there. What a comment says of warning and other boards is not used. Network Rail sends '
              'them once a week, on Friday at 06:00, to those connected then; the '
              "project's own job on GitHub listens every week and publishes what it hears, and Live trains fetches "
@@ -3543,7 +3545,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'movements Live trains keeps, nor copies of your input files.'),
             ('A folder that is not there yet is made when you say so. The first backup is made as soon as the folder '
              'is chosen, and Back up now makes one at any time. The page '
-             'says when the last one was made; a backup that fails is said there, in a band across the main window '
+             'says when the last one was made; a backup that fails is said there, in a banner at the top of the main '
+             'window '
              'and in the error log.'),
             ('Restore from a backup... brings back all or chosen parts, on this PC or your other one (which also '
              'moves your settings between home and work); each file it replaces is kept beside it, ending '
@@ -3640,7 +3643,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'it. The app closes and opens again on the new version. The check at start-up can be turned off in '
              'Settings > Updates.'),
             ('• What is kept: your settings, lists and saved settings are never touched. If anything goes wrong, '
-             'the version you had is kept as it was. Cancel download, or closing that window, stops an update while '
+             'the version you had is kept as it was. Stop download, or closing that window, stops an update while '
              'it downloads; it can be tried again at any time.'),
             ('• A copy on a shared drive: this is never updated in place, as others may be using it. The update is '
              'saved to your Downloads folder, for whoever looks after that copy to put in place when nobody has the '
@@ -3651,7 +3654,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Data updates', [
             ("• Help > Data updates keeps Network Rail's reference lists up to date on this PC without waiting for "
-             "a new version of the app: location codes (CORPUS: Live trains' place names and the capacity report's "
+             "a new version of the app: location codes (CORPUS: Live trains' location names and the capacity report's "
              'station codes) and train describer berths (SMART), fetched with your account, and train service '
              'codes, from the newest TSCyyyymmdd.xml.gz file in your Downloads folder (the Marketplace lets its '
              'files be downloaded only from its website: Train service codes on the Marketplace opens the page).'),
@@ -3689,7 +3692,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'long enough to be file contents is cut short when it is written. The list at the top shows each kind '
              'of error once, the latest first, with how many times it happened, when and in which version; choose '
              'one to see what it means (a fault in the app, or a network, account or file problem with what to do) '
-             'and its latest entry in Details.'),
+             'and its latest entry in the log below.'),
             'The Help menu says how many entries are new since you last opened the log, as in Error log (2 new)...',
         ]),
         ('A file will not open or cannot be read', [
@@ -3755,7 +3758,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Nothing from your files is in either beyond the name of the new part.'),
         ]),
         ('The map is slow', [
-            ('• Map speed: if the map is slow on a PC, show the place or the network that is slow and choose '
+            ('• Map speed: if the map is slow on a PC, show the location or the network that is slow and choose '
              'Reports > Check map speed. For about 15 seconds the map plays, moves and zooms by itself; then a '
              'short report, saved where outputs go, says what the PC is, how the map is drawn, how smoothly it kept '
              'up and what slows it. Send it with a support request.'),
@@ -3811,7 +3814,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             'MAINT – A diagram that takes a unit to or from maintenance.',
             'Next-day working – The diagram a unit works the day after the one it has finished.',
             'Original and Updated – Two versions of the same plan, such as Proof 1 and Proof 2.',
-            'Outberth – A place away from a depot where units stand overnight.',
+            'Outberth – A location away from a depot where units stand overnight.',
             'PASS – Crew travelling as passengers to or from their work.',
             "Platform workings – A station's workbook of its platforms' trains, a tab for each day.",
             'Portion – A part of a train that divides or joins. RP is the rear portion and FP the front one.',
@@ -3949,7 +3952,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "prints": "Compare two sets of train prints or VPT exports", "lists": "Compare two Attune train lists",
             "section4": "Check an Attune XML against Section 4 possessions",
             "tprcheck": "Check an Attune XML against the Timetable Planning Rules",
-            "s4docs": "Compare two sets of Section 4 documents", "tprs": "Compare two sets of Timetable Planning Rules",
+            "s4docs": "Compare two sets of Section 4 PDFs", "tprs": "Compare two sets of Timetable Planning Rules",
             "delays": "Check delays for chosen services",
             "crowding": "Check crowding and performance", "robustness": "Check how robust the plan is",
             "laterunning": "Report late running",

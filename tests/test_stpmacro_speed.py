@@ -166,7 +166,9 @@ def test_a_run_that_fails_puts_excels_settings_back_and_names_its_step(tmp_path,
     own_folders(monkeypatch, tmp_path)
     good, bad = str(tmp_path / "good.xlsx"), tmp_path / "bad.xlsx"
     C.make(good, C.BTN_ORIG, C.VIC_ORIG)
-    bad.write_bytes(b"not a workbook at all")
+    # (a broken workbook, which Excel and LibreOffice both refuse: plain text LibreOffice opens as a text file and
+    #  leaves open, and it keeps Calculation by workbook, so the setting read back was not always the same one's)
+    bad.write_bytes(b"PK\x03\x04" + bytes(60))
     made = str(tmp_path / "copy.xlsx")
     temp = tmp_path / "temp"
     for name in ("~tpt-compare-000000001", "~tpt-compare-000000002"):

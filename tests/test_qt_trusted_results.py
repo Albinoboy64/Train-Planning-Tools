@@ -318,7 +318,7 @@ def test_the_operators_buttons_say_what_they_are(window):
     """From phase 1: the merge check's Operators buttons had no visible label."""
     tab = window.page("stock")
     row = tab.split_ops.parentWidget()
-    assert "Operators" in [lab.text() for lab in row.findChildren(QLabel)]
+    assert "Operators:" in [lab.text() for lab in row.findChildren(QLabel)]
 
 
 def test_trim_with_no_maps_kept_says_so(tmp_path, monkeypatch):

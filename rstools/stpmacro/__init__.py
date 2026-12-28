@@ -12,7 +12,7 @@ workbook's SetUp copies into its hidden Data sheet (data_lines), so both follow 
 The macros are plain text modules in vba/, shipped with the app. They are put into a new workbook by the Excel on
 the PC the app runs on, through Windows PowerShell's automation (as Help > Check this PC opens files in Excel:
 rstools.checkpc.excel), so making the workbook needs Excel, and Excel's *Trust access to the VBA project object
-model* ticked (File > Options > Trust Center > Trust Center Settings > Macro Settings) on that PC only."""
+model* ticked (File > Options > Trust Centre > Trust Centre Settings > Macro Settings) on that PC only."""
 from __future__ import annotations
 
 import glob
@@ -78,7 +78,7 @@ STOPPED = ("Excel stopped at a message, so the STP macro workbook was not made. 
            "the app's maintainer.")
 NO_TPRS = ("Note: no TPRs are added (on the track map, with Maps > Add PDFs...), so the workbook's Check platform "
            "workings does not check platform lengths, and uses the default re-occupation margin everywhere.")
-NO_ACCESS = ("Excel did not let the app add the macros. In Excel, tick File > Options > Trust Center > Trust Center "
+NO_ACCESS = ("Excel did not let the app add the macros. In Excel, tick File > Options > Trust Centre > Trust Centre "
              "Settings > Macro Settings > Trust access to the VBA project object model, then make the workbook again. "
              "This is needed only on the PC that makes it.")
 

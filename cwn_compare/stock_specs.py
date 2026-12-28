@@ -34,8 +34,8 @@ BERTH_MODES = {
                    [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml"),
                     ("Layout from chart (optional):", "xlsx"), ("Other operators (optional):", "other")],
                    "Create berthing chart", "Creates a berthing chart from an Attune XML: SNGX in the app's built-in "
-                   "layout (or laid out like a chart you choose), TLGN with a sheet for every place its units berth. "
-                   "Choose locations to leave some out or add others. Attach the STP XML too for an STP chart."),
+                   "layout (or laid out like a chart you choose), TLGN with a sheet for every location its units berth "
+                   "at. Choose locations to leave some out or add others. Attach the STP XML too for an STP chart."),
     "berth_dated": ("Create a berthing chart for chosen dates",
                     [("Attune XMLs (LTP and STP, of each timetable):", "xml"),
                      ("Layout from chart (optional):", "xlsx"), ("Other operators (optional):", "other")],
@@ -53,8 +53,8 @@ BERTH_MODES = {
                     [("Attune XML for locations (optional):", "xml"), ("Layout from chart (optional):", "xlsx")],
                     "Create blank chart", "Creates a blank berthing chart to fill in by hand: the sheets, berths, "
                     "capacities and cover notes with no units. SNGX has the built-in locations (or those of a chart "
-                    "you choose); TLGN has a sheet for every place its units berth in the XML, or only the locations "
-                    "you add. Choose locations to leave some out or add any others."),
+                    "you choose); TLGN has a sheet for every location its units berth at in the XML, or only the "
+                    "locations you add. Choose locations to leave some out or add any others."),
     "berth_round": ("Add a round of changes to a berthing chart",
                     [("Berthing chart:", "xlsx"), ("Original Attune XMLs:", "xml"),
                      ("Updated Attune XMLs:", "xml"), ("Other operators (optional):", "other")],
@@ -80,7 +80,7 @@ BERTH_MODES = {
                   [("Attune XML:", "xml"), ("VPT (optional):", "vpt"), ("Earlier CWN from TRENT (optional):", "xlsx")],
                   "Create CWN", "Makes a CWN for one week of the timetable from the Attune XML, in TRENT's layout: "
                   "a tab for each location with every train that starts, calls or passes there, its units, inward "
-                  "working and berths. The VPT shows reversals, attaching and detaching; an earlier CWN gives place "
+                  "working and berths. The VPT shows reversals, attaching and detaching; an earlier CWN gives location "
                   "names, tabs and route lines."),
     "cwn_periods": ("Combine the CWNs of timetable periods",
                     [("First period's CWN or workings:", "xlsx"), ("Later periods' CWNs (optional):", "xlsx"),
@@ -122,7 +122,7 @@ BERTH_MODES = {
                   "compare CWNs or platform workings, add berthing to platform workings, find missing activities and "
                   "check the berthing chart and platform workings, with this app's rules and lists. Copy it to the "
                   "shared drive. It is made with this PC's Excel, which needs Trust access to the VBA project object "
-                  "model ticked (File > Options > Trust Center > Trust Center Settings > Macro Settings)."),
+                  "model ticked (File > Options > Trust Centre > Trust Centre Settings > Macro Settings)."),
 }
 
 NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
