@@ -403,17 +403,29 @@ def _working(v: Version) -> Dict[str, List[int]]:
 def _live_day(v: Version, d: _dt.date, reports) -> Day:
     """A run from Live records: each place TRUST reported, late against the public time at a station stop (the
     departure at the first, else the arrival) and against the working time elsewhere."""
-    at: Dict[Tuple[str, str], Any] = {}
+    every: Dict[Tuple[str, str], List[Any]] = defaultdict(list)
     for m in reports:
-        at[(place(m.tiploc), m.event)] = m
+        every[(place(m.tiploc), m.event)].append(m)
     train = v.train
     calls = list(train.calls)
+    twice = {k for k, n in Counter(place(c.loc) for c in calls).items() if n > 1}
+
+    def at(c, event: str, planned: Optional[int]) -> Any:
+        """The report for a call: the last one for its place, or, where the train is there twice (5.0.76), the
+        one planned nearest this call's own time, so each visit has its own report."""
+        got = every.get((place(c.loc), event))
+        if not got:
+            return None
+        if place(c.loc) not in twice or planned is None:
+            return got[-1]
+        return min(reversed(got), key=lambda m: abs(clock(d, m.planned) - planned))
+
     first = v.service.origin
     points: List[Point] = []
     arrived: Optional[int] = None
     for i, c in enumerate(calls):
-        arr = at.get((place(c.loc), "arrival"))
-        dep = at.get((place(c.loc), "departure"))
+        arr = at(c, "arrival", c.arr if c.arr is not None else c.dep)
+        dep = at(c, "departure", c.dep if c.dep is not None else c.arr)
         m = (dep if dep is not None else arr) if c.loc == first or i == 0 else (arr if arr is not None else dep)
         if m is None:
             continue

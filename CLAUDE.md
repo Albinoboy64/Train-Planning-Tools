@@ -705,7 +705,12 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   from and test membership. A sort by time alone keeps the loop's order among trains at the same time, so the CWN check's
   rows changed places run to run, and `tests/test_outputs.py` saw nothing as its inputs had no ties (5.0.57).
 - **A train can be at one place twice:** look up what the VPT says of a stop by visit, not by TIPLOC alone
-  (`vpt.activities`, `fromxml._Plan.activities`; 5.0.57).
+  (`vpt.activities`, `fromxml._Plan.activities`; 5.0.57). Live's reports too: each visit takes the report planned nearest its own
+  time (`delays._live_day`), and a real dwell is kept by visit (`placelist.add_real`; 5.0.76).
+- **A speed restriction's comment may say where it is** (5.0.76, `tsr.noted`, `tsr.mileages`): two mileages, the
+  mileage it starts at, a route code, or a place within the stretch. The feed's own mileages come first. Never take
+  anything from a sentence about warning, repeater or termination boards: they stand away from the restriction. The
+  map (`tsr.placed`) and the report (`restrictions.by_mileage`) both go through `tsr.mileages`, so they agree.
 - **Station figures by name and service** (5.0.61): a TPR's figures go to a place only by an exact name
   (`trackmap.lengths.station_with`), never to a siding or signal named after a station. London Bridge's suburban
   turnaround is for Southern Metro trains, told by headcode (`crowding.METRO_STARTS`), as an Attune XML has no service

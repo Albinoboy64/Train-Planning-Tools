@@ -246,21 +246,24 @@ def by_mileage(r: Restriction, a: str, b: str, where, learned: Dict[str, bool]
     mileage).
     The way is from the restriction's direction and which way is Up on the route, else from the order of its two
     locations along it."""
-    if r.miles_from is None and r.miles_to is None:
+    from rstools.livefeed.tsr import mileages
+    first, second, routes, source = mileages(r)         # (the feed's, else its comment's two: 5.0.76)
+    if not source or (first is None and second is None):
         return None
-    m1 = r.miles_from if r.miles_from is not None else r.miles_to
-    m2 = r.miles_to if r.miles_to is not None else m1
+    m1 = first if first is not None else second
+    m2 = second if second is not None else m1
     assert m1 is not None and m2 is not None
     if abs(m1 - m2) > LONGEST:
         return None
     on_a, on_b = where.on(a, ELR_REACH), where.on(b, ELR_REACH)
     at_a, at_b = where.on(a, END_REACH), where.on(b, END_REACH)      # (the routes the locations themselves are on)
-    best: Optional[Tuple[Tuple[int, int, float, str], str]] = None
+    best: Optional[Tuple[Tuple[int, int, int, float, str], str]] = None
     for elr in sorted(on_a.keys() | on_b.keys()):
         theirs = [on[elr] for on in ((on_a,) if a == b else (on_a, on_b)) if elr in on]
         gap = min(min(abs(m - m1), abs(m - m2)) for m in theirs)
         if gap <= MILES_NEAR and where.reaches(elr, min(m1, m2), max(m1, m2)):
-            score = (0 if len(theirs) > 1 or a == b else 1, 0 if elr in at_a or elr in at_b else 1, gap, elr)
+            score = (0 if elr in routes else 1, 0 if len(theirs) > 1 or a == b else 1,
+                     0 if elr in at_a or elr in at_b else 1, gap, elr)
             if best is None or score < best[0]:
                 best = (score, elr)
     if best is None:
@@ -441,7 +444,8 @@ HOW = [
     "of a train both run on a day, the STP one is used.",
     "A restriction is taken for the days of the week it is in force on within the timetable's dates, and a train's "
     "days are those of its days that fall in them.",
-    "Matched by Mileage: the restriction's own mileages are held and were put on one route, named beside it. All of "
+    "Matched by Mileage: the restriction's own mileages are held (Network Rail's, or the two its comment gives where "
+    "the feed sent none: 'from the comment') and were put on one route, named beside it. All of "
     "it: the train's timing points either side cover the restriction by Network Rail's route mileage. Part of it: "
     "the train runs over some of the restriction, starting or ending within it.",
     "Matched by Location names: the mileages are not held, or could not be put on one route. All of it: the train is "
@@ -482,9 +486,11 @@ def sheets(rep: Report) -> List[Tuple[str, List[str], List[list], List[int], str
         return [r.route, r.reference, r.start, r.end, r.line, r.direction.capitalize()]
 
     def mileages(m: Matched) -> list:
-        r = m.restriction
-        return [miles_text(r.miles_from), miles_text(r.miles_to),
-                f"Mileage ({m.elr})" if m.elr else "Location names"]
+        from rstools.livefeed.tsr import mileages as held_miles
+        first, second, _routes, source = held_miles(m.restriction)     # (5.0.76: its comment's, where the feed
+        noted = ", from the comment" if source not in ("", "feed") else ""      # sent none)
+        return [miles_text(first), miles_text(second),
+                f"Mileage ({m.elr}){noted}" if m.elr else "Location names"]
 
     def speeds(r: Restriction) -> list:
         return [r.passenger, r.freight, _day_text(r.valid_from), _day_text(r.valid_to) or "Further notice", r.reason]

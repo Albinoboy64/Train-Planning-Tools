@@ -1024,6 +1024,75 @@ def test_a_restriction_is_drawn_at_its_mileages_else_between_or_near_its_locatio
     assert tsr.card(by["4"].restriction, by["4"].how)[-1] == (tsr.NEAR_ONLY, "")
 
 
+def test_a_comment_says_where_a_restriction_is(tmp_path):
+    """(5.0.76, the owner; every comment invented) Where the feed sends no mileages, the comment is read: its two
+    mileages, the one it starts at, the one it is at, a route code, never what it says of boards."""
+    from rstools.livefeed import tsr
+    said = lambda text: tsr.noted(tsr.parse(_tsr_rows((1, "Test A", "Test B", None, None, None, None,
+                                                       {"Comments": text})))[1][0])
+    got = said("30 MPH TSR REQUIRED 12M 40CH - 13M 00CH, 2100, TST DUE TO TRACK CONDITION.")
+    assert (got.kind, got.miles_from, got.miles_to) == (tsr.RANGE, 12.5, 13.0) and "TST" in got.routes
+    got = said("TST UP SLOW 13m 20c to 12m 60c at 12:00")
+    assert (got.kind, got.miles_from, got.miles_to) == (tsr.RANGE, 13.25, 12.75)
+    assert said("Mileage 3 miles 880 yards to 4 miles 0 yards").miles_from == 3.5
+    got = said("Actual location is Made-up Gate Crossing - 14m 40ch")
+    assert (got.kind, got.miles_from, got.miles_to) == (tsr.AT, 14.5, 14.5)
+    got = said("Repeater warning boards are ahead of Test A for the restriction commencing at 12 miles 20 chains.")
+    assert (got.kind, got.miles_from, got.miles_to) == (tsr.START, 12.25, None)
+    got = said("Speed indicator on Up Slow line at 12 miles 20 chains is situated to the right of the track.")
+    assert (got.kind, got.miles_from) == (tsr.START, 12.25)
+    # a board's own mileage is not the restriction's, nor are two mileages in a sentence about boards
+    for text in ("The warning board on the Up Slow line at 11 miles 40 chains applies to trains to the Up Fast.",
+                 "Warning boards at 11m 40ch to 11m 60ch are provided.", "An acceleration board is provided.", "",
+                 "A termination board is at 13 miles 10 chains.", "Speed 30/40mph from 02:00 on the 16th"):
+        assert said(text).kind == "", text
+    r = tsr.parse(_tsr_rows((1, "Test A", "Test B", "12", "0", "13", "40", {"Comments": "TSR 15M 0CH - 16M 0CH"})
+                  ))[1][0]
+    assert tsr.mileages(r)[:2] == (12.0, 13.5) and tsr.mileages(r)[3] == "feed"      # (the feed's own come first)
+
+
+def test_a_restriction_is_placed_by_what_its_comment_says():
+    """(5.0.76; invented) With no mileages from the feed: at the comment's two mileages (on the route it names
+    where two are there); from the mileage it starts at to its second location; at a place it names within the
+    stretch. The card says which, and a comment about boards moves nothing."""
+    from rstools.livefeed import tsr
+    from rstools.network import mileage
+    from rstools.network import model as net_model
+    net = net_model.Network()
+    net.north = 100000.0
+    U = net_model.UNIT
+    net.places = {"TESTA": (0.0, 0.0), "TESTB": (160.0, 0.0), "MIDWAY": (60.0, 0.0), "OTHER": (80.0, 2000.0)}
+    net.names = {"TESTA": "Test A", "TESTB": "Test B", "MIDWAY": "Midwayford", "OTHER": "Otherton"}
+    # two made-up routes side by side from Test A: TST counts from 10 miles, TSX from 12 (a mile every 1,600 m)
+    miles = mileage.Mileages([("TST", [(0.0, 100000.0, 10.0), (16000.0, 100000.0, 20.0)]),
+                              ("TSX", [(0.0, 100000.0, 12.0), (16000.0, 100000.0, 22.0)])])
+    way = lambda a, b, direction, line: [a, b]
+    around = lambda p, direction, line, each: [(p[0] - each, p[1]), (p[0] + each, p[1])]
+    none = (None, None, None, None)
+    rows = tsr.parse(_tsr_rows(
+        (1, "Test A", "Test B", *none, {"Comments": "30 MPH TSR REQUIRED 13M 0CH - 13M 40CH, 2100, TST"}),
+        (2, "Test A", "Test B", *none, {"Comments": "TSR REQUIRED 13M 0CH - 13M 40CH ON THE TSX"}),
+        (3, "Test A", "Test B", *none, {"Comments": "Up Slow restriction commencing at 14 miles 0 chains, TST"}),
+        (4, "Test A", "Test B", *none, {"Comments": "RAIL DEFECT AT MIDWAYFORD 123456"}),
+        (5, "Test A", "Test B", *none, {"Comments": "A repeater warning board is provided ahead of Midwayford"}),
+        (6, "Test A", "Test B", *none, {"Comments": "Tamping at Otherton"}),            # (nowhere near the stretch)
+        (7, "Test A", "Test B", *none, {"Comments": "TSR REQUIRED 70M 0CH - 70M 40CH"})))[1]   # (not here)
+    got, lost = tsr.placed(net, rows, net.places.get, way, around, miles)
+    by = {g.restriction.tsr_id: g for g in got}
+    assert lost == 0
+    assert by["1"].how == tsr.MILEAGE and by["1"].way == [(4800.0 / U, 0.0), (5600.0 / U, 0.0)]
+    assert by["2"].how == tsr.MILEAGE and by["2"].way == [(1600.0 / U, 0.0), (2400.0 / U, 0.0)]     # (on TSX)
+    assert by["3"].how == tsr.STARTS and by["3"].way == [(6400.0 / U, 0.0), (160.0, 0.0)]
+    assert by["4"].how == tsr.NOTED_AT and by["4"].at == "MIDWAYFORD"
+    assert by["4"].way == [(60.0 - tsr.MARK, 0.0), (60.0 + tsr.MARK, 0.0)]
+    for i in ("5", "6", "7"):
+        assert by[i].how == tsr.NAMED and by[i].way == [(0.0, 0.0), (160.0, 0.0)], i
+    last = lambda i: tsr.card(by[i].restriction, by[i].how, by[i].at)[-1][0]
+    assert last("1") == tsr.BY_COMMENT and last("3") == tsr.FROM_START
+    assert last("4") == "Drawn at MIDWAYFORD, which Network Rail's comment names: its exact place is not held."
+    assert last("5") == tsr.NOT_EXACT
+
+
 def test_a_restriction_runs_along_the_track_of_its_direction_and_line(monkeypatch):
     """Between two places the restriction follows a track of its own direction, and of its line where the track
     model tells main from slow; with none said, or no such track, the nearest."""

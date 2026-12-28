@@ -308,6 +308,17 @@ class HoverCard(QQuickPaintedItem):
             h = sum(self._metrics(k).lineSpacing() for _t, k in self.lines) + 2 * self.PAD + 2
             self.setSize(QRectF(0, 0, w, h).size())
             self.update()
+        self._beside(x, y)
+
+    def still(self, key: object, x: float, y: float, colours: Dict[str, str]) -> bool:
+        """Whether the card already shows `key` in these colours: then it is only moved beside (x, y), and its
+        rows need not be made again (5.0.76: they were made on every move of the mouse)."""
+        if key != self.key or colours != self.colours or not self.isVisible():
+            return False
+        self._beside(x, y)
+        return True
+
+    def _beside(self, x: float, y: float) -> None:
         parent = self.parentItem()
         pw = parent.width() if parent is not None else 1e9
         ph = parent.height() if parent is not None else 1e9

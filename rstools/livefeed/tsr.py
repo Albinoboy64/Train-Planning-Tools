@@ -10,7 +10,9 @@ The JSON (as the Open Rail Data wiki shows it): {"TSRBatchMsgV1": {"TSRBatchMsg"
 
 Where one is drawn (5.0.71). The feed names two locations, often the stations or junctions either side, and gives
 the mileage of each end, with no route (ELR). A restriction is put at its mileages on the route by its named
-locations where the two agree (`placed`); else between the locations named, and said to be so on its card."""
+locations where the two agree (`placed`); else between the locations named, and said to be so on its card. Where
+the feed sends no mileages, the comment is read for them, for the mileage it starts at, or for a place within the
+stretch (5.0.76, `noted`)."""
 from __future__ import annotations
 
 import json
@@ -371,7 +373,85 @@ def collect(login: str, passcode: str, until: float, quiet: float = 900.0, host:
     return got
 
 
+# What Network Rail's comment adds (5.0.76, the owner) ----------------------------------------------------------
+# A comment often says where a restriction really is: its two mileages ('40M 69CH - 40M 73CH, 2100, VTB3'), the one
+# mileage it starts at ('commencing at 156 miles 17 chains', or its speed indicator's) or is at ('Actual location is
+# ... - 43m 60ch'), a route code beside them, or a place within the stretch ('rail defect at ... Jn'). A sentence
+# about a warning, repeater or termination board, or one saying which trains a board applies to, is about the
+# boards, which stand well before or after the restriction, so nothing is taken from it.
+_MILE = r"(\d{1,3})\s*(?:miles?|mls?|mi|m)\.?\s*(\d{1,4})\s*(chains?|chs?|c|yards?|yds?|y)\b"
+_RANGE = re.compile(_MILE + r"\s*(?:-|–|to|until|and)\s*" + _MILE, re.I)
+_ONE = re.compile(_MILE, re.I)
+_ROUTE = re.compile(r"\b[A-Z]{3}\d?\b")
+_BOARDS = re.compile(r"\b(?:warning|repeater|termination|acceleration|cancelling|boards?|magnets?|applies|"
+                     r"applicable|indicators)\b", re.I)
+_STARTS = re.compile(r"\b(?:commenc\w*|speed indicator|starts?|starting|begins?)\b", re.I)
+_IS_AT = re.compile(r"\b(?:actual location|located|location is)\b", re.I)
+RANGE, START, AT = "range", "start", "at"
+
+
+@dataclass
+class Noted:
+    """What a restriction's comment says of its place: its mileages in miles (both for a RANGE, the first alone
+    for a START, the two alike for one AT a mileage), the route codes it may name (any three capitals, with or
+    without a digit: only one that is a route by the restriction counts), and the sentences a place may be named
+    in."""
+    kind: str = ""
+    miles_from: Optional[float] = None
+    miles_to: Optional[float] = None
+    routes: Tuple[str, ...] = ()
+    said: Tuple[str, ...] = ()
+
+
+def _noted_miles(m, i: int) -> Optional[float]:
+    return _miles(m.group(i), m.group(i + 1), "yards" if m.group(i + 2)[:1].casefold() == "y" else "chains")
+
+
+def noted(r: Restriction) -> Noted:
+    """What the restriction's comment says of where it is (see above); an empty Noted where it says nothing."""
+    text = r.comments or ""
+    if not text.strip():
+        return Noted()
+    sentences = [s.strip() for s in re.split(r"[\n\r]+|(?<=[a-z\d])\.\s+", text) if s.strip()]
+    free = tuple(s for s in sentences if not _BOARDS.search(s))
+    routes = tuple(dict.fromkeys(_ROUTE.findall(text)))
+    for s in free:
+        got = _RANGE.search(s)
+        if got:
+            a, b = _noted_miles(got, 1), _noted_miles(got, 4)
+            if a is not None and b is not None:
+                return Noted(RANGE, a, b, routes, free)
+    for s in sentences:
+        one = _ONE.findall(s)
+        if len(one) != 1 or _RANGE.search(s):
+            continue
+        at = _noted_miles(_ONE.search(s), 1)
+        if at is None:
+            continue
+        if _IS_AT.search(s) and not _BOARDS.search(s):
+            return Noted(AT, at, at, routes, free)
+        # (a speed indicator stands where the restriction starts; a sentence that says where one starts may name
+        #  its boards too)
+        if _STARTS.search(s) and not re.search(r"\b(?:applies|applicable)\b", s, re.I) and (
+                "commenc" in s.casefold() or not re.search(r"\b(?:warning|termination)\b", s, re.I)):
+            return Noted(START, at, None, routes, free)
+    return Noted("", None, None, routes, free)
+
+
+def mileages(r: Restriction) -> Tuple[Optional[float], Optional[float], Tuple[str, ...], str]:
+    """A restriction's mileages and where they are from: (from, to, the route codes its comment may name, 'feed',
+    a comment's RANGE or AT, or '' where neither holds them). The feed's own come first."""
+    said = noted(r)
+    if r.miles_from is not None or r.miles_to is not None:
+        return r.miles_from, r.miles_to, said.routes, "feed"
+    if said.kind in (RANGE, AT):
+        return said.miles_from, said.miles_to, said.routes, said.kind
+    return None, None, said.routes, ""
+
+
+
 MILEAGE, NAMED, NEAR = "mileage", "named", "near"   # how a restriction was placed (Placed.how)
+STARTS, NOTED_AT = "starts", "noted"                # ... and by its comment: from where it starts; at a place in it
 
 
 @dataclass
@@ -379,7 +459,9 @@ class Placed:
     restriction: Restriction
     way: List[Point]                # along the rails from its start to its end (network units)
     how: str = NAMED                # MILEAGE: at its mileages; NAMED: between the locations named; NEAR: by a
-    #                                 location of part of a name, or by one of its two names alone
+    #                                 location of part of a name, or by one of its two names alone; STARTS: from the
+    #                                 mileage its comment says it starts at; NOTED_AT: at a place its comment names
+    at: str = ""                    # NOTED_AT: the place, as the comment names it
 
 
 def place_names(net) -> Callable[[str], Optional[str]]:
@@ -535,17 +617,20 @@ def _choices(rows: Sequence[Restriction], finder: Finder) -> List[Tuple[List[End
     return out
 
 
-def _at_mileages(r: Restriction, choices: Sequence[Ends], miles, to_grid, to_units
+def _at_mileages(r: Restriction, choices: Sequence[Ends], miles, to_grid, to_units,
+                 given: Optional[Tuple[Optional[float], Optional[float]]] = None, routes: Sequence[str] = ()
                  ) -> Optional[Tuple[Point, Point]]:
-    """Where the restriction's two mileages are, on a route by one of the places its named locations may be: the
-    route and place whose own mileage is nearest the restriction's, a route both its locations are on first (the
-    feed gives no route). None when no route there has those mileages within MILES_NEAR of the place."""
-    if miles is None or (r.miles_from is None and r.miles_to is None):
+    """Where the restriction's two mileages are, on a route by one of the places its named locations may be: a
+    route its comment names first (`routes`), then one both its locations are on, then the route and place whose
+    own mileage is nearest the restriction's (the feed gives no route). None when no route there has those
+    mileages within MILES_NEAR of the place. `given`: mileages to use in place of the feed's (its comment's)."""
+    first, second = given if given is not None else (r.miles_from, r.miles_to)
+    if miles is None or (first is None and second is None):
         return None
-    m1 = r.miles_from if r.miles_from is not None else r.miles_to
-    m2 = r.miles_to if r.miles_to is not None else m1
+    m1 = first if first is not None else second
+    m2 = second if second is not None else m1
     assert m1 is not None and m2 is not None
-    best: Optional[Tuple[Tuple[int, float], Point, Point]] = None
+    best: Optional[Tuple[Tuple[int, int, float], Point, Point]] = None
     at: Dict[Point, List[Tuple[str, float, float]]] = {}
     for ends in choices:
         here: Dict[str, List[float]] = {}
@@ -561,10 +646,52 @@ def _at_mileages(r: Restriction, choices: Sequence[Ends], miles, to_grid, to_uni
             g1, g2 = miles.place(elr, m1), miles.place(elr, m2)
             if g1 is None or g2 is None:
                 continue
-            score = (0 if len(theirs) > 1 else 1, gap)
+            score = (0 if elr in routes else 1, 0 if len(theirs) > 1 else 1, gap)
             if best is None or score < best[0]:
                 best = (score, to_units(g1), to_units(g2))
     return (best[1], best[2]) if best is not None else None
+
+
+def _both(ends: Ends) -> Tuple[Point, Point]:
+    """The two ends, the one found standing for the other where only one was."""
+    one = ends[0] if ends[0] is not None else ends[1]
+    assert one is not None
+    return ends[0] or one, ends[1] or one
+
+
+_NOT_A_PLACE = frozenset("main fast slow relief single branch goods loop line lines track tracks bridge tunnel "
+                         "viaduct crossing speed board boards signal points platform works worksite fault number "
+                         "direction condition existing required extending temporary restriction network change "
+                         "safety other".split())
+BESIDE = 30.0                       # (3 km): a place a comment names is the restriction's when going by it from
+#                                     one named location to the other is no more than this much further
+
+
+def _named_in(said: Sequence[str], finder: "Finder", a: Point, b: Point) -> Optional[Tuple[Point, str]]:
+    """A place the comment names within the stretch between the two locations found (not one of them): (where,
+    the name as the comment has it), the longest name first; None where it names none, or more than one."""
+    found: Dict[Point, str] = {}
+    for sentence in said:
+        raw = re.findall(r"[A-Za-z][A-Za-z'&.]*", sentence)
+        taken: set = set()
+        for n in (4, 3, 2, 1):
+            for i in range(len(raw) - n + 1):
+                if taken & set(range(i, i + n)):
+                    continue
+                text = " ".join(raw[i:i + n])
+                key = _key(text, False)
+                if len(key) < 5 or (n == 1 and (key in _NOT_A_PLACE or len(key) < 6)) \
+                        or all(w in _NOT_A_PLACE or w in _CROSSING or w in _COMPASS for w in key.split()):
+                    continue
+                spots = finder.named.get(key) or finder.crossings.get(key) or []
+                near = [p for p in spots if p not in (a, b)
+                        and math.dist(a, p) + math.dist(p, b) <= math.dist(a, b) + BESIDE]
+                if len(near) == 1:
+                    found.setdefault(near[0], text)
+                    taken |= set(range(i, i + n))
+                elif spots:
+                    taken |= set(range(i, i + n))      # (a name, though not one here: its words are no other's)
+    return next(iter(found.items())) if len(found) == 1 else None
 
 
 def placed(net, rows: Sequence[Restriction], place: Callable[[str], Optional[Point]],
@@ -586,9 +713,21 @@ def placed(net, rows: Sequence[Restriction], place: Callable[[str], Optional[Poi
     out: List[Placed] = []
     lost = 0
     for r, (choices, whole) in zip(rows, _choices(rows, finder)):
-        exact = _at_mileages(r, choices, miles, to_grid, to_units) if north and choices else None
+        said = noted(r)
+        first, second, routes, source = mileages(r)
+        exact = _at_mileages(r, choices, miles, to_grid, to_units, (first, second), routes) \
+            if north and choices and source else None
+        begins = _at_mileages(r, choices, miles, to_grid, to_units, (said.miles_from, None), routes) \
+            if exact is None and north and choices and not source and said.kind == START else None
+        both = bool(choices) and choices[0][0] is not None and choices[0][1] is not None
+        name = ""
         if exact is not None:
             a, b, how = exact[0], exact[1], MILEAGE
+        elif begins is not None:                         # (where it starts is held, where it ends is not: to the
+            end = choices[0][1] if both and r.end and r.end != r.start else None      # second location named)
+            a, b, how = begins[0], end or begins[0], STARTS
+        elif (both or len(choices) == 1) and (inside := _named_in(said.said, finder, *_both(choices[0]))) is not None:
+            a, b, how, name = inside[0], inside[0], NOTED_AT, inside[1]
         elif choices and (choices[0][0] is not None and choices[0][1] is not None and r.end != r.start and r.end
                           or len(choices) == 1):
             pa, pb = choices[0]                          # (two ends: the nearest two; one: the only place of the name)
@@ -599,9 +738,9 @@ def placed(net, rows: Sequence[Restriction], place: Callable[[str], Optional[Poi
             lost += 1
             continue
         got = way(a, b, r.direction, r.line) if a != b else None
-        if (not got or len(got) < 2) and around is not None and (a == b or how == MILEAGE):
+        if (not got or len(got) < 2) and around is not None and (a == b or how in (MILEAGE, STARTS)):
             got = around(a, r.direction, r.line, MARK)           # (no length held, or its ends on no one run)
-        out.append(Placed(r, got if got and len(got) > 1 else [a, b], how))
+        out.append(Placed(r, got if got and len(got) > 1 else [a, b], how, name))
     return out, lost
 
 
@@ -618,11 +757,14 @@ def _line_text(line: str, direction: str) -> str:
 COMMENT_MOST = 300                  # characters of Network Rail's comment shown on the card
 NOT_EXACT = "Drawn between the locations named: its exact place is not held."
 NEAR_ONLY = "Drawn near the locations named: its exact place is not held."
+FROM_START = "Drawn from where Network Rail's comment says it starts: where it ends is not held."
+AT_NOTED = "Drawn at {place}, which Network Rail's comment names: its exact place is not held."
+BY_COMMENT = "Drawn at the mileage in Network Rail's comment."
 
 
-def card(r: Restriction, how: str = MILEAGE) -> List[Tuple[str, str]]:
-    """A restriction's hover card: (text, kind) rows; with how it was placed (Placed.how), a last row saying so
-    where it is not drawn at its mileages."""
+def card(r: Restriction, how: str = MILEAGE, at: str = "") -> List[Tuple[str, str]]:
+    """A restriction's hover card: (text, kind) rows; with how it was placed (Placed.how, and Placed.at), a last
+    row saying so where it is not drawn at the feed's own mileages."""
     from rstools.network.mileage import miles_chains
     rows: List[Tuple[str, str]] = [(f"Speed restriction {r.speed_text}", "title")]
     rows.append((f"{r.start} to {r.end}" if r.end and r.end != r.start else r.start, ""))
@@ -643,6 +785,10 @@ def card(r: Restriction, how: str = MILEAGE) -> List[Tuple[str, str]]:
                                                    said[:COMMENT_MOST].rstrip() + "..."), ""))
     if r.reference:
         rows.append((f"Network Rail reference {r.reference}", ""))
-    if how != MILEAGE:
-        rows.append((NEAR_ONLY if how == NEAR else NOT_EXACT, ""))
+    if how == MILEAGE:
+        if r.miles_from is None and r.miles_to is None and mileages(r)[3]:
+            rows.append((BY_COMMENT, ""))
+    else:
+        rows.append(({NEAR: NEAR_ONLY, STARTS: FROM_START, NOTED_AT: AT_NOTED.format(place=at or "a place")}
+                     .get(how, NOT_EXACT), ""))
     return rows

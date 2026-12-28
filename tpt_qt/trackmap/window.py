@@ -1686,28 +1686,35 @@ class MapPage(QWidget):
         moving = self._run_under(x, y) if i is None and real is None else None
         self.container.setCursor(Qt.CursorShape.PointingHandCursor if i is not None or moving is not None
                                  or real is not None else Qt.CursorShape.ArrowCursor)
+        colours = self.colours()         # (a card already showing the same thing is only moved: card.still)
         if real is not None:
             from rstools.livefeed.model import live_key
+            key: object = ("live", live_key(real), int(real.seen))
+            if self.card.still(key, x, y, colours):
+                return
             from rstools.livefeed.onmap import card as live_card
             from rstools.trackmap.engine import clock
             names = self._all_names()
             net = self.network.net if self.network is not None else None
             rows = live_card(self._live_spot_of(real), net, lambda t: names.get(t, t), clock)
-            self.card.show_at(("live", live_key(real), int(real.seen)),
-                              rows + [("Click for its journey on the network; right-click for more", HINT)], x, y,
-                              self.colours())
+            self.card.show_at(key, rows + [("Click for its journey on the network; right-click for more", HINT)],
+                              x, y, colours)
         elif i is not None and self.scene is not None and self.view is not None:
+            key = (self.t, i, self.view.night)
+            if self.card.still(key, x, y, colours):
+                return
             rows = self.card_rows(i)                     # (a right-click: follow it, pick its track, and more)
-            self.card.show_at((self.t, i, self.view.night), rows + [RIGHT_CLICK] if rows else rows, x, y,
-                              self.colours())
+            self.card.show_at(key, rows + [RIGHT_CLICK] if rows else rows, x, y, colours)
         elif moving is not None:
+            route, run = moving
+            key = ("run", self.t, route.train)
+            if self.card.still(key, x, y, colours):
+                return
             from rstools.trackmap.engine import clock
             from rstools.trackmap.follow import run_card
             from rstools.statspack.fleet import FleetTable
-            route, run = moving
             rows = run_card(route, run, self.t, clock, FleetTable.load())
-            self.card.show_at(("run", self.t, route.train), rows + [RIGHT_CLICK] if rows else rows,
-                              x, y, self.colours())
+            self.card.show_at(key, rows + [RIGHT_CLICK] if rows else rows, x, y, colours)
         elif (mark := self._live_mark_under(x, y)) is not None:
             from rstools.livefeed.sclass import signal_card
             changed = max((b.changed or 0 for b in mark.bits), default=0)
@@ -2596,7 +2603,7 @@ class MapPage(QWidget):
         if net is None:
             return
         if error or value is None:
-            self.status.setText("Section 4 could not be checked: " + (error.splitlines() or ["It failed."])[0])
+            self.tell("Section 4 could not be checked", error or "It failed.")     # (5.0.76: in the warning colour)
             return
         if not self.show_ticks["possessions"].isChecked():
             return                                       # (unticked while it was being made)

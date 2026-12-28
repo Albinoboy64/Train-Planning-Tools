@@ -481,7 +481,7 @@ class StatsTab(RunPage, QWidget):
         self.days, self.day_note = self.day_picker.days, self.day_picker.note
         lay.addWidget(self.day_picker)
         lay.addWidget(subheading("Operators and fleets"))
-        self.fleet_edit = QPushButton("Choose fleets...")       # (the unit and capacity reports: folded to one line)
+        self.fleet_edit = QPushButton("Choose fleets")       # (the unit and capacity reports: folded to one line)
         self.fleet_edit.setCheckable(True)
         self.fleet_edit.setProperty("role", "quiet")
         self.fleet_edit.setAutoDefault(False)
@@ -1007,7 +1007,7 @@ class StatsTab(RunPage, QWidget):
 
     def _fold_fleets(self) -> None:
         """The fleets on one line for the unit and capacity reports (seldom fewer than all, and most of the page's
-        controls), with Choose fleets... to show them; shown outright once any present fleet is not ticked."""
+        controls), with Choose fleets to show them; shown outright once any present fleet is not ticked."""
         folds = choices.report_of(self._mode) in ("units", "seats") if self._mode else False
         present = [f for f, (_op, here) in self.fleet_info.items() if here and f.upper() != "MAINT"]
         off = [f for f in present if not self.fleet_boxes[f].isChecked()]

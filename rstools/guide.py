@@ -303,7 +303,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Keep links between tabs (makes the CWN much slower to open) keeps the clickable headcode links. It is '
              'off by default, because the links make the file much slower to open in Excel.'),
             ('Changes to include – One line says what is included (All changes, or e.g. 10 of 10 shown, 2 without '
-             'previous values); Edit... opens the grid of change types in place and Done folds it again. If a run '
+             'previous values); Edit opens the grid of change types in place and Done folds it again. If a run '
              'fails because every change is switched off, the grid opens by itself. For each change type, choose '
              'whether it is shown in the CWN, whether the previous value / note is shown, and whether it is '
              'included in the report.'),
@@ -3401,7 +3401,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
              'rails with their speed; hover one for its line, mileages, dates and reason (Show > Temporary speed '
              'restrictions). Each is drawn at its own mileages where they are held, else as a dashed line '
-             'between the locations Network Rail names for it, and its card then says so. Network Rail sends '
+             'between the locations Network Rail names for it, and its card then says so. Where the mileages are '
+             "not held, Network Rail's comment is read for them: two mileages there place it as its own would; "
+             'the mileage it starts at, or a place the comment names within the stretch, narrows the dashed line '
+             'to there. What a comment says of warning and other boards is not used. Network Rail sends '
              'them once a week, on Friday at 06:00, to those connected then; the '
              "project's own job on GitHub listens every week and publishes what it hears, and Live trains fetches "
              'that file when it starts. The last ones are kept on this PC. The status line names the route groups '
@@ -3418,7 +3421,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'workbook where the map saves its reports. Each has a Notes tab saying how it was made.'),
             ('• Trains passing speed restrictions: the trains planned to pass each temporary speed restriction Live '
              "trains holds, if it is in force within the timetable's dates. Where a restriction's own mileages are "
-             'held, the trains are those whose way covers them, and Matched by names the route; otherwise they are '
+             'held, the trains are those whose way covers them, and Matched by names the route (with "from the '
+             'comment" where the two mileages are those in Network Rail\'s comment); otherwise they are '
              "found by the two locations it lies between and Network Rail's route mileage, so a train not timed at "
              'an end is still listed. Passes says whether a train runs over all or only part of it.'),
             ('• The time lost is not given: it depends on how fast each train would otherwise run there, so a '

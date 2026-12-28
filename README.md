@@ -129,6 +129,16 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.76** - Speed restrictions placed by Network Rail's comments, and four small faults
+* **Speed restrictions, where the feed sends no mileages:** Network Rail's comment on a restriction is now read for where it is. Two mileages in it (*40M 69CH - 40M 73CH*) place the restriction as its own mileages would, on the route the comment names where it names one; the map draws it solid and the card says the mileage is from the comment. The mileage it starts at (*commencing at ...*, or its speed indicator's) draws it from there to the second location named. A place the comment names within the stretch (*rail defect at ... Jn*) narrows it to that place. The last two stay dashed, and the card says which was used. A sentence about warning, repeater or termination boards is never used, as boards stand away from the restriction.
+* **Trains passing speed restrictions:** a restriction with two mileages in its comment is matched by them, and *Matched by* then reads *Mileage (route), from the comment*; *Mileage From* and *Mileage To* show them.
+* On the restrictions held on 28 December (none with mileages from the feed yet): of 374, 8 are now at their mileages, 4 start at the mileage given and 4 are at a place named; the rest have nothing in their comment to go on. In the report on the real test timetable three are matched by mileage, one of which had no trains listed before.
+* **Trains at locations, real dwells:** a train that is at one place twice on a run (out to a terminus and back through the same station, say) now has each visit's own real dwell. Both rows showed the one dwell.
+* **Live records, a place visited twice:** each visit takes the report planned nearest its own time, in the delay check, the crowding check, the robustness check and the change tools as well. One report was kept for the place, so the first visit had none.
+* **Track map, hover cards:** a card already showing the train under the pointer is only moved as the mouse moves; its rows were made again on every move.
+* **Track map, Section 4:** a check that fails is said in the warning colour, as the map's other failures are.
+* **Buttons:** *Choose fleets* (Stats Pack) and *Edit* (*Changes to include*, Stock Tools) lose their *...*, as they unfold in the page and open no window.
+
 **5.0.75** - Your eight answers of 28 Dec, and what two more reviews found
 * **TPR figures by name:** a place with no TPR entry of its own takes a longer-named entry only when the extra words are a part of the station (a side in brackets, a level, a group of platforms). It no longer takes a neighbour whose name starts with its own. One exception is kept: its own name with *City* after it (*St Albans* takes *St Albans City*'s).
 * **Check platform workings, trains across 03:00:** a train due after midnight that leaves after 03:00 is counted in its platform to the end of its day's tab and at the start of the next day's until it leaves. It had no length, so nothing was checked against it. The macro workbook does the same.
@@ -159,11 +169,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **A saved or weekly file with a value out of range never stops the layer or the card:** a time of receipt too big to be a number, a date past the year 3000, or a mileage that is no mileage. A mileage that cannot be read now costs the restriction its exact place only, not its place on the map.
 * **The card's line row reads plainly:** *Up Direction Single Line*, once *Up Direction Single Line line, up*; *Down Main line*, once *Down Main line, down*.
 * **Regression check of 5.0.72:** every tool run on the real test files matches the results accepted on 26 December; the track map books, two recorded days of Live trains and the network map's 36 pictures are unchanged; the macros pass in Excel.
-
-**5.0.72** - The track map's hover cards show all of their text
-* **Track map, hover cards:** a row too long for the card now goes on to more lines, where it was cut short with *...* (a speed restriction's last row, *Drawn between the locations named: its exact place is not held.*, lost its end). This holds for every card on the map: trains, signals, stretches and restrictions.
-* **Speed restrictions:** the card also shows Network Rail's own comment on a restriction where it sent one, which often says what the restriction is for or exactly where it is.
-* The speeds themselves were checked and are as Network Rail sent them: nothing changes there.
 
 ## Command line (optional)
 

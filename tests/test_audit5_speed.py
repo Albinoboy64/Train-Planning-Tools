@@ -212,6 +212,9 @@ def test_a_pdf_laid_out_a_page_of_rows_at_a_time_is_the_same_file(tmp_path, monk
         windows.append(past(self, at, avail))
         return windows[-1]
     monkeypatch.setattr(D._PdfRows, "past", noted)
+    # (the first page says when the file was made, to the minute: one time for both, or the two differ whenever
+    #  the minute changes between them - seen once in a full run, 28 Dec 2026)
+    monkeypatch.setattr(D.made, "text", lambda: "01/01/2026 at 00:00")
     by_page = written("by page.pdf")
     monkeypatch.setattr(D._PdfRows, "past", lambda self, at, avail: None)       # (the whole table, as it was)
     whole = written("whole.pdf")

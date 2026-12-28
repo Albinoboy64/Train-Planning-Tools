@@ -366,8 +366,25 @@ def add_real(rows: Sequence[Row], q: Query, key: str, progress: Progress, log: L
         got, hsp_notes = DL.hsp_days(key, vs, dates, progress, log, stop, None, cache)   # type: ignore[arg-type]
         days += got
         notes += hsp_notes
-    stood: Dict[Tuple[object, str], List[float]] = defaultdict(list)
-    seen: Set[Tuple[object, str, _dt.date]] = set()
+    # (5.0.76) A train can be at one place twice on a run: each visit keeps its own dwell. A visit is told by the
+    # time planned there, else by its turn in the run.
+    visits: Dict[Tuple[int, str], List[int]] = defaultdict(list)
+    for r in rows:
+        when = r.arr if r.arr is not None else r.dep
+        if when is not None and when not in visits[(id(r.train), DL.place(r.loc))]:
+            visits[(id(r.train), DL.place(r.loc))].append(when)
+    for times in visits.values():
+        times.sort()
+
+    def visit(times: List[int], planned: Optional[int], nth: int) -> int:
+        if len(times) < 2:
+            return 0
+        if planned is None:
+            return min(nth, len(times) - 1)
+        return min(range(len(times)), key=lambda n: abs(times[n] - planned))
+
+    stood: Dict[Tuple[int, str, int], List[float]] = defaultdict(list)
+    seen: Set[Tuple[int, str, int, _dt.date]] = set()
     by_service: Dict[object, list] = defaultdict(list)       # (5.0.75: once, not every version for every run)
     for v in vs:
         by_service[v.service].append(v)                                             # type: ignore[attr-defined]
@@ -376,18 +393,26 @@ def add_real(rows: Sequence[Row], q: Query, key: str, progress: Progress, log: L
         if len(same) > 1:           # (versions alike in headcode, ends and times: the one running that day)
             same = winners(running_on_all(same, day.date)) or same
         train = same[0].train if same else None
+        turn: Dict[str, int] = defaultdict(int)
         for p in day.points:
+            here = DL.place(p.loc)
+            nth, turn[here] = turn[here], turn[here] + 1
             if p.actual is None or p.left is None or p.left < p.actual:
                 continue
-            k = (id(train), DL.place(p.loc), day.date)
+            planned = p.working if p.working is not None else p.booked
+            which = visit(visits.get((id(train), here), []), planned, nth)
+            k = (id(train), here, which, day.date)
             if k in seen:                       # (HSP's run is used where both sources hold one)
                 continue
             seen.add(k)
-            stood[(id(train), DL.place(p.loc))].append((p.left - p.actual) / 60)
+            stood[(id(train), here, which)].append((p.left - p.actual) / 60)
     for r in rows:
-        times = stood.get((id(r.train), DL.place(r.loc)))
-        if times:
-            r.real = (round(statistics.median(times), 1), round(max(times), 1), len(times))
+        here = DL.place(r.loc)
+        mine = visits.get((id(r.train), here), [])
+        when = r.arr if r.arr is not None else r.dep
+        dwells = stood.get((id(r.train), here, mine.index(when) if when in mine else 0))
+        if dwells:
+            r.real = (round(statistics.median(dwells), 1), round(max(dwells), 1), len(dwells))
         elif r.kind == "Call" and r.passenger:
             r.real = (None, None, 0)
     notes.insert(0, f"Real dwells from {DL.SOURCE_LABELS.get(q.real, q.real)}: {plural(len(days), 'run')} "

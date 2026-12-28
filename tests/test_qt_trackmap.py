@@ -1339,7 +1339,12 @@ def test_a_card_row_wider_than_the_card_goes_on_to_more_lines(page):
     assert card.height() > short
     card.show_at("longest", [(" ".join(["word"] * 400), "")], 10, 10, colours)
     assert len(card.lines) == card.MOST_LINES and card.lines[-1][0].endswith("...")
+    # the same thing under the pointer again only moves the card: its rows are not made again
+    at = card.position()
+    assert card.still("longest", 40, 30, colours) and card.position() != at
+    assert not card.still("another", 40, 30, colours) and not card.still("longest", 40, 30, {"label": "#000000"})
     card.hide_card()
+    assert not card.still("longest", 40, 30, colours)
 
 
 def test_speed_restrictions_none_received_says_when_they_come(page, qtbot):
@@ -3336,5 +3341,6 @@ def test_an_earlier_section_4_check_is_not_drawn_over_a_later_one(page):
     page._possessions_in((2, None), "No Section 4 rule set could be read. Add one in Settings > Section 4 rules.")
     assert "possessions" not in page._loads
     if page.network is not None:
+        assert page.status.warn                                      # (5.0.76: said in the warning colour)
         assert page.status.text() == ("Section 4 could not be checked: No Section 4 rule set could be read. Add one "
                                       "in Settings > Section 4 rules.")

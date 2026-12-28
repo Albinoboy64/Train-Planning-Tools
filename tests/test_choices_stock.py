@@ -195,7 +195,7 @@ def test_other_operators_files_are_one_list_on_every_box_and_page(tab, qtbot, tm
 def test_changes_to_include_is_folded_to_a_line(tab):
     tab.set_mode("compare")
     assert tab.cats_card.isVisibleTo(tab) and not tab.cats_body.isVisibleTo(tab)
-    assert tab.cats_summary.text() == "All changes" and tab.cats_edit.text() == "Edit..."
+    assert tab.cats_summary.text() == "All changes" and tab.cats_edit.text() == "Edit"
     keys = [k for k, has in HAS_OLD.items() if has][:2]
     for k in keys:
         tab.cat_grid.set_value(k, "show_old", False)

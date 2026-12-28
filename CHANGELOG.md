@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.72** - The track map's hover cards show all of their text
+* **Track map, hover cards:** a row too long for the card now goes on to more lines, where it was cut short with *...* (a speed restriction's last row, *Drawn between the locations named: its exact place is not held.*, lost its end). This holds for every card on the map: trains, signals, stretches and restrictions.
+* **Speed restrictions:** the card also shows Network Rail's own comment on a restriction where it sent one, which often says what the restriction is for or exactly where it is.
+* The speeds themselves were checked and are as Network Rail sent them: nothing changes there.
+
 **5.0.71** - Speed restrictions drawn where they are on the track map
 * **Track map, temporary speed restrictions:** each is now put at its own mileages. Network Rail names two locations for a restriction, often the stations either side, and gives the mileage of each end; the app kept only the names, so it drew the whole stretch between them. The mileages are now read and kept, and a restriction is drawn from one to the other on the route by its named locations. They come with the next weekly batch (Friday at 06:00): the restrictions already held have none, and are drawn by their names as below.
 * **More of them are placed:** a location is found when Network Rail writes it another way (*Appledore* for *Appledore (Kent)*, *Jn* for *Junction*, *Waterloo* for *London Waterloo*), level crossings are found by name, and a tunnel, viaduct or junction not on the map is put at the location it is named after. Of the 374 restrictions held on 27 December, 314 are placed where 206 were.

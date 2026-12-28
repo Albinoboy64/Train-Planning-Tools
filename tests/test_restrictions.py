@@ -168,6 +168,30 @@ def test_a_restriction_whose_mileages_are_held_is_matched_over_the_restriction_i
     assert len(R.sheets(rep)[0][3]) == len(heads)
 
 
+def test_the_mileages_in_a_comment_are_used_where_the_feed_sent_none(tmp_path):
+    """(5.0.76, the owner; mileages and comments invented) The two mileages a comment gives match the trains as
+    the feed's own would, and the workbook says where they are from. A comment about boards changes nothing."""
+    noted = _row("N1", "Burgess Hill", "Three Bridges")
+    noted.comments = "50 MPH TSR REQUIRED 39M 40CH - 39M 0CH, 1100, VTB3 DUE TO TRACK CONDITION."
+    beyond = _row("N2", "Burgess Hill", "Three Bridges")
+    beyond.comments = "TSR REQUIRED 36M 0CH TO 35M 40CH"
+    boards = _row("N3", "Burgess Hill", "Three Bridges")
+    boards.comments = "The warning board at 39 miles 40 chains applies to trains crossing to the Up Main."
+    held = Restrictions()
+    held.load(write_held(str(tmp_path / "slow"), [noted, beyond, boards, _row("N4", "Brighton", "Brighton")]))
+    rep = R.survey(C.write_plan(str(tmp_path)), held, _at("2026-12-12"))
+    got = {m.restriction.reference: m for m in rep.matched}
+    names = {ref: [(t.route.headcode, t.cover) for t in m.trains] for ref, m in got.items()}
+    assert names["N1"] == [("1A01", R.ALL), ("1A03", R.ALL)] and names["N2"] == []
+    assert names["N3"] == [("1A01", R.PART), ("1A03", R.PART)]
+    assert (got["N1"].elr, got["N2"].elr, got["N3"].elr) == ("VTB3", "VTB3", "")
+    sheets = R.sheets(rep)
+    main = {row[1]: row for row in sheets[0][2]}
+    at = sheets[0][1].index("Mileage From")
+    assert main["N1"][at:at + 3] == ["39 m 40 ch", "39 m 00 ch", "Mileage (VTB3), from the comment"]
+    assert main["N3"][at:at + 3] == ["", "", "Location names"]
+
+
 def test_mileages_whose_way_cannot_be_told_are_not_used():
     where = NS(on=lambda tip, reach=150.0: {"ZZ1": 10.0} if tip == "A" else {"ZZ1": 10.05},
                up_falls=lambda elr: None, reaches=lambda elr, lo, hi: hi < 40)

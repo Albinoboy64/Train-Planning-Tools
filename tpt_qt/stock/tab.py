@@ -50,7 +50,7 @@ ONE_COLUMN = 760                               # px: a task with nothing for the
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
          "berthing charts.")
 OTHERS_SAVE_MS = 600                           # the other operators' files are shared once their box is still this long
-CATS_EDIT, CATS_DONE = "Edit...", "Done"       # the folded 'Changes to include' card's button, folded and open
+CATS_EDIT, CATS_DONE = "Edit", "Done"          # the folded 'Changes to include' card's button, folded and open
 
 
 def _row(*widgets: QWidget, indent: int = 0) -> QWidget:

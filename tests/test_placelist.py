@@ -247,3 +247,26 @@ def test_the_versions_that_run_are_the_same_however_many_there_are():
     got = P.winners(on)
     assert [id(x) for x in got] == [id(x) for x in plain(on)] and 0 < len(got) < len(on)
     assert P.winners([]) == [] and P.winners(on[:1]) == on[:1]
+
+
+def test_a_train_at_one_place_twice_keeps_each_visits_real_dwell(tmp_path, monkeypatch):
+    """A made-up train that calls at Gatwick, runs to Three Bridges and comes back through Gatwick: the first
+    visit's dwell is not the second's."""
+    there_and_back = [call("BRGHTN", dep="0700", dep_pub="0700"),
+                      call("GTWK", arr="0731", arr_pub="0731", dep="0732", dep_pub="0732"),
+                      call("THBDGS", arr="0740", arr_pub="0740", dep="0745", dep_pub="0745"),
+                      call("GTWK", arr="0752", arr_pub="0752", dep="0754", dep_pub="0754"),
+                      call("VICTRIC", arr="0830", arr_pub="0830")]
+    monkeypatch.setattr(SB, "read_plan", lambda path: plan([train("1F23BS", there_and_back)]))
+    tid = "871F23MB02"
+    keep(str(tmp_path), DAY, [(tid, "1F23", "BRGHTN", "departure", "0700", 0),
+                              (tid, "1F23", "GTWK", "arrival", "0731", 0),
+                              (tid, "1F23", "GTWK", "departure", "0732", 60),         # stood 2 minutes
+                              (tid, "1F23", "THBDGS", "arrival", "0740", 0),
+                              (tid, "1F23", "THBDGS", "departure", "0745", 0),
+                              (tid, "1F23", "GTWK", "arrival", "0752", 0),
+                              (tid, "1F23", "GTWK", "departure", "0754", 180),        # stood 5 minutes
+                              (tid, "1F23", "VICTRIC", "arrival", "0830", 0)])
+    q = PL.Query(("x.xml",), ("Gatwick Airport",), DAY, DAY, real="live")
+    found = PL.listing(q, records=str(tmp_path))
+    assert [(PL.hhmm(r.arr), r.real) for r in found.tabs[0][2]] == [("07:31", (2.0, 2.0, 1)), ("07:52", (5.0, 5.0, 1))]
