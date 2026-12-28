@@ -125,7 +125,8 @@ def check_query(q: Query) -> str:
                 "The replay needs every train's running: choose Live records for it (HSP is asked one train and "
                 "day at a time).")
     if q.dates and q.dates[0] > q.dates[1]:
-        return "The running dates are the wrong way round: put the earlier date first."
+        from rstools.fsutil import RUNNING_WRONG_WAY
+        return RUNNING_WRONG_WAY
     for p in q.tprs:
         if not p.lower().endswith(".pdf"):
             return f"The Timetable Planning Rules should be PDF files:\n{p}"

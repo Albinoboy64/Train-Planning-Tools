@@ -1400,7 +1400,8 @@ def check_query(q: Query) -> str:
     if q.source not in SOURCES:
         return "Choose Live records, HSP, both or none for real running."
     if q.dates and q.dates[0] > q.dates[1]:
-        return "The running dates are the wrong way round: put the earlier date first."
+        from rstools.fsutil import RUNNING_WRONG_WAY
+        return RUNNING_WRONG_WAY
     for p in q.tprs:
         if not p.lower().endswith(".pdf"):
             return f"The Timetable Planning Rules should be PDF files:\n{p}"

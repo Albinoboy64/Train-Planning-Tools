@@ -105,6 +105,32 @@ def test_bad_files_are_refused_in_plain_words(monkeypatch):
             L.read_file(write_book(os.path.join(d, "big.xlsx")))
 
 
+def test_a_large_file_read_a_sheet_to_a_helper_gives_the_same_counts(tmp_path, monkeypatch):
+    """5.0.85: a period's file (a sheet a week) is read side by side: the counts, their order and what is refused
+    are the same as read one sheet after another, and a Stop ends the read."""
+    from rstools import cores, limits
+    path = write_book(str(tmp_path / "P08.xlsx"), ROWS + ROWS[:2], sheets=("Wk1", "Wk2", "Wk3"))
+    one = L.read_file(path)
+    asked = []
+    real = L._side_by_side
+    monkeypatch.setattr(L, "SIDE_BY_SIDE", 0)
+    monkeypatch.setattr(cores, "helpers", lambda *a, **k: 2)
+    monkeypatch.setattr(L, "_side_by_side", lambda *a: asked.append(real(*a)) or asked[-1])
+    two = L.read_file(path)
+    assert len(asked[0]) == 3 and two == one and list(two.counts) == list(one.counts)
+
+    class Stopped(SystemExit):
+        pass
+
+    def stop():
+        raise Stopped()
+    with pytest.raises(Stopped):
+        L.read_file(path, cancel=stop)
+    monkeypatch.setattr(limits, "_cache", {**limits.current(), "LOADINGS_MAX_ROWS": 3})
+    with pytest.raises(L.LoadingsError, match="more rows than any real loading file"):
+        L.read_file(path)
+
+
 def test_crs_table_from_corpus_shares_a_stanox():
     corpus = {"TIPLOCDATA": [
         {"TIPLOC": "VICTRIC", "3ALPHA": "VIC", "STANOX": "87001"},

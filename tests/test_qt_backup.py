@@ -78,7 +78,7 @@ def test_audit5_an_unexpected_error_does_not_stop_backups(window, qtbot, tmp_pat
     monkeypatch.setattr(watch, "_show_on_live", said.append)
     watch.check()
     qtbot.waitUntil(lambda: not watch.busy, timeout=10000)
-    assert said == ["Today's backup was not made: An unexpected problem stopped it. The details are in the error log."]
+    assert said == ["Today's backup was not made. An unexpected problem stopped it. The details are in the error log."]
     workers.wait()
 
 

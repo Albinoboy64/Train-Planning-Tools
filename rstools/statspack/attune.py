@@ -149,7 +149,8 @@ def from_records(path: str, records: Iterable[AX.Record]) -> AttuneData:
         raise AttuneError(f"'{os.path.basename(path)}' is not an Attune diagram XML. Choose the diagram XML exported "
                           "from Attune.")
     if not trains:
-        raise AttuneError("The XML file contains no trains.")
+        raise AttuneError(f"'{os.path.basename(path)}' has no trains. Export the XML from Attune with its trains and "
+                          "choose it again.")
     return AttuneData(path=path, plan=meta.get("plantype", ""), start=meta.get("startdate", ""),
                       end=meta.get("enddate", ""), locations=locations, trains=dict(trains),
                       diagram_days=diagram_days, warnings=warnings, unit_diagrams=units)

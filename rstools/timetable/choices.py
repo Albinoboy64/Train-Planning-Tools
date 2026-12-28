@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools.run_texts import to_heed, warned
-from rstools.fsutil import DATES_WRONG_WAY, given_twice, no_file, split_paths
+from rstools.fsutil import DATES_WRONG_WAY, RUNNING_WRONG_WAY, given_twice, no_file, split_paths
 from rstools.naming import agree, file_label, nonzero, plural
 from rstools.filetypes import dialog_filter
 from rstools.retired import task_now
@@ -312,9 +312,10 @@ LR_NOTE = ("Shows how late trains ran at each location, hour, train, service gro
            "same for every day kept. Saved as Excel.")
 TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
 TOVR_MULTI = ("previous",)                           # boxes that take several files
-TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
-                      "more). A train changed back to it, or added since and now cancelled, is listed: nothing need "
-                      "be sent for it, and its rows can come off the tracker. Needs the VPT or XML of the plan now.")
+TOVR_PREVIOUS_NOTE = ("The plan Network Rail already has (its Attune XML or VPT, train prints or Network Rail's CIF; "
+                      "one or more). A train changed back to it, or added since and now cancelled, is listed: nothing "
+                      "need be sent for it, and its rows can come off the tracker. Needs the VPT or XML of the plan "
+                      "now.")
 TOVR_OPCOL_TEXT = "Add an Operator column (needs the XML)"
 TOVR_OPCOL_TIP = ("Each row's operator in a column after Other information. On a tracker it goes in the tracker's "
                   "own Operator column, if it has one.")
@@ -1585,7 +1586,7 @@ def crowding_query(state: Dict[str, Any]):
         except PeriodError as exc:
             raise ValueError(str(exc)) from None
         if dates[0] > dates[1]:
-            raise ValueError("The running dates are the wrong way round: put the earlier date first.")
+            raise ValueError(RUNNING_WRONG_WAY)
     days = tuple(sorted(int(d) for d in set(str(state.get("cr_days") or "")) if d in dict(DL_DAYS)))
     source = str(state.get("cr_source") or "live")
     return Query(tuple(files["xml"]), tuple(files["loads"]), days, source if source in SOURCES else "live", dates,
@@ -1634,7 +1635,7 @@ def robust_query(state: Dict[str, Any]):
         except PeriodError as exc:
             raise ValueError(str(exc)) from None
         if dates[0] > dates[1]:
-            raise ValueError("The running dates are the wrong way round: put the earlier date first.")
+            raise ValueError(RUNNING_WRONG_WAY)
     days = tuple(sorted(int(d) for d in set(str(state.get("rb_days") or "")) if d in dict(DL_DAYS)))
     source = str(state.get("rb_source") or "live")
     check = str(state.get("rb_check") or "turnarounds")

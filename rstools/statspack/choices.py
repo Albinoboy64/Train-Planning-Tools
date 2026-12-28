@@ -126,9 +126,9 @@ FINISHED = {"create": "Stats pack", "plans": "Plan comparison", "packs": "Stats 
             "summary": "Timetable summary", "summaries": "Timetable summary comparison"}   # (finish titles)
 WASH_CARRY = "Carry wash gaps over into the next week"
 DEPOT_ACTS = "Assume units at the major depots get a wash, CET and fuel"
-DEPOT_ACTS_TIP = ("A unit ending its day at Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges or "
-                  "Bedford Cauldwell depot is taken as washed, CET'd and fuelled there, though the TRENT unit print "
-                  "does not show it.")
+DEPOT_ACTS_TIP = ("A unit ending its day at Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges TL "
+                  "Up Depot or Bedford Cauldwell is taken to have its wash, CET and fuel there, though the TRENT unit "
+                  "print does not show it.")
 DAYS_OFF = {"packs": "Two stats packs are compared as they were made: days are not chosen.",
             "mileage": "Mileage counts every date in the period: days are not chosen."}
 JOURNEY_NOTE = "(departing the first station)"
@@ -563,7 +563,7 @@ def corridor_directions(corridors: Sequence[Any], name: str) -> Optional[Dict[st
 
 # ------------------------------------------------------------------------------------------------------ settings
 LOADINGS_NOTE = ("Adds the loads GTR counted (average and busiest) to Capacity by Train, and a Busiest Trains tab. "
-                 "A period's file takes about a minute and a quarter to read.")
+                 "A period's file takes half a minute or more to read.")
 RAN_TIP = ("Which unit worked each diagram on the days of the PTAC archive, and where units were swapped. The "
            "archive's days should be from this timetable.")
 CONSISTS_NOTE = ("Adds the formations each train ran (days short-formed, fewest cars) to Capacity by Train, and a "

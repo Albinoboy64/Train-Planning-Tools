@@ -138,7 +138,7 @@ def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) ->
         elif kind == "meta":
             meta = cast(Dict[str, str], item)
     if not meta:
-        raise BerthingError(f"'{name}' is not an Attune diagram XML.")
+        raise BerthingError(f"'{name}' is not an Attune diagram XML. Choose the diagram XML exported from Attune.")
     if not diagrams:
         raise BerthingError(f"'{name}' has no unit diagrams, which this task needs. Export the XML from Attune with "
                             "its unit diagrams.")

@@ -81,7 +81,7 @@ class BackupWatch(QObject):
             if not asked:
                 self.shell.banner.say(f"Today's backup was not made. {problem}", "Open Settings...",
                                       lambda: self.shell.open_settings("General"))
-        self._show_on_live(f"Today's backup was not made: {problem}")
+        self._show_on_live(f"Today's backup was not made. {problem}")
 
     def _show_on_live(self, text: str) -> None:
         import sys

@@ -222,7 +222,7 @@ def changes_sheet_cli(argv):
     ap.add_argument("--operator-column", action="store_true", help="with --xml, an Operator column after Other "
                                                                    "information (on a tracker, in its own Operator "
                                                                    "column if it has one)")
-    ap.add_argument("--previous", nargs="+", default=[], help="the plan Network Rail already have (optional: one or "
+    ap.add_argument("--previous", nargs="+", default=[], help="the plan Network Rail already has (optional: one or "
                                                               "more of its Attune XML, VPT, train prints or CIF): "
                                                               "trains changed back to it are listed")
     ap.add_argument("--trains", default="", help="a list of the trains meant to change (optional: .xlsx, .xlsm, "

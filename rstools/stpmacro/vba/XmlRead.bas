@@ -75,7 +75,7 @@ End Function
 
 Public Function NotAttune(ByVal path As String) As String
     ' (these three in the app's words: rstools/berthing/xmlread.py)
-    NotAttune = "'" & FileNameOf(path) & "' is not an Attune diagram XML."
+    NotAttune = "'" & FileNameOf(path) & "' is not an Attune diagram XML. Choose the diagram XML exported from Attune."
 End Function
 
 Public Function NoDiagrams(ByVal path As String) As String

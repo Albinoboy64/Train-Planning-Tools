@@ -159,7 +159,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "LIVE_REFERENCE_MAX_BYTES": "Live trains reference file", "LIVE_KEPT_MAX_BYTES": "Live records of one day",
           "LIVE_SCHEDULE_MAX_BYTES": "Live trains timetable file",
           "LIVE_SIGNALLING_MAX_BYTES": "Live trains signalling learned",
-          "LIVE_RECORDING_MAX_BYTES": "Train describer recording a day", "BASEMAP_MAX_BYTES": "Background map",
+          "LIVE_RECORDING_MAX_BYTES": "One day's train describer recording", "BASEMAP_MAX_BYTES": "Background map",
           "IMPORT_KEEP_MAX_BYTES": "File kept in Imported files",
           "ZIP_MAX_ENTRIES": "Parts in one Excel or Word file",
           "IMPORT_TOTAL_MAX_BYTES": "All of Imported files together",

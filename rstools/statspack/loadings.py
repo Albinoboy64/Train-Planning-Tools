@@ -27,7 +27,7 @@ import os
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple, cast
 
 from rstools.plainerror import because
 from .fleet import formation_diagrammed
@@ -264,19 +264,140 @@ def _merge(rows: List[Tuple[int, Count]], book: Loadings) -> Tuple[int, Count]:
                            "+".join(r[1].formation for r in rows), sum(r[1].capacity for r in rows))
 
 
+@dataclass
+class _Sheet:
+    """One sheet's rows as read (see _read_sheet), before the sheets are put together."""
+    rows: List[Tuple[tuple, Tuple[int, Count]]] = field(default_factory=list)      # ((code, date, CRS, secs), count)
+    names: Dict[str, str] = field(default_factory=dict)                            # CRS -> station name
+    no_caps: List[str] = field(default_factory=list)                               # capacity columns it lacks
+    no_name: bool = False
+    undated: int = 0
+
+
+def _open(path: str):
+    import openpyxl
+    return openpyxl.load_workbook(path, read_only=True, data_only=True)
+
+
+def _read_sheet(ws, most: int, cancel: Callable[[], None]) -> Optional[_Sheet]:
+    """A sheet's counts; None when it has not the columns of a loading file. One row past `most` is enough to say
+    the file has too many, so the read ends there."""
+    from rstools.clock import cell_hhmm, plain_secs
+    rows = ws.iter_rows(values_only=True)
+    head = next(rows, None)
+    if not head:
+        return None
+    ix = {str(h).strip(): i for i, h in enumerate(head) if h is not None}
+    if any(k not in ix for k in NEEDED):
+        return None
+    out = _Sheet(no_caps=[k for k in (SEATS, STANDING, FIRST) if k not in ix], no_name=NAME not in ix)
+    i_code, i_crs, i_date, i_load, i_time, i_form = (ix[k] for k in (HEADCODE, CRS, DATE, LOAD, TIME, FORMATION))
+    i_caps = [ix[k] for k in (SEATS, STANDING, FIRST) if k in ix]
+    i_name = ix.get(NAME)
+    width = max(ix.values()) + 1
+    same: Dict[object, object] = {}         # one copy of each word and date: far less to send back and to hold
+    forms: Dict[str, str] = {}
+    for n, r in enumerate(rows):
+        if n % 20000 == 0:
+            cancel()
+        if len(r) < width:
+            continue
+        code = str(r[i_code] or "").strip().upper()
+        crs = str(r[i_crs] or "").strip().upper()
+        date = _date(r[i_date])
+        load = _int(r[i_load])
+        when = r[i_time]
+        secs: Optional[int]
+        if isinstance(when, _dt.datetime):       # GTR's own cells: a date and time
+            secs = when.hour * 3600 + when.minute * 60
+        else:
+            hhmm = cell_hhmm(when)
+            secs = plain_secs(hhmm) if hhmm else None
+        if len(code) != 4 or len(crs) != 3 or load is None or load < 0 or secs is None:
+            continue
+        if date is None:
+            out.undated += 1
+            continue
+        cap = sum(_int(r[i]) or 0 for i in i_caps)
+        written = str(r[i_form] or "").strip()
+        form = forms.get(written)
+        if form is None:
+            form = forms[written] = formation_diagrammed(written)                 # (377/1s as 377/4s)
+        code, crs = str(same.setdefault(code, code)), str(same.setdefault(crs, crs))
+        date = cast(_dt.date, same.setdefault(date, date))
+        out.rows.append(((code, date, crs, secs), (secs, Count(date, load, form, cap))))
+        if len(out.rows) > most:
+            break
+        if crs not in out.names and i_name is not None:
+            station = str(r[i_name] or "").strip()
+            if station:
+                out.names[crs] = station
+    return out
+
+
+def _sheet_of(path: str, index: int, most: int) -> Optional[_Sheet]:
+    """_read_sheet of a file's sheet `index`, in a helper process."""
+    from rstools import quietgc
+    wb = _open(path)
+    try:
+        with quietgc.held(keep=False):
+            return _read_sheet(wb.worksheets[index], most, lambda: None)
+    finally:
+        wb.close()
+
+
+SIDE_BY_SIDE = 20_000_000       # bytes: a workbook this large has its sheets read in helper processes, one each
+SHEET_MB = 450                  # what a helper reading a week's sheet takes, at most
+
+
+def _sheets(path: str, wb, most: int, cancel: Callable[[], None]) -> Iterator[Optional[_Sheet]]:
+    """Each sheet's counts, in the workbook's order. A period's file has a sheet a week and takes over a minute read
+    one after another, so a large one is read a sheet to a helper; where helpers cannot be used, or one fails, the
+    sheets are read here (which says what is wrong with a file that cannot be read)."""
+    import multiprocessing
+    count = len(wb.worksheets)
+    if count > 1 and os.path.getsize(path) >= SIDE_BY_SIDE and multiprocessing.parent_process() is None:
+        from rstools import cores
+        workers = cores.helpers(count, SHEET_MB)
+        got = _side_by_side(path, count, workers, most, cancel) if workers > 1 else None
+        if got is not None:
+            yield from got
+            return
+    for ws in wb.worksheets:
+        yield _read_sheet(ws, most, cancel)
+
+
+def _side_by_side(path: str, count: int, workers: int, most: int,
+                  cancel: Callable[[], None]) -> Optional[List[Optional[_Sheet]]]:
+    from concurrent.futures import ProcessPoolExecutor, wait
+    from multiprocessing import get_context
+
+    from rstools.isolate import end_with_app
+    from rstools.pools import stoppable
+    try:
+        with stoppable(ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"),
+                                           initializer=end_with_app)) as pool:
+            parts = [pool.submit(_sheet_of, path, i, most) for i in range(count)]
+            left = set(parts)
+            while left:                                     # (Stop is looked for as they work, and ends them)
+                left = wait(left, timeout=0.3).not_done
+                cancel()
+            return [p.result() for p in parts]
+    except Exception:
+        return None
+
+
 def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], None] = lambda: None) -> Loadings:
     """Add one of GTR's workbooks to `book` (a new one if None)."""
-    from rstools import limits
-    from rstools.clock import cell_hhmm, plain_secs
+    from rstools import formats, limits
     from rstools.fsutil import check_office_file
     book = book if book is not None else Loadings()
     name = os.path.basename(path)
     if not path.lower().endswith((".xlsx", ".xlsm")):
         raise LoadingsError(f"{name} is not an Excel workbook. Choose GTR's passenger loading file (.xlsx).")
     check_office_file(path)
-    import openpyxl
     try:
-        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        wb = _open(path)
     except Exception as exc:                 # not a workbook openpyxl can read: say so in the file's words
         raise LoadingsError(f"{name} could not be read as an Excel workbook ({because(exc)}).") from None
     most = limits.get("LOADINGS_MAX_ROWS")
@@ -285,65 +406,30 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
     undated = 0
     before = book.rows
     try:
-        for ws in wb.worksheets:
-            rows = ws.iter_rows(values_only=True)
-            head = next(rows, None)
-            if not head:
-                continue
-            ix = {str(h).strip(): i for i, h in enumerate(head) if h is not None}
-            if any(k not in ix for k in NEEDED):
+        for sheet in _sheets(path, wb, most, cancel):
+            if sheet is None:
                 continue
             # (the same rows on another sheet are the same counts, not more portions)
             elsewhere = {(k, c) for k, ones in raw.items() for _s, c in ones} if found else set()
             found = True
-            from rstools import formats
-            formats.missing(path, "columns", [k for k in (SEATS, STANDING, FIRST) if k not in ix],
-                            "the capacities are left out")
-            formats.missing(path, "column", [NAME] if NAME not in ix else [], "the stations are named by code")
-            i_code, i_crs, i_date, i_load, i_time, i_form = (ix[k] for k in (HEADCODE, CRS, DATE, LOAD, TIME,
-                                                                               FORMATION))
-            i_caps = [ix[k] for k in (SEATS, STANDING, FIRST) if k in ix]
-            i_name = ix.get(NAME)
-            width = max(ix.values()) + 1
-            for n, r in enumerate(rows):
-                if n % 20000 == 0:
-                    cancel()
-                if len(r) < width:
-                    continue
-                code = str(r[i_code] or "").strip().upper()
-                crs = str(r[i_crs] or "").strip().upper()
-                date = _date(r[i_date])
-                load = _int(r[i_load])
-                when = r[i_time]
-                secs: Optional[int]
-                if isinstance(when, _dt.datetime):       # GTR's own cells: a date and time
-                    secs = when.hour * 3600 + when.minute * 60
-                else:
-                    hhmm = cell_hhmm(when)
-                    secs = plain_secs(hhmm) if hhmm else None
-                if len(code) != 4 or len(crs) != 3 or load is None or load < 0 or secs is None:
-                    continue
-                if date is None:
-                    undated += 1
-                    continue
+            formats.missing(path, "columns", sheet.no_caps, "the capacities are left out")
+            formats.missing(path, "column", [NAME] if sheet.no_name else [], "the stations are named by code")
+            undated += sheet.undated
+            for key, one in sheet.rows:
                 book.rows += 1
                 if book.rows > most:
                     raise LoadingsError(f"{name} has more rows than any real loading file (the limit is {most:,} "
                                         f"rows), so it was not read. If it is genuine, raise "
                                         f"'{limits.label('LOADINGS_MAX_ROWS')}' in Settings > File limits.")
-                cap = sum(_int(r[i]) or 0 for i in i_caps)
-                form = formation_diagrammed(str(r[i_form] or "").strip())     # (377/1s as 377/4s)
-                key, one = (code, date, crs, secs), Count(date, load, form, cap)
-                if (key, one) in elsewhere:
+                if (key, one[1]) in elsewhere:
                     book.rows -= 1
                     continue
-                raw[key].append((secs, one))
-                if crs not in book.names and i_name is not None:
-                    station = str(r[i_name] or "").strip()
-                    if station:
-                        book.names[crs] = station
+                raw[key].append(one)
+                date = one[1].date
                 book.first = date if book.first is None else min(book.first, date)
                 book.last = date if book.last is None else max(book.last, date)
+            for crs, station in sheet.names.items():
+                book.names.setdefault(crs, station)
     finally:
         wb.close()
     if not found:
@@ -397,7 +483,7 @@ def _kept_path(path: str) -> str:
 
 def read_or_kept(path: str) -> Loadings:
     """read_file, or what it read last time from the unchanged workbook (the owner's choice, 23 Dec 2026: a real
-    one takes over a minute to read, and was read on every run)."""
+    one took over a minute to read, and was read on every run)."""
     try:
         big = os.path.getsize(path) >= KEPT_LEAST
         where = _kept_path(path) if big else ""
@@ -410,7 +496,7 @@ def read_or_kept(path: str) -> Loadings:
     from rstools import cancel, formats
     book = read_file(path, cancel=cancel.check)        # (Stop ends a long read)
     if where and not formats.noted(path):              # (a file with something to say is read, and says it, each time)
-        with cancel.finishing():       # (a finished read is kept, stopped or not: it takes over a minute)
+        with cancel.finishing():       # (a finished read is kept, stopped or not: it takes a while)
             _keep(where, book)
     return book
 

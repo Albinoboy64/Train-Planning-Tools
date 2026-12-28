@@ -6,6 +6,12 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.81** - Time lost at speed restrictions, and more for the network map
+* **Trains passing speed restrictions now gives the time lost.** Where a restriction's two mileages and the line speed there are both held, the report shows the line speed and the most a passenger train would lose: one that would run at the line speed all the way, slows for the restriction and gets back to speed. Each train's row has the figure, and *By Train* adds up a train's restrictions. It is blank where it cannot be worked out, and the Notes tab says how it is made. On the map, the restriction's card says the same.
+* **Network map, names:** a city's name moves a little up or down where station names stand in its place, where it was left out (Brighton and Hove). A station's name keeps the side of its station it had as you zoom, where it could change sides at each step.
+* **Network map, small labels:** a signal's number or a milepost's label also keeps clear of a platform's outline.
+* **Quicker zooming in:** the room for the names was worked out from all of the railway's lines at each new zoom (up to 160 thousandths of a second zoomed in); now from the lines round the view only (about 12).
+
 **5.0.80** - The network map: signal numbers and mileposts clear of the tracks
 * **A signal's number or a milepost's label moves to the other side of its dot, or below it,** where a track would run through it in its usual place up and to the right. A platform's number stays on its platform.
 * **A junction's or siding's name** is placed clear of the tracks as a station's is (5.0.79 did this for stations only).

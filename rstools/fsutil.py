@@ -214,6 +214,7 @@ def no_file(path: str) -> str:
 
 
 DATES_WRONG_WAY = "The dates are the wrong way round: put the earlier date first."
+RUNNING_WRONG_WAY = "The running dates are the wrong way round: put the earlier date first."      # (of two sets)
 
 
 def no_folder(folder: str, blank: str = "Downloads") -> str:
@@ -489,12 +490,12 @@ def save_output(fn, path: str, error_cls=OSError):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         fn()
     except PermissionError:
-        raise error_cls(f"Cannot save {path}\nThe folder may be read-only, or a file with that name is open in "
+        raise error_cls(f"{path} could not be saved.\nThe folder may be read-only, or a file with that name is open in "
                         "Excel.")
     except OSError as exc:
         hint = ("\n\nThe folder path is very long. Choose a shorter 'Save to folder' (e.g. Documents) and run "
                 "again." if len(os.path.abspath(path)) > 240 else "")
-        raise error_cls(f"Cannot save {path}\n{exc.strerror or exc}{hint}")
+        raise error_cls(f"{path} could not be saved.\n{exc.strerror or exc}{hint}")
 
 
 def write_json(path: str, data, compact: bool = False) -> bool:

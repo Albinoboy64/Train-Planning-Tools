@@ -1672,7 +1672,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'rather than 3.'),
             ('• Assume units at the major depots get a wash, CET and fuel (off unless ticked): a unit ending its '
              'day at Lovers Walk, Selhurst, Stewarts Lane, Hornsey, Three Bridges TL Up Depot or Bedford Cauldwell '
-             "depot is taken as washed, CET'd and fuelled there, though the TRENT print does not show it, and the "
+             "depot is taken to have its wash, CET and fuel there, though the TRENT print does not show it, and the "
              'reports say so.'),
         ]),
         ('Fuel, depot returns and captive units', [
@@ -1827,7 +1827,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'train retimed or given a new headcode in the new plan has no count. In a time window arriving at a '
              'station, the load is the one leaving the stop before. GTR caps a count at the full capacity, so 100% '
              'means at least full.'),
-            ("A period's file is about 120 MB and takes about a minute and a quarter to read; what was read is kept "
+            ("A period's file is about 120 MB and takes half a minute or more to read; what was read is kept "
              "in the app's data folder on this PC (never shared, backed up or sent to other copies), so it is read "
              'again only when it changes or the app is updated. The data is licensed for internal use only, so keep '
              'it out of anything shared outside GTR.'),
@@ -2476,7 +2476,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'changes > Create a changes sheet from an Attune changes report.'),
             ('• Inputs: the changes report, printed from Attune to PDF. If you like, also the VPT export of the '
              'same plan for more detail, its Attune XML to show some operators only, a list of the trains you meant '
-             'to change, to check none was missed, and the previous plan (the one Network Rail already have), to '
+             'to change, to check none was missed, and the previous plan (the one Network Rail already has), to '
              'find trains changed back to it.'),
             ('• Making the changes report in Attune: select the relevant trains, click Compare to previous '
              'timetable by date, show the report and check its filter, then right-click, choose Print preview, '
@@ -2541,8 +2541,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and noted in Details with what its row there says, as this may be a second change to it: check the '
              'earlier row still says what NR need. With the Operator column ticked, the operator goes in the '
              "tracker's own Operator column, if it has one."),
-            ('• Previous plan: the plan Network Rail already have, as an Attune XML or VPT, Attune train prints '
-             "(PDF or Word) or NR's own CIF; choose one or more files. With the VPT or XML of the plan now as well, "
+            ('• Previous plan: the plan Network Rail already has, as an Attune XML or VPT, Attune train prints '
+             "(PDF or Word) or Network Rail's CIF; choose one or more files. With the VPT or XML of the plan now as "
+             'well, '
              'each train on the sheet is compared with that plan: its days, calls, times, platforms and lines, only '
              'where both files give them (a VPT and an XML mark some stops differently, so between those two only '
              'times and locations are compared).'),
@@ -2877,7 +2878,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Create a changes sheet from an Attune changes report (under Timing Tools in the Task list) shows the '
              'rows the changes sheet will have, one item each, under Amended, Additional, Cancelled, Day splits and '
              'Day merges. Choose the changes report and, if you like, the VPT or Attune XML of the same plan and '
-             'the previous plan (the one Network Rail already have; several files can go in its box). It reads them '
+             'the previous plan (the one Network Rail already has; several files can go in its box). It reads them '
              "as Timing Tools' task does, so its rows are the sheet's."),
             ("• Each item's details give its alteration, days, from and to, its operator (with the XML) and how it "
              'compares with the previous plan, then every call of the train in the Previous plan and Now columns, '

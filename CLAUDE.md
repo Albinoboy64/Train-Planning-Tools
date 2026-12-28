@@ -612,6 +612,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   objects took a seventh of a CWN comparison. The command line (`TrainPlanningTools.main`) and the window
   (`RunPage.start_run`) both do; a new way of starting a run does the same. Not for the window as a whole: the map
   is drawn on its thread.
+- **A big workbook with several sheets is read a sheet to a helper process** (`loadings._side_by_side`, 5.0.85: a real
+  loadings file in about 30 s, not 90 s), each with the same row reader, so the result cannot differ. Look for Stop
+  while waiting for them, and read in the app where helpers cannot be used. Time a first read, not one already kept.
 - **A check over chosen days looks at the last day's night too** (5.0.74): visits past midnight handed to "the next
   day" were lost when that day was not chosen (station checks' re-occupations, Friday night of Monday to Friday).
 - **A CWN day ends at 03:00, and a train can stand across it** (5.0.75, the owner): the platform workings check

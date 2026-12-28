@@ -1024,7 +1024,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         heads = {r.headcode.upper() for side_ in (runs_old, runs_new) for rs in side_.values() for r in rs}
         for code in view.service_groups:
             if not any(h.startswith(code) for h in heads):
-                log(f"Warning: No train in either timetable is in service group {code}, so nothing was compared for "
+                log(f"Warning: no train in either timetable is in service group {code}, so nothing was compared for "
                     "it.")
     progress(0.5, "Following the changes through the diagrams...")
     work_old = {wd: work(old.xmls, old.main, wd) for wd in days}

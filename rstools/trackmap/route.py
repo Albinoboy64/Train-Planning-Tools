@@ -412,7 +412,7 @@ def read_plan(path: str) -> Plan:
     except OSError as exc:
         raise RouteError(f"'{name}' could not be opened: {because(exc)}")
     if not seen and not raw:
-        raise RouteError(f"'{name}' is not an Attune diagram XML.")
+        raise RouteError(f"'{name}' is not an Attune diagram XML. Choose the diagram XML exported from Attune.")
     names = _names(locations)
     trains: Dict[str, List[Route]] = {}
     for tid, key, plan, days, lg in raw:
