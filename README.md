@@ -129,6 +129,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.79** - The network map: names kept clear of the tracks
+* **A station's name is written where no line runs through it.** It goes to the right of the station as before where that is clear; otherwise to the left, above, below or off a corner, whichever is free of the lines drawn (or, where none is, the one the least line crosses). The big termini read cleanly now (London Bridge, Liverpool Street, Farringdon, Fenchurch Street, Charing Cross), and more stations fit their names in on a wide view.
+* **A town's name moves just above or below its place** where a line would run through it.
+* This replaces 5.0.77's rule, which went only by which way the line ran at the station.
+* **Speed:** the room for each name is worked out once for a zoom and kept while the map is moved; the first placing at a new zoom takes 20 to 50 thousandths of a second longer on the busiest views.
+
 **5.0.78** - A small tidy after the map work
 * **Network map:** a signal's number and a milepost's label are written a little higher above their dot, clear of a line running across the map, where some still lay on the line.
 * **Tidying:** a speed restriction's comment is read once when it is placed, not twice.
@@ -149,19 +155,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Track map, hover cards:** a card already showing the train under the pointer is only moved as the mouse moves; its rows were made again on every move.
 * **Track map, Section 4:** a check that fails is said in the warning colour, as the map's other failures are.
 * **Buttons:** *Choose fleets* (Stats Pack) and *Edit* (*Changes to include*, Stock Tools) lose their *...*, as they unfold in the page and open no window.
-
-**5.0.75** - Your eight answers of 28 Dec, and what two more reviews found
-* **TPR figures by name:** a place with no TPR entry of its own takes a longer-named entry only when the extra words are a part of the station (a side in brackets, a level, a group of platforms). It no longer takes a neighbour whose name starts with its own. One exception is kept: its own name with *City* after it (*St Albans* takes *St Albans City*'s).
-* **Check platform workings, trains across 03:00:** a train due after midnight that leaves after 03:00 is counted in its platform to the end of its day's tab and at the start of the next day's until it leaves. It had no length, so nothing was checked against it. The macro workbook does the same.
-* **Live trains:** while another tool is shown or the window is minimised, the real trains are still heard and recorded but not placed or drawn; they are placed the moment the map is back.
-* **Trains passing speed restrictions:** a restriction whose own mileages are held is matched by them, so the trains listed are those over the restriction itself, not over any of the stretch between its two locations; one given at a single location where routes meet can now be matched. Three new columns: *Mileage From*, *Mileage To* and *Matched by*. Others are matched by their locations as before.
-* **Track map:** a speed restriction whose exact place is not held is drawn as a dashed line, with its own line in the key.
-* **Side by side:** *Real time* carries on after *Train route* is unticked and ticked again; on a task that lists items, the tooltips and screen-reader names say *item*, not *train*.
-* **Settings, Berthing locations:** the chart type cannot be switched while *Make from XML...* runs.
-* **Robustness check:** a crew changeover after midnight is timed on the trains' own clocks (it could read as a day late and head the list); a run with a report missing keeps its section's delay in the replay of the timetable that ran.
-* **Crowding check:** drafting rules keeps a column you added to a list, never writes over a list it could not read, and counts only what was saved; with two XMLs a train's fixes use its own XML's unit diagrams.
-* **Track map, smaller faults:** an earlier Section 4 check no longer draws over a later one, and *no rule set* is said plainly, not as an unexpected error; emptying the XML box while a page is read no longer brings the plan's trains back.
-* **Small things:** Stats Pack no longer runs a task chosen after Run was pressed during the TRENT read; a screen reader reads the loading and result bars' words and the location heading; *1 track map read again with every page*; a failed *Read the report* is titled *Report not read*; quicker lists of trains at locations over many dates.
 
 ## Command line (optional)
 

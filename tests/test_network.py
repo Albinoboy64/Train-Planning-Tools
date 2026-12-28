@@ -1443,18 +1443,13 @@ def test_the_booked_tracks_step_tells_how_far_it_is(monkeypatch):
     assert len(told) > 10 and told == sorted(told) and told[-1] < 1.0
 
 
-def test_how_level_the_line_runs_at_each_station():
-    """A station on a track running across the map is level (1), one on a track running up it is not (0), and a
-    station with no track near, or a place that is no station, is left out (5.0.77: for where its name goes)."""
-    from rstools.network import model
-    graph = {"nodes": [[500000, 100000], [502000, 100000], [520000, 100000], [520000, 102000]],
-             "edges": [[0, 1, []], [2, 3, []]]}
-    net = model.Network(north=200000.0)
-    for tip, east, north, station in (("ACROSS", 501000, 100003, True), ("UPWARD", 520003, 101000, True),
-                                      ("NOTRACK", 560000, 150000, True), ("SIDING", 500500, 100000, False)):
-        net.places[tip] = (east / model.UNIT, (net.north - north) / model.UNIT)
-        net.stations[tip] = station
-    lie = model.lines_lie(net, graph)
-    assert set(lie) == {"ACROSS", "UPWARD"}
-    assert lie["ACROSS"] > 0.99 and lie["UPWARD"] < 0.01
-    assert model.lines_lie(model.Network(), graph) == {}               # (no grid origin: nothing to place by)
+def test_how_much_line_runs_through_a_names_box():
+    """A box a line runs through holds that line's length inside it, one beside the line none; a line is counted
+    once though it is filed in several cells, and a box well away from every line looks at none (5.0.79)."""
+    from rstools.network import nameroom
+    ink = nameroom.Ink([(0.0, 10.0, 100.0, 10.0, 1.4, "x"), (50.0, -40.0, 50.0, 60.0)], 8.0)
+    assert ink.through((20.0, 5.0, 40.0, 15.0)) == pytest.approx(20.0)             # (the level line, 20 of it)
+    assert ink.through((20.0, 12.0, 40.0, 22.0)) == 0.0                            # (just below it)
+    assert ink.through((40.0, 0.0, 60.0, 20.0)) == pytest.approx(40.0)             # (both lines, 20 of each)
+    assert ink.through((300.0, 300.0, 340.0, 320.0)) == 0.0
+    assert nameroom.Ink([], 8.0).through((0.0, 0.0, 10.0, 10.0)) == 0.0

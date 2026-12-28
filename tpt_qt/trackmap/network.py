@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath,
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
-from rstools.network import model
+from rstools.network import model, nameroom
 from rstools.trackmap import style
 from tpt_qt.trackmap.common import LEAST_MAP
 from tpt_qt.trackmap.hud import HINT, OVERVIEW, RIGHT_CLICK, Credit, HoverCard, MapCorner
@@ -28,8 +28,9 @@ NAMES_ALWAYS = 24                    # the busiest places drawn as rings at any 
 NAMES_FROM = 1.2                     # ... every station from this zoom (pixels per 100 m) ...
 ALL_FROM = 4.0                       # ... and every other point (junctions, sidings) from this one
 RING_ROOM = 4.0                      # pixels round a named station kept clear of other names, for its ring
-LEVEL = 0.8                          # a line this level (within about 37 degrees of straight across) has its
-#                                      stations' names above or below it, not along it
+NAME_FREE = 3.0                      # pixels of line through a name's box that do not count as striking it out
+INK_CELL = 40.0                      # pixels: the cells the drawn lines are filed in for that (nameroom.Ink) ...
+INK_AGAIN = 1.6                      # ... filed again once the zoom has changed by this much
 SAME_NAME_NEAR = 120.0               # pixels: a town's name is not written this near its own station's
 LABEL_UP = 10.0                      # pixels a signal's or milepost's label is written above its dot, clear of
 #                                      a line running across the map (5.0.78: at 6 it lay on the line)
@@ -182,7 +183,9 @@ class NetworkView(QWidget):
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
         self._name_order: Tuple[Any, List[str]] = (None, [])   # the places, the busiest first (see _names)
         self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
-        self._lie: Dict[str, float] = {}                  # station -> how level its line runs (model.lines_lie)
+        self._ink_lines: list = []                       # the railway's lines drawn (_static), for the names' room
+        self._ink: Optional[Tuple[float, nameroom.Ink]] = None    # ... filed for a scale (_room)
+        self._room_kept: Tuple[float, Dict[Any, float]] = (0.0, {})    # ... and each name's boxes' line, by scale
         self._metrics: Dict[int, QFontMetricsF] = {}     # the names' font metrics, by size
         self._bg_index: Any = None                       # the background's names by kind and grid cell (_bg_names)
         self._marks: List[Tuple[Tuple[float, float], bool, bool, bool, str]] = []   # (place, busy, a station,
@@ -275,7 +278,6 @@ class NetworkView(QWidget):
                                                                     "network": self._network_in,
                                                                     "booked": self._booked_in,
                                                                     "booking": self._booking_on,
-                                                                    "lie": self._lie_in,
                                                                     "detail": self._detail_in}, self)
         self._detail_making = False                      # the shipped details being sorted in a helper thread
         # other tools' results, a unit's day and the faint layer
@@ -461,13 +463,6 @@ class NetworkView(QWidget):
         for then in waiting:
             then()
 
-    def _lie_in(self, net: model.Network, lie: Dict[str, float]) -> None:
-        """How level the line runs at each station is known: the names are placed again, those on a line running
-        across the map above or below it."""
-        if net is self.net and lie:
-            self._lie = lie
-            self._names()
-
     def _booking_on(self, net: model.Network, done: float) -> None:
         """How far the trains of the network shown are on to their booked tracks (0 to 1), for the loading bar."""
         if net is self.net and self._booking:
@@ -495,7 +490,6 @@ class NetworkView(QWidget):
         unit_trains = [old[i] for i in self.unit_routes if i < len(old)]
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
         self.net = net                                   # (every station of GB, the plan's or not)
-        self._lie = {}                                   # (the new network's come from its helper thread)
         self.spots = []                                  # (the last network's: placed again once it is all set)
         self._wide = {}
         net_now, gone = self.net, self._gone
@@ -504,8 +498,6 @@ class NetworkView(QWidget):
             got = None                                   # the first zoom in)
             try:
                 model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))
-                if not gone.is_set():                    # (which way the line runs at each station: for its name)
-                    self._bg_queue.put(("lie", net_now, model.lines_lie(net_now)))
                 start = time.monotonic()                 # (the background first: the two share Python, and this
                 while (not self._shapes_made.is_set() and not gone.is_set()       # took 7 s of it, so the
                        and self._background_wanted()               # background came 8 s late), while its painter
@@ -722,6 +714,7 @@ class NetworkView(QWidget):
         if over:                                         # (the plan's lines pale under line speeds or gradients)
             lines = [(ax, ay, bx, by, w, _mix(col, back, 0.7)) for ax, ay, bx, by, w, col in lines]
         self.map.lines.set_lines(faint + casing + lines + over, max(self.map.scale_, 1e-6), later=True)
+        self._ink_lines, self._ink, self._room_kept = faint + lines, None, (0.0, {})
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}
         self._marks = sorted(((net.places[t], t in busy, True, not net.stops[t], t) for t in net.places
                               if net.stations.get(t)), key=lambda m: m[1])
@@ -987,7 +980,7 @@ class NetworkView(QWidget):
         low_x, high_x, low_y, high_y = -NAMES_MARGIN, w + NAMES_MARGIN, -NAMES_MARGIN, h + NAMES_MARGIN
         stations, places = net.stations, net.places
         every = k >= ALL_FROM
-        lie = self._lie
+        room = self._room()
         for tip in order if every or k >= NAMES_FROM else ():
             station = stations.get(tip, False)
             if not (station or every):                   # (the plan's stations as the rest)
@@ -1006,12 +999,29 @@ class NetworkView(QWidget):
                 continue
             right = (sx + 7, sy - half, sx + 9 + wide, sy + half)
             left = (sx - 9 - wide, sy - half, sx - 7, sy + half)
-            sides: tuple = (right, left)                 # (right of its place, else left of it)
-            if station and lie.get(tip, 0.0) >= LEVEL:   # (5.0.77: on a line running across the map the name was
-                above = (sx - wide / 2 - 1, sy - 7 - 2 * half, sx + wide / 2 + 1, sy - 7)    # written along it and
-                below = (sx - wide / 2 - 1, sy + 7, sx + wide / 2 + 1, sy + 7 + 2 * half)    # struck through:
-                sides = (above, below, right, left)      # above the line now, else below it)
-            box = next((b for b in sides if clear(b)), None)
+            # Right of its place, else left of it, as ever, where no line runs through the name there; else
+            # above or below it, or off one of its corners: the first of them free of the lines, else the one
+            # the least line runs through (5.0.79; 5.0.77 went by which way the line ran at the station).
+            box, least = None, 0.0
+            for n in range(8):
+                if n == 0:
+                    b = right
+                elif n == 1:
+                    b = left
+                elif n < 4:
+                    y = sy - 7 - 2 * half if n == 2 else sy + 7
+                    b = (sx - wide / 2 - 1, y, sx + wide / 2 + 1, y + 2 * half)
+                else:
+                    x = sx + 5 if n in (4, 5) else sx - 7 - wide
+                    y = sy - 5 - 2 * half if n in (4, 6) else sy + 5
+                    b = (x, y, x + wide + 2, y + 2 * half)
+                if not clear(b):
+                    continue
+                through = room((tip, n), b) if station else 0.0
+                if box is None or through < least:
+                    box, least = b, through
+                if through <= NAME_FREE:
+                    break
             if box is None:
                 continue
             take(box)
@@ -1043,9 +1053,19 @@ class NetworkView(QWidget):
                         metrics_ = self._metrics[size] = QFontMetricsF(_font(size))
                     wide = self._bg_wide[(text, size)] = metrics_.horizontalAdvance(text)
                 half = wide / 2
-                box = (sx - half, sy - size / 2, sx + half, sy + size / 2)
-                if not clear(box):
+                box, least = None, 0.0                   # (where it is, else just above or below it, where a
+                for n, up in enumerate((0.0, -size, size) if not bold else (0.0,)):   # line runs through it)
+                    b = (sx - half, sy + up - size / 2, sx + half, sy + up + size / 2)
+                    if not clear(b):
+                        continue
+                    through = room((px_, py_, text, n), b) if not bold else 0.0
+                    if box is None or through < least:
+                        box, least = b, through
+                    if through <= NAME_FREE:
+                        break
+                if box is None:
                     continue
+                sy = (box[1] + box[3]) / 2
                 if not bold and self._station_says(written, text, sx, sy):
                     continue                             # (a town beside its own station: the name once)
                 take(box)
@@ -1053,6 +1073,26 @@ class NetworkView(QWidget):
         self._words = words
         self._name_boxes = (self._view_now(), boxes)
         self._draw()
+
+    def _room(self) -> Callable[[Any, Tuple[float, float, float, float]], float]:
+        """room(key, box): the pixels of the railway's drawn lines running through a name's box on the screen
+        (rstools.network.nameroom). Worked out once for each name's box at a zoom (`key` names the box), so a move
+        costs nothing; the lines are filed again when the zoom has changed much, or other lines are drawn."""
+        scale, dx, dy = max(self.map.scale_, 1e-9), self.map.dx, self.map.dy
+        if self._room_kept[0] != scale:
+            self._room_kept = (scale, {})
+        kept = self._room_kept[1]
+
+        def room(key: Any, box: Tuple[float, float, float, float]) -> float:
+            got = kept.get(key)
+            if got is None:
+                ink = self._ink
+                if ink is None or not 1 / INK_AGAIN <= scale / ink[0] <= INK_AGAIN:
+                    ink = self._ink = (scale, nameroom.Ink(self._ink_lines, INK_CELL / scale))
+                got = kept[key] = ink[1].through(((box[0] - dx) / scale, (box[1] - dy) / scale,
+                                                  (box[2] - dx) / scale, (box[3] - dy) / scale)) * scale
+            return got
+        return room
 
     @staticmethod
     def _station_says(written: Dict[str, List[Tuple[str, float, float]]], text: str, sx: float, sy: float) -> bool:

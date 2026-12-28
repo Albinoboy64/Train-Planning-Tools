@@ -1245,29 +1245,6 @@ def signal_dots(numbered: Sequence[Tuple[Point, str]], mapped: Sequence[Tuple[Po
     return dots, taken
 
 
-LIE_REACH = 3.0                     # network units (300 m): a station's line is the nearest track this near it
-
-
-def lines_lie(net: Network, graph=None) -> Dict[str, float]:
-    """How level the railway runs at each station, for placing its name (5.0.77): {TIPLOC: 1.0 for a line running
-    straight across the map, 0.0 for one running up it}, from the nearest shipped track's heading; a station with
-    no track within LIE_REACH is left out."""
-    if not net.north:
-        return {}
-    if graph is None:
-        from . import tracks
-        graph = tracks.load()
-    if not graph.get("edges"):
-        return {}
-    rail = _railway(graph, net.north)
-    out: Dict[str, float] = {}
-    for tip, on in net.stations.items():
-        at = rail.locate(net.places[tip], LIE_REACH) if on and tip in net.places else None
-        if at is not None:
-            out[tip] = abs(rail.heading(at[0], at[1])[0])
-    return out
-
-
 def labels_apart(labels: Sequence[Tuple[float, float, str, float]], taken: Optional[list] = None,
                  cell: float = 48.0) -> List[int]:
     """Which of the labels (x, y, text, px: the text's left and baseline in screen pixels) to write so that none

@@ -6,6 +6,19 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.75** - Your eight answers of 28 Dec, and what two more reviews found
+* **TPR figures by name:** a place with no TPR entry of its own takes a longer-named entry only when the extra words are a part of the station (a side in brackets, a level, a group of platforms). It no longer takes a neighbour whose name starts with its own. One exception is kept: its own name with *City* after it (*St Albans* takes *St Albans City*'s).
+* **Check platform workings, trains across 03:00:** a train due after midnight that leaves after 03:00 is counted in its platform to the end of its day's tab and at the start of the next day's until it leaves. It had no length, so nothing was checked against it. The macro workbook does the same.
+* **Live trains:** while another tool is shown or the window is minimised, the real trains are still heard and recorded but not placed or drawn; they are placed the moment the map is back.
+* **Trains passing speed restrictions:** a restriction whose own mileages are held is matched by them, so the trains listed are those over the restriction itself, not over any of the stretch between its two locations; one given at a single location where routes meet can now be matched. Three new columns: *Mileage From*, *Mileage To* and *Matched by*. Others are matched by their locations as before.
+* **Track map:** a speed restriction whose exact place is not held is drawn as a dashed line, with its own line in the key.
+* **Side by side:** *Real time* carries on after *Train route* is unticked and ticked again; on a task that lists items, the tooltips and screen-reader names say *item*, not *train*.
+* **Settings, Berthing locations:** the chart type cannot be switched while *Make from XML...* runs.
+* **Robustness check:** a crew changeover after midnight is timed on the trains' own clocks (it could read as a day late and head the list); a run with a report missing keeps its section's delay in the replay of the timetable that ran.
+* **Crowding check:** drafting rules keeps a column you added to a list, never writes over a list it could not read, and counts only what was saved; with two XMLs a train's fixes use its own XML's unit diagrams.
+* **Track map, smaller faults:** an earlier Section 4 check no longer draws over a later one, and *no rule set* is said plainly, not as an unexpected error; emptying the XML box while a page is read no longer brings the plan's trains back.
+* **Small things:** Stats Pack no longer runs a task chosen after Run was pressed during the TRENT read; a screen reader reads the loading and result bars' words and the location heading; *1 track map read again with every page*; a failed *Read the report* is titled *Report not read*; quicker lists of trains at locations over many dates.
+
 **5.0.74** - A second polish pass: quicker CWN tools, and faults two reviews found
 * **Quicker runs:** while a tool runs, Python tidies its memory less often. Comparing two full-week CWNs takes about 27 seconds where it took 31, the CWN check 19 where it took 22, a reorder about 7% less. The files are the same.
 * **Station checks:** a platform re-occupied after midnight on the last day checked (Friday night of Monday to Friday, or a single day's own night) is now checked. It was passed over.

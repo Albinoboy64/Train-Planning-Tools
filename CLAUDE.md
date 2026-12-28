@@ -703,6 +703,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 
 - **A word on the map is drawn about its middle** (`scene.OverlayLayer`): the room kept for it
   (`model.labels_apart`, a left edge and a baseline) is worked out from where it is drawn, or labels meet (5.0.77).
+- **A name on the network map goes where no drawn line runs through it** (`rstools/network/nameroom.py`,
+  5.0.79): each box's line is worked out once for a zoom and kept (`NetworkView._room`), never on each move.
 - **Never loop over a set where the order reaches an output** (`for x in set(a) & set(b)`): go through the list it came
   from and test membership. A sort by time alone keeps the loop's order among trains at the same time, so the CWN check's
   rows changed places run to run, and `tests/test_outputs.py` saw nothing as its inputs had no ties (5.0.57).

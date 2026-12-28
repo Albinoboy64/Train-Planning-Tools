@@ -3371,3 +3371,33 @@ def test_a_small_labels_room_is_where_it_is_drawn():
     room = [(x - _half(t, 8), y + 0.35 * 8, t, 8.0) for x, y, t in drawn]
     assert room[0][0] > 200.0 + 4                                              # (clear of its own dot)
     assert model.labels_apart(room) == [0, 1]
+
+
+def test_a_stations_name_is_written_where_no_line_runs_through_it(qtbot):
+    """A station on a line running up the map has its name to its right, as ever; on a line running across the
+    map, where a name to the right or left would be struck through, above the line; and at a place where lines
+    run right, left and above, below it (5.0.79)."""
+    from rstools.network import model
+    from tpt_qt.trackmap.network import NetworkView
+    qt_app.make_app()
+    view = NetworkView()
+    qtbot.addWidget(view)
+    view.resize(800, 600)
+    view.show()
+    qtbot.waitExposed(view)
+    qtbot.waitUntil(lambda: view.map.width() > 400)
+    view.background_on = False
+    net = model.Network()
+    for tip, name, at in (("UPW", "Upway", (10.0, 10.0)), ("LVL", "Levelton", (30.0, 10.0)),
+                          ("MID", "Midcross", (30.0, 30.0))):
+        net.places[tip], net.names[tip], net.stations[tip] = at, name, True
+    view.net = net
+    view.map.set_view(12.0, 0.0, 0.0)
+    view._ink_lines = [(10.0, 0.0, 10.0, 20.0, 1.4, "x"), (20.0, 10.0, 40.0, 10.0, 1.4, "x"),
+                       (20.0, 30.0, 40.0, 30.0, 1.4, "x"), (20.0, 28.5, 40.0, 28.5, 1.4, "x")]
+    view._ink, view._room_kept = None, (0.0, {})
+    view._names()
+    at = {w[2]: (w[0] - w[6], w[1] - w[7]) for w in view._words}
+    assert at["Upway"][0] > 7 and at["Upway"][1] == 0                  # (right of its ring)
+    assert abs(at["Levelton"][0]) < 1 and at["Levelton"][1] < -7       # (above the line)
+    assert abs(at["Midcross"][0]) < 1 and at["Midcross"][1] > 7        # (a line just above too: below)
