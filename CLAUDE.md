@@ -405,6 +405,10 @@ them in new text; `CHANGELOG.md` has the detail.
   is **Train Planning Tools Classic** on the `tk-classic` branch, released on its own (tags `classic-v<version>`,
   files `TrainPlanningTools-classic-portable.zip`, never GitHub's latest release); its updater offers only Classic
   releases, and `main`'s updater never takes a `classic-v` release.
+- **Classic is frozen at 3.42.165** (the owner's decision, 28 Dec 2026): no more fixes are carried over to it, nothing
+  is pushed to `tk-classic`, and no session tests, builds or checks it. Its releases, tags and branch stay as they
+  are; `main` keeps only the two tests that stop its updater taking a `classic-v` release. Don't offer a fix for
+  Classic unless the owner asks.
 - **The two never touch each other automatically.** Nothing (no workflow, script or session) merges, cherry-picks or
   copies changes between `main` and `tk-classic`, in either direction, without the owner's confirmation in chat for
   that change. A fix made on one line is offered to the owner for the other, never brought across unasked.
