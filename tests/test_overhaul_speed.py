@@ -223,10 +223,8 @@ def test_live_refresh_takes_which_files_are_there_from_the_helper_thread(window,
         live.result, live.watching = None, {}
 
 
-def test_a_folder_dropped_from_a_network_drive_is_listed_on_a_helper_thread(window, qtbot, monkeypatch, far):
-    from tpt_qt.timing import tab as timing_tab
+def test_a_folder_dropped_from_a_network_drive_is_listed_on_a_helper_thread(window, qtbot, far):
     folder, looked = far
-    monkeypatch.setattr(timing_tab, "remote", widgets.remote)
     (folder / "plan.xml").write_text("x")
     (folder / "gtr.vpt").write_text("x")
     window.show_tool("timing")
