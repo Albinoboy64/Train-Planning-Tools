@@ -38,6 +38,7 @@ class TrainList(QAbstractTableModel):
         self.where: Dict[str, int] = {}
         self.brush = brush
         self.headings = list(HEADINGS)
+        self.words: Callable[[str], str] = lambda text: text      # a tooltip said for what the task lists (the tab)
 
     def set_item_heading(self, text: str) -> None:
         """The name column's heading: Train, or Item for a task that lists other things."""
@@ -56,7 +57,7 @@ class TrainList(QAbstractTableModel):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.headings[section]
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.ToolTipRole and section == 0:
-            return MARK_TIP
+            return self.words(MARK_TIP)
         return None
 
     def data(self, index: "QModelIndex | QPersistentModelIndex", role: int = Qt.ItemDataRole.DisplayRole):
@@ -75,7 +76,7 @@ class TrainList(QAbstractTableModel):
             font.setBold(True)
             return font
         if role == Qt.ItemDataRole.ToolTipRole and col == 0:
-            return ROW_MARK_TIP
+            return self.words(ROW_MARK_TIP)
         return None
 
     # -------------------------------------------------------------------------------------- the tab's calls

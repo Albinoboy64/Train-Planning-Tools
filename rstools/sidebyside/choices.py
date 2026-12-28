@@ -513,6 +513,18 @@ def items_word(mode: str) -> str:
     return "trains" if mode in TRAIN_MODES else "items"
 
 
+def worded(text: str, mode: str) -> str:
+    """A text written for a list of trains, said for what the task lists: 'item' for 'train' on a task whose list
+    holds other things (5.0.75: the tooltips, the 'select one first' line and the screen-reader names said train
+    on every task)."""
+    if mode in TRAIN_MODES:
+        return text
+    import re
+    swaps = {"a train": "an item", "A train": "An item", "trains": "items", "Trains": "Items", "train": "item",
+             "Train": "Item"}
+    return re.sub(r"\b(?:[Aa] train|[Tt]rains?)\b", lambda m: swaps[m.group(0)], text)
+
+
 # the tasks whose items are trains with a planned route in an Attune XML: the train comparisons, a train against the
 # rules or a possession
 ROUTE_MODES = TRAIN_MODES + ("tprcheck", "s4check")

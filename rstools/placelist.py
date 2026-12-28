@@ -188,9 +188,10 @@ def dates_of(q: Query) -> List[_dt.date]:
     return dates_in(q.d1, q.d2, q.weekdays)
 
 
-def rows_at(tt: Timetable, tips: Set[str], date: _dt.date, q: Query) -> List[Row]:
-    """The trains at a place's TIPLOCs on a date, as the query filters them, in time order: those that set off
-    that day and are there before midnight, and those that set off the day before and are there after it."""
+def trains_at(tt: Timetable, tips: Set[str]) -> Tuple[Dict[int, Tuple[str, Dict[int, str]]], list]:
+    """(each train's operator and stock, the versions) of the trains that are at a place's TIPLOCs on any date:
+    the same for every date, so found once for a place (5.0.75: found again for each date, a third of a long
+    list's time)."""
     from rstools.livefeed.delays import Service, Version
     info: Dict[int, Tuple[str, Dict[int, str]]] = {}
     versions = []
@@ -198,6 +199,14 @@ def rows_at(tt: Timetable, tips: Set[str], date: _dt.date, q: Query) -> List[Row
         if any(c.loc in tips for c in t.calls):                                     # type: ignore[attr-defined]
             info[id(t)] = (op, stocks)
             versions.append(Version(Service(t.id[:4], "", "", None, None), (), t))  # type: ignore[attr-defined]
+    return info, versions
+
+
+def rows_at(tt: Timetable, tips: Set[str], date: _dt.date, q: Query, here: Optional[tuple] = None) -> List[Row]:
+    """The trains at a place's TIPLOCs on a date, as the query filters them, in time order: those that set off
+    that day and are there before midnight, and those that set off the day before and are there after it.
+    `here`: trains_at's answer for the place, when several dates are listed."""
+    info, versions = here if here is not None else trains_at(tt, tips)
     out = _rows_from(winners(running_on_all(versions, date)), info, tips, date, q, False)
     before = date - _dt.timedelta(days=1)
     out += _rows_from(winners(running_on_all(versions, before)), info, tips, date, q, True)
@@ -359,11 +368,14 @@ def add_real(rows: Sequence[Row], q: Query, key: str, progress: Progress, log: L
         notes += hsp_notes
     stood: Dict[Tuple[object, str], List[float]] = defaultdict(list)
     seen: Set[Tuple[object, str, _dt.date]] = set()
+    by_service: Dict[object, list] = defaultdict(list)       # (5.0.75: once, not every version for every run)
+    for v in vs:
+        by_service[v.service].append(v)                                             # type: ignore[attr-defined]
     for day in sorted(days, key=lambda d: d.source != DL.HSP):
-        same = [v for v in vs if v.service == day.service]                          # type: ignore[attr-defined]
+        same = by_service.get(day.service, [])
         if len(same) > 1:           # (versions alike in headcode, ends and times: the one running that day)
             same = winners(running_on_all(same, day.date)) or same
-        train = same[0].train if same else None                                    # type: ignore[attr-defined]
+        train = same[0].train if same else None
         for p in day.points:
             if p.actual is None or p.left is None or p.left < p.actual:
                 continue
@@ -519,7 +531,8 @@ def listing(q: Query, key: str = "", progress: Progress = lambda f, m: None, log
         if stop():
             raise PlaceListError("Stopped.")
         progress(0.05 + 0.5 * n / max(1, len(places)), f"Listing {label}...")
-        rows = [r for d in dates for r in rows_at(tt, tips, d, q)]
+        here = trains_at(tt, tips)
+        rows = [r for d in dates for r in rows_at(tt, tips, d, q, here)]
         every += rows
         tabs.append((label, tips, rows, rows_at(other, tips, when_b, q) if compare else []))
     notes: List[str] = []

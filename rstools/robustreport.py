@@ -321,12 +321,18 @@ RISK_HEAD = ["Part", "Station", "Platform", "First train", "Booked to leave", "T
 
 
 def _station_name(rep: Report, crs: str) -> str:
-    for p in rep.parts:
-        for t in p.trains:
-            for s in t.stops:
-                if s.crs == crs:
-                    return rep.names(s.loc)
-    return crs
+    """A station's name by its CRS: that of the first stop there (worked out once a report, 5.0.75: every row
+    looked through the trains again)."""
+    names = rep.__dict__.get("_by_crs")
+    if names is None:
+        firsts: Dict[str, str] = {}
+        for p in rep.parts:
+            for t in p.trains:
+                for s in t.stops:
+                    if s.crs and s.crs not in firsts:
+                        firsts[s.crs] = s.loc
+        names = rep.__dict__["_by_crs"] = firsts
+    return rep.names(names[crs]) if crs in names else crs
 
 
 def platform_row(rep: Report, r) -> list:

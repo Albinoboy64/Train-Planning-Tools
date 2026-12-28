@@ -129,3 +129,53 @@ def test_a_file_or_folder_of_the_planners_own_with_nothing_in_it_is_named(tmp_pa
     empty.mkdir()
     with pytest.raises(waits.WaitsError, match="were found in that folder"):
         waits.run(str(tmp_path / "plan.xml"), str(tmp_path), folder=str(empty))
+
+
+def _mile(ref, start, end, m1, m2, way="up"):
+    r = _row(ref, start, end, "Up Main" if way == "up" else "Down Main", way)
+    r.miles_from, r.miles_to = m1, m2
+    return r
+
+
+def test_a_restriction_whose_mileages_are_held_is_matched_over_the_restriction_itself(tmp_path):
+    """(28 Dec 2026, the owner; mileages invented) By its two location names a restriction took every train over
+    any of the stretch between them. With its mileages it takes the trains over the restriction itself: all of
+    one short of Haywards Heath, none of one beyond it, and one given at a single location where routes meet."""
+    rows = [_mile("M1", "Burgess Hill", "Three Bridges", 39.5, 39.0),
+            _mile("M2", "Burgess Hill", "Three Bridges", 36.0, 35.5),
+            _mile("M3", "Brighton", "Brighton", 45.0, 45.0),
+            _mile("M4", "Burgess Hill", "Wivelsfield", 41.0, 41.25),        # (its mileages the other way round)
+            _mile("M5", "Brighton", "Brighton", 45.0, 45.5, "down"),
+            _mile("M6", "Burgess Hill", "Wivelsfield", 12.0, 12.5),         # (no route there has these mileages)
+            _row("M7", "Burgess Hill", "Three Bridges")]
+    held = Restrictions()
+    held.load(write_held(str(tmp_path / "slow"), rows))
+    rep = R.survey(C.write_plan(str(tmp_path)), held, _at("2026-12-12"))
+    got = {m.restriction.reference: m for m in rep.matched}
+    names = {ref: [(t.route.headcode, t.cover) for t in m.trains] for ref, m in got.items()}
+    up = [("1A01", R.ALL), ("1A03", R.ALL)]
+    assert names["M1"] == up and names["M3"] == up and names["M4"] == up
+    assert names["M5"] == []                             # (a down restriction: the up trains are not on it)
+    assert names["M2"] == [] and rep.unmatched == []
+    assert names["M6"] == up and names["M7"] == [("1A01", R.PART), ("1A03", R.PART)]    # (by their names, as before)
+    assert [got[k].elr for k in ("M1", "M2", "M3", "M4", "M5", "M6", "M7")] == ["VTB3"] * 5 + ["", ""]
+    main = {row[1]: row for row in R.sheets(rep)[0][2]}
+    heads = R.sheets(rep)[0][1]
+    at = heads.index("Mileage From")
+    assert heads[at:at + 3] == ["Mileage From", "Mileage To", "Matched by"]
+    assert main["M4"][at:at + 3] == ["41 m 00 ch", "41 m 20 ch", "Mileage (VTB3)"]
+    assert main["M7"][at:at + 3] == ["", "", "Location names"]
+    assert len(R.sheets(rep)[0][3]) == len(heads)
+
+
+def test_mileages_whose_way_cannot_be_told_are_not_used():
+    where = NS(on=lambda tip, reach=150.0: {"ZZ1": 10.0} if tip == "A" else {"ZZ1": 10.05},
+               up_falls=lambda elr: None, reaches=lambda elr, lo, hi: hi < 40)
+    r = _mile("M8", "A", "B", 10.0, 10.5)
+    assert R.by_mileage(r, "A", "B", where, {}) is None                  # (no Up known, its ends too near to order)
+    assert R.by_mileage(r, "A", "B", where, {"ZZ1": False}) == ("ZZ1", 10.0, 10.5, (1,))
+    r.direction = "both"
+    assert R.by_mileage(r, "A", "B", where, {}) == ("ZZ1", 10.0, 10.5, (1, -1))
+    r.miles_to = 45.0
+    assert R.by_mileage(r, "A", "B", where, {}) is None                  # (too far apart to be one restriction)
+    assert R.miles_text(None) == "" and R.miles_text(12.5) == "12 m 40 ch" and R.miles_text(0.999) == "1 m 00 ch"

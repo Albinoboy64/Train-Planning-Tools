@@ -188,8 +188,8 @@ def _maps_done(self: MapPage, value, error: str) -> None:
         self.status.setText(("Trimmed: " + "; ".join(result)) if result else "Nothing was trimmed.")
     elif kind == "untrimmed":
         done, problems = result
-        self.status.setText(_stopped_text(stopped) + f"{plural(len(done), 'track map')} read again with all "
-                                                     "their pages.")
+        self.status.setText(_stopped_text(stopped) + f"{plural(len(done), 'track map')} read again with every "
+                                                     "page.")
         if problems:
             self._add_problems(problems)
     elif kind == "regenerated":

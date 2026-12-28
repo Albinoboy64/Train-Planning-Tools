@@ -892,7 +892,7 @@ class LoadingBar(QWidget):
         self.bar.setAccessibleName("Loading progress")
         self.words = QLabel(self)
         self.words.setProperty("role", "note")
-        self.words.setAccessibleName("Loading")
+        self.words.setAccessibleName("Loading")     # (its words, once it has some: set_progress)
         row.addWidget(self.bar)
         row.addWidget(self.words)
         self.hide()
@@ -909,6 +909,7 @@ class LoadingBar(QWidget):
             self.bar.setRange(0, 1000)
             self.bar.setValue(round(min(max(done, 0.0), 1.0) * 1000))
         self.words.setText(words)
+        self.words.setAccessibleName(words or "Loading")     # (5.0.75: a fixed name hid its words)
         self.bar.setToolTip(words)
         self.bar.setAccessibleDescription(words)
         self.show()
@@ -966,7 +967,7 @@ class ResultBar(QFrame):
         self.text = QLabel(self)
         self.text.setWordWrap(True)
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.text.setAccessibleName("Result")
+        self.text.setAccessibleName("Result")       # (its words, once it has some)
         self.actions_row = QWidget(self)
         self._actions = QHBoxLayout(self.actions_row)
         self._actions.setContentsMargins(0, 0, 0, 0)
@@ -1037,6 +1038,7 @@ class ResultBar(QFrame):
         shown = f"<b>{escape(head)}</b>" + ("<br>" + escape(body).replace("\n", "<br>") if body else "")
         if self.text.text() != shown:
             self.text.setText(shown)
+            self.text.setAccessibleName(" ".join(x for x in (summary, details) if x) or "Result")
         cut = (head, body) != (summary, details)
         self.text.setToolTip(f"<span>{escape(summary)}<br>{escape(details)}</span>" if cut else "")
 

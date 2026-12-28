@@ -492,3 +492,49 @@ def test_a_train_at_a_place_twice_has_each_visits_own_platform_and_departure(mon
     monkeypatch.setattr(loadings, "tiploc_crs", lambda: {"BBB": "BBB", "CCC": "CCC"})
     got = [(s.crs, s.plat, s.booked_arr, s.booked_dep, s.over) for s in R.stays([NS(trains=[train])], [], runs)]
     assert got == [("BBB", "1", 36600, 36660, 0), ("CCC", "2", 37200, 37260, 0), ("BBB", "2", 37800, 37860, 0)]
+
+
+def _crew_train(head, loc, arr=None, dep=None):
+    from types import SimpleNamespace as NS
+    return NS(headcode=head, key=head, weekdays=(0, 1, 2, 3, 4), stops=[],
+              version=NS(train=NS(calls=[NS(loc=loc, arr=arr, dep=dep, plat="1")])))
+
+
+def test_a_changeover_after_midnight_is_timed_on_the_trains_own_clocks(data):
+    """(5.0.75, all invented) A turn's clock runs on from its sign-on and a train's from its own start: turn BTN 201,
+    signing on after midnight, leaves 1N01 at 00:50, a train that set off before midnight (24:50 on its own
+    clock), and joins 1N02 at 01:05. The link was kept on the turn's clock, a day out from 1N01's real running.
+    BTN 202 joins a train that starts after midnight, of the next date: one day's running cannot measure it."""
+    from types import SimpleNamespace as NS
+    from rstools.crew import compendium
+
+    def turn(n, a, b):
+        return [{"Print": "p", "Depot": "BTN", "Turn": n, "Days": "SX", "Train": a, "Leaves": "Victoria",
+                 "Leaves at": "00:50", "Leaves TIPLOC": "VICTRIC", "Source": "Crew prints"},
+                {"Print": "p", "Depot": "BTN", "Turn": n, "Days": "SX", "Train": b, "Joins": "Victoria",
+                 "Joins at": "01:05", "Joins TIPLOC": "VICTRIC", "Source": "Crew prints"}]
+    compendium.save({"crew_work": turn("201", "1N01", "1N02") + turn("202", "1N01", "1N03")},
+                    str(data / "data" / "crew_rules"))
+    day = 86400
+    part = NS(trains=[_crew_train("1N01", "VICTRIC", arr=day + 3000), _crew_train("1N02", "VICTRIC", dep=day + 3900),
+                      _crew_train("1N03", "VICTRIC", dep=3900)])
+    links, rows = R.crew_links([part], str(data / "data"))
+    assert rows == 4
+    assert [(c.turn, c.a.headcode, c.b.headcode, c.leave, c.join) for c in links] == [
+        ("BTN 201", "1N01", "1N02", day + 3000, day + 3900)]
+
+
+def test_a_run_with_a_report_missing_keeps_its_sections_delay_in_the_replay():
+    """(5.0.75, invented) A run recorded at its first and last places only lost 5 minutes between them. Replayed
+    over the three places the route has, the plan that ran's own train kept none of it."""
+    inc = R.Incidents()
+    inc.lost[("AAA", "CCC")] = 300
+    inc.at["CCC"] = 300
+    route = [("AAA", 0), ("BBB", 600), ("CCC", 1200)]
+    late = 0
+    for (p1, _w1), (p2, _w2) in zip(route, route[1:]):
+        late = max(0, late + inc.lost.get((p1, p2), inc.at.get(p2, 0)))
+    assert late == 300
+    import inspect
+    code = inspect.getsource(R.replay)
+    assert "inc.at.get(p2, 0))" in code and "if not own else 0" not in code

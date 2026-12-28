@@ -224,7 +224,10 @@
     locations whose own mileage there is near the restriction's; else by the names, said on the card). A saved file
     keeps them under `miles`, apart from the rows and row by row (5.0.73: a TSRID can come twice): a version before
     5.0.71 drops a route group whose rows have a field it does not know, so a new field of a restriction goes there
-    too. `merge` and `parse` never raise, whatever the file holds. The report does not use them yet.
+    too. `merge` and `parse` never raise, whatever the file holds. Since 5.0.75 the report matches by them too
+    (`restrictions.by_mileage`: the route a named location is on whose mileage there is nearest; the way from Up on
+    that route, else the order of the two locations; where neither tells it, by the names as before), and the map
+    draws a restriction placed by its names dashed.
   - Where trains wait at signals, from TD recordings: `rstools/livefeed/waits.py` (5.0.56). Time in a berth against its
     usual time, never the signal's aspect (few are known). Under `ENOUGH_DAYS` days the report itself says so.
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
@@ -605,6 +608,14 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   is drawn on its thread.
 - **A check over chosen days looks at the last day's night too** (5.0.74): visits past midnight handed to "the next
   day" were lost when that day was not chosen (station checks' re-occupations, Friday night of Monday to Friday).
+- **A CWN day ends at 03:00, and a train can stand across it** (5.0.75, the owner): the platform workings check
+  counts such a train to the end of its day's tab and at the start of the next day's (`workings_check.carried_over`;
+  the macro's `CarriedStay`), where a stay ending before it began had no length and nothing was checked against it.
+- **A crew turn's clock is not a train's** (5.0.75): a turn's runs on from its sign-on, a train's from its own
+  start, and real running is measured on the train's. A link between them takes its times from the trains' calls
+  (`robust.crew_links`); kept on the turn's clock, every changeover after midnight read as a day late.
+- **A label's fixed screen-reader name hides its words:** set the name with the text (`widgets.Note.setText`, the
+  loading and result bars, 5.0.75), keeping a fixed one only while the label is empty.
 - **Work a date's rule out once, not for every report** (`livefeed.model._summer`, 5.0.67): summer time's two
   Sundays were found again for each of half a million times, a quarter of the crowding check.
 - **openpyxl changes a workbook as it writes it** (a column's outline level is added the second time): decide which way

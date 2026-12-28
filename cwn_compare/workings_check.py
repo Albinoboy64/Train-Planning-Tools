@@ -11,8 +11,10 @@ day tab's trains at each platform, from the time they arrive (Due) to the time t
   for that platform allows (the largest that applies), else DEFAULT_MARGIN.
 
 A train from a berth stands there from the start of the day (DAY_FROM); a train berthed for the night stays to its
-end. Times before DAY_FROM are after midnight. The TPRs and fleet data are those kept in the data folder (Settings >
-Track maps, Settings > Fleet). The output is a copy of the workings with each train found marked on its platform
+end. A train due after midnight that leaves after DAY_FROM is there to the end of its day and at the start of the
+next day's tab, where the file has it (carried_over; 28 Dec 2026, the owner). Times before DAY_FROM are after
+midnight. The TPRs and fleet data are those kept in the data folder (Settings > Track maps, Settings > Fleet). The
+output is a copy of the workings with each train found marked on its platform
 cell, a hover note saying why, and a Platform Checks sheet listing them all."""
 from __future__ import annotations
 
@@ -64,6 +66,9 @@ class Stay:
     to_end: bool                     # there to its end (berthed)
     in_id: str
     metres: float
+    across: Optional[int] = None     # it stays across 03:00: when it leaves, on the next day's tab's clock
+    carried: bool = False            # the day before's train still there at the start of this day (its row is on
+    #                                  that day's tab)
 
 
 @dataclass
@@ -130,6 +135,12 @@ def stays(sm: SheetModel, metres: Dict[str, float], fleet_cars: Dict[str, int]) 
                 continue
             arrive = DAY_FROM if from_berth else due if due is not None else leaves
             leave = max(leaves, arrive)
+        # (28 Dec 2026, the owner) due after midnight and leaving after 03:00: there to the end of its day, and at
+        # the start of the next day's tab until it leaves (carried_over), where it had no length before
+        across = leaves if (not b.is_berth and not from_berth and due is not None and leaves is not None
+                            and due >= 24 * 60 and leaves < due) else None
+        if across is not None:
+            leave = DAY_TO
         length = 0.0
         for u in units:
             cls = re.sub(r"[()\s]", "", u.unit)
@@ -138,8 +149,16 @@ def stays(sm: SheetModel, metres: Dict[str, float], fleet_cars: Dict[str, int]) 
             length += _unit_metres(cls, cars, metres, fleet_cars)
         out.append(Stay(b, (b.raw.get("id") or b.raw.get("in_id") or b.base_id or "").upper(), plat, m.group(1),
                         m.group(2).startswith("F"), arrive, leave, from_berth and not b.is_berth, b.is_berth,
-                        (b.main.get("in_id") or "").casefold(), round(length, 1)))
+                        (b.main.get("in_id") or "").casefold(), round(length, 1), across))
     return out
+
+
+def carried_over(before: Sequence[Stay]) -> List[Stay]:
+    """The day before's trains still in their platforms at the start of a day: those that stay across 03:00, from
+    the start of the day until they leave."""
+    from dataclasses import replace
+    return [replace(s, arrive=DAY_FROM, leave=s.across, from_start=True, across=None, carried=True)
+            for s in before if s.across is not None]
 
 
 def _platforms_named(words: str) -> Optional[Set[str]]:
@@ -209,16 +228,18 @@ def unread_margins(names: Sequence[str], used: str, then: str) -> str:
 
 
 def check_tab(day: int, sm: SheetModel, plat_metres: Dict[str, float], reoccupy: Margins, metres: Dict[str, float],
-              fleet_cars: Dict[str, int], default: float = DEFAULT_MARGIN) -> List[Finding]:
-    """One day tab's findings, in time order."""
+              fleet_cars: Dict[str, int], default: float = DEFAULT_MARGIN, carried: Sequence[Stay] = ()
+              ) -> List[Finding]:
+    """One day tab's findings, in time order. `carried`: the day before's trains still there (carried_over); a
+    finding about one of them has row 0, as its row is on the day before's tab."""
     found: List[Finding] = []
     by_plat: Dict[str, List[Stay]] = {}
-    for s in stays(sm, metres, fleet_cars):
+    for s in [*stays(sm, metres, fleet_cars), *carried]:
         by_plat.setdefault(s.base, []).append(s)
 
     def add(kind: str, s: Stay, other: Optional[Stay], at: int, detail: str) -> None:
         found.append(Finding(day, s.plat, at, kind, s.train, other.train if other else "", detail,
-                             s.block.start_row))
+                             0 if s.carried else s.block.start_row))
     for base, group in by_plat.items():
         group.sort(key=lambda s: (s.arrive, s.leave))
         for i, a in enumerate(group):
@@ -375,12 +396,15 @@ def run(path: str, out_dir: str = "", name: str = "", log: Log = lambda _m: None
     if not there:
         unchecked.insert(0, "Nothing was checked: no train on the day tabs has a platform and times.")
     for day, sm in sorted(tabs.items()):
-        findings += check_tab(day, sm, plat_metres, reoccupy, metres, fleet_cars, default)
+        before = tabs.get((day - 1) % 7)
+        still = carried_over(stays(before, metres, fleet_cars)) if before is not None and before is not sm else []
+        findings += check_tab(day, sm, plat_metres, reoccupy, metres, fleet_cars, default, still)
     for n in notes:
         log(n)
     by_cell: Dict[Tuple[str, int], List[Finding]] = {}
     for f in findings:
-        by_cell.setdefault((tabs[f.day].title, f.row), []).append(f)
+        if f.row:                                  # (0: a train of the day before's tab, listed only)
+            by_cell.setdefault((tabs[f.day].title, f.row), []).append(f)
     for (title, row), got in by_cell.items():
         sm = next(s for s in tabs.values() if s.title == title)
         cell = wb[title].cell(row, sm.cols["plat"])

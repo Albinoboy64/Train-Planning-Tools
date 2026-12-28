@@ -279,6 +279,22 @@ def test_the_macro_takes_a_part_of_a_stations_lengths_as_the_app_does(tmp_path, 
 
 
 @NEEDS_LIBREOFFICE
+def test_the_macro_counts_a_train_across_0300_on_both_days_as_the_app_does(tmp_path, monkeypatch):
+    """(28 Dec 2026, the owner; all invented) A train due after midnight and leaving after 03:00 is in its platform to
+    the end of its day and at the start of the next: the macro and the app list the same clashes."""
+    import macro_check_fn5
+    import test_workings_check as T
+    from cwn_compare import workings_check as W
+    import workings_fixture as wf
+    own_folders(monkeypatch, tmp_path)
+    src, out = str(tmp_path / "Victoria.xlsx"), str(tmp_path / "run")
+    wf.make(src, "victoria", edit=T._across)
+    assert macro_check_fn5.check_workings(src, out) == []                # (the same findings, each on the same cell)
+    assert [(f.train, f.other) for f in W.run(src, out).findings if f.plat == "9"] == [("1Z03", "1Z01"),
+                                                                                       ("1Z05", "1Z01")]
+
+
+@NEEDS_LIBREOFFICE
 def test_the_macro_uses_a_part_of_a_stations_margins_as_the_app_does(tmp_path, monkeypatch):
     """Re-occupation margins under a side of the station in the TPRs (26 Dec 2026, the owner; all invented): the macro
     and the app list the same trains. Where the TPR was kept without them, the macro's summary says so."""

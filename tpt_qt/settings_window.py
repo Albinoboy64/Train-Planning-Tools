@@ -1696,6 +1696,7 @@ class BerthingPage(QWidget):
             return
         op, chosen = self._shown, list(paths)
         self.make_button.setEnabled(False)
+        self.op.setEnabled(False)             # (the other chart type's locations were shown while these were made)
         self.job.begin(self.q, "Reading the XML...")
 
         def work(log):
@@ -1710,6 +1711,7 @@ class BerthingPage(QWidget):
         from rstools.berthing import sets
         self.job.end()
         self.make_button.setEnabled(True)
+        self.op.setEnabled(True)
         self.info.setText(("Stopped after the locations were saved. " if saved else
                            "Stopped: the locations were not changed. ") + sets.describe(self._shown))
 
@@ -1718,6 +1720,7 @@ class BerthingPage(QWidget):
         sheets, paths, op = value or (None, [], self._shown)
         self.job.end()
         self.make_button.setEnabled(True)
+        self.op.setEnabled(True)
         if op != self._shown:                 # another chart type was chosen meanwhile: not its locations
             self.info.setText(sets.describe(self._shown))
             return

@@ -86,6 +86,7 @@ class TimingTab(RunPage, QWidget):
             "rsdone": self._report_done,
             "crewdone": self._report_done,
             "stopped": self._stopped,
+            "tvfailed": lambda text: self._failed(text, "Report not read"),
             "error": self._failed}, self)
         self._build()
         self._apply(choices.saved_choices())
@@ -1934,8 +1935,8 @@ class TimingTab(RunPage, QWidget):
                          (r.before[:1].upper() + r.before[1:]) if r.before else "") for r in got.rows]
                 q.put(("tvread", files["report"], rows, load_review(files["report"]),
                        nwarn))
-            except Exception as exc:          # shown (choices.readable_error)
-                q.put(("error", choices.readable_error(exc)))
+            except Exception as exc:          # shown (choices.readable_error); no sheet was asked for yet
+                q.put(("tvfailed", choices.readable_error(exc)))
         self._ran = (choices.TOVR, self.box_texts())
         self._begin()
         self.start_run(work)
@@ -2042,10 +2043,10 @@ class TimingTab(RunPage, QWidget):
         if saved:                                 # (the stop came after the run had saved these)
             self.out.name_used()
 
-    def _failed(self, text: str) -> None:
+    def _failed(self, text: str, title: str = "") -> None:
         self._finish("failed")
         self.log_line("Error: " + text, "error")
-        title = choices.failed_title(self._mode)
+        title = title or choices.failed_title(self._mode)
         self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
         self.action_bar.result.fail(title, text)
 

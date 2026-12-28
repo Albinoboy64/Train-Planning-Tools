@@ -355,6 +355,8 @@ def _draw_labels(self: MapPage, d: _Drawn, sc, show, ops, labels: _Labels, mids:
 
 def _draw_depot_counts(self: MapPage, d: _Drawn, sc, k: float, font: _LabelFont) -> None:
     """Each depot's count of units in a disc, with its name when the page does not write it."""
+    if not sc.counts:
+        return
     dots, words = d.dots, d.words
     font_px, bold_metrics = font.px, font.bold_metrics
     written = {where: (text, size) for where, text, size in self._names}

@@ -784,7 +784,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "TPRs' lengths, else the Sectional Appendix's, the fleet data's unit lengths); and a train "
              "arriving sooner after the last one left than the TPRs' platform re-occupation margin for that platform, "
              "else 3 minutes."),
-            ("A train from a berth stands there from 03:00, one berthed until the end of the day. Lengths and margins "
+            ("A train from a berth stands there from 03:00, one berthed until the end of the day. A train due "
+             "after midnight that leaves after 03:00 is there to the end of its day's tab, and at the start of the "
+             "next day's until it leaves. Lengths and margins "
              "come from the TPRs added on the track map (Maps > Add PDFs...). Where the TPRs list a station's "
              "platforms under parts of it (a side, a level or a group of platforms), all of them count, and each "
              "part's margins are for its own platforms. TPRs added before the app read margins have to be "
@@ -1590,7 +1592,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("Create mileage for a period (Stats Pack task) adds up the stats pack's mileage tabs over the whole "
              "timetable, one month (picked from the months the TRENT print's diagrams run in, or typed, e.g. "
              "January 2027; a month the timetable starts or ends in is cut to the timetable's dates), one rail "
-             'period (picked or typed the same way, e.g. 2026-27 P09) or any dates (From ... to, DD/MM/YYYY).'),
+             'period (picked or typed the same way, e.g. 2026-27 P09) or any dates (From ... to, dd/mm/yyyy).'),
             ('Rail periods are the railway calendar: 13 a year from 1 April, period 1 ending on the first Saturday '
              'on or after 26 April, periods 2 to 12 four weeks each (Sunday to Saturday) and period 13 ending on 31 '
              "March. The app works them out itself; the rule matches OpenTrainTimes' Rail Date API."),
@@ -3398,9 +3400,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Speed restrictions and real times kept', [
             ("• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
              'rails with their speed; hover one for its line, mileages, dates and reason (Show > Temporary speed '
-             'restrictions). Each is drawn at its own mileages where they are held, else between the locations '
-             'Network Rail names for it, and its card then says so. Network Rail sends them once a week, on '
-             'Friday at 06:00, to those connected then; the '
+             'restrictions). Each is drawn at its own mileages where they are held, else as a dashed line '
+             'between the locations Network Rail names for it, and its card then says so. Network Rail sends '
+             'them once a week, on Friday at 06:00, to those connected then; the '
              "project's own job on GitHub listens every week and publishes what it hears, and Live trains fetches "
              'that file when it starts. The last ones are kept on this PC. The status line names the route groups '
              "held (Network Rail sends each its own batch), and says when a group's are over a week old, as "
@@ -3415,11 +3417,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("Both are on the track map's Reports menu, use the Attune XML chosen on the map and save an Excel "
              'workbook where the map saves its reports. Each has a Notes tab saying how it was made.'),
             ('• Trains passing speed restrictions: the trains planned to pass each temporary speed restriction Live '
-             "trains holds, if it is in force within the timetable's dates. Trains are found by the locations they "
-             "are timed at and Network Rail's route mileage, so a train not timed at an end is still listed. Passes "
-             'says whether it runs over all or only part of the stretch the restriction is given for.'),
-            ("• The time lost is not given: Network Rail's restrictions are kept as two locations, with no length, so "
-             'a figure would be a guess. Where a restriction is on the Fast or Slow line, the line each train is '
+             "trains holds, if it is in force within the timetable's dates. Where a restriction's own mileages are "
+             'held, the trains are those whose way covers them, and Matched by names the route; otherwise they are '
+             "found by the two locations it lies between and Network Rail's route mileage, so a train not timed at "
+             'an end is still listed. Passes says whether a train runs over all or only part of it.'),
+            ('• The time lost is not given: it depends on how fast each train would otherwise run there, so a '
+             'figure would be a guess. Where a restriction is on the Fast or Slow line, the line each train is '
              "likely to be on comes from BPLAN's running times: Not known means it may not pass the restriction. A "
              'restriction at a junction, or at a location not found by name, is on No Trains Listed with the reason.'),
             ('• Where trains wait at signals: the signals where trains took a minute or more over the usual time to '

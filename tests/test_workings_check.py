@@ -74,6 +74,48 @@ def test_stage14_each_fault_is_found_once_and_marked_on_its_platform_cell(data):
     assert any("no platform lengths are kept for Victoria" in n for n in got.notes)
 
 
+def _across(day, rows):
+    """Monday's 1Z01 is due at 02:50 and leaves at 03:10, in platform 9; 1Z03 arrives beside it at 02:52 that
+    night, and Tuesday's 1Z05 at 03:05, before it has gone. Sunday's 1Z07 does the same, with no Monday train."""
+    stay = dict(line="DBF", plat="9", cars="4", unit="377", frm="Horsham", dest="Horsham")
+    if day == "MO":
+        return rows + [wf.r(id="1Z01", time="03.10", dep="01.50", due="02.50", in_id="1Z00", **stay),
+                       wf.r(id="1Z03", time="02.58", dep="01.52", due="02.52", in_id="1Z02", **stay)]
+    if day == "TO":
+        return rows + [wf.r(id="1Z05", time="03.30", dep="02.05", due="03.05", in_id="1Z04", **stay)]
+    if day == "SuO":
+        return rows + [wf.r(id="1Z07", time="03.20", dep="01.50", due="02.50", in_id="1Z06", **stay)]
+    return rows
+
+
+def test_a_train_in_a_platform_across_0300_is_there_at_the_end_of_its_day_and_the_start_of_the_next(data):
+    """(28 Dec 2026, the owner) A train due after midnight that leaves after 03:00 had no length, so nothing was
+    checked against it. It is there to the end of its day's tab, and from the start of the next day's until it
+    leaves; a finding on the next day is marked on that day's own train."""
+    src = str(data / "Victoria.xlsx")
+    wf.make(src, "victoria", edit=_across)
+    out = str(data / "out")
+    os.makedirs(out)
+    got = W.run(src, out)
+    seen = [(W.DAY_NAMES[f.day], W.hhmm(f.time), f.kind, f.train, f.other, f.detail, bool(f.row))
+            for f in got.findings if f.plat == "9"]
+    assert seen == [
+        ("Monday", "02:52", W.CLASH, "1Z03", "1Z01",
+         "In platform 9 while 1Z01 is there (02:50 to 03:00), not shown sharing it.", True),
+        ("Tuesday", "03:05", W.CLASH, "1Z05", "1Z01",
+         "In platform 9 while 1Z01 is there (03:00 to 03:10), not shown sharing it.", True)]
+    from cwn_compare.loader import load_any
+    sm = W.day_tabs(W.parse_workbook(load_any(src)))
+    mine = {s.train: s for s in W.stays(sm[0], {}, {})}
+    assert (mine["1Z01"].arrive, mine["1Z01"].leave, mine["1Z01"].across) == (1610, W.DAY_TO, 190)
+    assert mine["1Z03"].across is None
+    kept = W.carried_over(W.stays(sm[6], {}, {}))                    # (Sunday's, at the start of Monday)
+    assert [(s.train, s.arrive, s.leave, s.from_start, s.carried) for s in kept] == [("1Z07", W.DAY_FROM, 200,
+                                                                                      True, True)]
+    wb = openpyxl.load_workbook(got.path)
+    assert [c.value for c in wb["Platform Checks"]["E"] if c.value in ("1Z03", "1Z05")] == ["1Z03", "1Z05"]
+
+
 def test_stage14_the_tprs_give_the_lengths_and_margins_and_a_train_arriving_past(data):
     """With Victoria's TPR kept: 12 is 150 m, so two 4-car 377s (163 m) are too long, and platforms 10 to 13 have a
     5-minute margin. A train arriving in the back part past one already in front is found."""

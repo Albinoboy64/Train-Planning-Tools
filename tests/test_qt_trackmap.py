@@ -3296,3 +3296,45 @@ def test_what_waits_for_the_network_waits_for_a_large_plans_trains(qtbot):
     view.when_made(lambda: ran.append("same trains"))
     view.set_routes([], colours)
     assert ran[-1] == "same trains" and not view._making()
+
+
+def test_live_trains_are_not_placed_while_the_map_is_out_of_sight(page, monkeypatch):
+    """(28 Dec 2026, the owner) With another tool shown, a tick of the feed places and draws nothing; the trains
+    are placed again the moment the map is shown."""
+    from PySide6.QtGui import QHideEvent, QShowEvent
+
+    from tpt_qt import workers
+    from tpt_qt.trackmap import liveview
+    started, moved = [], []
+    monkeypatch.setattr(workers, "start", lambda fn, name="": started.append(fn))
+    monkeypatch.setattr(liveview, "now_on_the_day", lambda: (page.t, page.day.currentIndex()), raising=False)
+    import rstools.livefeed.onmap as onmap
+    monkeypatch.setattr(onmap, "now_on_the_day", lambda: (page.t, page.day.currentIndex()))
+    page.feed = type("Feed", (), {"on": True, "reports_of": staticmethod(lambda _id: [])})()
+    page._started, page._out_of_sight = True, False
+    page.hideEvent(QHideEvent())
+    assert page._out_of_sight
+    page._live_moved()
+    assert started == [] and not page._spots_asked
+    monkeypatch.setattr(type(page), "_live_moved", lambda self: moved.append(1))
+    page.showEvent(QShowEvent())
+    assert moved == [1] and not page._out_of_sight
+    page.showEvent(QShowEvent())                                     # (shown again, nothing missed: not placed twice)
+    assert moved == [1]
+    page.feed = None
+    page._rest_timer.stop()
+
+
+def test_an_earlier_section_4_check_is_not_drawn_over_a_later_one(page):
+    """(5.0.75) Two checks out at once (a second XML read while the first was checked): the one asked for last is
+    the one shown, and the earlier one's end leaves the loading bar on. No rule set is said plainly."""
+    page._poss_req = 2
+    page._loading_set("possessions", "Checking the trains against Section 4")
+    page.status.setText("")
+    page._possessions_in((1, None), "An older check failed.")
+    assert page.status.text() == "" and "possessions" in page._loads
+    page._possessions_in((2, None), "No Section 4 rule set could be read. Add one in Settings > Section 4 rules.")
+    assert "possessions" not in page._loads
+    if page.network is not None:
+        assert page.status.text() == ("Section 4 could not be checked: No Section 4 rule set could be read. Add one "
+                                      "in Settings > Section 4 rules.")

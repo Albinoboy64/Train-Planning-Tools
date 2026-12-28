@@ -678,8 +678,9 @@ def test_reading_tasks_started_from_settings_and_the_locations_window_show_their
     win.show_page("Berthing locations")
     berth = win.pages["Berthing locations"]
     berth.make()
+    assert not berth.op.isEnabled()                # (5.0.75: the chart type waits until the locations are made)
     qtbot.waitUntil(lambda: berth.make_button.isEnabled())
-    assert not berth.job.isVisible() and "Stopped" not in berth.info.text()
+    assert not berth.job.isVisible() and "Stopped" not in berth.info.text() and berth.op.isEnabled()
     win.close()
 
     found_go = threading.Event()

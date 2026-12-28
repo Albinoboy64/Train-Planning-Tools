@@ -2,9 +2,11 @@
 trains holds (rstools.livefeed.tsr), the trains of an Attune XML planned to pass it. The track map's Reports menu and
 the speed-restrictions command save it.
 
-What this report uses of a restriction is two location names, a line, a direction, speeds, dates and a reason: no
-mileage and no length (the mileages kept since 5.0.71 place it on the map only), so the time a train loses is not
-worked out, and the report says so in place of an estimate.
+What this report uses of a restriction is two location names, a line, a direction, speeds, dates, a reason and, since
+5.0.75 (28 Dec 2026, the owner), the feed's two mileages where they are held and can be put on one route (by_mileage):
+the trains are then those whose way covers the restriction itself, not the stretch between the two locations. The
+time a train loses is still not worked out (it depends on the speed it would otherwise run at there), and the report
+says so in place of an estimate.
 
 How a train is matched. A restriction between two locations is passed by a train that runs from the first to the second
 (the feed names them in the direction of travel; a restriction both ways, either way). Two tests, either enough:
@@ -60,6 +62,7 @@ class Matched:
     trains: List[Passing] = field(default_factory=list)
     other_line: int = 0         # trains left out as likely to be on the other line
     why: str = ""               # why no trains are matched ('' when they are)
+    elr: str = ""               # the route its mileages were matched on ('' where matched by its location names)
 
     def a_day(self, days: Sequence[int]) -> int:
         """The most trains on any one of `days`."""
@@ -108,6 +111,11 @@ class Where:
 
     def up_falls(self, elr: str) -> Optional[bool]:
         return self.model.up.get(elr)
+
+    def reaches(self, elr: str, lo: float, hi: float) -> bool:
+        """Whether a route has both of two mileages (routes that meet at a place often count from the same
+        mileage there, and only one runs on to the restriction's)."""
+        return self.miles.place(elr, lo) is not None and self.miles.place(elr, hi) is not None
 
 
 Run = Tuple[float, float, int]          # (miles where it starts, where it ends, the point it starts at)
@@ -222,6 +230,64 @@ def ups(rows: Sequence[Tuple[Restriction, Set[int]]], find: Callable[[str], Opti
     return {elr: got.pop() for elr, got in said.items() if len(got) == 1}
 
 
+ELR_REACH = 1500.0              # metres: a route this near a named location may be the restriction's (as tsr's)
+MILES_NEAR = 6.0                # miles: its mileages on that route are its place when the location's own is this near
+LONGEST = 30.0                  # miles: two mileages further apart are not one restriction's
+POINT = 0.01                    # miles: mileages this near each other are one place
+
+
+def by_mileage(r: Restriction, a: str, b: str, where, learned: Dict[str, bool]
+               ) -> Optional[Tuple[str, float, float, Tuple[int, ...]]]:
+    """A restriction's own mileages on a route: (ELR, the lower mileage, the higher, the ways along it a train
+    passing it runs: 1 with the mileage rising, -1 falling), or None where they are not held, no route by its
+    named locations has them near, or the way cannot be told. The route is chosen as the map chooses it
+    (tsr._at_mileages): the one whose mileage at a named location is nearest, one both locations are by first,
+    then one a location is on over one that only passes near it (a junction's other route, counted from the same
+    mileage).
+    The way is from the restriction's direction and which way is Up on the route, else from the order of its two
+    locations along it."""
+    if r.miles_from is None and r.miles_to is None:
+        return None
+    m1 = r.miles_from if r.miles_from is not None else r.miles_to
+    m2 = r.miles_to if r.miles_to is not None else m1
+    assert m1 is not None and m2 is not None
+    if abs(m1 - m2) > LONGEST:
+        return None
+    on_a, on_b = where.on(a, ELR_REACH), where.on(b, ELR_REACH)
+    at_a, at_b = where.on(a, END_REACH), where.on(b, END_REACH)      # (the routes the locations themselves are on)
+    best: Optional[Tuple[Tuple[int, int, float, str], str]] = None
+    for elr in sorted(on_a.keys() | on_b.keys()):
+        theirs = [on[elr] for on in ((on_a,) if a == b else (on_a, on_b)) if elr in on]
+        gap = min(min(abs(m - m1), abs(m - m2)) for m in theirs)
+        if gap <= MILES_NEAR and where.reaches(elr, min(m1, m2), max(m1, m2)):
+            score = (0 if len(theirs) > 1 or a == b else 1, 0 if elr in at_a or elr in at_b else 1, gap, elr)
+            if best is None or score < best[0]:
+                best = (score, elr)
+    if best is None:
+        return None
+    elr = best[1]
+    lo, hi = min(m1, m2), max(m1, m2)
+    way = r.direction.lower()
+    if way not in ("up", "down"):
+        return elr, lo, hi, (1, -1)
+    falls = where.up_falls(elr)
+    falls = learned.get(elr) if falls is None else falls
+    if falls is not None:
+        return elr, lo, hi, ((-1,) if falls == (way == "up") else (1,))
+    if elr in on_a and elr in on_b and abs(on_a[elr] - on_b[elr]) > SLACK:    # (named in the direction of travel)
+        return elr, lo, hi, ((1,) if on_b[elr] > on_a[elr] else (-1,))
+    return None
+
+
+def _over_it(runs: Sequence[Run], lo: float, hi: float, sign: int) -> Optional[Tuple[bool, int]]:
+    """Whether runs along a route pass a restriction from `lo` to `hi` miles, running the way of `sign`: (all of
+    it, the run's first point), or None."""
+    if hi - lo < POINT:
+        got = [run for run in _over(runs, (lo + hi) / 2) if (run[1] > run[0]) == (sign > 0)]
+        return (True, got[0][2]) if got else None
+    return _covers(runs, lo, hi) if sign > 0 else _covers(runs, hi, lo)
+
+
 def match(rows: Sequence[Tuple[Restriction, Set[int]]], trains: Sequence[Tuple[Route, Set[int]]],
           find: Callable[[str], Optional[str]], where) -> Tuple[List[Matched], List[Matched]]:
     """(restrictions with the trains that pass each, those that could not be matched with why). `rows`: each with
@@ -243,7 +309,10 @@ def match(rows: Sequence[Tuple[Restriction, Set[int]]], trains: Sequence[Tuple[R
         on_a, on_b = where.on(a, END_REACH), where.on(b, END_REACH)
         shared = sorted(on_a.keys() & on_b.keys())
         elr = shared[0] if len(shared) == 1 else ""
-        if a == b:
+        exact = by_mileage(r, a, b, where, learned)
+        if exact is not None:
+            m.elr = exact[0]
+        if a == b and exact is None:
             through = sum(1 for _t, days, calls, runs in ways if days & active and _past(a, on_a, calls, runs))
             falls = where.up_falls(elr) if elr else None
             falls = learned.get(elr) if falls is None else falls
@@ -260,7 +329,14 @@ def match(rows: Sequence[Tuple[Restriction, Set[int]]], trains: Sequence[Tuple[R
             if not on:
                 continue
             got: Optional[Tuple[str, int]] = None           # (how much of it, the point the train comes from)
-            if a == b:
+            if exact is not None:                           # (by its own mileages: over the restriction itself)
+                its, lo, hi, signs = exact
+                for sign in signs:
+                    part = _over_it(runs.get(its, ()), lo, hi, sign)
+                    if part is not None and (got is None or part[0]):
+                        got = (ALL if part[0] else PART,
+                               _point_by_mile(t, where, its, part[1], lo if sign > 0 else hi, sign))
+            elif a == b:
                 for i in calls.get(a, ()):
                     rising = _rising(t, i, on_a[elr], elr, where)
                     if both or rising is not None and (rising is not falls) == (r.direction.lower() == "up"):
@@ -358,16 +434,19 @@ def survey(xml: str, held: Restrictions, at: Optional[float] = None,
 
 
 # ------------------------------------------------------------------------------------------------- the workbook
-NO_TIME = ("How much time each train loses is not given: what is held of a restriction has no mileage or length, only "
-           "the two locations it lies between, so a figure would be a guess.")
+NO_TIME = ("How much time each train loses is not given: it depends on how fast each train would otherwise run there, "
+           "which is not worked out, so a figure would be a guess.")
 HOW = [
     "Trains are those of the Attune XML only: other operators' trains are not in it. Where the LTP and STP versions "
     "of a train both run on a day, the STP one is used.",
     "A restriction is taken for the days of the week it is in force on within the timetable's dates, and a train's "
     "days are those of its days that fall in them.",
-    "All of it: the train is timed at both ends in that order, or its timing points either side cover the "
-    "restriction by Network Rail's route mileage. Part of it: it runs over some of the stretch between the two "
-    "locations, so it may miss the restriction itself, whose exact place is not held.",
+    "Matched by Mileage: the restriction's own mileages are held and were put on one route, named beside it. All of "
+    "it: the train's timing points either side cover the restriction by Network Rail's route mileage. Part of it: "
+    "the train runs over some of the restriction, starting or ending within it.",
+    "Matched by Location names: the mileages are not held, or could not be put on one route. All of it: the train is "
+    "timed at both ends in that order, or its timing points either side cover the stretch between the two "
+    "locations. Part of it: it runs over some of that stretch, so it may miss the restriction itself.",
     "Line: only where the restriction names the Fast or Slow line. An Attune XML does not give a train's line, so "
     "it is the likely one from BPLAN's running times. Trains likely to be on the other line are left out and "
     "counted; Not known means the train may or may not pass it.",
@@ -378,6 +457,14 @@ HOW = [
 
 def _day_text(when: Optional[float]) -> str:
     return _dt.date.fromtimestamp(when).strftime("%d/%m/%Y") if when is not None else ""
+
+
+def miles_text(miles: Optional[float]) -> str:
+    """A mileage as the railway writes it: '12 m 40 ch' ('' where it is not held)."""
+    if miles is None:
+        return ""
+    chains = round(miles * 80)
+    return f"{chains // 80} m {chains % 80:02d} ch"
 
 
 def _name(r: Restriction) -> str:
@@ -394,6 +481,11 @@ def sheets(rep: Report) -> List[Tuple[str, List[str], List[list], List[int], str
     def place(r: Restriction) -> list:
         return [r.route, r.reference, r.start, r.end, r.line, r.direction.capitalize()]
 
+    def mileages(m: Matched) -> list:
+        r = m.restriction
+        return [miles_text(r.miles_from), miles_text(r.miles_to),
+                f"Mileage ({m.elr})" if m.elr else "Location names"]
+
     def speeds(r: Restriction) -> list:
         return [r.passenger, r.freight, _day_text(r.valid_from), _day_text(r.valid_to) or "Further notice", r.reason]
     with_trains = [m for m in rep.matched if m.trains]
@@ -402,7 +494,7 @@ def sheets(rep: Report) -> List[Tuple[str, List[str], List[list], List[int], str
     by_train: Dict[int, Tuple[Route, Set[int], List[str]]] = {}
     for m in with_trains:
         r = m.restriction
-        main.append(place(r) + speeds(r) + [m.a_day(range(5)), m.a_day([5]), m.a_day([6]),
+        main.append(place(r) + speeds(r) + mileages(m) + [m.a_day(range(5)), m.a_day([5]), m.a_day([6]),
                                             sum(1 for t in m.trains if t.cover != ALL),
                                             sum(1 for t in m.trains if t.line == NOT_KNOWN), m.other_line])
         for t in m.trains:
@@ -431,10 +523,11 @@ def sheets(rep: Report) -> List[Tuple[str, List[str], List[list], List[int], str
         notes.append([f"{plural(rep.outside, 'restriction')} held {'is' if rep.outside == 1 else 'are'} not in force "
                       f"on any date of this timetable, so not listed."])
     return [
-        (TABS[0], where + limits + ["Trains on a Weekday (Most)", "Trains on Saturday", "Trains on Sunday",
+        (TABS[0], where + limits + ["Mileage From", "Mileage To", "Matched by", "Trains on a Weekday (Most)",
+                                    "Trains on Saturday", "Trains on Sunday",
                                     "Trains Passing Part or Ending There", "Trains with Line Not Known",
                                     "Left Out: Likely on the Other Line"], main,
-         [18, 14, 24, 24, 26, 10, 11, 10, 12, 14, 30, 12, 11, 11, 14, 14, 14],
+         [18, 14, 24, 24, 26, 10, 11, 10, 12, 14, 30, 12, 12, 18, 12, 11, 11, 14, 14, 14],
          "Speed restrictions the planned trains pass", f"{about} {NO_TIME}"),
         (TABS[1], ["Restriction", "Line", "Direction", "Passenger mph", "Reference", "Train", "Days", "From", "Starts",
                    "To", "Comes onto It from", "Time There", "Passes", "Train's Line"], each,

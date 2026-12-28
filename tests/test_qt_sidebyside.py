@@ -440,8 +440,10 @@ def test_audit4_the_route_panes_real_time_ticks_only_while_the_train_moves_and_i
     tab.window_.opts.live_route_xml = test_route._plan(tmp_path)
     tab.route_tick.setChecked(True)
     pane = tab.route_pane
-    pane.show_item(SimpleNamespace(label="1A23 SX", key="1A23|SX", versions=(None, None), names=(), status="",
-                                   group="", notes=[]))
+    item = SimpleNamespace(label="1A23 SX", key="1A23|SX", versions=(None, None), names=(), status="", group="",
+                           notes=[])
+    tab.selected_item = lambda: item                            # (the train selected in the list)
+    pane.show_item(item)
     qtbot.waitUntil(lambda: pane.route is not None, timeout=20000)
     pane.live.setChecked(True)
     assert pane.live_timer.isActive()
@@ -455,8 +457,33 @@ def test_audit4_the_route_panes_real_time_ticks_only_while_the_train_moves_and_i
     assert not pane.live_timer.isActive()
     tab.window_.show_tool("live")
     assert pane.live_timer.isActive()
+    tab.route_tick.setChecked(False)                            # (5.0.75) Train route unticked and ticked again:
+    assert not pane.live_timer.isActive()                       # Real time, still ticked, carries on
+    tab.route_tick.setChecked(True)
+    assert pane.live_timer.isActive()
     pane.live.setChecked(False)
     assert not pane.live_timer.isActive()
+
+
+def test_a_task_that_lists_items_says_item_in_its_fixed_texts(tab):
+    """(28 Dec 2026, the owner) The tooltips, the 'select one first' line and the screen-reader names said train on
+    every task. A task that lists other things says item; a train task reads as before."""
+    from rstools.sidebyside import choices
+    from tpt_qt.sidebyside import tab as T
+    tab.set_mode("berth_next")
+    assert not choices.route_shown("berth_next")
+    assert tab.listv.accessibleName() == "Items" and tab.head.accessibleName() == "Item shown"
+    assert tab.export_button.property("tpt_tip") in (None, "Save the items listed, with their differences, as "
+                                                     "Excel, PDF or Word.")
+    assert "train" not in tab.auto.toolTip() and "selected item" in tab.changed_only.toolTip()
+    assert tab.trains.headerData(0, T.Qt.Orientation.Horizontal, T.Qt.ItemDataRole.ToolTipRole).startswith(
+        "Confirmed. Click an item's mark")
+    assert choices.worded(T.NO_SELECTION, "berth_next") == "Select an item in the list first."
+    tab.set_mode("cwn")
+    assert tab.listv.accessibleName() == "Trains" and "selected train" in tab.changed_only.toolTip()
+    assert "Click a train's mark" in tab.trains.headerData(0, T.Qt.Orientation.Horizontal,
+                                                           T.Qt.ItemDataRole.ToolTipRole)
+    assert choices.worded(T.NO_SELECTION, "cwn") == T.NO_SELECTION
 
 
 def test_the_merge_check_takes_the_vpt_and_lists_the_near_misses(tab, qtbot, tmp_path, monkeypatch):

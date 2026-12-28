@@ -91,3 +91,22 @@ def test_the_key_is_laid_out_inside_the_room_it_is_given(qapp):
     assert high <= 200.0 and len({x for _s, x, _y in placed}) > 1 and wide > 0
     _placed, tall = drawn.rows(sections, 200.0)
     assert tall > drawn.rows(sections, 2000.0)[1]
+
+
+def test_a_restriction_whose_place_is_not_exact_has_a_dashed_line_in_the_key():
+    """(28 Dec 2026, the owner) Restrictions drawn at their mileages are a solid line; those drawn by their
+    location names are dashed, each with its own line in the key while any of its kind is drawn."""
+    def words(**shown):
+        return [(e.mark, e.text) for s in mapkey.sections(mapkey.Shown(**shown)) for e in s.entries]
+    assert words(restrictions=True) == [(mapkey.LINE, "Temporary speed restriction")]
+    assert words(restrictions_near=True) == [(mapkey.DASH, "Temporary speed restriction, place not exact")]
+    assert len(words(restrictions=True, restrictions_near=True)) == 2
+
+
+def test_a_dashed_line_is_cut_along_its_way():
+    pytest.importorskip("PySide6")
+    from tpt_qt.trackmap.network import dashes
+    got = dashes([(0.0, 0.0), (10.0, 0.0), (10.0, 20.0)], 8.0, 4.0)
+    assert got == [[(0.0, 0.0), (8.0, 0.0)], [(10.0, 2.0), (10.0, 10.0)], [(10.0, 14.0), (10.0, 20.0)]]
+    assert dashes([(0.0, 0.0), (3.0, 0.0)], 8.0, 4.0) == [[(0.0, 0.0), (3.0, 0.0)]]
+    assert dashes([(0.0, 0.0), (0.0, 0.0)], 8.0, 4.0) == [[(0.0, 0.0), (0.0, 0.0)]]

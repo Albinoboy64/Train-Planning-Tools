@@ -42,7 +42,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from rstools.plainerror import because
 from rstools import csvfile
 from rstools.naming import plural
 from rstools.livefeed.delays import SOURCE_WORDS, place  # noqa: F401  (SOURCE_WORDS: robustreport's)
@@ -175,10 +174,8 @@ def interchanges(where: Optional[str] = None, warn: Log = lambda m: None) -> Lis
         rows = [{"Station": n, "CRS": c, "Minimum connection (minutes)": str(CONNECT_MCT),
                  "Longest wait (minutes)": str(CONNECT_WAIT), "Source": DRAFT_SOURCE, "Confirmed": ""}
                 for n, c in DRAFT_STATIONS]
-        try:
-            csvfile.write(path, INTERCHANGE_COLUMNS, rows)
-        except OSError as exc:
-            warn(f"Warning: the interchange list could not be saved ({because(exc)}); the drafted list was used.")
+        if not csvfile.write(path, INTERCHANGE_COLUMNS, rows):      # (it says so by its answer, never raises)
+            warn("Warning: the interchange list could not be saved; the drafted list was used.")
     else:
         try:
             rows = csvfile.read(path, what="interchange list")[1]
@@ -1020,15 +1017,15 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
 
     def find(head: str, tip: str, when: Optional[int], wds: Set[int], leaving: bool):
         if when is None:
-            return None, ""
+            return None, "", 0
         for t in trains.get(head.upper()[:4], ()):
             if wds and not wds & set(t.weekdays):
                 continue
             for c in _calls(t):
                 at = (c.arr if c.arr is not None else c.dep) if leaving else (c.dep if c.dep is not None else c.arr)
                 if place(c.loc) == place(tip) and at is not None and abs(at % DAY - when % DAY) <= 300:
-                    return t, str(c.plat or "")
-        return None, ""
+                    return t, str(c.plat or ""), at
+        return None, "", 0
     by_turn: Dict[Tuple[str, ...], List[dict]] = defaultdict(list)     # (each version of a turn: its days and dates)
     which = ("Print", "Depot", "Turn", "Days", "From", "To")
     for r in rows:
@@ -1048,10 +1045,17 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
             r1, r2 = rs[i], rs[j]
             leave, join = CK.work_secs(r1.get("Leaves at", "")), CK.work_secs(r2.get("Joins at", ""))
             t1, t2 = (r1.get("Leaves TIPLOC") or "").strip(), (r2.get("Joins TIPLOC") or "").strip()
-            a, plat_a = find(r1.get("Train", ""), t1, leave, wds, True)
-            b, plat_b = find(r2.get("Train", ""), t2, join, wds, False)
+            a, plat_a, left_at = find(r1.get("Train", ""), t1, leave, wds, True)
+            b, plat_b, joined_at = find(r2.get("Train", ""), t2, join, wds, False)
             if a is None or b is None or a is b or leave is None or join is None:
                 continue
+            # (5.0.75) The link is timed on the trains' own clocks, which real running is measured on: a turn's clock
+            # runs on from its sign-on, so after midnight it was a day out from a train that left before midnight
+            # (every such changeover read as a day too late). Where the two trains are of different dates (the train
+            # joined starts after midnight), one day's running cannot measure the pair: left out.
+            if abs((joined_at - left_at) - (join - leave)) > 600:
+                continue
+            leave, join = left_at, joined_at
             own = travel.journey(v, i, j) if v is not None else None
             walk, how = way(t1.upper(), plat_a, t2.upper(), plat_b) if own is None else (own.needs / 60, own.text)
             out.append(CrewLink(f"{depot} {turn}".strip(), a, t1, leave, b, join, int(round((walk or 0) * 60)),
@@ -1256,7 +1260,8 @@ def replay(parts: Sequence[Any], links: Sequence[Link], crews: Sequence[CrewLink
                 route = routes[t.key]
                 lates = [late]
                 for (p1, _w1), (p2, _w2) in zip(route, route[1:]):
-                    lost = inc.lost.get((p1, p2), inc.at.get(p2, 0) if not own else 0)
+                    lost = inc.lost.get((p1, p2), inc.at.get(p2, 0))    # (5.0.75: also on the plan that ran, where
+                    #                                     a run with a report missing lost its section's delay)
                     back = rec.get((p1, p2), 0) if late > 0 else 0
                     late = max(0, late + lost - back)
                     lates.append(late)

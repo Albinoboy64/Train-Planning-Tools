@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.71** - Speed restrictions drawn where they are on the track map
+* **Track map, temporary speed restrictions:** each is now put at its own mileages. Network Rail names two locations for a restriction, often the stations either side, and gives the mileage of each end; the app kept only the names, so it drew the whole stretch between them. The mileages are now read and kept, and a restriction is drawn from one to the other on the route by its named locations. They come with the next weekly batch (Friday at 06:00): the restrictions already held have none, and are drawn by their names as below.
+* **More of them are placed:** a location is found when Network Rail writes it another way (*Appledore* for *Appledore (Kent)*, *Jn* for *Junction*, *Waterloo* for *London Waterloo*), level crossings are found by name, and a tunnel, viaduct or junction not on the map is put at the location it is named after. Of the 374 restrictions held on 27 December, 314 are placed where 206 were.
+* **None is drawn as a dot:** a restriction at one location with no mileage held (102 of those 206) had no length, so nothing showed but its speed. It is now a short red mark, 100 m each way.
+* **The right track:** a restriction runs along a track of its own direction (Up or Down), and of its line where the track model tells main from slow, where it once took the shortest way on any track.
+* **Its card says how it was placed:** the mileages where held, and *Drawn between the locations named: its exact place is not held.* or *Drawn near the locations named: its exact place is not held.* when it is not at them. A restriction named by one location that several places are called, with no mileage to tell which, is not placed (it is counted in the status line).
+* *Trains passing speed restrictions* is unchanged: it does not use the mileages yet.
+
 **5.0.70** - Reports saved a little sooner, and one run-log line
 * **Delay, crowding, robustness and timetable reports:** their Excel report is saved the quicker way the comparison uses: up to 2 seconds sooner on a big delay report. The file is the same, byte for byte.
 * **Compare CWNs, onto an earlier comparison:** the run log says *The earlier comparison contains ...* (once *Previous comparison*), as the window does.

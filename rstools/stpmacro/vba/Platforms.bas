@@ -17,7 +17,8 @@ Private Const CAR_M As Double = 20.4
 ' A train in a platform, as a Variant array (UDT arrays do not copy the same way in every VBA host):
 Private Const S_TRAIN As Long = 0, S_PLAT As Long = 1, S_NO As Long = 2, S_FRONT As Long = 3, S_ARR As Long = 4
 Private Const S_LEAVE As Long = 5, S_START As Long = 6, S_END As Long = 7, S_IN As Long = 8, S_M As Long = 9
-Private Const S_ROW As Long = 10
+Private Const S_ROW As Long = 10      ' (0: a train of the day before's tab, still there at the start of this day)
+Private Const S_ACROSS As Long = 11   ' it stays across 03:00: when it leaves on the next day's tab's clock (-1: no)
 ' A finding, the same way:
 Private Const F_DAY As Long = 0, F_TAB As Long = 1, F_PLAT As Long = 2, F_TIME As Long = 3, F_KIND As Long = 4
 Private Const F_TRAIN As Long = 5, F_OTHER As Long = 6, F_DETAIL As Long = 7, F_ROW As Long = 8, F_COL As Long = 9
@@ -49,6 +50,8 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     Dim wb As Workbook, ws As Worksheet, lay As Layout, station As String, tabs As Long, saved As String
     Dim stays() As Variant, n As Long, i As Long, counts(4) As Long, summary As String, d As Long
     Dim haveTab(0 To 6) As Boolean, notes As String, trains As Long
+    Dim every() As Variant, nEvery As Long, dayAt(0 To 6) As Long, dayN(0 To 6) As Long   ' each day's stays, one
+    Dim dayTab(0 To 6) As String, dayCol(0 To 6) As Long, p As Long, today() As Variant     ' after the other
     On Error GoTo Failed
     CheckWorkings = OpenAlready(path)
     If CheckWorkings <> "" Then Exit Function
@@ -61,6 +64,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     locked = ""
     nLocked = 0
     ReDim found(0 To 0)
+    ReDim every(0 To 0)
     For Each ws In wb.Worksheets                     ' the first tab of each day with a cars column (day_tabs)
         d = DayOfTab(ws.Name)
         If d >= 0 Then
@@ -71,13 +75,40 @@ Public Function CheckWorkings(path As String, outPath As String) As String
                         tabs = tabs + 1
                         n = ReadStays(ws, lay, stays)
                         trains = trains + n
-                        Progress "checking the trains: " & ws.Name
-                        CheckTab d, ws.Name, lay.cPlat, stays, n, station
+                        dayAt(d) = nEvery                 ' (item by item: an array assigned whole is shared in
+                        dayN(d) = n                       ' LibreOffice and copied in Excel)
+                        ReDim Preserve every(0 To nEvery + n)
+                        For i = 1 To n
+                            every(nEvery + i) = stays(i)
+                        Next i
+                        nEvery = nEvery + n
+                        dayTab(d) = ws.Name
+                        dayCol(d) = lay.cPlat
                     End If
                 End If
             End If
         End If
     Next ws
+    For d = 0 To 6                                   ' each day with the day before's trains that stay across 03:00
+        If haveTab(d) Then                           ' (workings_check.carried_over)
+            Progress "checking the trains: " & dayTab(d)
+            p = (d + 6) Mod 7
+            n = dayN(d)
+            ReDim today(0 To n + IIf(haveTab(p) And p <> d, dayN(p), 0))
+            For i = 1 To n
+                today(i) = every(dayAt(d) + i)
+            Next i
+            If haveTab(p) And p <> d Then
+                For i = 1 To dayN(p)
+                    If every(dayAt(p) + i)(S_ACROSS) >= 0 Then
+                        n = n + 1
+                        today(n) = CarriedStay(every(dayAt(p) + i))
+                    End If
+                Next i
+            End If
+            CheckTab d, dayTab(d), dayCol(d), today, n, station
+        End If
+    Next d
     If tabs = 0 Then
         wb.Close False
         Application.ScreenUpdating = True
@@ -243,7 +274,8 @@ End Function
 
 Private Sub AddStay(grid As Variant, lay As Layout, stays() As Variant, n As Long, mainRow As Long, _
                     isBerth As Boolean, fromBerth As Boolean, metres As Double)
-    Dim plat As String, num As String, due As Long, leaves As Long, s(0 To 10) As Variant
+    Dim plat As String, num As String, due As Long, leaves As Long, s(0 To 11) As Variant
+    s(S_ACROSS) = -1
     plat = UCase$(GridText(grid, mainRow, lay.cPlat))
     num = LeadingNumber(plat)
     If num = "" Or Len(num) > 2 Then Exit Sub
@@ -264,6 +296,10 @@ Private Sub AddStay(grid As Variant, lay As Layout, stays() As Variant, n As Lon
         End If
         s(S_LEAVE) = leaves
         If s(S_LEAVE) < s(S_ARR) Then s(S_LEAVE) = s(S_ARR)
+        If Not fromBerth And due >= 1440 And leaves < due Then   ' due after midnight, leaving after 03:00: there to
+            s(S_ACROSS) = leaves                                 ' the end of its day, and at the start of the next
+            s(S_LEAVE) = DAY_TO
+        End If
     End If
     s(S_TRAIN) = UCase$(GridText(grid, mainRow, lay.cId))
     If s(S_TRAIN) = "" Then s(S_TRAIN) = UCase$(GridText(grid, mainRow, lay.cInId))
@@ -279,6 +315,21 @@ Private Sub AddStay(grid As Variant, lay As Layout, stays() As Variant, n As Lon
     ReDim Preserve stays(0 To n)
     stays(n) = s
 End Sub
+
+Private Function CarriedStay(ByVal s As Variant) As Variant
+    ' The day before's train that stays across 03:00, as it stands at the start of this day: from the start of the
+    ' day until it leaves, with no row on this tab (a copy of its own: the day before's stay is left as it is).
+    Dim c(0 To 11) As Variant, i As Long
+    For i = 0 To 11
+        c(i) = s(i)
+    Next i
+    c(S_ARR) = DAY_FROM
+    c(S_LEAVE) = s(S_ACROSS)
+    c(S_START) = True
+    c(S_ACROSS) = -1
+    c(S_ROW) = 0
+    CarriedStay = c
+End Function
 
 Private Function TillText(s As Variant) As String
     If s(S_END) Then TillText = "the end of the day" Else TillText = Clock(s(S_LEAVE))
@@ -470,7 +521,7 @@ Private Sub MarkCells(wb As Workbook)
     Next i
     For i = 1 To nFound
         tabKey = "|" & found(i)(F_TAB) & "|"
-        If first(i) And InStr("|" & Replace(locked, ", ", "|") & "|", tabKey) = 0 Then
+        If first(i) And found(i)(F_ROW) > 0 And InStr("|" & Replace(locked, ", ", "|") & "|", tabKey) = 0 Then
             Tick i, nFound
             If Not Writable(wb.Worksheets(found(i)(F_TAB))) Then   ' (protected with a password: listed only)
                 locked = locked & IIf(locked = "", "", ", ") & found(i)(F_TAB)

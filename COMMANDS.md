@@ -370,7 +370,7 @@ The track map's *Reports > Seats on a stretch...*: the trains, seats and standin
 TrainPlanningTools-cli speed-restrictions --xml PLAN.xml [--restrictions FILE] [--out FOLDER] [--name NAME]
 ```
 
-The track map's *Reports > Trains passing speed restrictions*: the trains of an Attune XML planned to pass each temporary speed restriction Live trains holds and in force within the timetable's dates, the restrictions each train passes, and those no train could be matched with and why. The time a train loses is not given, as a restriction's length is not known. `--restrictions` reads another `tsr.json` kept by Live trains.
+The track map's *Reports > Trains passing speed restrictions*: the trains of an Attune XML planned to pass each temporary speed restriction Live trains holds and in force within the timetable's dates, the restrictions each train passes, and those no train could be matched with and why. A restriction whose mileages are held is matched by them, otherwise by its two locations. The time a train loses is not given, as it depends on the speed each train would otherwise run at. `--restrictions` reads another `tsr.json` kept by Live trains.
 
 ## signal-waits
 

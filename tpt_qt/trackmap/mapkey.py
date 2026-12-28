@@ -8,7 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen
 from PySide6.QtQuick import QQuickItem, QQuickPaintedItem
 
-from rstools.trackmap.mapkey import DISC, RAMP, RING, Section
+from rstools.trackmap.mapkey import DASH, DISC, RAMP, RING, Section
 from tpt_qt.trackmap.hud import MARGIN, ROUND, _font
 
 PX = 11                          # the key's text, in pixels
@@ -53,7 +53,10 @@ def _paint_section(p: QPainter, section: Section, x: float, y: float, px: float,
             for i, c in enumerate(e.colours):
                 p.fillRect(QRectF(x + i * step, mid.y() - 3 * k, step, 6 * k), QColor(c))
         else:
-            p.setPen(QPen(colour, e.width * k, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            pen = QPen(colour, e.width * k, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
+            if e.mark == DASH:
+                pen.setDashPattern([1.5, 1.0])                   # (in pen widths: three dashes in the mark)
+            p.setPen(pen)
             p.drawLine(QPointF(x, mid.y()), QPointF(x + swatch, mid.y()))
         p.setPen(ink)
         p.setFont(_font(px))

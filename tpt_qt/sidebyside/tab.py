@@ -33,7 +33,7 @@ from tpt_qt import theme
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import (LABEL_MOST, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
-                            page_header, search_box, seems_file, set_enabled, start_folder)
+                            page_header, search_box, seems_file, set_enabled, set_tip, start_folder)
 from tpt_qt.widgets import SteadyScroll, note as _small, remote, share_other_files, typing_in
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
@@ -780,6 +780,15 @@ class SideTab(RunPage, QWidget):
         self.check.setText(choices.tick_texts(mode)[1])
         one = choices.items_word(mode)[:-1]                     # (train / item)
         self.trains.set_item_heading(one.capitalize())
+        self.trains.words = lambda text: choices.worded(text, mode)        # (its two mark tooltips)
+        tipped: Tuple[Tuple[QWidget, str], ...] = (
+            (self.confirm_button, "confirm"), (self.auto, "auto"), (self.progress_button, "progress"),
+            (self.export_button, "export"), (self.changed_only, "changed_only"))
+        for widget, key in tipped:
+            set_tip(widget, choices.worded(TIPS[key], mode))    # (also while greyed with a reason)
+        named: Tuple[Tuple[QWidget, str], ...] = ((self.listv, "Trains"), (self.head, "Train shown"))
+        for shown, name in named:                               # (the two counts' names follow their own text)
+            shown.setAccessibleName(choices.worded(name, mode))
         self.prev_button.setToolTip(f"Go to the previous {one} with a difference (Shift+F3).")
         self.next_button.setToolTip(f"Go to the next {one} with a difference (F3).")
         self.find_box.setPlaceholderText(choices.find_hint(mode))
@@ -1470,7 +1479,8 @@ class SideTab(RunPage, QWidget):
     def _confirm_label(self) -> None:
         key = self._selected_key()
         self.confirm_button.setText(choices.confirm_text(key in self.confirmed))
-        why = choices.before_run_why(self.mode()) if self.result is None else NO_SELECTION
+        why = (choices.before_run_why(self.mode()) if self.result is None
+               else choices.worded(NO_SELECTION, self.mode()))
         set_enabled(self.confirm_button, key in self.items, why)
 
     def _restore_progress(self, mode: str, files: Dict[str, List[str]]) -> None:

@@ -147,7 +147,9 @@ def _live_moved(self: MapPage) -> None:
     from rstools.trackmap.engine import clock
     self.time_label.setText(f"Now {clock(t)}")         # (Live trains: the real time, not the plan's)
     net = self.network
-    if net is not None and self.network_shown():
+    if self._out_of_sight:                           # (28 Dec 2026, the owner: no placing or drawing while another
+        return                                       # tool is shown; the feed is still heard, and showEvent
+    if net is not None and self.network_shown():     # places the trains the moment the map is back)
         net.reports = feed.reports_of
         if net.map.moving or self._spots_asked:      # (not while the map is dragged or zooming, and one at a
             return                                   # time: the trains catch up when it stops)

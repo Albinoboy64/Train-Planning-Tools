@@ -194,6 +194,8 @@ class RoutePane(QWidget):
         xml = self.xml_path()
         want = (xml, item.label, item.key)
         if want == self._want and self.route is not None:
+            if not self.live_timer.isActive():   # (the pane hidden with Train route and shown again: Real time
+                self._live_resume()              # carries on, where it stayed stopped though still ticked)
             return
         self._want = want
         code, days, near = item_hint(item.label, item.key)

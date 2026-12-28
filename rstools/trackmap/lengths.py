@@ -367,17 +367,22 @@ def station_of(place: str, table: Optional[Dict[str, StationLengths]] = None) ->
 def station_with(what: str, place: str, table: Dict[str, StationLengths], longer: bool = True
                  ) -> Optional[StationLengths]:
     """The place's TPR entry that has rows of `what` ('turns', 'reoccupy', 'platforms'), by one of the place's own
-    names, or a longer one the TPR gives it when it has no entry of its own ('London Victoria (Central)' for 'London
-    Victoria'). Never the station a siding, junction or signal is at (26 Dec 2026, the owner: Brighton Wall Siding
-    and signal T1280 were held to Brighton station's turnarounds), nor one its name only starts with (Cambridge
-    South is not Cambridge). `longer` False: by its own names only. The platform lengths are platforms_at's to give."""
+    names, or, when it has no entry of its own, the first entry for a part of it (part_of: 'London Victoria
+    (Central)' for 'London Victoria') or for its name with 'City' after it ('St Albans City' for 'St Albans').
+    Never another station whose name starts with its own (28 Dec 2026, the owner: a place with no entry took its
+    longer-named neighbour's figures, with no note). Never the station a siding, junction or signal is at (26 Dec
+    2026, the owner: Brighton Wall Siding and signal T1280 were held to Brighton station's turnarounds), nor one its
+    name only starts with (Cambridge South is not Cambridge). `longer` False: by its own names only. The platform
+    lengths are platforms_at's to give."""
     variants = place_variants(place, at=False)
     words = variants[0].split() if variants else []
     if len(words) > 1 and len(words[-1]) == 4 and variants[0].startswith(words[-1]):
         variants.append(" ".join(words[:-1]))        # ('Ashford International ASHF', the TIPLOC's start after it)
     here = [table[v] for v in variants if v in table]
     if not here and longer:
-        here = [st for key, st in table.items() if any(key.startswith(v + " ") for v in variants)][:1]
+        names = set(variants)
+        here = [st for key, st in table.items()
+                if norm_place(part_of(st.name)[0] or "") in names or any(key == f"{v} city" for v in variants)][:1]
     return next((st for st in here if getattr(st, what)), None)
 
 

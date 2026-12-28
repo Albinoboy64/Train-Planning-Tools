@@ -90,6 +90,33 @@ BG_FIRST = 15.0                 # seconds each train's booked tracks wait for th
 BG_ASKED = 2.0                  # ... and for its painting to be asked for, when none is under way
 
 
+_EXACT = "mileage"                  # rstools.livefeed.tsr.MILEAGE: a restriction drawn at its own mileages
+
+
+def dashes(way: Sequence[Tuple[float, float]], on: float, off: float) -> List[List[Tuple[float, float]]]:
+    """A line along `way` as dashes `on` long with `off` between them (screen pixels), each a line of its own."""
+    out: List[List[Tuple[float, float]]] = []
+    piece: List[Tuple[float, float]] = [way[0]]
+    left, drawing = on, True
+    for (ax, ay), (bx, by) in zip(way, way[1:]):
+        length = math.hypot(bx - ax, by - ay)
+        done = 0.0
+        while length - done > left:
+            done += left
+            at = (ax + (bx - ax) * done / length, ay + (by - ay) * done / length)
+            if drawing:
+                out.append(piece + [at])
+            piece = [at]
+            drawing = not drawing
+            left = on if drawing else off
+        left -= length - done
+        if drawing:
+            piece.append((bx, by))
+    if drawing and len(piece) > 1:
+        out.append(piece)
+    return out
+
+
 @dataclass
 class _Frame:
     """What the passes of one drawing of the network share (NetworkView._draw): the network, the zoom, the map's
@@ -759,7 +786,9 @@ class NetworkView(QWidget):
         return Shown(dark=self._dark(), overlay=self.speed_overlay, tph=self.tph and self.plan_lines,
                      national=self.national is not None and self.national_on, seats=self.seats and self.plan_lines,
                      crowding=self.crowding and not live, possessions=bool(self.bands),
-                     restrictions=bool(self.restrictions), breaches=bool(self.breaches),
+                     restrictions=any(r.how == _EXACT for r in self.restrictions),
+                     restrictions_near=any(r.how != _EXACT for r in self.restrictions),
+                     breaches=bool(self.breaches),
                      layers=tuple(name for name, items in self.extra.items() if items),
                      states=tuple(sorted({m.state for m in self.stabled + self.marks})),
                      heard=tuple(sorted({"track" if m.kind == "track" else "signal" for m in self.signalling}))
@@ -1102,7 +1131,11 @@ class NetworkView(QWidget):
             for got in self.restrictions:
                 way = [to(p) for p in got.way]
                 if len(way) > 1 and any(seen(x, y, 200) for x, y in way):
-                    polys.append((way, 6.0 if k >= NAMES_FROM / 2 else 4.0, tsr_red))
+                    thick = 6.0 if k >= NAMES_FROM / 2 else 4.0
+                    if got.how == _EXACT:
+                        polys.append((way, thick, tsr_red))
+                    else:                                # (its exact place is not held: dashed)
+                        polys.extend((piece, thick, tsr_red) for piece in dashes(way, 2.0 * thick, 1.5 * thick))
                     if k >= NAMES_FROM / 2:
                         mx, my = way[len(way) // 2]
                         sp = got.restriction.passenger or got.restriction.freight

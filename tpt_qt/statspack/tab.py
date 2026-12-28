@@ -281,7 +281,7 @@ class StatsTab(RunPage, QWidget):
         for line, name in ((self.date_from, "First date"), (self.date_to, "Last date")):
             line.setAccessibleName(name)
             line.setToolTip(choices.DATES_TIP)
-            line.setPlaceholderText("DD/MM/YYYY")
+            line.setPlaceholderText("dd/mm/yyyy")
             line.setFixedWidth(line.fontMetrics().horizontalAdvance("00/00/00000") + 24)
         ml.addLayout(_row(self.date_from, "to", self.date_to), 4, 1)
         self.month.editTextChanged.connect(lambda _t: self._period_typed("month"))
@@ -734,6 +734,9 @@ class StatsTab(RunPage, QWidget):
         if self._quiet:
             return
         self.forget_run()                          # (the last run was another task's)
+        if self._run_when_read:                    # (5.0.75: Run was waiting for the TRENT unit print to be read;
+            self._run_when_read = False            # the task chosen since is not run unasked)
+            self.status.setText(run_texts.READY)
         self._said_error = {}                      # (its log is empty now: a file that cannot be read is said again)
         look = choices.layout(self._mode)
         report = choices.report_of(self._mode)

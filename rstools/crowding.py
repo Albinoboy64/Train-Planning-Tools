@@ -138,13 +138,17 @@ def draft_rules(formations: Iterable[Sequence[str]], platforms: Dict[Tuple[str, 
                                     "Confirmed": ""} for (crs, plat), m in sorted(platforms.items())])):
         path = os.path.join(folder, name + ".csv")
         rows: List[Dict[str, str]] = []
+        cols = list(RULE_LISTS[name])
         if os.path.exists(path):
             try:
-                rows = csvfile.read(path, what="crowding rules list")[1]
-            except OSError:
-                rows = []
-        cols = RULE_LISTS[name]
-        key_cols = cols[:1] if name == FORMATIONS else cols[:2]
+                theirs, rows = csvfile.read(path, what="crowding rules list")
+                if not theirs and os.path.getsize(path):
+                    raise OSError("not a list that can be read")
+            except OSError:                             # (5.0.75: not read, so not written over with the drafted
+                added.append(0)                         # rows alone)
+                continue
+            cols = list(theirs) + [c for c in cols if c not in theirs]    # (a column the planner added is kept)
+        key_cols = RULE_LISTS[name][:1] if name == FORMATIONS else RULE_LISTS[name][:2]
         seen = {tuple((r.get(c) or "").strip().upper() for c in key_cols) for r in rows}
         more = []
         for r in new:
@@ -152,9 +156,8 @@ def draft_rules(formations: Iterable[Sequence[str]], platforms: Dict[Tuple[str, 
             if k not in seen:
                 seen.add(k)
                 more.append(r)
-        if more or not os.path.exists(path):
-            csvfile.write(path, cols, rows + more)
-        added.append(len(more))
+        saved = csvfile.write(path, cols, rows + more) if more or not os.path.exists(path) else True
+        added.append(len(more) if saved else 0)         # (held open elsewhere: nothing was added)
     return added[0], added[1]
 
 
@@ -1071,8 +1074,9 @@ def _crew(plan: Plan, heads: Iterable[str]) -> List[str]:
 
 
 def _diagram_of(part: Part, t: Train, wd: int) -> List[Unit]:
-    key = t.key.split(":", 1)[1]
-    return [u for u in part.units.get(wd, {}).values() if any(m.key == key for m in u.moves)]
+    src, key = t.key.split(":", 1)                  # (5.0.75: its own XML's diagrams only, as _until_back)
+    return [u for u in part.units.get(wd, {}).values()
+            if str(u.source) == src and any(m.key == key for m in u.moves)]
 
 
 def _until_back(part: Part, own: Sequence[Unit], t: Train, back: int, fleet) -> List[Tuple[Train, float]]:
@@ -1295,12 +1299,15 @@ def retime(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> O
     for o in everyone:
         if o is c or o.train.part != t.part or not set(o.train.weekdays) & set(t.weekdays):
             continue
+        times: Dict[str, Optional[int]] = {}             # (its time at each place, the first visit's, as _at; 5.0.75)
+        for x in reversed(o.train.stops):
+            times[x.loc] = x.dep if x.dep is not None else x.arr
         for s in t.stops:
             new = (s.dep if s.dep is not None else s.arr)
             if new is None:
                 continue
             new -= shift
-            theirs = _at(o.train, s.loc)
+            theirs = times.get(s.loc)
             if theirs is None:
                 continue
             gap_needed = plan.margins.headway(s.loc)

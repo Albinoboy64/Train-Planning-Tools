@@ -356,7 +356,7 @@ def test_a_siding_or_signal_beside_a_station_has_none_of_its_figures():
     Cambridge South Cambridge's: only the station itself, by any of its names, has them."""
     from rstools.trackmap.lengths import StationLengths, norm_place, station_with
     names = ("Brighton", "Cambridge", "London Victoria (Central)", "Ashford International", "St Albans City",
-             "Luton Airport Parkway", "Carshalton")
+             "Luton Airport Parkway", "Carshalton", "Quillby Downs", "Thornwick (Low Level)", "Marlow Road Junction")
     table = {norm_place(n): StationLengths(n, {"1": 999.0}, turns=[("All trains 8", 8.0)], reoccupy=[("All 3", 3.0)])
              for n in names}
 
@@ -366,8 +366,10 @@ def test_a_siding_or_signal_beside_a_station_has_none_of_its_figures():
         return got.pop()
     for place in ("Brighton Wall Siding", "Brighton Wall Sidings", "BRIGHTON SIGNAL T1280", "Brighton T1280",
                   "Brighton Reception Road", "Brighton Lovers Walk T&R.S.M.D", "Cambridge South", "Cambridge ZZ999",
-                  "Cambridge Jn", "Carshalton Beeches", "London Victoria Grosvenor C.S.D."):
+                  "Cambridge Jn", "Carshalton Beeches", "London Victoria Grosvenor C.S.D.",
+                  "Quillby", "Luton", "Luton Airport", "Marlow Road"):     # (28 Dec 2026, the owner)
         assert found(place) is None, place
+    assert found("Thornwick") == "Thornwick (Low Level)" and found("Quillby Downs") == "Quillby Downs"
     for place, name in (("Brighton", "Brighton"), ("London Victoria (C)", "London Victoria (Central)"),
                         ("London Victoria", "London Victoria (Central)"), ("St. Albans", "St Albans City"),
                         ("Ashford International ASHF", "Ashford International")):
@@ -431,3 +433,35 @@ def test_audit5_a_unit_attached_is_checked_on_every_train_it_works_till_it_is_ba
     rep = CR.run_check(_query(data), where=where)
     ln = next(f for f in rep.fixes if f.kind == CR.LENGTHEN and f.train.train.headcode == "1A01")
     assert ln.proposed and any(text.startswith("1B01: every platform it stops at takes ") for text in ln.checked)
+
+
+def test_drafting_keeps_a_planners_own_column_and_counts_only_what_was_saved(tmp_path, monkeypatch):
+    """(5.0.75, invented) A column the planner added to a rules list was dropped when a formation was drafted, a
+    list that could not be read was written over, and rows were counted as added when the save failed."""
+    where = str(tmp_path / "data")
+    path = os.path.join(CR.rules_folder(where), CR.FORMATIONS + ".csv")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    CR.csvfile.write(path, list(CR.RULE_LISTS[CR.FORMATIONS]) + ["Checked with"],
+                     [{"Formation": "377/4", "Allowed": "Yes", "Source": "Owner", "Confirmed": "Yes",
+                       "Checked with": "Control"}])
+    assert CR.draft_rules([("377/4",), ("700/0",)], {}, where)[0] == 1
+    heads, rows = CR.csvfile.read(path)
+    assert heads[-1] == "Checked with" and [r["Checked with"] for r in rows] == ["Control", ""]
+    monkeypatch.setattr(CR.csvfile, "write", lambda *a, **k: False)            # (held open in another program)
+    assert CR.draft_rules([("387/1",)], {}, where)[0] == 0
+    monkeypatch.undo()
+    def unreadable(*a, **k):
+        raise OSError("held open")
+    monkeypatch.setattr(CR.csvfile, "read", unreadable)
+    with open(path, "rb") as fh:
+        before = fh.read()
+    assert CR.draft_rules([("387/1",)], {}, where)[0] == 0
+    with open(path, "rb") as fh:
+        assert fh.read() == before
+
+
+def test_a_trains_diagrams_are_its_own_xmls():
+    """(5.0.75, invented) With two XMLs, a train took a unit diagram of the other one that has the same train key."""
+    from types import SimpleNamespace as NS
+    part = NS(units={0: {"D1": NS(source=0, moves=[NS(key="7")]), "E9": NS(source=1, moves=[NS(key="7")])}})
+    assert [u.source for u in CR._diagram_of(part, NS(key="1:7"), 0)] == [1]

@@ -8,12 +8,12 @@ from typing import Collection, Dict, List, Optional, Sequence, Tuple
 
 from rstools.trackmap import style
 
-LINE, DISC, RING, RAMP = "line", "disc", "ring", "ramp"      # how an entry's mark is drawn
+LINE, DISC, RING, RAMP, DASH = "line", "disc", "ring", "ramp", "dash"      # how an entry's mark is drawn
 
 
 @dataclass(frozen=True)
 class Entry:
-    mark: str                                # LINE, DISC, RING or RAMP
+    mark: str                                # LINE, DISC, RING, RAMP or DASH (a dashed line)
     colours: Tuple[str, ...]                 # one '#RRGGBB'; a RAMP's from the least to the most
     text: str
     width: float = 3.0                       # a line's or ring's width in pixels
@@ -35,7 +35,8 @@ class Shown:
     seats: bool = False
     crowding: bool = False
     possessions: bool = False
-    restrictions: bool = False
+    restrictions: bool = False               # speed restrictions drawn at their mileages ...
+    restrictions_near: bool = False          # ... and drawn by their location names only (dashed)
     breaches: bool = False
     layers: Collection[str] = ()             # other data's layers (net.extra: 'delays', 'works'...)
     states: Collection[str] = ()             # the states of other tools' results marked (rstools.mapdata.marks)
@@ -111,6 +112,8 @@ def sections(shown: Shown) -> List[Section]:
     data = [_layer(n) for n in shown.layers]
     if shown.restrictions:
         data.append(Entry(LINE, (style.POSSESSION_CLASH,), "Temporary speed restriction", 4.0))
+    if shown.restrictions_near:              # (28 Dec 2026, the owner: dashed where its exact place is not held)
+        data.append(Entry(DASH, (style.POSSESSION_CLASH,), "Temporary speed restriction, place not exact", 4.0))
     if shown.breaches:
         data.append(Entry(RING, (style.POSSESSION_CLASH,), "Closer than the TPR allows"))
     if shown.states:

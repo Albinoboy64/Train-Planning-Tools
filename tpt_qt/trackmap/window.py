@@ -101,6 +101,7 @@ class MapPage(QWidget):
         self._other_routes: List[Any] = []
         self._other_colours: Dict[str, str] = {}
         self._live_all: Optional[list] = None            # the real trains last placed (the key may hide some)
+        self._out_of_sight = False                       # another tool is shown, or the window is minimised
         self._counts_at = 0.0                            # when the key's operators were last counted in Live
         self._brands: Tuple[Any, Dict[str, int]] = (None, {})   # (the plan's routes, and their GTR brands counted)
         self._choices: List[Any] = []
@@ -110,7 +111,7 @@ class MapPage(QWidget):
         self._run_seen: Dict[int, Any] = {}
         self._ends: Dict[int, Any] = {}
         self._page_routes: Any = None
-        self._req = self._places_req = self._others_req = 0
+        self._req = self._places_req = self._others_req = self._poss_req = 0
         self._before_live: Optional[tuple] = None        # (day, time, day chosen) before Live moved them to now
         self._live_refused = ""                          # why Live went off, kept over the plan's own messages
         self._sticky_status = ""                # (problems with other operators' files already shown)
@@ -214,6 +215,9 @@ class MapPage(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._rest_timer.stop()
+        if self._out_of_sight:
+            self._out_of_sight = False
+            self._live_moved()                           # (Live trains placed again now, not at the next tick)
         self.sync_others()                               # (changed on another tool's page meanwhile)
         if self._rested:
             self._rested = False
@@ -746,7 +750,7 @@ class MapPage(QWidget):
         side.setAccessibleName("Side panel")
         side.setMinimumHeight(LEAST_MAP[1] + 2)          # (its lists scroll: no taller than the least map beside it)
         self.side_head = QLabel("")
-        self.side_head.setAccessibleName("Location shown")
+        self.side_head.setAccessibleName("Location shown")       # (its heading, once it has one)
         self.side_head.hide()                         # (shown with the place's heading)
         trains = QWidget()
         tl = QVBoxLayout(trains)
@@ -1196,6 +1200,10 @@ class MapPage(QWidget):
         trains, places, the train followed and its units on the page shown go with it (a page stays, without them)."""
         self._places_req += 1                            # (one still being read is not wanted)
         self._loading_end("xml")
+        if "place" in self._loads:                       # (5.0.75: nor a page being read with its trains, which
+            self._req += 1                               # came back after the plan was let go)
+            self._loading_end("place")
+            self.unsetCursor()
         self._plan_read = self._sample_timed = ""
         self._routes, self._plan_routes, self._plans_day = [], [], -1
         self._late, self._run_days, self._turning = [], [], None
@@ -1411,6 +1419,7 @@ class MapPage(QWidget):
         self.page_box.clear()
         self.minimap.set_page(None, self.colours())
         self.side_head.setText("")
+        self.side_head.setAccessibleName("Location shown")
 
     def _report(self) -> None:
         from rstools.trackmap.follow import report_text
@@ -1571,6 +1580,7 @@ class MapPage(QWidget):
         from rstools.trackmap.panel import heading, rows as panel_rows
         view = self.view
         self.side_head.setText(heading(view, self.t))
+        self.side_head.setAccessibleName(self.side_head.text() or "Location shown")
         self.side_head.setVisible(bool(self.side_head.text()))
         rows, self._hand_keys = panel_rows(view, sc, self.t, self._show_flags(), self.picked,
                                            self.following is not None, self._route_only(), self._elsewhere,
@@ -2537,6 +2547,8 @@ class MapPage(QWidget):
             return
         xml = self.xml.text().strip()
         self.status.setText("")                         # (said on the loading bar)
+        self._poss_req += 1                             # (5.0.75: an earlier check still running is not drawn over
+        req = self._poss_req                            # this one's when it ends last)
         if self._live_on() or not self._xml_here():
             self._loading_set("possessions", "Placing today's Section 4 possessions")
             plan_net = net.net
@@ -2549,15 +2561,18 @@ class MapPage(QWidget):
                 from rstools.mapdata import possessions as P
                 try:
                     statement = rules.load_set()
-                    if statement is None:
-                        raise OSError("No Section 4 rule set could be read. Add one in Settings > Section 4 rules.")
+                    if statement is None:                # (an ordinary state: said plainly, not logged as a fault)
+                        self.q.put(("possessions", (req, None), "No Section 4 rule set could be read. Add one in "
+                                                                "Settings > Section 4 rules."))
+                        return
                     today = date.today()
                     got, lost = P.rule_bands(P.in_force_on(statement, today), plan_net,
                                              position.place_finder(plan_net), position.way_finder(plan_net))
-                    self.q.put(("possessions", ("today", got, lost, today, P.next_start(statement, today)), ""))
+                    self.q.put(("possessions", (req, ("today", got, lost, today,
+                                                      P.next_start(statement, today))), ""))
                 except Exception as exc:      # shown, and in the error log
                     from rstools import errorlog
-                    self.q.put(("possessions", None, errorlog.describe(exc)))
+                    self.q.put(("possessions", (req, None), errorlog.describe(exc)))
             workers.start(alone)
             return
         self._loading_set("possessions", "Checking the trains against Section 4")
@@ -2566,17 +2581,22 @@ class MapPage(QWidget):
         def work() -> None:
             from rstools.mapdata.possessions import check_plan
             try:
-                self.q.put(("possessions", check_plan(xml, vpt), ""))
+                self.q.put(("possessions", (req, check_plan(xml, vpt)), ""))
             except Exception as exc:          # shown, and in the error log
                 from rstools import errorlog
-                self.q.put(("possessions", None, errorlog.describe(exc)))
+                self.q.put(("possessions", (req, None), errorlog.describe(exc)))
         workers.start(work)
 
     def _possessions_in(self, value, error: str) -> None:
+        req, value = value
+        if req != self._poss_req:
+            return                                       # (an earlier check: the one asked for last is still to come)
         self._loading_end("possessions")
         net = self.network
-        if error or value is None or net is None:
-            self.status.setText("Section 4 could not be checked: " + (error.splitlines() or ["failed"])[0])
+        if net is None:
+            return
+        if error or value is None:
+            self.status.setText("Section 4 could not be checked: " + (error.splitlines() or ["It failed."])[0])
             return
         if not self.show_ticks["possessions"].isChecked():
             return                                       # (unticked while it was being made)
@@ -3271,6 +3291,7 @@ class MapPage(QWidget):
     def hideEvent(self, event) -> None:
         super().hideEvent(event)
         if self._started and not self.in_window:
+            self._out_of_sight = True                    # (Live trains are heard and kept, not placed: liveview)
             self._rest_timer.start()                     # (another tool shown, or the window minimised)
 
     def _rest(self) -> None:

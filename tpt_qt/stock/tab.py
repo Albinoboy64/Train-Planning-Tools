@@ -2207,7 +2207,7 @@ class StockTab(RunPage, QWidget):
         now, and the result bar says them, with any file left unpaired, after the run. `o`: the run's Options."""
         from cwn_compare.batch import workers_for
         from rstools.naming import plural
-        self.window_.setCursor(Qt.CursorShape.ArrowCursor)
+        self.window_.unsetCursor()
         saved, self._batch_saved = self._batch_saved or o, None
         try:
             if found is None:

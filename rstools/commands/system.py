@@ -32,11 +32,14 @@ def check_pc_cli(argv):
         for path in a.compare:
             if not os.path.isfile(path):
                 ap.error(f"this file could not be found: {path}")
-            with open(path, encoding="utf-8") as fh:
-                texts.append(fh.read())
-        found = check.compare(*texts)
+            from rstools import limits
+            from rstools.fsutil import read_most
+            most = limits.get("SETTINGS_MAX_BYTES")       # (5.0.75: any file can be named; a report is a few KB)
+            with open(path, "rb") as fh:
+                texts.append(read_most(fh, most)[:most].decode("utf-8-sig", "replace").replace("\r\n", "\n"))
         if not check.fingerprints(texts[0]) or not check.fingerprints(texts[1]):
             ap.error("a report holds no fingerprints: give two PC check reports")
+        found = check.compare(*texts)
         print("\n".join(found) if found else "Every output has the same fingerprint in both reports.")
         sys.exit(1 if found else 0)
     real = {"xml": a.xml, "vpt": a.vpt, "trent": a.trent, "cwn_a": a.cwn[0] if a.cwn else "",

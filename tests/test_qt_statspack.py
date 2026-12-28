@@ -494,3 +494,14 @@ def test_the_prep_tick_is_off_and_waits_for_the_compendium_and_the_crew_prints(t
     assert tick.isEnabled() and not tick.isChecked() and tab._state()["unit_reports"]["prep"] is False
     tick.setChecked(True)
     assert tab._state()["unit_reports"]["prep"] is True
+
+
+def test_a_run_waiting_for_the_trent_print_is_dropped_when_the_task_changes(tab):
+    """(5.0.75) Run pressed while the TRENT unit print was being read ran once it was read, even on a task chosen
+    since that reads no print."""
+    from rstools import run_texts
+    tab.set_mode("create")
+    tab._run_when_read = True
+    tab.status.setText("Reading the TRENT unit print...")
+    tab.set_mode("summary")
+    assert not tab._run_when_read and tab.status.text() == run_texts.READY
