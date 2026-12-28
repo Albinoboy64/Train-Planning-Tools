@@ -28,6 +28,12 @@ NAMES_ALWAYS = 24                    # the busiest places drawn as rings at any 
 NAMES_FROM = 1.2                     # ... every station from this zoom (pixels per 100 m) ...
 ALL_FROM = 4.0                       # ... and every other point (junctions, sidings) from this one
 RING_ROOM = 4.0                      # pixels round a named station kept clear of other names, for its ring
+LEVEL = 0.8                          # a line this level (within about 37 degrees of straight across) has its
+#                                      stations' names above or below it, not along it
+SAME_NAME_NEAR = 120.0               # pixels: a town's name is not written this near its own station's
+DETAIL_FULL = 40.0                   # pixels per 100 m: the railway's dots (signals, points, posts) are full size
+#                                      from this zoom, and smaller below it down to model.POINTS_FROM, where they
+#                                      crowded the lines (5.0.77)
 
 RGB = Tuple[int, int, int]
 
@@ -93,6 +99,11 @@ BG_ASKED = 2.0                  # ... and for its painting to be asked for, when
 _EXACT = "mileage"                  # rstools.livefeed.tsr.MILEAGE: a restriction drawn at its own mileages
 
 
+def _half(text: str, px: float) -> float:
+    """Half a small label's width, as model.labels_apart reckons it (no font is measured: this is every frame)."""
+    return 0.28 * px * len(text)
+
+
 def dashes(way: Sequence[Tuple[float, float]], on: float, off: float) -> List[List[Tuple[float, float]]]:
     """A line along `way` as dashes `on` long with `off` between them (screen pixels), each a line of its own."""
     out: List[List[Tuple[float, float]]] = []
@@ -131,6 +142,7 @@ class _Frame:
     line: RGB
     to: Callable[..., Any]
     seen: Callable[..., bool]
+    grown: float = 1.0              # how far the railway's dots have grown to their full size (DETAIL_FULL)
 
 
 class NetworkView(QWidget):
@@ -168,6 +180,7 @@ class NetworkView(QWidget):
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
         self._name_order: Tuple[Any, List[str]] = (None, [])   # the places, the busiest first (see _names)
         self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
+        self._lie: Dict[str, float] = {}                  # station -> how level its line runs (model.lines_lie)
         self._metrics: Dict[int, QFontMetricsF] = {}     # the names' font metrics, by size
         self._bg_index: Any = None                       # the background's names by kind and grid cell (_bg_names)
         self._marks: List[Tuple[Tuple[float, float], bool, bool, bool, str]] = []   # (place, busy, a station,
@@ -260,6 +273,7 @@ class NetworkView(QWidget):
                                                                     "network": self._network_in,
                                                                     "booked": self._booked_in,
                                                                     "booking": self._booking_on,
+                                                                    "lie": self._lie_in,
                                                                     "detail": self._detail_in}, self)
         self._detail_making = False                      # the shipped details being sorted in a helper thread
         # other tools' results, a unit's day and the faint layer
@@ -445,6 +459,13 @@ class NetworkView(QWidget):
         for then in waiting:
             then()
 
+    def _lie_in(self, net: model.Network, lie: Dict[str, float]) -> None:
+        """How level the line runs at each station is known: the names are placed again, those on a line running
+        across the map above or below it."""
+        if net is self.net and lie:
+            self._lie = lie
+            self._names()
+
     def _booking_on(self, net: model.Network, done: float) -> None:
         """How far the trains of the network shown are on to their booked tracks (0 to 1), for the loading bar."""
         if net is self.net and self._booking:
@@ -472,6 +493,7 @@ class NetworkView(QWidget):
         unit_trains = [old[i] for i in self.unit_routes if i < len(old)]
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
         self.net = net                                   # (every station of GB, the plan's or not)
+        self._lie = {}                                   # (the new network's come from its helper thread)
         self.spots = []                                  # (the last network's: placed again once it is all set)
         self._wide = {}
         net_now, gone = self.net, self._gone
@@ -480,6 +502,8 @@ class NetworkView(QWidget):
             got = None                                   # the first zoom in)
             try:
                 model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))
+                if not gone.is_set():                    # (which way the line runs at each station: for its name)
+                    self._bg_queue.put(("lie", net_now, model.lines_lie(net_now)))
                 start = time.monotonic()                 # (the background first: the two share Python, and this
                 while (not self._shapes_made.is_set() and not gone.is_set()       # took 7 s of it, so the
                        and self._background_wanted()               # background came 8 s late), while its painter
@@ -956,15 +980,19 @@ class NetworkView(QWidget):
         def take(box) -> None:
             for c in cells_of(box):
                 grid.setdefault(c, []).append(box)
-        for tip in order:
-            station = net.stations.get(tip, False)
-            if not ((station and k >= NAMES_FROM) or k >= ALL_FROM):    # (the plan's stations as the rest)
+        written: Dict[str, List[Tuple[str, float, float]]] = {}       # stations' names written, by first word
+        scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy      # (map.to_screen, without a call a place)
+        low_x, high_x, low_y, high_y = -NAMES_MARGIN, w + NAMES_MARGIN, -NAMES_MARGIN, h + NAMES_MARGIN
+        stations, places = net.stations, net.places
+        every = k >= ALL_FROM
+        lie = self._lie
+        for tip in order if every or k >= NAMES_FROM else ():
+            station = stations.get(tip, False)
+            if not (station or every):                   # (the plan's stations as the rest)
                 continue
-            place = net.places[tip]
-            if place in spots:
-                continue
-            sx, sy = self.map.to_screen(place)
-            if not (-NAMES_MARGIN <= sx <= w + NAMES_MARGIN and -NAMES_MARGIN <= sy <= h + NAMES_MARGIN):
+            place = places[tip]
+            sx, sy = place[0] * scale + dx, place[1] * scale + dy
+            if not (low_x <= sx <= high_x and low_y <= sy <= high_y) or place in spots:
                 continue                                 # (those just off the screen too: they keep their room, so
             text = net.names.get(tip, tip)               # a pan does not change which are written, and are ready)
             wide = self._wide.get(tip)
@@ -976,18 +1004,25 @@ class NetworkView(QWidget):
                 continue
             right = (sx + 7, sy - half, sx + 9 + wide, sy + half)
             left = (sx - 9 - wide, sy - half, sx - 7, sy + half)
-            box = next((b for b in (right, left) if clear(b)), None)      # (right of its place, else left of it)
+            sides: tuple = (right, left)                 # (right of its place, else left of it)
+            if station and lie.get(tip, 0.0) >= LEVEL:   # (5.0.77: on a line running across the map the name was
+                above = (sx - wide / 2 - 1, sy - 7 - 2 * half, sx + wide / 2 + 1, sy - 7)    # written along it and
+                below = (sx - wide / 2 - 1, sy + 7, sx + wide / 2 + 1, sy + 7 + 2 * half)    # struck through:
+                sides = (above, below, right, left)      # above the line now, else below it)
+            box = next((b for b in sides if clear(b)), None)
             if box is None:
                 continue
             take(box)
             if station:
                 take(ring)
                 named.add(tip)
+                low = text.casefold()
+                written.setdefault(low.split(" ", 1)[0], []).append((low, sx, sy))
             spots.add(place)
             boxes.append(box)
             calls = station and net.stops[tip] > 0
-            words.append(((box[0] + box[2]) / 2 + (1 if box is right else -1), sy, text, px,
-                          ink if station else quiet, calls, sx, sy))
+            words.append(((box[0] + box[2]) / 2 + (1 if box is right else -1 if box is left else 0),
+                          (box[1] + box[3]) / 2, text, px, ink if station else quiet, calls, sx, sy))
         self._named = named
         bg = self._background if self.background_on else None
         if bg is not None:                               # the background's place names, under the stations', quiet
@@ -997,6 +1032,7 @@ class NetworkView(QWidget):
             soft = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.2)
             for px_, py_, kind, text in self._bg_names(bg, (x0, y0, x1, y1), k):
                 size = (14, 13, 11, 10, 10)[kind]
+                bold = kind <= 1
                 sx, sy = self.map.to_screen((px_, py_))
                 wide = self._bg_wide.get((text, size))
                 if wide is None:
@@ -1008,11 +1044,21 @@ class NetworkView(QWidget):
                 box = (sx - half, sy - size / 2, sx + half, sy + size / 2)
                 if not clear(box):
                     continue
+                if not bold and self._station_says(written, text, sx, sy):
+                    continue                             # (a town beside its own station: the name once)
                 take(box)
                 words.append((sx, sy, text, size, _mix(strong, soft, 0.35) if kind <= 1 else soft, kind <= 1))
         self._words = words
         self._name_boxes = (self._view_now(), boxes)
         self._draw()
+
+    @staticmethod
+    def _station_says(written: Dict[str, List[Tuple[str, float, float]]], text: str, sx: float, sy: float) -> bool:
+        """Whether a station's name written within SAME_NAME_NEAR pixels already says a town's name: the same
+        name, or one that starts with it ('Crowborough', 'Leigh (Kent)' for Leigh)."""
+        low = text.casefold()
+        return any((name == low or name.startswith(low + " ")) and math.hypot(x - sx, y - sy) <= SAME_NAME_NEAR
+                   for name, x, y in written.get(low.split(" ", 1)[0], ()))
 
     def _names_now(self) -> list:
         """The places' names for the view now. While the map moves they are not written afresh (that is done once it
@@ -1166,12 +1212,14 @@ class NetworkView(QWidget):
         x1, y1 = self.map.to_page(w + NAMES_MARGIN, h + NAMES_MARGIN)
         got = model.detail_in(net, (x0, y0, x1, y1), k)
         pts_ink = _mix(line, ink, 0.4)
+        grown = min(1.0, max(0.0, (k - model.POINTS_FROM) / (DETAIL_FULL - model.POINTS_FROM)))
+        f.grown = grown
         for p, links in got.points if self.signs else ():
             x, y = to(p)
-            dots.append((x, y, 2.4 if links == 4 else 1.8, pts_ink, None))
+            dots.append((x, y, (1.7 + 0.7 * grown) if links == 4 else (1.3 + 0.5 * grown), pts_ink, None))
         for p in got.ends:
             x, y = to(p)
-            dots.append((x, y, 1.6, back, pts_ink))
+            dots.append((x, y, 1.2 + 0.4 * grown, back, pts_ink))
         shades = self._detail_colours()
         for kind, width in (("tunnels", 2.0), ("bridges", 2.0),     # (thin, over the line: a wide one hides it)
                             ("platforms", min(3.0, max(1.0, k / 30.0)))):      # (thin while they crowd)
@@ -1191,16 +1239,22 @@ class NetworkView(QWidget):
         crossing = _rgb(style.CROSSING_MARK)
         for p, _name in got.crossings if self.signs else ():
             x, y = to(p)
-            dots.append((x, y, 3.0, back, crossing))
+            dots.append((x, y, 2.4 + 0.6 * grown, back, crossing))
         from rstools.network.mileage import miles_chains
         quiet = _mix(ink, back, 0.45)
         for p, elr, miles in got.posts:
             x, y = to(p)
-            dots.append((x, y, 1.4, quiet, None))
+            dots.append((x, y, 1.0 + 0.4 * grown, quiet, None))
             if model.post_written(miles, k):         # (whole miles only until well zoomed in)
-                crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False, x, y))
+                text = f"{elr} {miles_chains(miles)}"
+                crowd.append((x + 5 + _half(text, 8), y - 6, text, 8, quiet, False, x, y))
         crowd.sort(key=lambda c: (c[4] != signal, c[7], c[6]))   # (signals first, then by place: the same
-        keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])    # ones kept wherever the view is)
+        #                                                          ones kept wherever the view is)
+        # A word is drawn about its middle: its room is from its left and baseline (5.0.77: it was taken from
+        # its middle, so labels met each other and sat on their own dots), and the stations' names are kept clear.
+        names_view, names = self._name_boxes
+        taken = list(names) if names_view == self._view_now() else None
+        keep = model.labels_apart([(c[0] - _half(c[2], c[3]), c[1] + 0.35 * c[3], c[2], c[3]) for c in crowd], taken)
         words.extend(crowd[n] for n in keep)
 
     def _draw_detail_signals(self, f: _Frame, got, box: Tuple[float, float, float, float], dots: list,
@@ -1223,11 +1277,11 @@ class NetworkView(QWidget):
             for n, (p, ref, mark) in enumerate(found):
                 x, y = to(p)
                 if mark is not None:
-                    dots.append((x, y, 3.5, _rgb(SIGNAL_COLOURS[mark.off]), back))
+                    dots.append((x, y, 2.8 + 0.7 * f.grown, _rgb(SIGNAL_COLOURS[mark.off]), back))
                 elif not (squares and n < len(numbered)):
-                    dots.append((x, y, 2.6, signal, back))
+                    dots.append((x, y, 1.8 + 0.8 * f.grown, signal, back))
                 if ref:
-                    crowd.append((x + 6, y - 6, ref, 8, signal, False, x, y))
+                    crowd.append((x + 6 + _half(ref, 8), y - 6, ref, 8, signal, False, x, y))
 
     def _draw_places(self, f: _Frame, dots: list) -> None:
         """The stations as rings and the other points as dots."""

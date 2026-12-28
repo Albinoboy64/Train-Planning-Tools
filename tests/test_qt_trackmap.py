@@ -3344,3 +3344,30 @@ def test_an_earlier_section_4_check_is_not_drawn_over_a_later_one(page):
         assert page.status.warn                                      # (5.0.76: said in the warning colour)
         assert page.status.text() == ("Section 4 could not be checked: No Section 4 rule set could be read. Add one "
                                       "in Settings > Section 4 rules.")
+
+
+def test_a_towns_name_is_not_written_beside_its_own_stations():
+    """The background's town name is left out where a station's name written near it already says it (the same
+    name, or one starting with it); a town of another name, or the same name far away, is written (5.0.77)."""
+    from tpt_qt.trackmap.network import SAME_NAME_NEAR, NetworkView
+    written = {"ashby": [("ashby", 100.0, 100.0), ("ashby road (north)", 900.0, 100.0)]}
+    says = NetworkView._station_says
+    assert says(written, "Ashby", 130.0, 110.0)
+    assert says(written, "Ashby Road", 900.0 + SAME_NAME_NEAR - 1, 100.0)
+    assert not says(written, "Ashby", 100.0 + SAME_NAME_NEAR + 1, 100.0)       # (far from its station)
+    assert not says(written, "Ash", 100.0, 100.0)                              # (another town)
+    assert not says(written, "Ashby Vale", 100.0, 100.0)
+
+
+def test_a_small_labels_room_is_where_it_is_drawn():
+    """A milepost's or signal's label is drawn about its middle, to the right of its dot: the room kept for it
+    starts past the dot, so two labels side by side are both written and one on another is not (5.0.77)."""
+    from rstools.network import model
+    from tpt_qt.trackmap.network import _half
+    text = "TST 4m 00ch"
+    half = _half(text, 8)
+    drawn = [(200.0 + 5 + half, 94.0, text), (200.0 + 5 + 2 * half + 12 + half, 94.0, text),
+             (203.0 + 5 + half, 96.0, text)]
+    room = [(x - _half(t, 8), y + 0.35 * 8, t, 8.0) for x, y, t in drawn]
+    assert room[0][0] > 200.0 + 4                                              # (clear of its own dot)
+    assert model.labels_apart(room) == [0, 1]

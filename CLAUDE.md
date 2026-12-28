@@ -701,6 +701,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   with `SortKeys` (`NumKey` for numbers), read `list(i)(j)` in place, put results in with `PutBlock`, read a sheet
   with `ReadGrid`, and take a tab's last row from `LastTextRow`, not `UsedRange` (Excel counts formatted cells).
 
+- **A word on the map is drawn about its middle** (`scene.OverlayLayer`): the room kept for it
+  (`model.labels_apart`, a left edge and a baseline) is worked out from where it is drawn, or labels meet (5.0.77).
 - **Never loop over a set where the order reaches an output** (`for x in set(a) & set(b)`): go through the list it came
   from and test membership. A sort by time alone keeps the loop's order among trains at the same time, so the CWN check's
   rows changed places run to run, and `tests/test_outputs.py` saw nothing as its inputs had no ties (5.0.57).

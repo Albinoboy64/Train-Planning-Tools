@@ -1441,3 +1441,20 @@ def test_the_booked_tracks_step_tells_how_far_it_is(monkeypatch):
     with progress.listen(told.append):
         assert len(model._booked_timelines(net.routes, net, rail)) == 40
     assert len(told) > 10 and told == sorted(told) and told[-1] < 1.0
+
+
+def test_how_level_the_line_runs_at_each_station():
+    """A station on a track running across the map is level (1), one on a track running up it is not (0), and a
+    station with no track near, or a place that is no station, is left out (5.0.77: for where its name goes)."""
+    from rstools.network import model
+    graph = {"nodes": [[500000, 100000], [502000, 100000], [520000, 100000], [520000, 102000]],
+             "edges": [[0, 1, []], [2, 3, []]]}
+    net = model.Network(north=200000.0)
+    for tip, east, north, station in (("ACROSS", 501000, 100003, True), ("UPWARD", 520003, 101000, True),
+                                      ("NOTRACK", 560000, 150000, True), ("SIDING", 500500, 100000, False)):
+        net.places[tip] = (east / model.UNIT, (net.north - north) / model.UNIT)
+        net.stations[tip] = station
+    lie = model.lines_lie(net, graph)
+    assert set(lie) == {"ACROSS", "UPWARD"}
+    assert lie["ACROSS"] > 0.99 and lie["UPWARD"] < 0.01
+    assert model.lines_lie(model.Network(), graph) == {}               # (no grid origin: nothing to place by)

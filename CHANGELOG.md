@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.73** - Speed restrictions: faults a review found, before the first mileages arrive
+* **Two restrictions with one Network Rail ID keep their own mileages:** saved by ID, the second took the first's place on the map after a restart. They are now saved row by row.
+* **A restriction whose two names are one place on the map** (a station and its tunnel) is drawn at it, where it was counted as not placed.
+* **A location starting *North*, *South*, *East* or *West* that is not on the map** no longer matches every place starting with that word.
+* **A saved or weekly file with a value out of range never stops the layer or the card:** a time of receipt too big to be a number, a date past the year 3000, or a mileage that is no mileage. A mileage that cannot be read now costs the restriction its exact place only, not its place on the map.
+* **The card's line row reads plainly:** *Up Direction Single Line*, once *Up Direction Single Line line, up*; *Down Main line*, once *Down Main line, down*.
+* **Regression check of 5.0.72:** every tool run on the real test files matches the results accepted on 26 December; the track map books, two recorded days of Live trains and the network map's 36 pictures are unchanged; the macros pass in Excel.
+
 **5.0.72** - The track map's hover cards show all of their text
 * **Track map, hover cards:** a row too long for the card now goes on to more lines, where it was cut short with *...* (a speed restriction's last row, *Drawn between the locations named: its exact place is not held.*, lost its end). This holds for every card on the map: trains, signals, stretches and restrictions.
 * **Speed restrictions:** the card also shows Network Rail's own comment on a restriction where it sent one, which often says what the restriction is for or exactly where it is.

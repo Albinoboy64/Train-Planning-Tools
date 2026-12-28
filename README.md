@@ -129,6 +129,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.77** - The network map: names and labels that read cleanly
+* **Station names on a line running across the map** are written above the line (below it where there is no room above), where they were written along it with the line through the words. More stations fit their names in as a result.
+* **Signal numbers and mileposts** are written beside their dot, clear of each other and of the stations' names: they sat on their own dots and on one another.
+* **A town's name is no longer written beside its own station's** (the same name twice, side by side).
+* **Signals, points, track ends and mileposts are drawn smaller at middle zooms,** where they hid the lines, and reach their full size zoomed in.
+* **Speed:** the names are placed 10 to 35% quicker at each step of a move. The rest of the map's drawing was measured view by view and left: nothing else took time worth saving.
+
 **5.0.76** - Speed restrictions placed by Network Rail's comments, and four small faults
 * **Speed restrictions, where the feed sends no mileages:** Network Rail's comment on a restriction is now read for where it is. Two mileages in it (*40M 69CH - 40M 73CH*) place the restriction as its own mileages would, on the route the comment names where it names one; the map draws it solid and the card says the mileage is from the comment. The mileage it starts at (*commencing at ...*, or its speed indicator's) draws it from there to the second location named. A place the comment names within the stretch (*rail defect at ... Jn*) narrows it to that place. The last two stay dashed, and the card says which was used. A sentence about warning, repeater or termination boards is never used, as boards stand away from the restriction.
 * **Trains passing speed restrictions:** a restriction with two mileages in its comment is matched by them, and *Matched by* then reads *Mileage (route), from the comment*; *Mileage From* and *Mileage To* show them.
@@ -161,14 +168,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Track map:** on a large plan opened straight on the network, *Show it on the network*, *Details...* and the checks' marks wait for the trains to be read (they did nothing, or marked nothing); the network view's zoom and fit buttons have tooltips; the TPR check's line counts the locations once they are marked; placing delays and another layer at once no longer share one helper unguarded.
 * **Small things in the window:** a list opened in Excel from Settings is no longer listed under Recent outputs; date boxes take today's date after the app has been open past midnight; *1 day* and *1 minute* in number boxes; *1 other train shows the same headcode*; files dropped on Timetables during a run leave the run's status alone; two guide lines now name the button and task as the window does.
 * **Quicker where it was needless work:** the robustness check's connections, the schedule check's STP choice (2 seconds for 4,000 trains) and Side by side's greyed rows.
-
-**5.0.73** - Speed restrictions: faults a review found, before the first mileages arrive
-* **Two restrictions with one Network Rail ID keep their own mileages:** saved by ID, the second took the first's place on the map after a restart. They are now saved row by row.
-* **A restriction whose two names are one place on the map** (a station and its tunnel) is drawn at it, where it was counted as not placed.
-* **A location starting *North*, *South*, *East* or *West* that is not on the map** no longer matches every place starting with that word.
-* **A saved or weekly file with a value out of range never stops the layer or the card:** a time of receipt too big to be a number, a date past the year 3000, or a mileage that is no mileage. A mileage that cannot be read now costs the restriction its exact place only, not its place on the map.
-* **The card's line row reads plainly:** *Up Direction Single Line*, once *Up Direction Single Line line, up*; *Down Main line*, once *Down Main line, down*.
-* **Regression check of 5.0.72:** every tool run on the real test files matches the results accepted on 26 December; the track map books, two recorded days of Live trains and the network map's 36 pictures are unchanged; the macros pass in Excel.
 
 ## Command line (optional)
 
