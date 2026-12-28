@@ -626,6 +626,12 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A CWN day ends at 03:00, and a train can stand across it** (5.0.75, the owner): the platform workings check
   counts such a train to the end of its day's tab and at the start of the next day's (`workings_check.carried_over`;
   the macro's `CarriedStay`), where a stay ending before it began had no length and nothing was checked against it.
+- **A download or copy cut short still reads** (5.0.87): a CIF ends with a `ZZ` record, and in a VPT, which has no end
+  record, every train's last leg ends at its destination (all of three real files' trains). The readers say what
+  looks cut off through `formats.cut_short`, which reaches every tool's log and result and Side by side's notes. A
+  made-up VPT must keep both, and records of one length, or it is called cut off.
+- **Files that do not wait on each other are read side by side** (`isolate.Helper.all`), with a second try one at a time
+  when any fails, so the message names it (5.0.87: the TPRs' station figures were read one after another).
 - **A crew turn's clock is not a train's** (5.0.75): a turn's runs on from its sign-on, a train's from its own
   start, and real running is measured on the train's. A link between them takes its times from the trains' calls
   (`robust.crew_links`); kept on the turn's clock, every changeover after midnight read as a day late.

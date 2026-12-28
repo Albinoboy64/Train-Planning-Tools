@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.83** - Housekeeping
+* **Updated:** coverage 7.18.1, for the tests. Every other package, GitHub action and the Python version were checked and are already the latest.
+* Nothing else to remove: the dead-code check is clean, and no script, test helper or whitelisted name is unused.
+
 **5.0.82** - Two small fixes from a review of every window
 * **Help > Error log:** the list of errors fills its width at any window size, with *What happened* taking the room; it left a gap on the right and a stray scroll bar under the list.
 * **User guide:** its search box has the search icon every other search box has.
