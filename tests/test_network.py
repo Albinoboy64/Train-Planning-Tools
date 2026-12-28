@@ -1453,3 +1453,17 @@ def test_how_much_line_runs_through_a_names_box():
     assert ink.through((40.0, 0.0, 60.0, 20.0)) == pytest.approx(40.0)             # (both lines, 20 of each)
     assert ink.through((300.0, 300.0, 340.0, 320.0)) == 0.0
     assert nameroom.Ink([], 8.0).through((0.0, 0.0, 10.0, 10.0)) == 0.0
+
+
+def test_only_the_lines_round_a_view_are_filed_for_the_names():
+    """The lines are sorted once into large squares; a view is given those of its squares and the ones round them,
+    with any line longer than a square, and a line is filed only for the part of it inside the view (5.0.81)."""
+    from rstools.network import nameroom
+    near, far, long = (10.0, 10.0, 20.0, 10.0), (900.0, 900.0, 910.0, 900.0), (0.0, 50.0, 2000.0, 50.0)
+    kept = nameroom.Sorted([near, far, long + (1.4, "x")], 100.0)
+    assert sorted(kept.near((0.0, 0.0, 60.0, 60.0))) == sorted([near, long])
+    assert far in kept.near((880.0, 880.0, 920.0, 920.0))
+    ink = nameroom.Ink(kept.near((0.0, 0.0, 60.0, 60.0)), 8.0, (0.0, 0.0, 60.0, 60.0))
+    assert ink.through((5.0, 5.0, 25.0, 15.0)) == pytest.approx(10.0)
+    assert ink.through((20.0, 45.0, 40.0, 55.0)) == pytest.approx(20.0)            # (the long line, inside the view)
+    assert all(i <= 8 for i, _j in ink.cells)                                      # (and none of it filed beyond)

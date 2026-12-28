@@ -3395,7 +3395,7 @@ def test_a_stations_name_is_written_where_no_line_runs_through_it(qtbot):
     view.map.set_view(12.0, 0.0, 0.0)
     view._ink_lines = [(10.0, 0.0, 10.0, 20.0, 1.4, "x"), (20.0, 10.0, 40.0, 10.0, 1.4, "x"),
                        (20.0, 30.0, 40.0, 30.0, 1.4, "x"), (20.0, 28.5, 40.0, 28.5, 1.4, "x")]
-    view._ink, view._room_kept = None, (0.0, {})
+    view._ink, view._ink_sorted, view._room_kept = None, None, (0.0, {})
     view._names()
     at = {w[2]: (w[0] - w[6], w[1] - w[7]) for w in view._words}
     assert at["Upway"][0] > 7 and at["Upway"][1] == 0                  # (right of its ring)
@@ -3416,7 +3416,7 @@ def test_a_signals_number_moves_off_a_line_that_runs_through_it(qtbot):
     qtbot.waitUntil(lambda: view.map.width() > 400)
     view.map.set_view(10.0, 0.0, 0.0)
     view._ink_lines = [(20.0, 20.0 - LABEL_UP / 10, 30.0, 20.0 - LABEL_UP / 10, 1.4, "x")]   # (through the usual place)
-    view._ink, view._room_kept = None, (0.0, {})
+    view._ink, view._ink_sorted, view._room_kept = None, None, (0.0, {})
     out = 6 + _half("TS12", 8)
     crowd = [(200.0 + out, 200.0 - LABEL_UP, "TS12", 8, (0, 0, 0), False, 200.0, 200.0),
              (500.0 + out, 400.0 - LABEL_UP, "TS14", 8, (0, 0, 0), False, 500.0, 400.0),
@@ -3425,3 +3425,35 @@ def test_a_signals_number_moves_off_a_line_that_runs_through_it(qtbot):
     assert crowd[0][:2] == (200.0 - out, 200.0 - LABEL_UP)             # (left of its dot: clear of the line)
     assert crowd[1][:2] == (500.0 + out, 400.0 - LABEL_UP)             # (no line near: where it always was)
     assert crowd[2][:2] == (200.0, 200.0)
+
+
+def test_a_name_keeps_its_side_and_a_label_clears_a_platform(qtbot):
+    """A station's name written above its line stays above it at the next zoom, though the right is now free too;
+    and a signal's number moves off a platform's outline as it does off a track (5.0.81)."""
+    from rstools.network import model
+    from tpt_qt.trackmap.network import LABEL_UP, NetworkView, _half
+    qt_app.make_app()
+    view = NetworkView()
+    qtbot.addWidget(view)
+    view.resize(800, 600)
+    view.show()
+    qtbot.waitExposed(view)
+    qtbot.waitUntil(lambda: view.map.width() > 400)
+    view.background_on = False
+    net = model.Network()
+    net.places["LVL"], net.names["LVL"], net.stations["LVL"] = (30.0, 10.0), "Levelton", True
+    view.net = net
+    view.map.set_view(12.0, 0.0, 0.0)
+    view._ink_lines = [(20.0, 10.0, 40.0, 10.0, 1.4, "x")]
+    view._ink, view._ink_sorted, view._room_kept = None, None, (0.0, {})
+    view._names()
+    assert view._name_sides["LVL"] == 2                                # (above the line)
+    view._ink_lines = []                                               # (the line gone: the right is free again)
+    view._ink, view._ink_sorted, view._room_kept = None, None, (0.0, {})
+    view._names()
+    assert view._name_sides["LVL"] == 2
+    out = 6 + _half("TS12", 8)
+    edge = [(20.0, 20.0 - LABEL_UP / 12), (30.0, 20.0 - LABEL_UP / 12)]
+    crowd = [(240.0 + out, 240.0 - LABEL_UP, "TS12", 8, (0, 0, 0), False, 240.0, 240.0)]
+    view._beside_lines(crowd, [(edge, "1")])
+    assert crowd[0][:2] == (240.0 - out, 240.0 - LABEL_UP)

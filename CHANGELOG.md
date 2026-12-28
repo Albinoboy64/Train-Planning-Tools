@@ -6,6 +6,13 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.77** - The network map: names and labels that read cleanly
+* **Station names on a line running across the map** are written above the line (below it where there is no room above), where they were written along it with the line through the words. More stations fit their names in as a result.
+* **Signal numbers and mileposts** are written beside their dot, clear of each other and of the stations' names: they sat on their own dots and on one another.
+* **A town's name is no longer written beside its own station's** (the same name twice, side by side).
+* **Signals, points, track ends and mileposts are drawn smaller at middle zooms,** where they hid the lines, and reach their full size zoomed in.
+* **Speed:** the names are placed 10 to 35% quicker at each step of a move. The rest of the map's drawing was measured view by view and left: nothing else took time worth saving.
+
 **5.0.76** - Speed restrictions placed by Network Rail's comments, and four small faults
 * **Speed restrictions, where the feed sends no mileages:** Network Rail's comment on a restriction is now read for where it is. Two mileages in it (*40M 69CH - 40M 73CH*) place the restriction as its own mileages would, on the route the comment names where it names one; the map draws it solid and the card says the mileage is from the comment. The mileage it starts at (*commencing at ...*, or its speed indicator's) draws it from there to the second location named. A place the comment names within the stretch (*rail defect at ... Jn*) narrows it to that place. The last two stay dashed, and the card says which was used. A sentence about warning, repeater or termination boards is never used, as boards stand away from the restriction.
 * **Trains passing speed restrictions:** a restriction with two mileages in its comment is matched by them, and *Matched by* then reads *Mileage (route), from the comment*; *Mileage From* and *Mileage To* show them.

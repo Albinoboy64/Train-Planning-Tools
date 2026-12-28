@@ -2340,3 +2340,19 @@ def test_audit5_only_timetables_past_midnight_are_held_for_the_next_day():
     kept = onmap.past_midnight(plans)
     assert [p.uid for p in kept] == ["late", "next"]
     assert set(onmap.carried_over({p.uid: p for p in plans}, 0)) == {p.uid for p in kept}
+
+
+def test_a_restrictions_card_says_the_most_a_train_would_lose():
+    """Drawn at its mileages with the line speed held, the card says the most a train would lose; not where it is
+    drawn by its names, where the line speed is not held, or where it is no slower than the line (5.0.81)."""
+    from rstools.livefeed import tsr
+    def made(tsr_id: str, to: float) -> tsr.Restriction:
+        return tsr.Restriction(tsr_id, "Test Route", "TR/1", "Aford", "Beeton", "Main", "Up", 20, 20, None, None,
+                               miles_from=10.0, miles_to=to)
+    r = made("T1", 10.5)
+    rows = [text for text, _kind in tsr.card(r, tsr.MILEAGE, "", 60)]
+    assert "A train at the line speed (60 mph) loses about 85 seconds here at most." in rows
+    for how, line in ((tsr.NAMED, 60), (tsr.MILEAGE, 0), (tsr.MILEAGE, 20)):
+        assert not any("loses about" in text for text, _kind in tsr.card(r, how, "", line))
+    long = made("T2", 12.0)
+    assert "loses about 4.4 minutes" in " ".join(text for text, _kind in tsr.card(long, tsr.MILEAGE, "", 60))

@@ -764,9 +764,30 @@ AT_NOTED = "Drawn at {place}, which Network Rail's comment names: its exact plac
 BY_COMMENT = "Drawn at the mileage in Network Rail's comment."
 
 
-def card(r: Restriction, how: str = MILEAGE, at: str = "") -> List[Tuple[str, str]]:
+LOST = "A train at the line speed ({line} mph) loses about {time} here at most."
+
+
+def lost_text(r: Restriction, line_mph: int) -> str:
+    """The card's row on the most a train would lose to the restriction (rstools.restrictions.time_lost), from its
+    two mileages (the feed's or its comment's) and the line speed there; '' where any of them is not held or it
+    is no slower than the line (5.0.81)."""
+    first, second, _routes, source = mileages(r)
+    if not source or first is None or second is None or line_mph <= 0:
+        return ""
+    from rstools.restrictions import time_lost
+    lost = time_lost(abs(second - first), r.passenger, line_mph)
+    if lost is None:
+        return ""
+    seconds = int(5 * round(lost / 5))
+    from rstools.naming import plural
+    time_ = plural(seconds, "second") if seconds < 120 else f"{seconds / 60:.1f} minutes"
+    return LOST.format(line=line_mph, time=time_)
+
+
+def card(r: Restriction, how: str = MILEAGE, at: str = "", line_mph: int = 0) -> List[Tuple[str, str]]:
     """A restriction's hover card: (text, kind) rows; with how it was placed (Placed.how, and Placed.at), a last
-    row saying so where it is not drawn at the feed's own mileages."""
+    row saying so where it is not drawn at the feed's own mileages. line_mph: the line speed there where it is
+    held, for the row on the time a train would lose (only where it is drawn at its mileages)."""
     from rstools.network.mileage import miles_chains
     rows: List[Tuple[str, str]] = [(f"Speed restriction {r.speed_text}", "title")]
     rows.append((f"{r.start} to {r.end}" if r.end and r.end != r.start else r.start, ""))
@@ -788,6 +809,9 @@ def card(r: Restriction, how: str = MILEAGE, at: str = "") -> List[Tuple[str, st
     if r.reference:
         rows.append((f"Network Rail reference {r.reference}", ""))
     if how == MILEAGE:
+        lost = lost_text(r, line_mph)
+        if lost:
+            rows.append((lost, ""))
         if r.miles_from is None and r.miles_to is None and mileages(r)[3]:
             rows.append((BY_COMMENT, ""))
     else:

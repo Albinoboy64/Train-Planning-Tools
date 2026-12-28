@@ -3425,8 +3425,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'comment" where the two mileages are those in Network Rail\'s comment); otherwise they are '
              "found by the two locations it lies between and Network Rail's route mileage, so a train not timed at "
              'an end is still listed. Passes says whether a train runs over all or only part of it.'),
-            ('• The time lost is not given: it depends on how fast each train would otherwise run there, so a '
-             'figure would be a guess. Where a restriction is on the Fast or Slow line, the line each train is '
+            ('• Time lost, at most: where a restriction\'s mileages and the line speed there are both held, the '
+             'most a passenger train would lose, as one that would run at the line speed all the way, slows for '
+             'the restriction and gets back to speed. A train that stops nearby loses less. It is blank where the '
+             'restriction was matched by its location names, and the Notes tab says how it is worked out.'),
+            ('• Where a restriction is on the Fast or Slow line, the line each train is '
              "likely to be on comes from BPLAN's running times: Not known means it may not pass the restriction. A "
              'restriction at a junction, or at a location not found by name, is on No Trains Listed with the reason.'),
             ('• Where trains wait at signals: the signals where trains took a minute or more over the usual time to '

@@ -84,7 +84,8 @@ def speed_restrictions_cli(argv):
     ap = _parser(prog="TrainPlanningTools speed-restrictions",
                  description="Save which trains of an Attune XML are planned to pass each temporary speed restriction "
                              "Live trains holds (the track map's Reports > Trains passing speed restrictions). The "
-                             "time a train loses is not given: a restriction's length is not known. Saved as Excel")
+                             "most a train would lose is given where the restriction's mileages and the line "
+                             "speed are held. Saved as Excel")
     ap.add_argument("--xml", required=True, help="the timetable's Attune XML")
     ap.add_argument("--restrictions", default="", metavar="FILE",
                     help="another file of speed restrictions kept by Live trains, tsr.json (default: this PC's)")

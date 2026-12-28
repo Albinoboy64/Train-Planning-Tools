@@ -28,8 +28,10 @@ NAMES_ALWAYS = 24                    # the busiest places drawn as rings at any 
 NAMES_FROM = 1.2                     # ... every station from this zoom (pixels per 100 m) ...
 ALL_FROM = 4.0                       # ... and every other point (junctions, sidings) from this one
 RING_ROOM = 4.0                      # pixels round a named station kept clear of other names, for its ring
+CITY_MOVES = (0.0, -1.2, 1.2, -2.4, 2.4, -3.6, 3.6)      # heights a city's name may move up or down for room
 NAME_FREE = 3.0                      # pixels of line through a name's box that do not count as striking it out
 INK_CELL = 40.0                      # pixels: the cells the drawn lines are filed in for that (nameroom.Ink) ...
+INK_SQUARE = 100.0                   # network units (10 km): the squares all the lines are sorted into first
 INK_AGAIN = 1.6                      # ... filed again once the zoom has changed by this much
 SAME_NAME_NEAR = 120.0               # pixels: a town's name is not written this near its own station's
 LABEL_UP = 10.0                      # pixels a signal's or milepost's label is written above its dot, clear of
@@ -183,8 +185,12 @@ class NetworkView(QWidget):
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
         self._name_order: Tuple[Any, List[str]] = (None, [])   # the places, the busiest first (see _names)
         self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
+        self._name_sides: Dict[str, int] = {}             # which side of its place each name was last written
+        self._plat_room: Tuple[Any, Optional[nameroom.Ink], Dict[Any, float]] = (None, None, {})   # (_beside_lines)
         self._ink_lines: list = []                       # the railway's lines drawn (_static), for the names' room
-        self._ink: Optional[Tuple[float, nameroom.Ink]] = None    # ... filed for a scale (_room)
+        self._ink_sorted: Optional[nameroom.Sorted] = None       # ... sorted into large squares, when first asked
+        self._ink: Optional[Tuple[float, Tuple[float, float, float, float], nameroom.Ink]] = None    # ... and those
+        #                                                    round a view filed for its scale (_room)
         self._room_kept: Tuple[float, Dict[Any, float]] = (0.0, {})    # ... and each name's boxes' line, by scale
         self._metrics: Dict[int, QFontMetricsF] = {}     # the names' font metrics, by size
         self._bg_index: Any = None                       # the background's names by kind and grid cell (_bg_names)
@@ -715,6 +721,7 @@ class NetworkView(QWidget):
             lines = [(ax, ay, bx, by, w, _mix(col, back, 0.7)) for ax, ay, bx, by, w, col in lines]
         self.map.lines.set_lines(faint + casing + lines + over, max(self.map.scale_, 1e-6), later=True)
         self._ink_lines, self._ink, self._room_kept = faint + lines, None, (0.0, {})
+        self._ink_sorted = None
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}
         self._marks = sorted(((net.places[t], t in busy, True, not net.stops[t], t) for t in net.places
                               if net.stations.get(t)), key=lambda m: m[1])
@@ -981,6 +988,7 @@ class NetworkView(QWidget):
         stations, places = net.stations, net.places
         every = k >= ALL_FROM
         room = self._room()
+        sides = self._name_sides
         for tip in order if every or k >= NAMES_FROM else ():
             station = stations.get(tip, False)
             if not (station or every):                   # (the plan's stations as the rest)
@@ -1002,8 +1010,9 @@ class NetworkView(QWidget):
             # Right of its place, else left of it, as ever, where no line runs through the name there; else
             # above or below it, or off one of its corners: the first of them free of the lines, else the one
             # the least line runs through (5.0.79; 5.0.77 went by which way the line ran at the station).
-            box, least = None, 0.0
-            for n in range(8):
+            box, least, side = None, 0.0, 0
+            was = sides.get(tip, 0)                      # (the side it had comes first, so a name does not change
+            for n in ((was,) + tuple(i for i in range(8) if i != was)) if was else range(8):   # sides at each zoom)
                 if n == 0:
                     b = right
                 elif n == 1:
@@ -1019,11 +1028,12 @@ class NetworkView(QWidget):
                     continue
                 through = room((tip, n), b)
                 if box is None or through < least:
-                    box, least = b, through
+                    box, least, side = b, through, n
                 if through <= NAME_FREE:
                     break
             if box is None:
                 continue
+            sides[tip] = side
             take(box)
             if station:
                 take(ring)
@@ -1033,7 +1043,7 @@ class NetworkView(QWidget):
             spots.add(place)
             boxes.append(box)
             calls = station and net.stops[tip] > 0
-            words.append(((box[0] + box[2]) / 2 + (1 if box is right else -1 if box is left else 0),
+            words.append(((box[0] + box[2]) / 2 + (1 if side == 0 else -1 if side == 1 else 0),
                           (box[1] + box[3]) / 2, text, px, ink if station else quiet, calls, sx, sy))
         self._named = named
         bg = self._background if self.background_on else None
@@ -1054,7 +1064,8 @@ class NetworkView(QWidget):
                     wide = self._bg_wide[(text, size)] = metrics_.horizontalAdvance(text)
                 half = wide / 2
                 box, least = None, 0.0                   # (where it is, else just above or below it, where a
-                for n, up in enumerate((0.0, -size, size) if not bold else (0.0,)):   # line runs through it)
+                for n, up in enumerate((0.0, -size, size) if not bold else CITY_MOVES):   # line runs through it;
+                    up = up * size if bold else up       # a city's or large town's, further, where names stand)
                     b = (sx - half, sy + up - size / 2, sx + half, sy + up + size / 2)
                     if not clear(b):
                         continue
@@ -1087,9 +1098,15 @@ class NetworkView(QWidget):
             got = kept.get(key)
             if got is None:
                 ink = self._ink
-                if ink is None or not 1 / INK_AGAIN <= scale / ink[0] <= INK_AGAIN:
-                    ink = self._ink = (scale, nameroom.Ink(self._ink_lines, INK_CELL / scale))
-                got = kept[key] = ink[1].through(((box[0] - dx) / scale, (box[1] - dy) / scale,
+                if ink is None or not 1 / INK_AGAIN <= scale / ink[0] <= INK_AGAIN or not self._inside(ink[1]):
+                    if self._ink_sorted is None:
+                        self._ink_sorted = nameroom.Sorted(self._ink_lines, INK_SQUARE)
+                    x0, y0 = self.map.to_page(0, 0)      # (the lines round the view only, half a view more each
+                    x1, y1 = self.map.to_page(self.map.width(), self.map.height())      # way: not all the railway's)
+                    around = (x0 - (x1 - x0) / 2, y0 - (y1 - y0) / 2, x1 + (x1 - x0) / 2, y1 + (y1 - y0) / 2)
+                    ink = self._ink = (scale, around,
+                                       nameroom.Ink(self._ink_sorted.near(around), INK_CELL / scale, around))
+                got = kept[key] = ink[2].through(((box[0] - dx) / scale, (box[1] - dy) / scale,
                                                   (box[2] - dx) / scale, (box[3] - dy) / scale)) * scale
             return got
         return room
@@ -1290,7 +1307,7 @@ class NetworkView(QWidget):
             if model.post_written(miles, k):         # (whole miles only until well zoomed in)
                 text = f"{elr} {miles_chains(miles)}"
                 crowd.append((x + 5 + _half(text, 8), y - LABEL_UP, text, 8, quiet, False, x, y))
-        self._beside_lines(crowd)
+        self._beside_lines(crowd, got.platforms if k >= model.PLATFORM_NAMES_FROM else ())
         crowd.sort(key=lambda c: (c[4] != signal, c[7], c[6]))   # (signals first, then by place: the same
         #                                                          ones kept wherever the view is)
         # A word is drawn about its middle: its room is from its left and baseline (5.0.77: it was taken from
@@ -1300,12 +1317,28 @@ class NetworkView(QWidget):
         keep = model.labels_apart([(c[0] - _half(c[2], c[3]), c[1] + 0.35 * c[3], c[2], c[3]) for c in crowd], taken)
         words.extend(crowd[n] for n in keep)
 
-    def _beside_lines(self, crowd: list) -> None:
+    def _beside_lines(self, crowd: list, platforms: Sequence = ()) -> None:
         """A signal's number or a milepost's label, written up and to the right of its dot, is moved to the left
         of it, or below it, where a line runs through it there: the first of the four free of the lines, else the
-        one the least line runs through (5.0.80; as a station's name, _room). A platform's number stays on it."""
+        one the least line runs through (5.0.80; as a station's name, _room). A platform's number stays on it.
+        The platforms' outlines count as lines too (5.0.81), filed once for the platforms in view at a zoom."""
         room = self._room()
         scale, dx, dy = max(self.map.scale_, 1e-9), self.map.dx, self.map.dy
+        shown = (scale, len(platforms), id(platforms[0][0]) if platforms else 0,
+                 id(platforms[-1][0]) if platforms else 0)
+        if self._plat_room[0] != shown:
+            edges = [(a[0], a[1], b[0], b[1]) for pts, _ref in platforms for a, b in zip(pts, pts[1:])]
+            self._plat_room = (shown, nameroom.Ink(edges, INK_CELL / scale) if edges else None, {})
+        _shown, outlines, kept = self._plat_room
+
+        def on_platforms(key: Any, box: Tuple[float, float, float, float]) -> float:
+            if outlines is None:
+                return 0.0
+            got = kept.get(key)
+            if got is None:
+                got = kept[key] = outlines.through(((box[0] - dx) / scale, (box[1] - dy) / scale,
+                                                    (box[2] - dx) / scale, (box[3] - dy) / scale)) * scale
+            return got
         for i, c in enumerate(crowd):
             text, x, y = c[2], c[6], c[7]
             if (c[0], c[1]) == (x, y):                   # (a platform's number, on its platform)
@@ -1314,7 +1347,8 @@ class NetworkView(QWidget):
             key = (text, round((x - dx) / scale, 2), round((y - dy) / scale, 2))
             best: Optional[Tuple[float, float, float]] = None
             for n, (ox, oy) in enumerate(((out, -LABEL_UP), (-out, -LABEL_UP), (out, LABEL_UP), (-out, LABEL_UP))):
-                through = room(key + (n,), (x + ox - half, y + oy - 5, x + ox + half, y + oy + 5))
+                box = (x + ox - half, y + oy - 5, x + ox + half, y + oy + 5)
+                through = room(key + (n,), box) + on_platforms(key + (n,), box)
                 if best is None or through < best[0]:
                     best = (through, ox, oy)
                 if through <= NAME_FREE:
@@ -1898,6 +1932,22 @@ class NetworkView(QWidget):
         self._pointer = None
         self.card.hide_card()
 
+    def _line_mph(self, way: Sequence[Tuple[float, float]]) -> int:
+        """The line speed (mph) at the middle of a run of points, 0 where it is not held or TPS's line speeds have
+        not been read yet (they are asked for, in a helper thread, and are there for the next look)."""
+        from rstools.network import linespeed, paths
+        if len(way) < 1 or not self.net.north:
+            return 0
+        look = self._layer("tps")
+        if look is None:
+            return 0
+        x, y = paths.along(way, 0.5) if len(way) > 1 else way[0]
+        piece = look.nearest(x, y)
+        sets = linespeed.speed_sets()
+        if piece is None or not 0 <= piece.speeds < len(sets):
+            return 0
+        return linespeed.mph(linespeed.speed_for(sets[piece.speeds], ""))
+
     def _hovered(self, x: float, y: float) -> None:
         from rstools.trackmap.engine import clock
         self._pointer = (x, y)
@@ -1911,7 +1961,7 @@ class NetworkView(QWidget):
             from rstools.livefeed.tsr import card as tsr_card
             item: Any = what[1]
             self.container.setCursor(Qt.CursorShape.ArrowCursor)
-            rows = tsr_card(item.restriction, item.how, item.at)
+            rows = tsr_card(item.restriction, item.how, item.at, self._line_mph(item.way))
             self.card.show_at(("tsr", item.restriction.tsr_id, id(item)), rows, x, y, self.colours)
             return
         if what is not None and what[0] == "mark":

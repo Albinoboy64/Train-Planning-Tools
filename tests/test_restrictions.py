@@ -203,3 +203,15 @@ def test_mileages_whose_way_cannot_be_told_are_not_used():
     r.miles_to = 45.0
     assert R.by_mileage(r, "A", "B", where, {}) is None                  # (too far apart to be one restriction)
     assert R.miles_text(None) == "" and R.miles_text(12.5) == "12 m 40 ch" and R.miles_text(0.999) == "1 m 00 ch"
+
+
+def test_the_most_a_train_would_lose_to_a_restriction():
+    """Half a mile at 20 mph on a 60 mph line: 60 s more to run the half mile, and about 27 s slowing and getting
+    back to speed. Nothing where a speed is not held, or the restriction is no slower than the line; a restriction
+    at one mileage costs only the slowing and speeding up (5.0.81)."""
+    from rstools.restrictions import time_lost
+    assert time_lost(0.5, 20, 60) == pytest.approx(90.0 - 30.0 + 26.8, abs=0.2)
+    assert time_lost(0.0, 20, 60) == pytest.approx(26.8, abs=0.2)
+    assert time_lost(0.5, None, 60) is None and time_lost(0.5, 20, 0) is None
+    assert time_lost(0.5, 60, 60) is None and time_lost(0.5, 75, 60) is None
+    assert time_lost(1.0, 20, 60) > time_lost(0.5, 20, 60) > time_lost(0.5, 40, 60)

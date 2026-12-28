@@ -63,6 +63,8 @@ class Matched:
     other_line: int = 0         # trains left out as likely to be on the other line
     why: str = ""               # why no trains are matched ('' when they are)
     elr: str = ""               # the route its mileages were matched on ('' where matched by its location names)
+    line_mph: int = 0           # the line speed there (TPS), 0 where it is not held or it is not matched by mileage
+    lost: Optional[float] = None    # seconds a train running at the line speed would lose there, at most (time_lost)
 
     def a_day(self, days: Sequence[int]) -> int:
         """The most trains on any one of `days`."""
@@ -111,6 +113,20 @@ class Where:
 
     def up_falls(self, elr: str) -> Optional[bool]:
         return self.model.up.get(elr)
+
+    def line_speed(self, elr: str, lo: float, hi: float) -> int:
+        """The line speed (mph, TPS's for most passenger trains) over a stretch of a route: the lowest of its two
+        ends' and its middle's, 0 where none is held."""
+        from rstools.network import linespeed
+        from rstools.network.model import UNIT
+        north = 1300000.0                               # (any grid origin: only this lookup uses it)
+        found = []
+        for m in (lo, (lo + hi) / 2, hi):
+            at = self.miles.place(elr, m)
+            v = linespeed.line_speed_at(at[0] / UNIT, (north - at[1]) / UNIT, north) if at else 0
+            if v > 0:
+                found.append(v)
+        return min(found) if found else 0
 
     def reaches(self, elr: str, lo: float, hi: float) -> bool:
         """Whether a route has both of two mileages (routes that meet at a place often count from the same
@@ -282,6 +298,24 @@ def by_mileage(r: Restriction, a: str, b: str, where, learned: Dict[str, bool]
     return None
 
 
+BRAKING = 0.5                   # m/s2: how a train slows for a restriction (a service brake, as planning rules take)
+PULLING_AWAY = 0.4              # m/s2: how it gets back to the line speed (a typical electric unit)
+_MS = 0.44704                   # metres a second in a mile an hour
+
+
+def time_lost(miles: float, restricted: Optional[int], line_mph: int) -> Optional[float]:
+    """The seconds a train loses to a restriction `miles` long, at most: one that would run at the line speed
+    all the way, slows to the restricted speed for its length, and gets back to the line speed (5.0.81). None
+    where either speed is not held or the restriction is no slower than the line. A train that stops or is already
+    slower there loses less; the train's own length, which also runs at the restricted speed, is not counted."""
+    if not restricted or restricted <= 0 or line_mph <= restricted:
+        return None
+    fast, slow = line_mph * _MS, restricted * _MS
+    length = max(miles, 0.0) * 1609.344
+    changing = (fast - slow) ** 2 / (2 * fast)          # (seconds lost changing speed, times the rate: each way)
+    return length / slow - length / fast + changing / BRAKING + changing / PULLING_AWAY
+
+
 def _over_it(runs: Sequence[Run], lo: float, hi: float, sign: int) -> Optional[Tuple[bool, int]]:
     """Whether runs along a route pass a restriction from `lo` to `hi` miles, running the way of `sign`: (all of
     it, the run's first point), or None."""
@@ -315,6 +349,8 @@ def match(rows: Sequence[Tuple[Restriction, Set[int]]], trains: Sequence[Tuple[R
         exact = by_mileage(r, a, b, where, learned)
         if exact is not None:
             m.elr = exact[0]
+            m.line_mph = where.line_speed(exact[0], exact[1], exact[2])
+            m.lost = time_lost(exact[2] - exact[1], r.passenger, m.line_mph)
         if a == b and exact is None:
             through = sum(1 for _t, days, calls, runs in ways if days & active and _past(a, on_a, calls, runs))
             falls = where.up_falls(elr) if elr else None
@@ -437,8 +473,9 @@ def survey(xml: str, held: Restrictions, at: Optional[float] = None,
 
 
 # ------------------------------------------------------------------------------------------------- the workbook
-NO_TIME = ("How much time each train loses is not given: it depends on how fast each train would otherwise run there, "
-           "which is not worked out, so a figure would be a guess.")
+NO_TIME = ("Time lost is the most a passenger train would lose: one that would run at the line speed all the way, "
+           "slows for the restriction and gets back to the line speed. A train that stops nearby, or is slower there "
+           "anyway, loses less. It is given only where the restriction's mileages and the line speed are both held.")
 HOW = [
     "Trains are those of the Attune XML only: other operators' trains are not in it. Where the LTP and STP versions "
     "of a train both run on a day, the STP one is used.",
@@ -456,6 +493,13 @@ HOW = [
     "counted; Not known means the train may or may not pass it.",
     "A restriction given at one location is matched only where a single route runs there and its direction is "
     "known.",
+    "Time lost, at most: the restriction's length (its two mileages) run at its passenger speed and not at the line "
+    "speed, which is Network Rail's TPS figure for most passenger trains (the lowest along the restriction), with "
+    f"slowing at {BRAKING} m/s2 and getting back to speed at {PULLING_AWAY} m/s2. The train's own length, which "
+    "also runs at the restricted speed, is not counted, and a restriction given at one mileage has no length. It is "
+    "blank where the restriction was matched by its location names, where no line speed is held there, where the "
+    "restriction is no slower than the line, and for a train passing only part of it. A train's total adds up the "
+    "restrictions it passes all of.",
 ]
 
 
@@ -492,27 +536,35 @@ def sheets(rep: Report) -> List[Tuple[str, List[str], List[list], List[int], str
         return [miles_text(first), miles_text(second),
                 f"Mileage ({m.elr}){noted}" if m.elr else "Location names"]
 
+    def lost(m: Matched, t: Optional[Passing] = None) -> object:
+        """The seconds lost at most, to the nearest 5 ('' where not known, or for a train passing part of it)."""
+        return int(5 * round(m.lost / 5)) if m.lost is not None and (t is None or t.cover == ALL) else ""
+
     def speeds(r: Restriction) -> list:
         return [r.passenger, r.freight, _day_text(r.valid_from), _day_text(r.valid_to) or "Further notice", r.reason]
     with_trains = [m for m in rep.matched if m.trains]
     main: List[list] = []
     each: List[list] = []
-    by_train: Dict[int, Tuple[Route, Set[int], List[str]]] = {}
+    by_train: Dict[int, Tuple[Route, Set[int], List[str], List[float]]] = {}
     for m in with_trains:
         r = m.restriction
         main.append(place(r) + speeds(r) + mileages(m) + [m.a_day(range(5)), m.a_day([5]), m.a_day([6]),
                                             sum(1 for t in m.trains if t.cover != ALL),
-                                            sum(1 for t in m.trains if t.line == NOT_KNOWN), m.other_line])
+                                            sum(1 for t in m.trains if t.line == NOT_KNOWN), m.other_line,
+                                            m.line_mph or "", lost(m)])
         for t in m.trains:
             pts, on = t.route.points, t.route.points[t.at]
             each.append([_name(r), r.line, r.direction.capitalize(), r.passenger, r.reference, t.route.train,
                          days_text(t.days), pts[0].name, clock(pts[0].time), pts[-1].name, on.name, clock(on.time),
-                         t.cover, t.line])
-            _route, days, names = by_train.setdefault(id(t.route), (t.route, set(), []))
+                         t.cover, t.line, lost(m, t)])
+            _route, days, names, seconds = by_train.setdefault(id(t.route), (t.route, set(), [], []))
             days |= t.days
+            if m.lost is not None and t.cover == ALL:
+                seconds.append(m.lost)
             names.append(_name(r) + (f" ({r.line})" if r.line else ""))
     train_rows: List[list] = [[t.train, days_text(days), t.points[0].name, clock(t.start), t.points[-1].name,
-                               len(names), "; ".join(names)] for t, days, names in by_train.values()]
+                               len(names), "; ".join(names), round(sum(seconds) / 60, 1) if seconds else ""]
+                              for t, days, names, seconds in by_train.values()]
     train_rows.sort(key=lambda row: (-row[5], row[0], row[3], row[1]))
     left = [place(m.restriction) + speeds(m.restriction) + [m.why or "No train in this timetable passes it."]
             for m in rep.unmatched + [m for m in rep.matched if not m.trains]]
@@ -532,14 +584,16 @@ def sheets(rep: Report) -> List[Tuple[str, List[str], List[list], List[int], str
         (TABS[0], where + limits + ["Mileage From", "Mileage To", "Matched by", "Trains on a Weekday (Most)",
                                     "Trains on Saturday", "Trains on Sunday",
                                     "Trains Passing Part or Ending There", "Trains with Line Not Known",
-                                    "Left Out: Likely on the Other Line"], main,
-         [18, 14, 24, 24, 26, 10, 11, 10, 12, 14, 30, 12, 12, 18, 12, 11, 11, 14, 14, 14],
+                                    "Left Out: Likely on the Other Line", "Line Speed mph",
+                                    "Time Lost per Train, at Most (s)"], main,
+         [18, 14, 24, 24, 26, 10, 11, 10, 12, 14, 30, 12, 12, 18, 12, 11, 11, 14, 14, 14, 11, 14],
          "Speed restrictions the planned trains pass", f"{about} {NO_TIME}"),
         (TABS[1], ["Restriction", "Line", "Direction", "Passenger mph", "Reference", "Train", "Days", "From", "Starts",
-                   "To", "Comes onto It from", "Time There", "Passes", "Train's Line"], each,
-         [36, 26, 10, 11, 14, 11, 13, 26, 8, 26, 26, 8, 20, 14], "The trains that pass each restriction", about),
-        (TABS[2], ["Train", "Days", "From", "Starts", "To", "Restrictions Passed", "Which"], train_rows,
-         [11, 13, 28, 8, 28, 12, 90], "The restrictions each train passes",
+                   "To", "Comes onto It from", "Time There", "Passes", "Train's Line", "Time Lost, at Most (s)"], each,
+         [36, 26, 10, 11, 14, 11, 13, 26, 8, 26, 26, 8, 20, 14, 12], "The trains that pass each restriction", about),
+        (TABS[2], ["Train", "Days", "From", "Starts", "To", "Restrictions Passed", "Which",
+                   "Time Lost, at Most (min)"], train_rows,
+         [11, 13, 28, 8, 28, 12, 90, 12], "The restrictions each train passes",
          "The most first. A restriction the train may only pass part of, or whose line is not known, counts too."),
         (TABS[3], where + limits + ["Why"], left, [18, 14, 24, 24, 26, 10, 11, 10, 12, 14, 30, 60],
          "Restrictions with no trains listed", "Held and in force within the timetable's dates."),

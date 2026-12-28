@@ -227,7 +227,9 @@
     too. `merge` and `parse` never raise, whatever the file holds. Since 5.0.75 the report matches by them too
     (`restrictions.by_mileage`: the route a named location is on whose mileage there is nearest; the way from Up on
     that route, else the order of the two locations; where neither tells it, by the names as before), and the map
-    draws a restriction placed by its names dashed.
+    draws a restriction placed by its names dashed. Since 5.0.81 it gives the most a train would lose
+    (`restrictions.time_lost`: the restriction's length at its speed against TPS's line speed, with slowing and
+    getting back to speed), only where the mileages and the line speed are both held, and blank otherwise.
   - Where trains wait at signals, from TD recordings: `rstools/livefeed/waits.py` (5.0.56). Time in a berth against its
     usual time, never the signal's aspect (few are known). Under `ENOUGH_DAYS` days the report itself says so.
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
@@ -704,7 +706,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A word on the map is drawn about its middle** (`scene.OverlayLayer`): the room kept for it
   (`model.labels_apart`, a left edge and a baseline) is worked out from where it is drawn, or labels meet (5.0.77).
 - **A name on the network map goes where no drawn line runs through it** (`rstools/network/nameroom.py`,
-  5.0.79): each box's line is worked out once for a zoom and kept (`NetworkView._room`), never on each move.
+  5.0.79): each box's line is worked out once for a zoom and kept (`NetworkView._room`), never on each move;
+  the lines are filed for the view only (`nameroom.Sorted`, 5.0.81: all of the railway's took 160 ms a zoom).
 - **Never loop over a set where the order reaches an output** (`for x in set(a) & set(b)`): go through the list it came
   from and test membership. A sort by time alone keeps the loop's order among trains at the same time, so the CWN check's
   rows changed places run to run, and `tests/test_outputs.py` saw nothing as its inputs had no ties (5.0.57).
