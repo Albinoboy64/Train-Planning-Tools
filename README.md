@@ -129,6 +129,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.80** - The network map: signal numbers and mileposts clear of the tracks
+* **A signal's number or a milepost's label moves to the other side of its dot, or below it,** where a track would run through it in its usual place up and to the right. A platform's number stays on its platform.
+* **A junction's or siding's name** is placed clear of the tracks as a station's is (5.0.79 did this for stations only).
+
 **5.0.79** - The network map: names kept clear of the tracks
 * **A station's name is written where no line runs through it.** It goes to the right of the station as before where that is clear; otherwise to the left, above, below or off a corner, whichever is free of the lines drawn (or, where none is, the one the least line crosses). The big termini read cleanly now (London Bridge, Liverpool Street, Farringdon, Fenchurch Street, Charing Cross), and more stations fit their names in on a wide view.
 * **A town's name moves just above or below its place** where a line would run through it.
@@ -145,16 +149,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **A town's name is no longer written beside its own station's** (the same name twice, side by side).
 * **Signals, points, track ends and mileposts are drawn smaller at middle zooms,** where they hid the lines, and reach their full size zoomed in.
 * **Speed:** the names are placed 10 to 35% quicker at each step of a move. The rest of the map's drawing was measured view by view and left: nothing else took time worth saving.
-
-**5.0.76** - Speed restrictions placed by Network Rail's comments, and four small faults
-* **Speed restrictions, where the feed sends no mileages:** Network Rail's comment on a restriction is now read for where it is. Two mileages in it (*40M 69CH - 40M 73CH*) place the restriction as its own mileages would, on the route the comment names where it names one; the map draws it solid and the card says the mileage is from the comment. The mileage it starts at (*commencing at ...*, or its speed indicator's) draws it from there to the second location named. A place the comment names within the stretch (*rail defect at ... Jn*) narrows it to that place. The last two stay dashed, and the card says which was used. A sentence about warning, repeater or termination boards is never used, as boards stand away from the restriction.
-* **Trains passing speed restrictions:** a restriction with two mileages in its comment is matched by them, and *Matched by* then reads *Mileage (route), from the comment*; *Mileage From* and *Mileage To* show them.
-* On the restrictions held on 28 December (none with mileages from the feed yet): of 374, 8 are now at their mileages, 4 start at the mileage given and 4 are at a place named; the rest have nothing in their comment to go on. In the report on the real test timetable three are matched by mileage, one of which had no trains listed before.
-* **Trains at locations, real dwells:** a train that is at one place twice on a run (out to a terminus and back through the same station, say) now has each visit's own real dwell. Both rows showed the one dwell.
-* **Live records, a place visited twice:** each visit takes the report planned nearest its own time, in the delay check, the crowding check, the robustness check and the change tools as well. One report was kept for the place, so the first visit had none.
-* **Track map, hover cards:** a card already showing the train under the pointer is only moved as the mouse moves; its rows were made again on every move.
-* **Track map, Section 4:** a check that fails is said in the warning colour, as the map's other failures are.
-* **Buttons:** *Choose fleets* (Stats Pack) and *Edit* (*Changes to include*, Stock Tools) lose their *...*, as they unfold in the page and open no window.
 
 ## Command line (optional)
 

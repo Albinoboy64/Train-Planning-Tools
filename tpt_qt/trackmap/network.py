@@ -1017,7 +1017,7 @@ class NetworkView(QWidget):
                     b = (x, y, x + wide + 2, y + 2 * half)
                 if not clear(b):
                     continue
-                through = room((tip, n), b) if station else 0.0
+                through = room((tip, n), b)
                 if box is None or through < least:
                     box, least = b, through
                 if through <= NAME_FREE:
@@ -1290,6 +1290,7 @@ class NetworkView(QWidget):
             if model.post_written(miles, k):         # (whole miles only until well zoomed in)
                 text = f"{elr} {miles_chains(miles)}"
                 crowd.append((x + 5 + _half(text, 8), y - LABEL_UP, text, 8, quiet, False, x, y))
+        self._beside_lines(crowd)
         crowd.sort(key=lambda c: (c[4] != signal, c[7], c[6]))   # (signals first, then by place: the same
         #                                                          ones kept wherever the view is)
         # A word is drawn about its middle: its room is from its left and baseline (5.0.77: it was taken from
@@ -1298,6 +1299,28 @@ class NetworkView(QWidget):
         taken = list(names) if names_view == self._view_now() else None
         keep = model.labels_apart([(c[0] - _half(c[2], c[3]), c[1] + 0.35 * c[3], c[2], c[3]) for c in crowd], taken)
         words.extend(crowd[n] for n in keep)
+
+    def _beside_lines(self, crowd: list) -> None:
+        """A signal's number or a milepost's label, written up and to the right of its dot, is moved to the left
+        of it, or below it, where a line runs through it there: the first of the four free of the lines, else the
+        one the least line runs through (5.0.80; as a station's name, _room). A platform's number stays on it."""
+        room = self._room()
+        scale, dx, dy = max(self.map.scale_, 1e-9), self.map.dx, self.map.dy
+        for i, c in enumerate(crowd):
+            text, x, y = c[2], c[6], c[7]
+            if (c[0], c[1]) == (x, y):                   # (a platform's number, on its platform)
+                continue
+            out, half = c[0] - x, _half(text, c[3])
+            key = (text, round((x - dx) / scale, 2), round((y - dy) / scale, 2))
+            best: Optional[Tuple[float, float, float]] = None
+            for n, (ox, oy) in enumerate(((out, -LABEL_UP), (-out, -LABEL_UP), (out, LABEL_UP), (-out, LABEL_UP))):
+                through = room(key + (n,), (x + ox - half, y + oy - 5, x + ox + half, y + oy + 5))
+                if best is None or through < best[0]:
+                    best = (through, ox, oy)
+                if through <= NAME_FREE:
+                    break
+            if best is not None and (best[1], best[2]) != (out, -LABEL_UP):
+                crowd[i] = (x + best[1], y + best[2]) + tuple(c[2:])
 
     def _draw_detail_signals(self, f: _Frame, got, box: Tuple[float, float, float, float], dots: list,
                              crowd: list, signal: RGB) -> None:

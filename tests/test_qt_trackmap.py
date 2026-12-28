@@ -3401,3 +3401,27 @@ def test_a_stations_name_is_written_where_no_line_runs_through_it(qtbot):
     assert at["Upway"][0] > 7 and at["Upway"][1] == 0                  # (right of its ring)
     assert abs(at["Levelton"][0]) < 1 and at["Levelton"][1] < -7       # (above the line)
     assert abs(at["Midcross"][0]) < 1 and at["Midcross"][1] > 7        # (a line just above too: below)
+
+
+def test_a_signals_number_moves_off_a_line_that_runs_through_it(qtbot):
+    """A signal's number is written up and to the right of its dot; where a line runs through it there it goes to
+    the left, and a platform's number (written on its platform) is never moved (5.0.80)."""
+    from tpt_qt.trackmap.network import LABEL_UP, NetworkView, _half
+    qt_app.make_app()
+    view = NetworkView()
+    qtbot.addWidget(view)
+    view.resize(800, 600)
+    view.show()
+    qtbot.waitExposed(view)
+    qtbot.waitUntil(lambda: view.map.width() > 400)
+    view.map.set_view(10.0, 0.0, 0.0)
+    view._ink_lines = [(20.0, 20.0 - LABEL_UP / 10, 30.0, 20.0 - LABEL_UP / 10, 1.4, "x")]   # (through the usual place)
+    view._ink, view._room_kept = None, (0.0, {})
+    out = 6 + _half("TS12", 8)
+    crowd = [(200.0 + out, 200.0 - LABEL_UP, "TS12", 8, (0, 0, 0), False, 200.0, 200.0),
+             (500.0 + out, 400.0 - LABEL_UP, "TS14", 8, (0, 0, 0), False, 500.0, 400.0),
+             (200.0, 200.0, "3", 9, (0, 0, 0), False, 200.0, 200.0)]
+    view._beside_lines(crowd)
+    assert crowd[0][:2] == (200.0 - out, 200.0 - LABEL_UP)             # (left of its dot: clear of the line)
+    assert crowd[1][:2] == (500.0 + out, 400.0 - LABEL_UP)             # (no line near: where it always was)
+    assert crowd[2][:2] == (200.0, 200.0)
