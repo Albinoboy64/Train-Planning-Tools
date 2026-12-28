@@ -274,9 +274,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
             with cancel.finishing():        # (the comparison is saved: a Stop now would leave it without its PDFs)
                 p(0.9, "Highlighting the PDFs...")
                 extra = make_highlights(cmp, os.path.dirname(path), lg)
-        same = any(i.status in ("same", "changed") for i in cmp.items)
-        look = [] if same else [
-            "Nothing is in both sides, so nothing was compared: check the files are the right ones."]
+        look = nothing_shared(cmp)
         for n in look:
             lg(warned(n))
         return RunResult(path, doc_lines(cmp), list(cmp.warnings) + list(cmp.read_warnings), diffs, extra, look=look)
@@ -294,9 +292,18 @@ def _matched(pairs: Sequence, lg: Callable[[str], None]) -> List[str]:
     """What a comparison that matched nothing says first (and warns of in the log)."""
     if pairs:
         return []
-    text = "No train is in both sides, so nothing was compared: check the files are the right ones."
-    lg(warned(text))
-    return [text]
+    lg(warned(NO_TRAIN_SHARED))
+    return [NO_TRAIN_SHARED]
+
+
+NO_TRAIN_SHARED = "No train is in both sides, so nothing was compared: check the files are the right ones."
+
+
+def nothing_shared(cmp) -> List[str]:
+    """What a comparison of two sets of documents (Section 4 or TPR) with nothing in common says first."""
+    if any(i.status in ("same", "changed") for i in cmp.items):
+        return []
+    return ["Nothing is in both sides, so nothing was compared: check the files are the right ones."]
 
 
 def _save(wb, path: str, sections=None):

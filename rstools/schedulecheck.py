@@ -269,6 +269,9 @@ def check(tt, path: str, day: Optional[_dt.date] = None, short: bool = False, lo
     of_all = {p.uid: p for p in S.day_plans(records, day)} if short else {}
     of_ltp = {p.uid: p for p in S.day_plans(permanent, day)}
     plans = [p for p in (of_all if short else of_ltp).values() if p.category not in BUSES]
+    if not plans and made is None:                      # (its first line did not say it was one, and nothing in it is)
+        raise ScheduleCheckError(f"{os.path.basename(path)} does not read as Network Rail's timetable. Choose a "
+                                 "SCHEDULE file (.json.gz), or leave the box blank for the one Live trains fetches.")
     if not plans:
         raise ScheduleCheckError(f"Network Rail's timetable here has no GTR trains on {day:%a %d/%m/%Y}, so there is "
                                  "nothing to compare with. It may not have that timetable yet.")

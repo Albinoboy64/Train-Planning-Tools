@@ -25,7 +25,7 @@ from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small,
 from tpt_qt.widgets import (DayPicker, FileBox, Form, LabelColumn, LogView, MoreOptions, OutputCard, Pills, RunBar,
                             StatusLine)
 from tpt_qt.widgets import TaskBox, TwoColumns, enter_runs, finish_title, first_lower, folder_ready, form_label_text
-from tpt_qt.widgets import QWIDGETSIZE_MAX, open_actions, open_files, open_many, plain_label, remote, set_enabled
+from tpt_qt.widgets import QWIDGETSIZE_MAX, open_actions, open_files, open_many, plain_label, set_enabled
 from tpt_qt.widgets import LABEL_MOST, set_warn, settings_link, subheading, wrap_ticks
 from rstools.filetypes import dialog_filter
 
@@ -833,21 +833,6 @@ class StatsTab(RunPage, QWidget):
             timer.setSingleShot(True)
             timer.timeout.connect(lambda n=name: self._timer_fns[n]())
         timer.start(ms)
-
-    def take_files(self, paths: Sequence[str], target=None) -> None:
-        """Files dropped on a box (`target`: its key) or anywhere on the tab: where choices.drop_plan says, a folder
-        dropped giving the files in it."""
-        if self.drops_wait():
-            return
-        from rstools.dropping import expand_folders
-        key = target if isinstance(target, str) else None
-        if any(remote(p) for p in paths):
-            # from a network drive: a folder is listed (and each file looked at) on a helper thread, as a server
-            # that is slow to answer would hold the window up
-            q, dropped = self.q, list(paths)
-            workers.start(lambda: q.put(("listed", [os.path.normpath(p) for p in expand_folders(dropped)], key)))
-            return
-        self._take_found([os.path.normpath(p) for p in expand_folders(list(paths))], key)
 
     def _take_found(self, found: List[str], key: Optional[str]) -> None:
         """Dropped files, folders opened (take_files): placed where the shared rules say."""

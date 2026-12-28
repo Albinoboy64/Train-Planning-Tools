@@ -166,7 +166,7 @@ def _heads(wb, model) -> Dict[str, List[str]]:
 
 
 def _clean(v) -> str:
-    return re.sub(r"\s+", " ", str(v if v is not None else "")).strip()
+    return " ".join(str(v if v is not None else "").split())
 
 
 def ident(b) -> Tuple[str, str]:
@@ -588,11 +588,23 @@ def _agrees(mine: List[Facts], one: List[Facts], other: List[Facts], listed: boo
                for m, a, b in zip(mine, one, other) for k in a.keys() | b.keys())
 
 
+def _telling(facts: List[List[Facts]]) -> List[List[Facts]]:
+    """The parts' facts less those all of them share, which tell nothing: most of a timetable."""
+    out: List[List[Facts]] = [[] for _ in facts]
+    for kinds in zip(*facts):
+        first, *rest = kinds
+        shared = {k for k, v in first.items() if all(one.get(k) == v for one in rest)}
+        for mine, one in zip(out, kinds):
+            mine.append({k: v for k, v in one.items() if k not in shared})
+    return out
+
+
 def _leaning(mine: List[Facts], facts: List[List[Facts]]) -> Tuple[Optional[int], bool]:
     """(The part, as its place in `facts`, the base CWN's trains agree with clearly more than with every other, or
     None; whether they agree with another more than with the first.) The trains it lists tell first; those it does
     not have only where they say nothing, as a CWN may leave some out."""
     parts = range(len(facts))
+    facts = _telling(facts)
     for listed in (True, False):
         by = [[_agrees(mine, a, b, listed) if a is not b else 0 for b in facts] for a in facts]
         for n in parts:

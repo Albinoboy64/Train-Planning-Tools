@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from rstools import clock, limits
-from rstools.livefeed.download import SCHEDULE_URL as FULL_URL
+from rstools.livefeed.download import SCHEDULE_URL as FULL_URL, store_dir
 
 STP_RANK = {"C": 3, "N": 2, "O": 2, "P": 1}  # which schedule of a train counts on a day (the highest)
 FULL_NAME = "timetable-full.json.gz"         # the whole file, as fetched
@@ -260,11 +260,6 @@ def vstp_plan_from_bytes(body: bytes, day: dt.date) -> Optional[Plan]:
 
 
 # ------------------------------------------------------------------------------------------- kept on this PC
-def store_dir() -> str:
-    from rstools.branding import settings_dir
-    return os.path.join(settings_dir(), "livefeed")
-
-
 def day_path(day: dt.date, folder: Optional[str] = None) -> str:
     return os.path.join(folder or store_dir(), f"timetable-{day.isoformat()}.json.gz")
 

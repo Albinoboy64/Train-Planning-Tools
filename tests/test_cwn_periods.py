@@ -891,3 +891,25 @@ def test_phase7_the_filter_buttons_and_the_covers_merged_cells_are_kept(pair, la
     assert wb["Cover"]["A1"].alignment.horizontal == "center"
     for ws in wb.worksheets[1:]:
         assert ws.auto_filter.ref == f"A1:P{ws.max_row}" and ws.cell(2, 16).value == "NOTES"
+
+
+def test_leaving_out_what_every_part_says_changes_no_count():
+    import random
+    from cwn_compare import periods as P
+    rnd = random.Random(5)
+
+    def made():
+        return [{("tab", n): frozenset({(rnd.randrange(3),)}) for n in range(60) if rnd.random() < 0.8}
+                for _ in range(3)]
+    mine, parts = made(), [made() for _ in range(4)]
+    for kind in range(3):                                        # (most of a timetable is the same in every part)
+        for n in range(30):
+            for p in parts:
+                p[kind][("tab", n)] = frozenset({(1,)})
+    fewer = P._telling(parts)
+    assert all(len(b[0]) < len(a[0]) for a, b in zip(parts, fewer))
+    for listed in (True, False):
+        for i in range(4):
+            for j in range(4):
+                if i != j:
+                    assert P._agrees(mine, fewer[i], fewer[j], listed) == P._agrees(mine, parts[i], parts[j], listed)

@@ -306,9 +306,15 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
     single = tuple(not any(b.main.get("days") for s in (full or m).sheets.values() for b in s.blocks)
                    for m, full in ((old, full_old), (new, full_new)))
 
+    held: Dict[Tuple[int, str], set] = {}
+
     def at(model, sk) -> set:
-        sh = model.sheets.get(sk) if model else None
-        return {b.base_id for b in sh.blocks if b.base_id} if sh else set()
+        """The trains on a tab, worked out once: it is asked for every train added or removed."""
+        got = held.get((id(model), sk))
+        if got is None:
+            sh = model.sheets.get(sk) if model else None
+            got = held[id(model), sk] = {b.base_id for b in sh.blocks if b.base_id} if sh else set()
+        return got
     changes: List[Change] = []
     alias = workings_tab_pairs(old, new)
     keys = list(new.sheets) + [k for k in old.sheets if k not in new.sheets and k not in alias.values()]
@@ -335,12 +341,11 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
                 for c in mine:
                     c.hide_old = c.category == "DAYS"
 
+        above = ["__TOP__"]                     # for each row of the old tab, the last train before it still there
+        for prev in so.blocks if so else []:
+            above.append(pair_map[prev.key][0] if prev.key in pair_map else above[-1])
         for o in removed:
-            anchor = "__TOP__"
-            for prev in reversed(so.blocks[:o.order] if so else []):
-                if prev.key in pair_map:
-                    anchor = pair_map[prev.key][0]
-                    break
+            anchor = above[min(o.order, len(above) - 1)]
             when = o.raw.get("time") or o.raw.get("inwards") or ""
             where = o.raw.get("dest") or ""
             info = " ".join(x for x in (when, where) if x)

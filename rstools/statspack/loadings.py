@@ -399,7 +399,8 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
     try:
         wb = _open(path)
     except Exception as exc:                 # not a workbook openpyxl can read: say so in the file's words
-        raise LoadingsError(f"{name} could not be read as an Excel workbook ({because(exc)}).") from None
+        raise LoadingsError(f"{name} could not be read as an Excel workbook ({because(exc)}). Open it in Excel, "
+                            "save it and try again.") from None
     most = limits.get("LOADINGS_MAX_ROWS")
     raw: Dict[tuple, List[Tuple[int, Count]]] = defaultdict(list)
     found = False

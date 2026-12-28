@@ -41,6 +41,13 @@ def missing(path: str, what: str, names: Iterable[str], effect: str) -> None:
     _add(path, note)
 
 
+def cut_short(path: str) -> None:
+    """Warn that `path` stops part way through: a download or copy that did not finish still reads, less its last
+    trains."""
+    _add(path, f"Warning: {os.path.basename(path)} looks cut off: it stops part way through, so trains after that "
+               "point are missing. Export or copy the file again.")
+
+
 def _add(path: str, note: str) -> None:
     with _lock:
         _notes[note] = None

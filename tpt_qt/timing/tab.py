@@ -29,7 +29,7 @@ from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header, typing_in
 from tpt_qt.widgets import LABEL_MOST, FileBox, FlowLayout, Form, LabelColumn, LogView, OutputCard, Pills, RunBar
 from tpt_qt.widgets import QWIDGETSIZE_MAX, TaskBox, TwoColumns, count_suffix, wrap_ticks
-from tpt_qt.widgets import (StatusLine, alive, enter_runs, folder_ready, open_actions, remote,
+from tpt_qt.widgets import (StatusLine, alive, enter_runs, folder_ready, open_actions,
                             settings_link, share_other_files, start_folder)
 
 TITLE = f"{APP_TITLE} - Timing Tools"
@@ -1259,21 +1259,6 @@ class TimingTab(RunPage, QWidget):
         self.cmp_boxes["b"].set_text(a)
 
     # ================================================================================================ drops
-    def take_files(self, paths: Sequence[str], target=None) -> None:
-        """Files dropped on a box (`target`: 'a', 'b', 's4_pdf'...) or anywhere on the tab: where the shared rules say
-        (choices.drop_route; PDFs are read first, off the window's thread, to tell Section 4 ones from prints)."""
-        if self.drops_wait():
-            return
-        from rstools.dropping import expand_folders
-        key = target if isinstance(target, str) else None
-        if any(remote(p) for p in paths):
-            # from a network drive: a folder is listed (and each file looked at) on a helper thread, as a server
-            # that is slow to answer would hold the window up
-            q, dropped = self.q, list(paths)
-            workers.start(lambda: q.put(("listed", [os.path.normpath(p) for p in expand_folders(dropped)], key)))
-            return
-        self._take_found([os.path.normpath(p) for p in expand_folders(list(paths))], key)
-
     def _take_found(self, found: List[str], key: Optional[str]) -> None:
         """Dropped files, folders opened (take_files): placed where the shared rules say."""
         if self.drops_wait():

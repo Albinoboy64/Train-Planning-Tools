@@ -1805,7 +1805,7 @@ class StockTab(RunPage, QWidget):
                              "then try again.")
 
     # ================================================================================================ drops
-    def take_files(self, paths: Sequence[str], target) -> None:
+    def take_files(self, paths: Sequence[str], target=None) -> None:
         """Files dropped on a box replace what it holds; dropped elsewhere, each goes to an empty box that takes
         it, or else replaces the file in the box it belongs in (cwn_compare.stock_drop decides)."""
         if self.drops_wait():

@@ -337,7 +337,12 @@ def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Op
     by_id: Dict[str, list] = defaultdict(list)
     for m in moves:
         by_id[m.train_id].append(m)
-    on_date = {d: running_on(versions, d) for d in dates}
+    on_date: Dict[_dt.date, Dict[str, List[Version]]] = {}
+    for d in dates:
+        by_head = on_date[d] = defaultdict(list)
+        for v in running_on(versions, d):
+            by_head[v.service.headcode].append(v)
+    working: Dict[int, Dict[str, List[int]]] = {}           # each version's times, worked out once
     places: Dict[str, Set[str]] = defaultdict(set)
     for v in versions:
         places[v.service.headcode].update(place(c.loc) for c in v.train.calls)
@@ -347,10 +352,10 @@ def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Op
         head = reports[0].headcode
         best: Optional[Tuple[int, _dt.date, Version]] = None
         for d in _dates_near(reports, dates):
-            for v in on_date.get(d, []):
-                if v.service.headcode != head:
-                    continue
-                n = _agree(v, reports, d)
+            for v in on_date.get(d, {}).get(head, ()):
+                if id(v) not in working:
+                    working[id(v)] = _working(v)
+                n = _agree(working[id(v)], reports, d)
                 if n and (best is None or n > best[0]):
                     best = (n, d, v)
         if best is None:
@@ -376,9 +381,8 @@ def _dates_near(reports, dates: Sequence[_dt.date]) -> List[_dt.date]:
     return [d for d in dates if d in near]
 
 
-def _agree(v: Version, reports, date: _dt.date) -> int:
-    """How many of the train's TRUST reports agree with the version's working times (0 when most do not)."""
-    times = _working(v)
+def _agree(times: Dict[str, List[int]], reports, date: _dt.date) -> int:
+    """How many of the train's TRUST reports agree with a version's working times (`_working`; 0 when most do not)."""
     n = bad = 0
     for m in reports:
         got = times.get(place(m.tiploc))

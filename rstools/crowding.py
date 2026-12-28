@@ -952,12 +952,20 @@ class Margins:
 def tpr_stations(tprs: Sequence[str], log: Log = lambda m: None) -> Dict[str, Any]:
     """The stations of the TPR PDFs given (rstools.trackmap.lengths.StationLengths by norm_place): their platform
     lengths, turn-rounds and platform re-occupation margins, a station in two routes' TPRs with both's."""
-    from rstools.isolate import run
+    from rstools import cores
+    from rstools.isolate import helper, run
     from rstools.trackmap import lengths as TL
     stations: Dict[str, Any] = {}
-    for path in tprs:
+    ahead: list = []
+    if len(tprs) > 1:                             # (side by side; one at a time when any fails, to name it)
         try:
-            rows = run(TL.read_tpr_lengths, path, name=os.path.basename(path))
+            with helper("The Timetable Planning Rules", cores.helpers(len(tprs), 300)) as call:
+                ahead = call.all(TL.read_tpr_lengths, [(p,) for p in tprs])
+        except Exception:
+            ahead = []
+    for i, path in enumerate(tprs):
+        try:
+            rows = ahead[i] if ahead else run(TL.read_tpr_lengths, path, name=os.path.basename(path))
         except Exception as exc:                  # PDFium's own errors: reported, the rest goes on
             log(f"Warning: the turnarounds and platform lengths in {os.path.basename(path)} could not be read "
                 f"({because(exc)}).")

@@ -557,7 +557,8 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
                   progress=lambda f: progress(0.02 + 0.5 * f, "Reading the CWN..."))
     model = parse_workbook(wb)
     if not model.sheets:
-        raise ReorderError("No CWN location tabs (with an ID / TIME heading row) were found in this file.")
+        raise ReorderError(f"No CWN location tabs (with an ID / TIME heading row) were found in "
+                           f"{os.path.basename(path)}.")
     base, _assumed = coverage(model, path)
     # a weekday CWN that writes 'every day but Friday' as FSX gets merged codes written the same way
     sx_style = any(re.fullmatch(r"(?i)[a-z]*sx", b.days or "") for sm in model.sheets.values() for b in sm.blocks)

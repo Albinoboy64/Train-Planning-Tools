@@ -118,8 +118,11 @@ def _read_records(path: str, head: str, lines):
         cur = None
         raw.clear()
 
+    rec = ""
     for line in lines:
         line = line.rstrip("\r\n")
+        if not line:
+            continue
         rec = line[:2]
         line = line.ljust(80)
         if rec == "TI" or rec == "TA":
@@ -167,6 +170,10 @@ def _read_records(path: str, head: str, lines):
             new[rec] = None
     finish()
     from rstools import formats
+    if rec != "ZZ":                                    # (a CIF's end record)
+        formats.cut_short(path)
+        if rec not in RECORDS:                         # (the one it was cut off in)
+            new.pop(rec, None)
     formats.unread(path, "record types", new)
     trains: Dict[str, List] = defaultdict(list)
     for _rank, t in best.values():

@@ -157,7 +157,7 @@ def name_change(name: str) -> str:
 
 
 _PLAIN_FIRST = {"original", "updated", "earlier", "old", "new", "later", "previous",
-                "timetable", "train", "associations", "route", "other"}
+                "timetable", "timetables", "train", "associations", "route", "other"}
 
 
 def file_label(label: str) -> str:

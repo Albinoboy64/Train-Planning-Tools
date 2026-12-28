@@ -257,7 +257,7 @@ def _readable_tabs(m_old: CWNModel, m_new: CWNModel, lg):
     for w in m_old.warnings + m_new.warnings:
         lg(warned(w))
     if not m_old.sheets:
-        raise RunError(NO_TABS.format("the first file"))
+        raise RunError(NO_TABS.format("the original file"))
     if not m_new.sheets:
         raise RunError(NO_TABS.format("the updated file"))
     if m_old.workings() != m_new.workings():

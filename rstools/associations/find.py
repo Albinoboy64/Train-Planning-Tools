@@ -168,6 +168,7 @@ def find(path: str, log=lambda _m: None) -> Found:
     diagrams: List[RawDiagram] = []
     names: Dict[str, str] = {}
     dates = ("", "")
+    attune = False
     try:
         for kind, rec in records(path):
             if kind == "train":
@@ -184,12 +185,17 @@ def find(path: str, log=lambda _m: None) -> Found:
                 place = cast(Tuple[str, str], rec)
                 names[place[0]] = place[1]
             elif kind == "meta":
+                attune = True
                 m = cast(Dict[str, str], rec)
                 dates = (m.get("startdate", ""), m.get("enddate", ""))
     except (ET.ParseError, ValueError) as exc:
-        raise AssociationsError(f"{os.path.basename(path)} could not be read as an Attune XML ({because(exc)}).")
+        raise AssociationsError(f"{os.path.basename(path)} could not be read as XML ({because(exc)}). Check it is a "
+                                "complete Attune export.")
     except OSError as exc:
         raise AssociationsError(f"{os.path.basename(path)} could not be read ({because(exc)}).")
+    if not attune:
+        raise AssociationsError(f"'{os.path.basename(path)}' is not an Attune diagram XML. Choose the diagram XML "
+                                "exported from Attune.")
     if not diagrams:
         raise AssociationsError(f"{os.path.basename(path)} has no LTP unit diagrams, so no attaches or detaches "
                                 "can be found. Export the XML from Attune with its unit diagrams.")

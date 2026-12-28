@@ -6,7 +6,7 @@ jobs do."""
 from __future__ import annotations
 
 import time
-from typing import Any, Callable, Iterable, Optional, Sequence, Tuple, cast
+from typing import Any, Callable, Iterable, List, Optional, Sequence, Tuple, cast
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -172,6 +172,25 @@ class RunPage:
             self.run_bar.stop.setEnabled(False)
             self.status.setText("Stopping...")
 
+    def take_files(self, paths: Sequence[str], target=None) -> None:
+        """Files dropped on a box (`target`: its key) or anywhere on the page, a folder giving the files in it: the
+        page puts them where its own rules say (`_take_found`). Stock Tools and Side by side have their own."""
+        if self.drops_wait():
+            return
+        import os
+        from rstools.dropping import expand_folders
+        from tpt_qt import workers
+        from tpt_qt.widgets import remote
+        key = target if isinstance(target, str) else None
+        if any(remote(p) for p in paths):
+            # from a network drive: a folder is listed (and each file looked at) on a helper thread, as a server
+            # that is slow to answer would hold the window up
+            q, dropped = self.q, list(paths)
+            workers.start(lambda: q.put(("listed", [os.path.normpath(p) for p in expand_folders(dropped)], key)))
+            return
+        found = [os.path.normpath(p) for p in expand_folders(list(paths))]
+        self._take_found(found, key)           # type: ignore[attr-defined]
+
     # ------------------------------------------------------------------------------------------- the last run's traces
     def forget_run(self, status: str = run_texts.READY) -> None:
         """Nothing of the last run left on the page: its result, its log (and Details closed), its status and the
@@ -195,7 +214,7 @@ class RunPage:
         (nothing measured, warnings, things found to check); the first few go before the summary, and the page's log
         holds them all. `check`: the summary itself is of things to check (rules broken, clashes), so it comes
         first. The state shown."""
-        look = run_texts.look_lines(look)
+        look = run_texts.look_lines([*getattr(self, "_cut", ()), *look])        # (a file that looks cut off first)
         state = run_texts.result_state(["check"] if check else look, failed)
         self.status.setText(run_texts.took(self._took, state))
         words = [summary, *look] if check else [*look, summary]
@@ -257,10 +276,12 @@ class RunPage:
         self.run_bar.stop.setEnabled(False)
         if how == "done":
             self.run_bar.bar.setValue(1000)
+        self._cut: List[str] = []
         notes = formats.take()          # what the run's files had that the app does not read (said of a file that was
         if self.log is not None and how == "done":        # read to its end: not after a failure or a stop)
             for note in notes:
                 self.log_line(note)
+            self._cut = [n.removeprefix("Warning: ") for n in notes if n.startswith("Warning:")]
         self.window_.host.running(False)
         self.window_.host.clear(keep_failed=how == "failed")
         self._took = time.monotonic() - self._started

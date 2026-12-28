@@ -465,3 +465,27 @@ def test_a_trains_diagrams_are_its_own_xmls():
     from types import SimpleNamespace as NS
     part = NS(units={0: {"D1": NS(source=0, moves=[NS(key="7")]), "E9": NS(source=1, moves=[NS(key="7")])}})
     assert [u.source for u in CR._diagram_of(part, NS(key="1:7"), 0)] == [1]
+
+
+def test_several_tprs_are_read_side_by_side_and_one_that_cannot_be_is_named(monkeypatch):
+    from contextlib import contextmanager
+    from rstools import isolate
+    from rstools.trackmap import lengths as TL
+    asked = []
+
+    def read(path):
+        asked.append(path)
+        if "bad" in path:
+            raise OSError("it is made up")
+        return [{"name": path[0].upper() + "ville", "platforms": {"1": 100.0}, "berths": {}, "turns": [("All", 5.0)]}]
+
+    @contextmanager
+    def helper(name, workers=1):
+        yield isolate.Helper(name)
+    monkeypatch.setattr(TL, "read_tpr_lengths", read)
+    monkeypatch.setattr(isolate, "helper", helper)
+    said = []
+    assert sorted(CR.tpr_stations(["a.pdf", "b.pdf"], said.append)) == ["aville", "bville"]
+    assert asked == ["a.pdf", "b.pdf"] and said == []
+    assert sorted(CR.tpr_stations(["a.pdf", "bad.pdf", "c.pdf"], said.append)) == ["aville", "cville"]
+    assert said == ["Warning: the turnarounds and platform lengths in bad.pdf could not be read (it is made up)."]

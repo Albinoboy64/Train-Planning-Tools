@@ -120,7 +120,8 @@ def read(files: Sequence[str], log: Log = lambda m: None) -> Timetable:
         try:
             plan = stationbook.read_plan(path)
         except stationbook.StationBookError as exc:
-            raise PlaceListError(f"{os.path.basename(path)}: {exc}") from None
+            name = os.path.basename(path)
+            raise PlaceListError(str(exc) if name in str(exc) else f"{name}: {exc}") from None
         for tip, name in plan.locations.items():
             names.setdefault(tip, name)
         if plan.start:

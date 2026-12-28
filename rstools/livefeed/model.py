@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from rstools import limits
+from rstools.livefeed.download import store_dir
 from rstools.livefeed.recording import line_of
 
 STALE = 20 * 60                     # seconds: a train not heard of for this long is no longer shown
@@ -863,11 +864,6 @@ KEPT_PREFIX, KEPT_PLAIN, KEPT_PACKED = "trust-", ".jsonl", ".jsonl.gz"
 _UNPACKED: Dict[str, Tuple[int, int]] = {}      # a packed day file -> (its size on disk, unpacked), once counted
 
 
-def store_dir() -> str:
-    from rstools.branding import settings_dir
-    return os.path.join(settings_dir(), "livefeed")
-
-
 def _kept_day(name: str) -> str:
     """The day (YYYY-MM-DD) of a kept TRUST file's name, or '' for any other file."""
     if name.startswith(KEPT_PREFIX) and name.endswith((KEPT_PLAIN, KEPT_PACKED)):
@@ -998,17 +994,37 @@ def _kept_lines(path: str, most: int) -> Iterator[bytes]:
 
 
 def _read_kept(path: str, out: dict, since: Optional[float], wanted: Optional[Callable[[Movement], bool]]) -> None:
-    for line in _kept_lines(path, limits.get("LIVE_KEPT_MAX_BYTES")):
+    for row in _kept_rows(_kept_lines(path, limits.get("LIVE_KEPT_MAX_BYTES"))):
         try:
-            m = Movement(**json.loads(line.decode("utf-8", "replace")))
+            m = Movement(**row)
             if not _well_typed(m):          # (audit 5: a damaged line's values reached the reports)
                 continue
             key = (m.train_id, m.stanox, m.event, m.planned)
             out.pop(key, None)              # (a correction is kept after the first)
             if (since is None or m.actual >= since) and (wanted is None or wanted(m)):
                 out[key] = m
-        except (ValueError, TypeError, RecursionError):
+        except TypeError:
             continue
+
+
+def _kept_rows(lines: Iterator[bytes]) -> Iterator[dict]:
+    """The lines' JSON objects, a damaged line passed over. They are read some hundreds at a time as one list, twice
+    as quick as one by one, and one by one where a line among them cannot be."""
+    from itertools import batched
+    for some in batched(lines, 500, strict=False):
+        texts = [line.decode("utf-8", "replace") for line in some]
+        try:
+            rows = json.loads("[" + ",".join(texts) + "]")
+        except (ValueError, RecursionError):
+            rows = []
+        if len(rows) != len(texts):
+            rows = []
+            for text in texts:
+                try:
+                    rows.append(json.loads(text))
+                except (ValueError, RecursionError):
+                    continue
+        yield from (r for r in rows if isinstance(r, dict))
 
 
 def _well_typed(m: Movement) -> bool:

@@ -706,7 +706,7 @@ def _parting(w1: Sequence[Point], w2: Sequence[Point]) -> Optional[Point]:
     for i, v in enumerate(w1[1:], start=1):
         best, best_j = math.inf, j
         for jj in range(j, min(j + 12, len(w2) - 1)):
-            d = _to_segment(v, w2[jj], w2[jj + 1])
+            d = to_segment(v, w2[jj], w2[jj + 1])
             if d < best:
                 best, best_j = d, jj
         if best > SPLIT:
@@ -719,7 +719,7 @@ def _parting(w1: Sequence[Point], w2: Sequence[Point]) -> Optional[Point]:
     return None
 
 
-def _to_segment(p: Point, a: Point, b: Point) -> float:
+def to_segment(p: Point, a: Point, b: Point) -> float:
     dx, dy = b[0] - a[0], b[1] - a[1]
     d2 = dx * dx + dy * dy
     t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))

@@ -1228,7 +1228,7 @@ def write_vpt(path, trains):
         last = pts[-1]
         out.append(",".join(["04", str(n), str(len(pts)), last["tip"], last["tip"], "L", "P", "0", "Y", "0", "0",
                              str(last["arr"]), "0", "N", "N", "0", "0", "0", "0", last.get("plat", ""), "", "",
-                             "0", "0", "0", "0", "S"]))
+                             "0", "0", "0", "0", "S", "20260720"]))
     vpt_fixture.write(path, "20270516", "20271211", out)
 
 

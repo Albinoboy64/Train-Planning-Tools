@@ -115,23 +115,42 @@ def _records(path: str):
             if not first.startswith("00," + HEADER):
                 raise PrintError(f"'{name}' is not an Attune Voyager plan train export (.vpt).")
             top = first.rstrip("\r\n").split(",")
-            new: Dict[str, None] = {}
+            new: Dict[str, int] = {}
+            most: Dict[str, int] = {}
+            rec = top
             for line in fh:
                 rec = line.rstrip("\r\n").split(",")
                 kind = rec[0]
+                if len(rec) > most.get(kind, 0):
+                    most[kind] = len(rec)
                 if kind == "01" and len(rec) > 47:
                     heads.append(rec)
                 elif kind == "04" and len(rec) > 26:
                     legs[rec[1]].append(rec)
                 if kind not in FIELDS:
-                    new[kind] = None
+                    new[kind] = 1
                 elif not SHORTEST.get(kind, 0) <= len(rec) <= FIELDS[kind]:     # new fields, or too few to read
-                    new[f"{kind} ({len(rec)} fields)"] = None
+                    odd = f"{kind} ({len(rec)} fields)"
+                    new[odd] = new.get(odd, 0) + 1
     except OSError as exc:
         raise PrintError(f"'{name}' could not be read ({because(exc)}).")
     from rstools import formats
+    if len(rec) < most.get(rec[0], 0) or _stops_short(heads, legs):
+        formats.cut_short(path)
+        odd = f"{rec[0]} ({len(rec)} fields)"
+        if new.get(odd) == 1:                    # (the record it was cut off in, not one of a new length)
+            del new[odd]
     formats.unread(path, "records of a kind or length", new)
     return top, heads, legs
+
+
+def _stops_short(heads: List[List[str]], legs: Dict[str, List[List[str]]]) -> bool:
+    """Whether the file's last train does not get to its destination while all the others do: Attune's export has no
+    end record, but each train's last leg ends where its header says it does."""
+    def arrives(h: List[str]) -> bool:
+        rows = legs.get(h[6])
+        return bool(rows) and rows[-1][4].strip() == h[9].strip()       # type: ignore[index]
+    return len(heads) > 1 and not arrives(heads[-1]) and all(arrives(h) for h in heads[:-1])
 
 
 # the records of Attune's VPT export and their fields (2026 and 2027 exports), and the fewest a record needs to be

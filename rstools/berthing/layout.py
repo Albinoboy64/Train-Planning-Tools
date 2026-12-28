@@ -415,7 +415,8 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
         raise BerthingError(open_elsewhere(path))
     except Exception as exc:
         from rstools.errorlog import detail
-        raise BerthingError(f"'{name}' could not be read as an Excel workbook{detail(exc)}.")
+        raise BerthingError(f"'{name}' could not be read as an Excel workbook{detail(exc)}. Open it in Excel, save it "
+                            "and try again.")
     try:
         out = Layout(path)
         bases = _split_bases(wb)

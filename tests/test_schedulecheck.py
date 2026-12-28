@@ -240,3 +240,11 @@ def test_the_workbook_and_side_by_side_say_the_same(files, tmp_path):
                                                    "2C99": REMOVED, "5X01": ADDED}
     assert [r.cells for r in by["1A03"].rows if r.state != SAME] == [["HYWRDSH", "07:45 pass", "07:46 pass"]]
     assert by["2D10"].rows[-1].cells == ["LEWES", "09:20  platform 1", "09:20  platform 2"]
+
+
+@pytest.mark.parametrize("holds", [b"", b"hello\n", b"{}"])
+def test_a_file_that_is_not_network_rails_timetable_is_called_that(files, tmp_path, holds):
+    wrong = tmp_path / "wrong.json"
+    wrong.write_bytes(holds)
+    with pytest.raises(C.ScheduleCheckError, match="^wrong.json does not read as Network Rail's timetable"):
+        C.survey([files[0]], str(wrong), WED)

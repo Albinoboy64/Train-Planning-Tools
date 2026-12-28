@@ -48,6 +48,20 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
             pack: Optional[dict] = None, next_day: str = "attune", split: Optional[dict] = None,
             maint: bool = False, diagrams: bool = False, schedule: Optional[dict] = None) -> SideResult:
+    """A comparison (`_compute`), with what its files had that the app does not read, or that one looks cut off
+    (rstools.formats), first among its notes."""
+    from rstools import formats
+    formats.take()                              # (notes left by a file read for a box, or by another page's run)
+    res = _compute(mode, files, days, log, passenger_only, loose, header, timing, seats, pack, next_day, split, maint,
+                   diagrams, schedule)
+    said = [n.removeprefix("Note: ").removeprefix("Warning: ") for n in formats.take()]
+    res.warnings = said + list(res.warnings)
+    return res
+
+
+def _compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]], log: Log, passenger_only: bool,
+             loose: bool, header: bool, timing: bool, seats: Optional[dict], pack: Optional[dict], next_day: str,
+             split: Optional[dict], maint: bool, diagrams: bool, schedule: Optional[dict]) -> SideResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
@@ -554,6 +568,7 @@ def _footer_changes(by_block, sk):
 # --------------------------------------------------------------------------- timetables (all three kinds)
 def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: bool = True) -> SideResult:
     from rstools.timetable.compare import ISSUE_MISSING, ISSUE_TIME
+    from rstools.timetable.engine import NO_TRAIN_SHARED
     B, O = cmp.base_label, cmp.other_label
     items: List[SideItem] = []
     for res in cmp.sections:
@@ -617,7 +632,7 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
                                   ADDED, f"Isolated {O} gap in {B}", rows,
                                   [f"Not in the {B} timetable, but sits in a gap of a regular {gap.group} pattern"],
                                   len(items)))
-    notes = list(cmp.warnings)
+    notes = ([] if any(res.matches for res in cmp.sections) else [NO_TRAIN_SHARED]) + list(cmp.warnings)
     if passenger_only:
         notes.append("Passenger times only: times shown in one file only (not compared) are left out.")
     if not header or not timing:
@@ -632,6 +647,7 @@ def prints(cmp, header: bool = True, timing: bool = True) -> SideResult:
     prints side by side) with the prints' own details: public times, platform, line, activity codes,
     dwell and allowances; the train's days run, IDs and dates at the top."""
     from rstools.timetable.prints import SIDE_COLUMNS, compare_pair, kinds_text, side_by_side, train_details
+    from rstools.timetable.engine import NO_TRAIN_SHARED
 
     pax = getattr(cmp, "passenger_only", False)
     dates = getattr(cmp, "dates", True)
@@ -664,7 +680,7 @@ def prints(cmp, header: bool = True, timing: bool = True) -> SideResult:
         rows = live_rows(a, b)
         items.append(SideItem(f"{word}|{t.label()}|{t.days}|{t.first_time}", t.source, f"{t.label()} {t.days}".strip(),
                               state, f"Train {word.lower()}", rows, [], len(items), (a, b), ("Original", "Updated")))
-    notes = list(cmp.warnings)
+    notes = ([] if cmp.pairs else [NO_TRAIN_SHARED]) + list(cmp.warnings)
     if pax:
         notes.append("Passenger times only: passing times and calls without a public time are left out.")
     if not header or not timing:
@@ -676,6 +692,7 @@ def prints(cmp, header: bool = True, timing: bool = True) -> SideResult:
 
 # --------------------------------------------------------------------------- Attune train lists
 def lists(cmp) -> SideResult:
+    from rstools.timetable.engine import NO_TRAIN_SHARED
     from rstools.timetable.trainlist import train_ident
     a, b = cmp.original, cmp.updated
     changed: Dict[tuple, dict] = defaultdict(dict)
@@ -705,7 +722,8 @@ def lists(cmp) -> SideResult:
             ident = train_ident(lst, r)
             items.append(SideItem(key(f"{word}|{'|'.join(ident)}"), word, " ".join(x for x in ident[:3] if x), state,
                                   f"Train {word.lower()}", rows, [], len(items)))
-    return SideResult("Attune train lists", ["Column", "Original", "Updated"], items, list(cmp.warnings))
+    return SideResult("Attune train lists", ["Column", "Original", "Updated"], items,
+                      ([] if cmp.pairs else [NO_TRAIN_SHARED]) + list(cmp.warnings))
 
 
 # --------------------------------------------------------------------------- stats packs
@@ -928,6 +946,7 @@ def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
 def documents(cmp) -> SideResult:
     """Two sets of Section 4 or TPR documents: each possession row / table row / paragraph, field by field."""
     from rstools.timetable.doccompare import shown         # (symbol-font glyphs and control characters left out)
+    from rstools.timetable.engine import nothing_shared
     state_of = {"changed": CHANGED, "added": ADDED, "removed": REMOVED, "same": SAME}
     items: List[SideItem] = []
     for it in cmp.items:
@@ -947,7 +966,7 @@ def documents(cmp) -> SideResult:
                               state, status, rows,
                               [f"{n}: {shown(o) or '-'} -> {shown(u) or '-'}" for n, o, u in it.changes], len(items)))
     return SideResult(f"{cmp.kind}: original vs updated", ["Field", "Original", "Updated"], items,
-                      list(cmp.warnings))
+                      nothing_shared(cmp) + list(cmp.warnings) + list(cmp.read_warnings))
 
 
 def _chart(read_chart, path: str, locations):

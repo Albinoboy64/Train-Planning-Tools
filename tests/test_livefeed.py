@@ -2356,3 +2356,11 @@ def test_a_restrictions_card_says_the_most_a_train_would_lose():
         assert not any("loses about" in text for text, _kind in tsr.card(r, how, "", line))
     long = made("T2", 12.0)
     assert "loses about 4.4 minutes" in " ".join(text for text, _kind in tsr.card(long, tsr.MILEAGE, "", 60))
+
+
+def test_kept_lines_read_together_are_those_read_one_by_one():
+    from rstools.livefeed import model
+    good = [b'{"n": %d}\n' % n for n in range(1100)]
+    assert [r["n"] for r in model._kept_rows(iter(good))] == list(range(1100))
+    damaged = [*good[:3], b'{"n": 3', b"", b"[1, 2]\n", b'{"n": 4}, {"n": 5}\n', *good[6:9]]
+    assert [r["n"] for r in model._kept_rows(iter(damaged))] == [0, 1, 2, 6, 7, 8]

@@ -170,7 +170,8 @@ def lines_of(path: str) -> Iterator[str]:
     try:
         root = word_body(path)
     except (zipfile.BadZipFile, KeyError) as exc:
-        raise PrintError(f"{os.path.basename(path)} is not a Word file TRENT saved.") from exc
+        raise PrintError(f"{os.path.basename(path)} is not a Word file, or it is damaged. Choose the crew print "
+                         "TRENT saved as Word (.docx).") from exc
     except NotImplementedError as exc:          # audit 5: a zip packed in a way Python cannot open
         raise PrintError(f"{os.path.basename(path)} is packed in a way the app cannot open. Save it again in "
                          "Word.") from exc

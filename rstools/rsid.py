@@ -518,7 +518,8 @@ def _table(path: str) -> List[List[str]]:
         except OSError as exc:
             raise RsidError(f"'{name}' could not be read ({because(exc)}).")
         if not heads:
-            raise RsidError(f"'{name}' could not be read as a CSV in any of the usual encodings.")
+            raise RsidError(f"'{name}' is empty, or its text could not be read. Open it in Excel, save it as a CSV "
+                            "and try again.")
         table: List[List[str]] = [list(heads)]
         table += [[str(r.get(h) or "") for h in heads] for r in rows]
         return table

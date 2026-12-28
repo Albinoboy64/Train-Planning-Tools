@@ -246,7 +246,7 @@ def parse_vehicle_layout(path: str) -> TrentData:
         start_text = "\n".join(lines[:60])
         if any(p.search(start_text) for p in _OTHER_LAYOUTS):
             raise TrentFormatError("This TRENT unit print is not one of the layouts the app reads. " + FORMAT_HELP)
-        raise TrentFormatError("No unit diagrams were found in this file. " + FORMAT_HELP)
+        raise TrentFormatError(f"No unit diagrams were found in {os.path.basename(path)}. " + FORMAT_HELP)
 
     mismatched = []
     for d in diagrams:

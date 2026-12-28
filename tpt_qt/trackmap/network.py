@@ -89,13 +89,6 @@ NAMES_MARGIN = 240.0                # pixels round the screen whose names are pl
 LONGEST_STRETCH = 400.0            # network units (40 km): no two timing points of a train are further apart
 
 
-def _to_segment(p, a, b) -> float:
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    d2 = dx * dx + dy * dy
-    t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))
-    return math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)
-
-
 MADE_HERE = 300                 # a day of this many trains or fewer is made at once; more in a helper thread
 BG_FIRST = 15.0                 # seconds each train's booked tracks wait for the background map's shapes, at most
 BG_ASKED = 2.0                  # ... and for its painting to be asked for, when none is under way
@@ -1915,12 +1908,12 @@ class NetworkView(QWidget):
                     if len(st.way) == 1:
                         if math.hypot(st.way[0][0] - here[0], st.way[0][1] - here[1]) <= reach + self._reach(4):
                             return "stretch", st
-                    elif any(_to_segment(here, a, b) <= reach for a, b in zip(st.way, st.way[1:])):
+                    elif any(model.to_segment(here, a, b) <= reach for a, b in zip(st.way, st.way[1:])):
                         return "stretch", st
         if self.restrictions:
             reach = self._reach(6)
             for item in self.restrictions:
-                if any(_to_segment(here, a, b) <= reach for a, b in zip(item.way, item.way[1:])):
+                if any(model.to_segment(here, a, b) <= reach for a, b in zip(item.way, item.way[1:])):
                     return "tsr", item
         spot = model.train_at(self.spots, here, self._reach(TRAIN_PX))
         if spot is not None:

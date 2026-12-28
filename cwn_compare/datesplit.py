@@ -359,7 +359,8 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
         raise SplitError(str(exc)) from exc
     model = parse_workbook(wb)
     if not model.sheets:
-        raise SplitError("No CWN location tabs (with an ID / TIME heading row) were found in this file.")
+        raise SplitError(f"No CWN location tabs (with an ID / TIME heading row) were found in "
+                         f"{os.path.basename(path)}.")
     _unlink_rows(wb, model)
     progress(0.6, "Matching trains to the diagrams...")
     from .days import coverage
