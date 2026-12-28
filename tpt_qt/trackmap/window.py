@@ -2087,6 +2087,8 @@ class MapPage(QWidget):
             if not plans or len(routes) <= MADE_HERE:   # (a large plan's network is made once the plans are read:
                 self.network.set_routes(routes, self.colours(), self._other_colours)    # made now too, it was made
                 self.network.set_time(self.t + self.part)     # twice in helper threads, the first thrown away)
+            else:
+                self.network.routes_coming()
             self._network_status()
             self._network_loading()
             self.time_label.setText(clock_day(self.t))

@@ -621,10 +621,11 @@ def booked_connections(parts: Sequence[Any], stations: Sequence[Interchange]) ->
                 onward_a = {place(c.loc) for c in a_calls[ai + 1:] if c.stops and c.passenger}
                 came = place(a_calls[ai - 1].loc) if ai else ""
                 firsts: Dict[str, Tuple[Any, int, int]] = {}
+                a_days = set(a.weekdays)
                 for b, bi, _arr, dep in leaving:
-                    if dep is None or b is a or not set(a.weekdays) & set(b.weekdays):
+                    if dep is None or b is a or not st.mct <= dep - arr <= st.wait:
                         continue
-                    if not st.mct <= dep - arr <= st.wait:
+                    if a_days.isdisjoint(b.weekdays):
                         continue
                     b_calls = _calls(b)
                     if bi + 1 < len(b_calls) and place(b_calls[bi + 1].loc) == came:
@@ -806,18 +807,21 @@ def stays(parts: Sequence[Any], links: Sequence[Link], runs: Runs) -> List[Stay]
                 if day is None or day.source != DL.LIVE:
                     continue
                 prev = None
+                seen: Dict[str, int] = defaultdict(int)
                 for n, p in enumerate(day.points):
+                    call = _call_at(calls, p.loc, seen[p.loc])
+                    seen[p.loc] += 1
                     if n == 0 or p.actual is None or p.working is None:
                         prev = p
                         continue
                     crs = tips.get(p.loc, "")
-                    plat = _norm_plat(p.plat) or _norm_plat(_booked_plat(calls, p.loc))
+                    plat = _norm_plat(p.plat) or _norm_plat(call.plat or "" if call is not None else "")
                     if not crs or not plat:
                         prev = p
                         continue
                     last = n == len(day.points) - 1
                     link = turns.get((t.key, place(p.loc))) if last else None
-                    left, booked_left = p.left, _work_dep(calls, p.loc)
+                    left, booked_left = p.left, call.dep if call is not None else None
                     out_train = None
                     if link is not None:
                         out_train = link.outbound
@@ -836,18 +840,12 @@ def stays(parts: Sequence[Any], links: Sequence[Link], runs: Runs) -> List[Stay]
     return out
 
 
-def _booked_plat(calls, loc: str) -> str:
-    for c in calls:
-        if c.loc == loc:
-            return c.plat or ""
-    return ""
-
-
-def _work_dep(calls, loc: str) -> Optional[int]:
-    for c in calls:
-        if c.loc == loc:
-            return c.dep
-    return None
+def _call_at(calls, loc: str, visit: int) -> Any:
+    """The train's call at a place on its `visit`-th time there (0 the first; the last one there when it is
+    recorded there more often than it calls; None when it does not call there). A train can be at one place twice:
+    the first call's platform and departure are not the second's."""
+    here = [c for c in calls if c.loc == loc]
+    return here[min(visit, len(here) - 1)] if here else None
 
 
 def held_outside(all_stays: Sequence[Stay]) -> List[Held]:

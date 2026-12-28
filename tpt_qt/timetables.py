@@ -379,8 +379,7 @@ class TimetablesPage(RunPage, QWidget):
 
     def take_files(self, paths: Sequence[str], target=None) -> None:
         """Files dropped anywhere on the page: each added to the box it belongs in (ttset.place)."""
-        if self.running:
-            self.status.setText("Files can be dropped once the run has finished.")
+        if self.drops_wait():
             return
         if self.current() is None:
             self.status.setText(NO_SET)

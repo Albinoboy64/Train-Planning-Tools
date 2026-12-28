@@ -68,6 +68,7 @@ class MapCorner(QQuickPaintedItem):
     def __init__(self, parent: QQuickItem, view_box: Callable[[], Tuple[float, float, float, float]],
                  page_size: Callable[[], Tuple[float, float]]) -> None:
         super().__init__(parent)
+        self.tips = dict(self.BUTTONS)           # (the network view says what its own fit button shows)
         self.view_box, self.page_size = view_box, page_size
         self.image: Optional[QImage] = None
         self.k = 1.0
@@ -144,7 +145,7 @@ class MapCorner(QQuickPaintedItem):
         return QRectF(BUTTON + 2 * GAP, (self.height() - oh) / 2, ow, oh)
 
     def tip(self, name: str) -> str:
-        return dict(self.BUTTONS).get(name, "")
+        return self.tips.get(name, "")
 
     # drawing
     def paint(self, p: QPainter) -> None:

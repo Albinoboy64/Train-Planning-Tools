@@ -398,6 +398,9 @@ def run(xml: str, out_dir: str = "", name: str = "", dates: Optional[Tuple[_dt.d
     if dates is not None:                           # (a file is a UTC day: the one before holds a summer day's start)
         first, last = (dates[0] - _dt.timedelta(1)).isoformat(), dates[1].isoformat()
         paths = [p for p in paths if first <= os.path.basename(p)[3:13] <= last]
+    if not paths and folder and dates is None:      # (their own folder: leaving Live trains on would not fill it)
+        raise WaitsError("No train describer recordings were found in that folder. Choose a Live trains folder's "
+                         "td-recordings, then run this again.")
     if not paths:
         raise WaitsError(NONE_KEPT if dates is None else "No train describer recordings are kept for those dates.")
     beside = os.path.dirname(os.path.abspath(folder)) if folder else download.store_dir()

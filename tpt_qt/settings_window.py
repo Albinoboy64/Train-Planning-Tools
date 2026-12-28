@@ -27,6 +27,7 @@ from rstools.run_texts import SETTINGS_GROUPS, SETTINGS_PAGES, settings_saving
 from rstools.table_rows import shown_heading
 from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.paste_rows import PASTE, PASTE_TIP, PasteRows
+from tpt_qt.widgets import count_suffix
 from tpt_qt.widgets import (ACCOUNTS_PAGE, FittedColumns, FlowLayout, Form, JobControls, LabelColumn, Pills,
                             SteadyScroll, WebLink, ask_save, card, sure, note, search_box, set_enabled, set_warn,
                             typing_in)
@@ -558,7 +559,7 @@ class AccountsPage(QWidget):
         self.days = QSpinBox()
         self.days.setRange(1, 3650)
         self.days.setValue(account.keep_days())
-        self.days.setSuffix(" days")
+        count_suffix(self.days, "day")
         self.days.setAccessibleName("Days of real train times to keep")
         self.days.setMaximumWidth(120)
         self.days.setKeyboardTracking(False)             # (a number typed applies when Enter or Tab ends it)
@@ -1352,7 +1353,7 @@ class ListPage(QWidget):
                 return
             if answer == "discard":
                 self.show_file()
-        self.window_.open_outputs([self.path], force=True)
+        self.window_.open_outputs([self.path], force=True, remember=False)   # (a list, not an output)
         self.status.setText("Save and close the list in Excel before you change it here.")
 
     def save(self) -> bool:
@@ -1744,7 +1745,7 @@ class BerthingPage(QWidget):
         path = ensure_user_copy()
         if same:
             self.stamp = self._files()                    # (the list just made from the built-in one: no change)
-        self.window_.open_outputs([path], force=True)
+        self.window_.open_outputs([path], force=True, remember=False)
         self.status.setText("Save and close the berth list in Excel before you change the locations here.")
 
     def _tell_stock(self) -> None:
@@ -2136,7 +2137,7 @@ def _cannot_open(path: str) -> str:
     except FileNotFoundError:
         why = "it could not be found. Choose it again."
     except OSError:
-        why = "it could not be opened. Close it in Word, then try again."
+        why = "it could not be opened. Close it if it is open in another program, then try again."
     return f"{os.path.basename(path)} was not read: {why}"
 
 

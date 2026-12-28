@@ -599,6 +599,12 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A task that saves a planner's CWN again saves it with `quick=True`** (5.0.67): the date split and the reorder
   still wrote every cell through openpyxl, a third of their time, two releases after the comparison stopped. A new
   such task gets its *same file either way* test in `tests/test_xlrows.py`.
+- **A tool's run goes inside `quietgc.fewer()`** (5.0.74): the collector looking through a run's millions of live
+  objects took a seventh of a CWN comparison. The command line (`TrainPlanningTools.main`) and the window
+  (`RunPage.start_run`) both do; a new way of starting a run does the same. Not for the window as a whole: the map
+  is drawn on its thread.
+- **A check over chosen days looks at the last day's night too** (5.0.74): visits past midnight handed to "the next
+  day" were lost when that day was not chosen (station checks' re-occupations, Friday night of Monday to Friday).
 - **Work a date's rule out once, not for every report** (`livefeed.model._summer`, 5.0.67): summer time's two
   Sundays were found again for each of half a million times, a quarter of the crowding check.
 - **openpyxl changes a workbook as it writes it** (a column's outline level is added the second time): decide which way

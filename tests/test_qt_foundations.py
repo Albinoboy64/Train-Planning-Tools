@@ -422,3 +422,19 @@ def test_a_map_window_closed_as_the_process_ends_does_not_end_it_badly(start, en
                          check=False)
     assert "reached the end" in out.stdout, out.stderr
     assert out.returncode == 0, f"exit code {out.returncode & 0xffffffff:#x}\n{out.stderr}"
+
+
+def test_a_spin_boxs_unit_is_singular_at_one(qtbot):
+    from PySide6.QtWidgets import QSpinBox
+
+    from tpt_qt.widgets import count_suffix
+    spin = QSpinBox()
+    qtbot.addWidget(spin)
+    spin.setRange(1, 50)
+    spin.setValue(7)
+    count_suffix(spin, "day")
+    assert spin.text() == "7 days"
+    spin.setValue(1)
+    assert spin.text() == "1 day"
+    spin.setValue(2)
+    assert spin.text() == "2 days"

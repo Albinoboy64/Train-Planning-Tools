@@ -2352,3 +2352,11 @@ class NaturalItem(QTableWidgetItem):
     def __lt__(self, other) -> bool:
         from rstools.naming import natural_key
         return natural_key(self.text()) < natural_key(other.text())
+
+
+def count_suffix(spin, unit: str) -> None:
+    """A spin box's unit after its number, in the singular at 1 (*1 day*, *2 days*)."""
+    def show(value: int) -> None:
+        spin.setSuffix(f" {unit}" if value == 1 else f" {unit}s")
+    spin.valueChanged.connect(show)
+    show(spin.value())

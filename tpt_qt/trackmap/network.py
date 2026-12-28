@@ -128,6 +128,7 @@ class NetworkView(QWidget):
         self._routes_key: tuple = ()
         self._made_asked = 0                             # networks asked for (only the last one made is shown) ...
         self._made_done = 0                              # ... and the last of them done with (shown, or failed)
+        self._routes_due = False                         # a large plan's trains are still being read (routes_coming)
         self._shown_key: tuple = ()                      # the trains of the network shown (_routes_key once made)
         self._when_made: List[Callable[[], None]] = []   # what waits for the network being made (when_made)
         # the colours, the places' names and marks, and the overview
@@ -255,6 +256,14 @@ class NetworkView(QWidget):
         self._nat_timer.setInterval(100)
         self._nat_timer.timeout.connect(self._warm_national)
 
+    def _corner_hint(self, text: str) -> None:
+        from PySide6.QtGui import QCursor
+        from PySide6.QtWidgets import QToolTip
+        if text:
+            QToolTip.showText(QCursor.pos(), text, self)
+        else:
+            QToolTip.hideText()
+
     def _build_view(self) -> None:
         """The map's Qt Quick view with its credit, corner and hover card, and the train panel beside it."""
         lay = QHBoxLayout(self)
@@ -279,6 +288,8 @@ class NetworkView(QWidget):
         self.corner.zoomOut.connect(lambda: self.zoom(1 / 1.25))
         self.corner.fitAll.connect(self.fit)
         self.corner.centreOn.connect(self._centre_on)
+        self.corner.tips["fit"] = "Show the whole network (Home)"
+        self.corner.hint.connect(self._corner_hint)
         from tpt_qt.trackmap.mapkey import MapKey
         self.key = MapKey(self.quick.contentItem())      # (what the colours and marks drawn now mean)
         self._key_for: Any = None                        # ... and what it was made for (_key_now)
@@ -311,8 +322,13 @@ class NetworkView(QWidget):
         key = tuple(id(r) for r in routes)
         self._set_colours(colours)
         self.op_colours = dict(op_colours or {})
+        self._routes_due = False
         if key == self._routes_key and (self.net.routes or self._making()):
             self._static()
+            if not self._making():                       # (what waited for these trains: they are shown already)
+                waiting, self._when_made = self._when_made, []
+                for then in waiting:
+                    then()
             return
         self._routes_key = key
         self._made_asked += 1
@@ -370,9 +386,15 @@ class NetworkView(QWidget):
             out.append("layers")
         return out
 
+    def routes_coming(self) -> None:
+        """The page is reading a large plan and will give its trains (set_routes) when it has: what waits for the
+        network (when_made) waits for that one, not the empty one shown meanwhile (5.0.74: *Show it on the
+        network* and the checks' marks did nothing on a large plan opened straight on the network)."""
+        self._routes_due = True
+
     def _making(self) -> bool:
-        """A network asked for is still being made in a helper thread."""
-        return self._made_done != self._made_asked
+        """A network asked for is still being made in a helper thread, or its trains are still being read."""
+        return self._routes_due or self._made_done != self._made_asked
 
     def when_made(self, then: Callable[[], None]) -> None:
         """Run `then` once the network asked for is shown: now, or when the helper thread making it is done."""
@@ -2012,7 +2034,10 @@ class NetworkView(QWidget):
             return ""
         tr = got[0]
         self.show_live_train(live_key(tr))
-        more = f" {plural(len(got) - 1, 'other train')} show the same headcode." if len(got) > 1 else ""
+        from rstools.naming import agree
+        others = len(got) - 1
+        more = (f" {plural(others, 'other train')} {agree(others, 'shows', 'show')} the same headcode."
+                if others else "")
         where = self.place_name(tr.tiploc) if tr.tiploc else ""
         return (f"{tr.headcode} (live)" + (f" near {where}" if where else "") + f": {late_text(tr.late).lower()}."
                 + more + " Its journey is beside the map; Keep in view follows it.")

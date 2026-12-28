@@ -133,10 +133,9 @@ def table_a_page(parent: QWidget, title: str, pixels: bytes, width: int, height:
         win.title_label = heading(title)                                                # type: ignore[attr-defined]
         lay.addWidget(win.title_label)                                                  # type: ignore[attr-defined]
         area = QScrollArea()
-        area.setAccessibleName("Table A page")
+        win.area = area                                                                 # type: ignore[attr-defined]
         area.setAlignment(Qt.AlignmentFlag.AlignCenter)
         picture = QLabel()
-        picture.setAccessibleName("Table A page picture")
         area.setWidget(picture)
         lay.addWidget(area, 1)
         win.picture, win.area, win.zoom = picture, area, 1.0                           # type: ignore[attr-defined]
@@ -168,6 +167,9 @@ def table_a_page(parent: QWidget, title: str, pixels: bytes, width: int, height:
     image = QImage(pixels, width, height, width * (3 if colour else 1),
                    QImage.Format.Format_RGB888 if colour else QImage.Format.Format_Grayscale8).copy()
     win.setWindowTitle(f"{APP_TITLE} - {window_title}")
+    area = win.area                                   # (a Table A page or a track diagram)  # type: ignore[attr-defined]
+    area.setAccessibleName(window_title)
+    area.widget().setAccessibleName(f"{window_title} picture")
     win.full = QPixmap.fromImage(image)                                                 # type: ignore[attr-defined]
     win.title_label.setText(title)                                                      # type: ignore[attr-defined]
     win.show()

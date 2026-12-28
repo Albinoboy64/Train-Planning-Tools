@@ -171,6 +171,9 @@ def print_map(self: MapPage) -> None:
             self.tell("The map could not be drawn to print it. Try again in a moment.")
             return
         painter = QPainter(printer)
+        if not painter.isActive():                     # (the printer could not start: said, not passed over)
+            self.tell("The map could not be printed. Check the printer, then try again.")
+            return
         self._paint_page(painter, image)
         painter.end()
 

@@ -399,3 +399,16 @@ def test_a_network_file_chosen_again_is_looked_for_at_once(monkeypatch):
     assert not fsutil.there(path, wait=5)                         # (the app's own looks: not every few moments)
     fsutil.look_again(path)
     assert fsutil.there(path, wait=5)
+
+
+def test_the_collector_looks_less_often_during_a_run_and_as_before_after():
+    import gc
+
+    from rstools import quietgc
+    before = gc.get_threshold()
+    with quietgc.fewer():
+        assert gc.get_threshold() == quietgc.FEWER
+        with quietgc.fewer():                       # (a second run beside the first)
+            pass
+        assert gc.get_threshold() == quietgc.FEWER
+    assert gc.get_threshold() == before and gc.isenabled()

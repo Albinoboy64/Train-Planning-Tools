@@ -372,10 +372,11 @@ def _draw_delays(self: MapPage) -> None:
     def place() -> None:
         from rstools.mapdata.stretches import Placer
         try:
-            plan_net = net.net
-            if self._placer is None or self._placer[0] is not plan_net:
-                self._placer = (plan_net, Placer(plan_net))
-            got, lost = delays.stretches(found, self._placer[1], hours, ops)
+            with self._placer_lock:           # (one Placer for every layer: never two threads in it)
+                plan_net = net.net
+                if self._placer is None or self._placer[0] is not plan_net:
+                    self._placer = (plan_net, Placer(plan_net))
+                got, lost = delays.stretches(found, self._placer[1], hours, ops)
             self.q.put(("delays_drawn", (asked, found, got, lost), ""))
         except Exception as exc:          # shown, and in the error log
             from rstools import errorlog
@@ -618,15 +619,16 @@ def _tpr_in(self: MapPage, value, error: str) -> None:
     if net is None:
         return
 
+    heads = sum(1 for b in value.breaches if b.kind == "Headway")
+
     def mark() -> None:
         net.breaches = on_map(value, net.net.places)
-        net._draw()
+        net._draw()                       # (the count is of the locations marked: said once they are)
+        self.status.setText(f"Timetable Planning Rules: {plural(heads, 'headway')} closer than the rules and "
+                            f"{plural(len(value.breaches) - heads, 'leg')} faster than BPLAN, at "
+                            f"{plural(len(net.breaches), 'location')} (red). Timing Tools' task saves them "
+                            "all as a report.")
     net.when_made(mark)
-    heads = sum(1 for b in value.breaches if b.kind == "Headway")
-    self.status.setText(f"Timetable Planning Rules: {plural(heads, 'headway')} closer than the rules and "
-                        f"{plural(len(value.breaches) - heads, 'leg')} faster than BPLAN, at "
-                        f"{plural(len(self.network.breaches), 'location')} (red). Timing Tools' task saves them "
-                        "all as a report.")
 
 
 def _add_appendix(self: MapPage) -> None:

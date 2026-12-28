@@ -226,3 +226,24 @@ def test_audit5_real_dwells_are_hsps_where_both_sources_hold_the_run(tmp_path, o
     q = PL.Query(("x.xml",), ("Gatwick Airport",), DAY, DAY, real="both")
     found = PL.listing(q, key="k", records=str(tmp_path))
     assert next(r for r in found.tabs[0][2] if r.headcode == "1F23").real == (3.0, 3.0, 1)
+
+
+def test_the_versions_that_run_are_the_same_however_many_there_are():
+    """winners works each version's rank out once (5.0.74: every pair was ranked again, 2 s for 4,000 trains);
+    what runs is as the plain rule gives it."""
+    from types import SimpleNamespace as NS
+
+    from rstools import placelist as P
+    from rstools.statspack.model import plan_rank
+    def v(tid, plan, start):
+        return NS(train=NS(id=tid, plan=plan, calls=[NS(dep=start, arr=None)]))
+    on = [v("1A01AA", "LTP", 30000), v("1A01AB", "STP", 31000), v("1A01AC", "LTP", 60000), v("2B02AA", "LTP", 100),
+          v("2B02AA", "DRAFT", 100), v("2B02AA", "STP", 90000), v("3C03AA", "", 0), v("3C03AB", "LTP", 0)]
+    def plain(on):
+        return [x for x in on if not any(
+            plan_rank(w.train.plan) > plan_rank(x.train.plan) and (w.train.id == x.train.id or (
+                w.train.id[:4] == x.train.id[:4] and abs(P._start(w.train) - P._start(x.train)) <= P.SAME_JOURNEY))
+            for w in on)]
+    got = P.winners(on)
+    assert [id(x) for x in got] == [id(x) for x in plain(on)] and 0 < len(got) < len(on)
+    assert P.winners([]) == [] and P.winners(on[:1]) == on[:1]

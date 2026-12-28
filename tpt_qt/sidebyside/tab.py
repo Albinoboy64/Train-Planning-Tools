@@ -1414,7 +1414,10 @@ class SideTab(RunPage, QWidget):
             for c in range(len(cells)):
                 item.setBackground(c, brush)
         if state == "muted":
-            muted = QBrush(QColor(self.window_.colours().get("d_muted", "#888888")))
+            if "muted text" not in self._brushes:    # (made once per theme, as _brush: never for every row)
+                self._brushes["muted text"] = QBrush(QColor(self.window_.colours().get("d_muted", "#888888")))
+            muted = self._brushes["muted text"]
+            assert muted is not None
             for c in range(len(cells)):
                 item.setForeground(c, muted)
         if parent is None:

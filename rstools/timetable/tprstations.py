@@ -225,7 +225,10 @@ def _reoccupied(parts, name, xmls, rows: _Rows, out: StationChecks) -> None:
                 late = [_Visit(v.train, v.key, v.came - DAY if v.came is not None else None,
                                v.went - DAY if v.went is not None else None, v.before, v.after, False)
                         for v in night.get(place, []) if max(v.came or 0, v.went or 0) >= DAY]
-                visits = [v for v in own.get(place, []) if v.here_from < DAY] + late
+                # (a visit past midnight is looked at with the next day's, as its night before: where that day
+                # is not among those checked it stays here, on its own day's clock)
+                last_night = (wd + 1) % 7 not in days
+                visits = [v for v in own.get(place, []) if v.here_from < DAY or last_night] + late
                 leaving = sorted((v for v in visits if v.went is not None), key=lambda v: (v.went, v.train))
                 for v in visits:
                     if v.came is None or v.came < 0:

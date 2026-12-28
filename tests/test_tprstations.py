@@ -188,6 +188,19 @@ def test_trains_running_coupled_or_past_midnight(files, tmp_path, monkeypatch):
     S._reoccupied([part], lambda t: t, [NS(trains=trains)], rows, out)
     assert sorted((f.other, f.train, f.given, f.days) for f in out.reoccupied) == [
         ("1X03", "1X01", 1.0, {1}), ("1X03", "1X02", 1.0, {1})]
+    # past midnight on the last day checked (5.0.74): no next day takes those trains, so they are looked at on
+    # their own day; with the next day checked too, they are looked at once, as its night before
+    trains["later"] = NS(id="1X04", calls=[call("P", None, day), call("Q", day + 3600, day + 3700, "1"),
+                                           call("R", day + 4000, None)])
+    units["later"] = NS(source=0, moves=[NS(key="later")])
+    for days, want in (((4,), [("1X03", "1X04", 1.0, {4})]), ((4, 5), [("1X03", "1X04", 1.0, {4, 5})]),
+                       ((0, 1, 2, 3, 4, 5, 6), [("1X03", "1X04", 1.0, set(range(7)))])):
+        part = NS(label="p", units={d: {k: units[k] for k in ("late", "later")} for d in days})
+        out = S.StationChecks(parts=["p"])
+        S._reoccupied([part], lambda t: t, [NS(trains=trains)], rows, out)
+        assert [(f.other, f.train, f.given, f.days) for f in out.reoccupied] == want, days
+        # (on the last of two days, the first night's second train is also the one before the last night's first)
+        assert out.reoccupied_checked == (2 if days == (4, 5) else 1)
 
 
 def test_an_xml_with_no_unit_diagrams_still_has_its_headways(tmp_path):

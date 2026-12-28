@@ -268,11 +268,14 @@ def winners(on: Sequence) -> List:
     the same train ID, and of the same headcode starting within 90 minutes of it, so a headcode used twice in a day
     keeps its other journey (150 such headcodes on a weekday in a real timetable)."""
     from rstools.statspack.model import plan_rank
+    ranks = [plan_rank(v.train.plan) for v in on]
+    lowest = min(ranks, default=0)
+    above = [(r, w.train.id, _start(w.train)) for w, r in zip(on, ranks) if r > lowest]     # (few, or none)
     out = []
-    for v in on:
-        t, rank = v.train, plan_rank(v.train.plan)
-        if not any(plan_rank(w.train.plan) > rank and (w.train.id == t.id or (
-                w.train.id[:4] == t.id[:4] and abs(_start(w.train) - _start(t)) <= SAME_JOURNEY)) for w in on):
+    for v, rank in zip(on, ranks):
+        t = v.train
+        if not any(r > rank and (i == t.id or (i[:4] == t.id[:4] and abs(s - _start(t)) <= SAME_JOURNEY))
+                   for r, i, s in above):
             out.append(v)
     return out
 

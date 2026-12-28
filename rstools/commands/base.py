@@ -144,10 +144,12 @@ def _local_out(ap, a):
         ap.error(f"--out: the folder '{out}' could not be found. Create it first, or leave --out out to save to "
                  "Downloads.")
     from rstools import formats
-    from rstools.naming import name_change
+    from rstools.naming import name_change, output_stem
     changed = name_change(getattr(a, "name", ""))
     if changed:
         formats.say(f"Note: the output name used is {changed}")
+    if isinstance(getattr(a, "name", None), str) and a.name:
+        a.name = output_stem(a.name)       # (every engine saves under the name the note gives, a typed .xlsx gone)
     return a
 
 

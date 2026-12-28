@@ -3274,3 +3274,25 @@ def test_the_page_lays_out_in_a_small_window(page, qtbot, world, monkeypatch, te
         qtbot.waitUntil(lambda: not page._short and page.key.lines == 2, timeout=5000)
     finally:
         w.set_text_size("normal")
+
+
+def test_what_waits_for_the_network_waits_for_a_large_plans_trains(qtbot):
+    """While the page reads a large plan, nothing asked of the network runs on the empty one shown meanwhile: it
+    runs when the trains are given, also when they turn out to be the ones shown already (5.0.74)."""
+    from rstools.trackmap import style
+    from tpt_qt.trackmap.network import NetworkView
+    colours = style.LIGHT
+    view = NetworkView()
+    qtbot.addWidget(view)
+    ran = []
+    view.when_made(lambda: ran.append("at once"))
+    view.routes_coming()
+    assert "railway" in view.busy()
+    view.when_made(lambda: ran.append("after"))
+    assert ran == ["at once"]
+    view.set_routes([], colours)
+    assert ran == ["at once", "after"] and "railway" not in view.busy()
+    view.routes_coming()
+    view.when_made(lambda: ran.append("same trains"))
+    view.set_routes([], colours)
+    assert ran[-1] == "same trains" and not view._making()

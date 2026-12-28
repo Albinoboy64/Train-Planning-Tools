@@ -28,7 +28,7 @@ from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header, typing_in
 from tpt_qt.widgets import LABEL_MOST, FileBox, FlowLayout, Form, LabelColumn, LogView, OutputCard, Pills, RunBar
-from tpt_qt.widgets import QWIDGETSIZE_MAX, TaskBox, TwoColumns, wrap_ticks
+from tpt_qt.widgets import QWIDGETSIZE_MAX, TaskBox, TwoColumns, count_suffix, wrap_ticks
 from tpt_qt.widgets import (StatusLine, alive, enter_runs, finish_title, folder_ready, open_actions, remote,
                             settings_link, share_other_files, start_folder)
 
@@ -58,6 +58,7 @@ def _pair(first: QWidget, second: QWidget) -> QWidget:
 class TimingTab(RunPage, QWidget):
     def __init__(self, window) -> None:
         super().__init__()
+        self._date_boxes: List[QDateEdit] = []       # (each one's latest date is kept at today)
         self.window_ = window
         self.setAccessibleName("Timing Tools")
         self.running = False
@@ -319,6 +320,7 @@ class TimingTab(RunPage, QWidget):
         d.setToolTip(tip)
         d.setMaximumDate(QDate.currentDate())
         d.dateChanged.connect(lambda _d: self._update_name_hint())
+        self._date_boxes.append(d)
         return d
 
     def _build_delays(self, left: QVBoxLayout) -> None:
@@ -733,7 +735,7 @@ class TimingTab(RunPage, QWidget):
         self.kr_least = QSpinBox()
         self.kr_least.setRange(*choices.KR_LEAST[:2])
         self.kr_least.setValue(choices.KR_LEAST[2])
-        self.kr_least.setSuffix(" minutes")
+        count_suffix(self.kr_least, "minute")
         self.kr_least.setAccessibleName("Least stand")
         self.kr_least.setToolTip(choices.KR_LEAST_TIP)
         self.kr_least.setMaximumWidth(140)
@@ -1164,6 +1166,8 @@ class TimingTab(RunPage, QWidget):
     def _mode_changed(self) -> None:
         if self._quiet:
             return
+        for d in self._date_boxes:                   # (the app left open past midnight: today can be chosen)
+            d.setMaximumDate(QDate.currentDate())
         if self._mode == "changesum":
             self.window_.opts.moved_files = {}       # (its boxes have shown what Side by side had left in them)
         look = choices.layout(self._mode, self._last_cmp)

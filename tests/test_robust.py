@@ -468,3 +468,27 @@ def test_a_crew_changeover_takes_the_turns_own_journey(data):
     assert _between_platforms(data, [], ride) == (180, "PASS on 2Y20")
     row = RP.crew_row(_run(data, "crew").links[0], str)
     assert len(row) == len(RP.CREW_HEAD) and row[RP.CREW_HEAD.index("Walk or journey")] == "PASS on 2Y20"
+
+
+def test_a_train_at_a_place_twice_has_each_visits_own_platform_and_departure(monkeypatch):
+    """A recorded stay takes the platform and booked departure of that visit's call (5.0.74: the first call's were
+    given to both, so a train on time at its second call showed a long overstay)."""
+    import datetime as dt
+    from types import SimpleNamespace as NS
+
+    from rstools import robust as R
+    from rstools.livefeed import delays as DL
+    from rstools.statspack import loadings
+    call = lambda loc, arr, dep, plat: NS(loc=loc, arr=arr, dep=dep, plat=plat)
+    calls = [call("AAA", None, 36000, "3"), call("BBB", 36600, 36660, "1"), call("CCC", 37200, 37260, "2"),
+             call("BBB", 37800, 37860, "2"), call("DDD", 38400, None, "1")]
+    assert [R._call_at(calls, "BBB", n).plat for n in (0, 1, 2)] == ["1", "2", "2"]
+    assert R._call_at(calls, "ZZZ", 0) is None
+    train = NS(key="t", version=NS(train=NS(calls=calls)))
+    point = lambda c: DL.Point(c.loc, True, None, c.arr if c.arr is not None else c.dep,
+                               c.arr if c.arr is not None else c.dep, 0, left=c.dep)
+    day = dt.date(2031, 3, 4)
+    runs = NS(ordinary=[day], day=lambda t, d: NS(source=DL.LIVE, points=[point(c) for c in calls]))
+    monkeypatch.setattr(loadings, "tiploc_crs", lambda: {"BBB": "BBB", "CCC": "CCC"})
+    got = [(s.crs, s.plat, s.booked_arr, s.booked_dep, s.over) for s in R.stays([NS(trains=[train])], [], runs)]
+    assert got == [("BBB", "1", 36600, 36660, 0), ("CCC", "2", 37200, 37260, 0), ("BBB", "2", 37800, 37860, 0)]

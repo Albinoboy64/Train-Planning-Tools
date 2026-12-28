@@ -645,3 +645,18 @@ def test_date_splits_refuses_an_unknown_operator(tmp_path):
     xml.write_text("<x/>")
     code, _out, err = _run(["date-splits", str(xml), "--operators", "SNGX,GWR"])
     assert code == 2 and "--operators takes SNGX, TLGN, Other" in err
+
+
+def test_a_typed_output_name_is_the_name_every_command_saves_under(tmp_path, capsys):
+    """--name with '.xlsx' typed, or too long, is made the name the note gives before any engine sees it (5.0.74:
+    most engines saved 'name.xlsx.xlsx', or a longer name than the note said)."""
+    import argparse
+
+    from rstools import naming
+    from rstools.commands.base import _local_out
+    ap = argparse.ArgumentParser()
+    for typed in ("My check.xlsx", "x" * 150, "plain", "a:b", ""):
+        a = _local_out(ap, argparse.Namespace(out=str(tmp_path), name=typed))
+        assert a.name == naming.output_stem(typed)
+    assert _local_out(ap, argparse.Namespace(out="")).out == ""            # (a command with no --name)
+    assert "My check.xlsx" not in capsys.readouterr().out.replace("My check.xlsx.", "")

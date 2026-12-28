@@ -255,8 +255,10 @@ def main(argv):
         sys.exit(2)
     from rstools import formats
     formats.take()                    # (only this command's files: none left from earlier in the process)
+    from rstools import quietgc
     try:
-        runners[first](argv[1:]) if first in runners else cli(argv)
+        with quietgc.fewer():         # (a run's objects are all in use: the collector looks through them less often)
+            runners[first](argv[1:]) if first in runners else cli(argv)
     except SystemExit as exc:
         if exc.code:                  # (a file that failed was not 'read as usual')
             formats.take()

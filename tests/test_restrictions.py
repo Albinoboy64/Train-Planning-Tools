@@ -112,3 +112,20 @@ def test_days_in_force_and_line_names():
     assert [R._kinds(x) for x in ("Down Brighton/Victoria Fast", "Slow Reversible", "Up Fast and Slow", "Up Main")] \
         == ["Fast", "Slow", "", ""]
     assert json.dumps(R.TABS)
+
+
+def test_a_file_or_folder_of_the_planners_own_with_nothing_in_it_is_named(tmp_path):
+    """Their own restrictions file that cannot be read, or own recordings folder with none, is said as that: not as
+    nothing being held on this PC yet, which Live trains would mend (5.0.74)."""
+    import pytest
+
+    from rstools import restrictions as R
+    from rstools.livefeed import waits
+    bad = tmp_path / "week_file.json"
+    bad.write_text("not json", encoding="utf-8")
+    with pytest.raises(R.RestrictionsError, match="could be read from week file"):
+        R.held_here(str(bad))
+    empty = tmp_path / "td-recordings"
+    empty.mkdir()
+    with pytest.raises(waits.WaitsError, match="were found in that folder"):
+        waits.run(str(tmp_path / "plan.xml"), str(tmp_path), folder=str(empty))

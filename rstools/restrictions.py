@@ -460,6 +460,10 @@ def held_here(path: str = "") -> Restrictions:
     from rstools.livefeed import download
     got = Restrictions()
     got.load(path or os.path.join(download.store_dir(), "tsr.json"))
+    if path and not any(got.by_route.values()):         # (their own file: Live trains would not mend it)
+        from rstools.naming import plain_file_name
+        raise RestrictionsError(f"No speed restrictions could be read from {plain_file_name(path)}. Choose a "
+                                "speed restrictions file Live trains saved (tsr.json), then run this again.")
     return got
 
 

@@ -1414,8 +1414,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Each list is read from the heading that names it in the compendium (Full Berth Locations, Walking '
              'Times...). Read the next issue the same way: the lists it gives replace the ones kept from the same '
              "operator's compendium (named in its title), and a list it does not give is left as it was. Another "
-             "operator's rows stay, each with its operator under Operator. Open list in Excel to check or edit one; "
-             'your edits are kept until a compendium of that operator that gives that list is read again.'),
+             "operator's rows stay, each with its operator under Operator. Open in Excel opens the list selected, to "
+             'check or edit it; your edits are kept until a compendium of that operator that gives that list is read '
+             'again.'),
             ('• Walking times can come from a compendium in Word, a compendium in PDF and a walking times file of '
              'their own. Each is kept beside the others, and reading one again replaces only its own walks. Where '
              'two give the same walk, the one read last is used (of files read together, the walking times file). '
@@ -1981,7 +1982,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'platform that only one side gives. A platform the two write differently (13 and 13F) is listed.'),
             ('Side by side has the same check, call by call. It uses the date and the STP tick chosen here.'),
         ]),
-        ('Check a timetable against train prints or a train list', [
+        ('Check a timetable against train prints or an Attune train list', [
             ('• Reference: train prints or an Attune train list go in the same box, and the files say which: any '
              'number of Attune Single Train Report prints (PDF or Word), or one train list (Excel or CSV).'),
             ('• Half minutes: a timetable that shows half minutes (0634½, 0634H or 30 seconds in an Excel time) is '
@@ -3932,7 +3933,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
         ("Timing Tools", "Timing Tools", {
             "timetables": "Check the GTR timetable against Network Rail",
             "schedule": "Check an Attune XML against Network Rail's timetable",
-            "print_tt": "Check a timetable against train prints or a train list",
+            "print_tt": "Check a timetable against train prints or an Attune train list",
             "associations": "Check associations and RSIDs against the tracker",
             "rsids": "Check every passenger train's RSID",
             "prints": "Compare two sets of train prints or VPT exports", "lists": "Compare two Attune train lists",

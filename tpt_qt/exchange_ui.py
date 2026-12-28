@@ -171,6 +171,7 @@ class ExchangeWatch(QObject):
             if box.clickedButton() is delete:
                 self.delete_fetched()
             self.box = None
+            box.deleteLater()                        # (else each arrival leaves a hidden box on the window)
         box.finished.connect(done)
         self.box = box
         box.show()

@@ -6,6 +6,10 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.70** - Reports saved a little sooner, and one run-log line
+* **Delay, crowding, robustness and timetable reports:** their Excel report is saved the quicker way the comparison uses: up to 2 seconds sooner on a big delay report. The file is the same, byte for byte.
+* **Compare CWNs, onto an earlier comparison:** the run log says *The earlier comparison contains ...* (once *Previous comparison*), as the window does.
+
 **5.0.69** - Packages brought up to date, and a small tidy
 * **Under the hood:** the PDF writer (reportlab 5.2.0) and PDF reader (pypdfium2 5.16.1) are the current versions, as are the tools that check the code and the step that publishes a release. Every tool was run on real files afterwards and its outputs are unchanged. Six lines of code were simplified.
 

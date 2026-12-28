@@ -233,9 +233,11 @@ class RunPage:
         q = self.q
 
         def work() -> None:
+            from rstools import quietgc
             cancel.reports_to(q)
             cancel.check()
-            job()
+            with quietgc.fewer():                  # (as a run from the command line: rstools.quietgc)
+                job()
         workers.start(work)
 
     def _finish(self, how: str = "done") -> None:

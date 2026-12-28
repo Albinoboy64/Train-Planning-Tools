@@ -9,7 +9,11 @@ when nothing refers to them; only reference cycles made meanwhile wait, kept unt
 
 A workbook read to be changed and saved is not kept: held(keep=False) only waits, and nothing is moved out of the
 collector's sight while such a read is among those under way (its cells and sheets refer to each other, so they
-would never be freed)."""
+would never be freed).
+
+fewer() is for a tool's run: the collector looks less often while it goes (FEWER in place of Python's 2,000 new
+objects), as a run makes millions of objects that are all still in use, and looking through them again and again
+took a seventh of a CWN comparison (5.0.74: 31 s to 27 s on a full week, the files the same)."""
 from __future__ import annotations
 
 import gc
@@ -43,4 +47,26 @@ def held(keep: bool = True) -> Iterator[None]:
                 gc.enable()
 
 
-__all__ = ["held"]
+FEWER = (50_000, 20, 20)
+_FEWER: list = [0, None]            # runs under way; the thresholds before the first
+
+
+@contextmanager
+def fewer() -> Iterator[None]:
+    """The collector looks less often while the block runs (several runs may go at once: Python's own thresholds
+    are put back when the last ends)."""
+    with _LOCK:
+        if _FEWER[0] == 0:
+            _FEWER[1] = gc.get_threshold()
+            gc.set_threshold(*FEWER)
+        _FEWER[0] += 1
+    try:
+        yield
+    finally:
+        with _LOCK:
+            _FEWER[0] -= 1
+            if _FEWER[0] == 0:
+                gc.set_threshold(*_FEWER[1])
+
+
+__all__ = ["fewer", "held"]
