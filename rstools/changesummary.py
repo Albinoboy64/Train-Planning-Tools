@@ -1440,6 +1440,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
     progress(1.0, "Done")
     n_trains = len({(i.headcode, i.days) for g in s.groups for i in g.items} | {(i.headcode, i.days)
                                                                                 for i in s.smaller})
-    text = (f"{plural(len(s.groups), 'group')} of changes found ({plural(n_trains, 'train')}), "
-            f"{plural(sum(1 for g in s.groups if g.reason), 'reason')} suggested from earlier summaries.")
+    reasons = sum(1 for g in s.groups if g.reason)
+    text = (f"{plural(len(s.groups), 'group')} of changes found ({plural(n_trains, 'train')})"
+            + (f", {plural(reasons, 'reason')} suggested from earlier summaries." if reasons else "."))
     return Result(path, text, len(s.groups), warnings)

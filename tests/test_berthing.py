@@ -44,7 +44,7 @@ def xml(trains, diagrams, start="2026-12-13", end="2027-05-15"):
             f'<trainList>{"".join(trains)}</trainList><locationList>'
             '<location tiploc="BRGHTN" longDesc="Brighton"/>'
             '<location tiploc="HOVEY36" longDesc="Hove Yard Sidings 3-6"/>'
-            f'</locationList><diagramList><unitDiagramList>{"".join(diagrams)}</unitDiagramList></diagramList>'
+            f'</locationList><unitDiagramList>{"".join(diagrams)}</unitDiagramList>'
             '</diagramExchange>')
 
 

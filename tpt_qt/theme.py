@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import functools
 
-from typing import Dict
+from typing import Callable, Dict
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPalette
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication, QStyleFactory, QWidget
 
 from rstools import palette
@@ -26,6 +26,8 @@ SCHEMES = {"light": Qt.ColorScheme.Light, "dark": Qt.ColorScheme.Dark, "system":
 GAP, CARD_PAD, CARD_GAP, PAGE_PAD = 8, 14, 12, 18
 CARD_EDGE = 6
 RADIUS, CONTROL_RADIUS, PILL_RADIUS = 8, 4, 13
+TITLE_MOST_SHORT = 15.75                  # a title's most points on a page short of height (normal text's own size)
+MENU_PAD, MENU_LINE = 8, 16                 # the menu bar's padding, and its words' height, at normal text
 NAV_WIDTH = 196
 TITLE_SCALE, SECTION_SCALE = 1.75, 1.08           # page title and card heading, against the body text
 MIN_WINDOW = (880, 530)                           # the main window is never smaller (every page fits it)
@@ -167,7 +169,29 @@ def _restyle(app: QApplication, force: bool = False) -> None:
     or high contrast palette): setting it polishes every widget again, the same sheet included."""
     sheet = stylesheet(colours(str(app.property("tpt_theme") or "system")))
     if force or sheet != app.styleSheet():
-        app.setStyleSheet(sheet)
+        global _restyling
+        _restyling = True
+        try:
+            app.setStyleSheet(sheet)
+        finally:
+            _restyling = False
+            waiting = list(_AFTER.values())
+            _AFTER.clear()
+            for job in waiting:
+                job()
+
+
+_restyling = False
+_AFTER: Dict[int, Callable[[], None]] = {}
+
+
+def once_restyled(owner: object, job: Callable[[], None]) -> None:
+    """`job` now, or, while the whole app is being restyled, once at the end for each `owner`: a form's label column
+    was measured again for every one of its labels, a quarter of the time a new text size took (5.0.86)."""
+    if _restyling:
+        _AFTER[id(owner)] = job
+    else:
+        job()
 
 
 def font_pt(app_font: QFont, scale: float) -> float:
@@ -222,6 +246,8 @@ def stylesheet(c: Dict[str, str]) -> str:
             c["disabled"] = app.palette().color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText).name()
     edge = c["border"] if contrast else c["card_edge"]
     head_pt, band = _card_title()
+    title_pt = _page_title()
+    app_font = QApplication.font()
     nav_sel = c["accent"] if contrast else c["hover"]
     nav_sel_fg = c["accent_fg"] if contrast else c["fg"]
     pill_on = c.get("select", c["accent"])
@@ -231,6 +257,9 @@ QMainWindow, QDialog {{ background: {c["bg"]}; }}
 QWidget#page, QWidget#pageBody, QScrollArea#pageScroll, QScrollArea#pageScroll > QWidget#qt_scrollarea_viewport {{
     background: {c["bg"]}; }}
 QMenuBar {{ background: {c["bg"]}; padding: 2px 6px; }}
+QMenuBar::item {{
+    background: transparent; color: {c["fg"]}; padding: {_menu_pad()}px 13px; border-radius: {CONTROL_RADIUS}px; }}
+QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {c["hover"]}; }}
 QStatusBar {{ background: {c["bg"]}; color: {c["muted"]}; }}
 QStatusBar::item {{ border: none; }}
 
@@ -253,7 +282,8 @@ QToolButton[role="nav"]:focus {{ border: 2px solid {c["accent"]}; padding: 5px 8
 QFrame#navMark {{ background: {c["accent"]}; border-radius: 2px; }}
 QLabel#appName {{ color: {c["fg"]}; font-weight: 600; }}
 
-QLabel[role="title"] {{ color: {c["fg"]}; }}
+QLabel[role="title"] {{ color: {c["fg"]}; font-weight: 600;{title_pt} }}
+QLabel[role="title"][short="true"] {{ font-size: {min(TITLE_MOST_SHORT, font_pt(app_font, TITLE_SCALE)):.2f}pt; }}
 QLabel[role="subtitle"], QLabel[role="note"] {{ color: {c["muted"]}; }}
 QLabel[role="warn"] {{ color: {c["warn"]}; }}
 QLabel[role="subhead"] {{ color: {c["fg"]}; font-weight: 600; }}
@@ -325,6 +355,27 @@ def _spin_arrows(disabled: str) -> str:
     return "".join(rules)
 
 
+def _page_title() -> str:
+    """A page title's size in the stylesheet, from the app's text ('' before there is an app): given to the label
+    as a font of its own it kept its old size when the text size changed (5.0.86)."""
+    app = QApplication.instance()
+    return f" font-size: {title_font(app.font()).pointSizeF():.2f}pt;" if isinstance(app, QApplication) else ""
+
+
+def text_scale() -> float:
+    """How much larger than normal the app's text is (1 at normal text or smaller)."""
+    app = QApplication.instance()
+    return max(QFontMetrics(app.font()).height() / MENU_LINE, 1.0) if isinstance(app, QApplication) else 1.0
+
+
+def _menu_pad() -> int:
+    """The room above and below the menu bar's words: larger words take it up, so the bar keeps its height and a
+    small window its room for the page (5.0.86)."""
+    app = QApplication.instance()
+    grown = QFontMetrics(app.font()).height() - MENU_LINE if isinstance(app, QApplication) else 0
+    return max(MENU_PAD - (max(grown, 0) + 1) // 2, 3)
+
+
 def _card_title() -> "tuple[str, int]":
     """The cards' titles at SECTION_SCALE of the app's text (its size in the stylesheet, '' before there is an app),
     and the band above a card's first row that holds the title."""
@@ -351,6 +402,7 @@ QComboBox:disabled {{ color: {disabled}; border-color: {disabled}; }}
 QPushButton:!flat {{
     background: palette(button); color: palette(button-text); border: 1px solid palette(button-text);
     border-radius: 4px; padding: 4px 12px; }}
+QGroupBox#mapControls QPushButton:!flat {{ padding: 4px 6px; }}
 QPushButton:hover {{ background: palette(highlight); color: palette(highlighted-text); }}
 QPushButton:focus {{ border: 2px solid palette(highlight); }}
 QPushButton:checked {{ background: palette(highlight); color: palette(highlighted-text); }}

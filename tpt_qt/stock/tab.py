@@ -33,6 +33,7 @@ from tpt_qt.widgets import (LABEL_MOST, ActionBar, CheckGrid, ColourPicker, DayP
                             set_enabled, settings_link, share_other_files, subheading)
 
 CWN_FILTER = dialog_filter("cwn")                # (rstools.filetypes: one name and set of extensions per kind)
+DAYS_LATER = "Days can be picked once both CWNs are chosen (all days are checked until then)."
 CWN_EXTS = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
 XML_FILTER = dialog_filter("xml")
 CHART_FILTER = dialog_filter("workbook")
@@ -241,6 +242,7 @@ class StockTab(RunPage, QWidget):
         self.days = DayPicker("Day")
         self.day_picks: List[QPushButton] = self.days.picks
         self.day_note = self.days.note
+        self._show_days(set(), DAYS_LATER)           # (as they will be shown: nothing moves a moment later)
         self.days_row = form.add_full(_block("Days to check", self.days,
                                              "Only the trains running on the ticked days are checked and output."))
 
@@ -1431,7 +1433,7 @@ class StockTab(RunPage, QWidget):
         if self.mode() not in DAY_MODES:
             return
         if not paths:
-            self._show_days(set(), "Days can be picked once both CWNs are chosen (all days are checked until then).")
+            self._show_days(set(), DAYS_LATER)
             return
         self._show_days(set(), "Reading which days the CWNs cover...", reading=True)
         workers.start(lambda: stock_jobs.cwn_days(paths, dict(self.cwn_days), token, self.q))
@@ -1454,6 +1456,7 @@ class StockTab(RunPage, QWidget):
             set_enabled(b, int(k) in days, why or "The CWNs do not cover this day.")
         for b, (_text, test) in zip(self.day_picks, run_texts.DAY_PICKS):
             set_enabled(b, stock_state.pick_offered(days, test), why or "The CWNs do not cover these days.")
+        self.days.offer_picks(bool(days))
         self.day_note.setText(note)
         if reading:
             return
@@ -2279,7 +2282,7 @@ class StockTab(RunPage, QWidget):
         self._finish("failed")
         self.log_line("Error: " + text)
         title = f"{self._run_task} failed"
-        self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
+        self.notify_end(title, (text.splitlines() or ["Failed"])[0], False)
         self.action_bar.result.fail(title, text.strip())
 
     def close_page(self) -> None:

@@ -517,7 +517,8 @@ def comparison_words(r: dict) -> str:
 
 def saved_words(path: str, report: str = "") -> str:
     """The files a run saved, a line each."""
-    return f"Saved: {path}" + (f"\nReport: {report}" if report else "")
+    from rstools.run_texts import saved_words as saved
+    return saved([path]) + (f"\nReport: {report}" if report else "")
 
 
 

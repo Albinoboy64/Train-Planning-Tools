@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.82** - Two small fixes from a review of every window
+* **Help > Error log:** the list of errors fills its width at any window size, with *What happened* taking the room; it left a gap on the right and a stray scroll bar under the list.
+* **User guide:** its search box has the search icon every other search box has.
+* A track map test that waited for helper threads no longer fails on a slow GitHub runner (it failed 5.0.81's first build on time alone).
+
 **5.0.81** - Time lost at speed restrictions, and more for the network map
 * **Trains passing speed restrictions now gives the time lost.** Where a restriction's two mileages and the line speed there are both held, the report shows the line speed and the most a passenger train would lose: one that would run at the line speed all the way, slows for the restriction and gets back to speed. Each train's row has the figure, and *By Train* adds up a train's restrictions. It is blank where it cannot be worked out, and the Notes tab says how it is made. On the map, the restriction's card says the same.
 * **Network map, names:** a city's name moves a little up or down where station names stand in its place, where it was left out (Brighton and Hove). A station's name keeps the side of its station it had as you zoom, where it could change sides at each step.

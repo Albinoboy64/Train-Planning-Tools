@@ -1990,3 +1990,48 @@ def test_settings_fits_880_px_at_the_largest_text_with_every_button_in_view(wind
                 if b.isVisible() and b.mapTo(win, b.rect().topRight()).x() > win.width()] == [], name
     window.set_text_size("normal")
     win.close()
+
+
+def test_a_changed_text_size_reaches_every_word_a_new_window_would_size(window):
+    """The page titles, the task lists' group headings and the menu bar kept the size they were opened with until
+    the app was started again (5.0.86)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QLabel
+
+    from tpt_qt import theme
+    from tpt_qt.widgets import TaskBox
+    for key in ("stock", "trackmap"):
+        window.show_tool(key)
+    page = window.page("stock")
+
+    def sizes():
+        titles = {round(lab.font().pointSizeF(), 1) for lab in window.findChildren(QLabel)
+                  if lab.property("role") == "title"}
+        heads = {round(f.pointSizeF(), 1) for box in window.findChildren(TaskBox) for f in
+                 (box.itemData(row, Qt.ItemDataRole.FontRole) for row in range(box.count())) if f is not None}
+        return titles, heads, page.labels.width if hasattr(page, "labels") else 0
+    window.resize(1280, 860)                          # (short of height, the map's title stays small)
+    normal, bar = sizes(), window.menuBar().height()
+    window.set_text_size("xlarge")
+    try:
+        app = QApplication.font()
+        titles, heads, _wide = sizes()
+        assert len(titles) == 1 and abs(titles.pop() - theme.title_font(app).pointSizeF()) < 0.1
+        assert heads == {round(app.pointSizeF(), 1)}
+        assert abs(window.menuBar().height() - bar) <= 2                    # (larger words, no less room for the page)
+        assert "QMenuBar::item" in QApplication.instance().styleSheet()     # (else its words are drawn at 9 pt)
+    finally:
+        window.set_text_size("normal")
+    assert sizes() == normal
+
+
+def test_a_run_shown_in_its_result_bar_is_not_said_again_at_the_windows_foot(window, monkeypatch):
+    monkeypatch.setattr(window, "isActiveWindow", lambda: True)
+    window.show()
+    window.show_tool("timing")
+    page = window.page("timing")
+    page.tell("Timetable check finished", "4 differences found.")
+    assert not window.statusBar().currentMessage()
+    window.show_tool("stock")                            # (ended while another page is shown: said there)
+    page.tell("Timetable check finished", "4 differences found.")
+    assert window.statusBar().currentMessage() == "Timetable check finished: 4 differences found."

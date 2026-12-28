@@ -88,3 +88,16 @@ def test_a_comparisons_samples_are_two_different_files():
                     two += 1
                     assert not set(boxes[one]) & set(boxes[other]), (tool, mode)
     assert two > 15
+
+
+def test_no_sample_xml_has_parts_the_app_says_it_does_not_read(tmp_path, monkeypatch):
+    """Until 5.0.86 the made-up XMLs held their unit diagrams in a part Attune's own never have, so nearly every
+    task tried with the samples said *berth.xml has parts this version does not read*."""
+    from rstools import attune_xml, formats
+    monkeypatch.setattr(F, "folder", lambda: str(tmp_path))
+    where = F.unpacked()
+    paths = [os.path.join(d, n) for d, _s, names in os.walk(where) for n in names if n.endswith(".xml")]
+    formats.take()
+    for path in paths:
+        list(attune_xml.records(path))
+    assert len(paths) > 5 and formats.take() == []

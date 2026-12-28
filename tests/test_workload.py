@@ -19,7 +19,7 @@ def _xml(trains, diagrams, start, end, plan="L"):
             'xmlns="http://www.tracsis.com/TTVP_Interface">'
             f'<trainList>{"".join(trains)}</trainList><locationList>'
             '<location tiploc="BRGHTN" longDesc="Brighton"/><location tiploc="HOVE" longDesc="Hove"/>'
-            f'</locationList><diagramList><unitDiagramList>{"".join(diagrams)}</unitDiagramList></diagramList>'
+            f'</locationList><unitDiagramList>{"".join(diagrams)}</unitDiagramList>'
             '</diagramExchange>')
 
 

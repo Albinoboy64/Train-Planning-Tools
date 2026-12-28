@@ -80,7 +80,7 @@ SETTINGS_PAGES = ("General", "Updates", "Accounts and keys", "File limits", "Fle
 
 # ... under these headings (every page once, in the order above)
 SETTINGS_GROUPS = (("The app", ("General", "Updates", "Accounts and keys", "File limits")),
-                   ("Units and places", ("Fleet data", "Depots", "Stabling locations", "Corridors")),
+                   ("Units and locations", ("Fleet data", "Depots", "Stabling locations", "Corridors")),
                    ("Charts and maps", ("Berthing locations", "Berthing notes", "Track map names")),
                    ("Rules", ("Section 4 rules", "Crew rules")))
 SAVED_AT_ONCE = "Changes are saved at once."
@@ -146,6 +146,12 @@ def look_lines(look: Sequence[str]) -> List[str]:
 def result_words(parts: Sequence[str]) -> str:
     """The words under a result's title, a line each: what needs looking at first, then what the run found."""
     return "\n".join(t.strip() for t in parts if t and t.strip())
+
+
+def saved_words(paths: Sequence[str], most: int = 6) -> str:
+    """The files a run saved, a line each with their folder ('and 3 more' past `most`): the same on every page."""
+    lines = [f"Saved: {p}" for p in paths[:most]]
+    return "\n".join(lines + ([f"and {len(paths) - most} more"] if len(paths) > most else []))
 
 
 def took(seconds: float, state: str = "ok") -> str:

@@ -392,7 +392,7 @@ ASSOC_DROP = "Drop the associations tracker (.xlsx), the Attune XML (.xml) and t
 FILES_DROP = "Drop Excel timetables or train lists (.xlsx), train prints (.pdf / .docx) or Attune VPT exports (.vpt)."
 ONE_FILE = "That box takes one file, so the first was used."
 MODES_ALL = tuple(MODE_TEXT) + SPECIAL
-# a run's result and notification: '<task name> finished' (widgets.finish_title), except these short ones
+# a run's result and notification, in a few words each (Side by side says the same: crosslinks.end_titles)
 DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", TOVR: "Changes sheet created",
                DELAYS: "Delay check finished", CHANGES: "Change summary created",
                CHECK: "Change check finished", CROWDING: "Crowding check finished",
@@ -400,7 +400,10 @@ DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finish
                RSID: "RSID check finished", RELIEFS: "Crew reliefs listed",
                CANCELS: "Crew cancellations listed", CREWCHECK: "Crew print check finished",
                SCHED: "Network Rail timetable check finished",
-               LATE: "Late running report created"}
+               LATE: "Late running report created", "timetables": "Timetable check finished",
+               "print_tt": "Timetable check finished", "prints": "Train print comparison finished",
+               "lists": "Train list comparison finished", "s4docs": "Section 4 comparison finished",
+               "tprcheck": "TPR check finished", "tprs": "TPR comparison finished"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
@@ -408,7 +411,10 @@ FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed
                  WORK: "Work not measured", RSID: "RSID check failed",
                  RELIEFS: "Crew reliefs not listed", CANCELS: "Crew cancellations not listed",
                  CREWCHECK: "Crew print check failed", SCHED: "Network Rail timetable check failed",
-                 LATE: "Late running report not created"}
+                 LATE: "Late running report not created", "timetables": "Timetable check failed",
+                 "print_tt": "Timetable check failed", "prints": "Train print comparison failed",
+                 "lists": "Train list comparison failed", "s4docs": "Section 4 comparison failed",
+                 "tprcheck": "TPR check failed", "tprs": "TPR comparison failed"}
 
 
 def settings_path() -> str:

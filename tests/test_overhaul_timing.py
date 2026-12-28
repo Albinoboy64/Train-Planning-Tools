@@ -161,7 +161,7 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, qtbot, monkeypatch, tmp_pat
     qtbot.waitUntil(lambda: not tab.running, timeout=30000)
     result = tab.action_bar.result
     assert result.state == "error" and not tab.boxes_shown
-    assert _said(tab).startswith("Check the GTR timetable against Network Rail failed The station list")
+    assert _said(tab).startswith("Timetable check failed The station list")
     assert [b.text() for b in result.buttons] == ["Open Settings..."]
 
 
@@ -169,16 +169,18 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, qtbot, monkeypatch, tmp_pat
 def test_finish_titles_are_the_settled_ones(tab):
     assert choices.done_title(choices.TOVR) == "Changes sheet created"
     assert choices.done_title(choices.DELAYS) == "Delay check finished"
-    assert choices.done_title("timetables") == ""                        # (widgets.finish_title of the task)
-    assert choices.failed_title("prints") == "Compare two sets of train prints or VPT exports failed"
+    for _group, tasks in choices.TASK_GROUPS:                            # (every task has short words of its own)
+        for mode, name in tasks:
+            assert choices.done_title(mode) and name not in choices.done_title(mode) + choices.failed_title(mode), mode
+    assert choices.failed_title("prints") == "Train print comparison failed"
     tab.set_mode("timetables")
-    assert tab._title() == "Check the GTR timetable against Network Rail finished"
+    assert tab._title() == "Timetable check finished"
     tab.set_mode(choices.TOVR)
     tab._finished([os.path.join("C:\\", "x", "changes \u2013 Changes sheet.xlsx")], "42 rows.",
                   [choices.warnings_note(2)])
     said = _said(tab)
     assert said.startswith("Changes sheet created 2 warnings, listed under Details.\n42 rows.")
-    assert "Saved: changes \u2013 Changes sheet.xlsx" in said
+    assert "Saved: C:\\x\\changes \u2013 Changes sheet.xlsx" in said
     assert tab.action_bar.result.state == "warn"
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open", "Open folder"]
     assert tab.open_button.entries()[0][:2] == ("Open output", True) and "Run the task first" not in \

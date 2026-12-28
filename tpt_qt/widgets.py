@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequ
 
 from PySide6.QtCore import (QEvent, QObject, QPoint, QRect, QSize, QSortFilterProxyModel, QStringListModel, Qt, QTimer,
                             Signal)
-from PySide6.QtGui import QColor, QPainter, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QBoxLayout, QColorDialog, QComboBox,
                                QCompleter, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMessageBox,
@@ -681,9 +681,6 @@ class TaskBox(QComboBox):
         for group, tasks in groups:
             head = QStandardItem(group)
             head.setFlags(Qt.ItemFlag.NoItemFlags)
-            font = head.font()
-            font.setBold(True)
-            head.setFont(font)
             model.appendRow(head)
             for mode, label in tasks:
                 item = QStandardItem("    " + label)
@@ -692,6 +689,21 @@ class TaskBox(QComboBox):
                     item.setToolTip(tips[mode])
                 model.appendRow(item)
         self.setModel(model)
+        self._bold_headings()
+
+    def _bold_headings(self) -> None:
+        """The groups' headings in bold at the box's own text size."""
+        font = QFont(self.font())
+        font.setBold(True)
+        model = self.model()
+        for row in range(model.rowCount()):
+            if not model.flags(model.index(row, 0)) & Qt.ItemFlag.ItemIsEnabled:
+                model.setData(model.index(row, 0), font, Qt.ItemDataRole.FontRole)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._bold_headings()
 
     def mode(self) -> str:
         return self.currentData(Qt.ItemDataRole.UserRole) or ""
@@ -1334,7 +1346,6 @@ def page_header(title: str, subtitle: str, task: Optional[QWidget] = None, paren
     lay.setSpacing(2)
     name = QLabel(title, head)
     name.setProperty("role", "title")
-    name.setFont(theme.title_font(name.font()))
     name.setAccessibleName(title)
     lay.addWidget(name)
     about = CappedLabel(subtitle, head)
@@ -1498,7 +1509,7 @@ class FormLabel(QLabel):
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
         if event.type() == QEvent.Type.FontChange and self.column is not None:
-            self.column.refit()
+            theme.once_restyled(self.column, self.column.refit)
 
 
 QWIDGETSIZE_MAX = (1 << 24) - 1    # Qt's 'no maximum' width
@@ -2220,6 +2231,12 @@ class DayPicker(QWidget):
             if b.isEnabled():
                 b.setChecked(test(int(k)))
         self.toggled.emit()
+
+    def offer_picks(self, on: bool) -> None:
+        """All, Weekdays, Weekend and None shown only while there are days to pick: greyed under greyed days they took
+        a line the note needs, and made a page a little too tall for its window (5.0.86)."""
+        for pick in self.picks:
+            pick.setVisible(on)
 
     def chosen(self) -> List[str]:
         return self.days.chosen()

@@ -1275,7 +1275,7 @@ class StatsTab(RunPage, QWidget):
             look.append(long_warn)
         self.window_.open_outputs(outs)
         title = finish_title(choices.FINISHED.get(self._run_mode, "Stats Pack"))
-        self.tell(title, "\n".join([summary, *outs]), look,
+        self.tell(title, summary, look, details=run_texts.saved_words(outs),
                   actions=open_actions(outs, self.window_)
                   + self.window_.browse_action("stats", self._run_mode, self._ran))
 
@@ -1288,7 +1288,7 @@ class StatsTab(RunPage, QWidget):
         self._finish("failed")
         self.log_line("Error: " + text, "error")
         title = finish_title(choices.FINISHED.get(self._run_mode, "Stats Pack")).replace(" finished", " failed")
-        self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
+        self.notify_end(title, (text.splitlines() or ["Failed"])[0], False)
         self.action_bar.result.fail(title, text)
 
     def close_page(self) -> None:

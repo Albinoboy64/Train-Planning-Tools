@@ -143,8 +143,8 @@ class _StatusLine(QLabel):
         if shown != super().text():
             super().setText(shown)
         tip = self._full if shown != self._full else ""
-        if tip != self._tip and self.toolTip() in ("", self._tip):       # (a saved file's path stays)
-            self.setToolTip(tip)
+        if self.toolTip() in ("", self._tip) and tip != self.toolTip():  # (a saved file's path stays; one the page
+            self.setToolTip(tip)                                         #  cleared is set again: 5.0.86)
             self._tip = tip
 
     def setText(self, text: str, warn: bool = False) -> None:

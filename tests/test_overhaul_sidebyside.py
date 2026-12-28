@@ -62,7 +62,7 @@ def test_the_page_ends_with_an_action_bar_and_a_problem_is_said_in_its_result_ba
 def test_a_failed_run_is_told_in_the_result_bar_and_the_notification(tab):
     tab.set_mode("timetables")
     tab._failed("The updated timetable could not be read: it has no timetable sheets.", False, {})
-    title = "Check the GTR timetable against Network Rail failed"
+    title = "Timetable check failed"
     assert tab.result_bar.isVisibleTo(tab) and tab.result_bar.state == "error"
     assert tab.result_bar.accessibleDescription().startswith(title)
     assert tab.told[-1] == (title, "The updated timetable could not be read: it has no timetable sheets.", False)
@@ -71,7 +71,7 @@ def test_a_failed_run_is_told_in_the_result_bar_and_the_notification(tab):
 def test_a_finished_run_names_the_task_and_leaves_out_counts_of_nothing(tab, qtbot, tmp_path):
     _compared(tab, qtbot, str(tmp_path))
     title, message, ok = tab.told[-1]
-    assert ok and title == widgets.finish_title("Check the GTR timetable against Network Rail")
+    assert ok and title == "Timetable check finished"
     items = tab.result.items
     summary = choices.finish_summary("timetables", len(items), choices.differences(items))
     assert message == f"1 note above the list to read. {summary}"            # (a day the files do not cover)

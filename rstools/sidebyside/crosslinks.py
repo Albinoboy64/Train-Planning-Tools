@@ -96,6 +96,21 @@ def report_words(link: Link) -> str:
     return f"Make the report in {TOOL_NAMES[link.tool]}..."
 
 
+def end_titles(link: Link) -> Tuple[str, str]:
+    """The titles of the tool task's result when it finishes and when it fails, read from that tool's rules, so a
+    comparison is called the same on both pages ('CWN comparison finished', 'CWN comparison failed')."""
+    if link.tool == "timing":
+        from rstools.timetable import choices as timing
+        return timing.done_title(link.mode), timing.failed_title(link.mode)
+    if link.tool == "stock":
+        from cwn_compare.stock_state import task_name
+        name = task_name(link.mode)
+    else:
+        from rstools.statspack.choices import FINISHED
+        name = FINISHED[link.mode]
+    return f"{name} finished", f"{name} failed"
+
+
 def run_words(link: Link) -> str:
     """The tool task's own run button words ('Compare', 'Check timetable', 'Compare plans'...), read from that
     tool's rules ('' when the tool has no such task). The Stats Pack's rules are read only for its tasks."""

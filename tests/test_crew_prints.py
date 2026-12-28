@@ -340,8 +340,8 @@ def allowance_xml(path, attach_at="11:03:00", turn_at="12:04:00"):
     with open(path, "w", encoding="utf-8") as f:
         f.write('<diagramExchange plantype="L" startdate="2026-12-13" enddate="2027-05-15" '
                 f'xmlns="http://www.tracsis.com/TTVP_Interface"><trainList>{"".join(trains)}</trainList>'
-                '<diagramList><unitDiagramList><unitDiagram id="7" type="L" daysrun="YYYYYNN"><depot id="BI"/>'
-                f'<res id="377/4"/><details>{body}</details></unitDiagram></unitDiagramList></diagramList>'
+                '<unitDiagramList><unitDiagram id="7" type="L" daysrun="YYYYYNN"><depot id="BI"/>'
+                f'<res id="377/4"/><details>{body}</details></unitDiagram></unitDiagramList>'
                 '</diagramExchange>')
     return str(path)
 

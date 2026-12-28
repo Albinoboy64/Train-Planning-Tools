@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QModelIndex, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut, QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                                QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton,
                                QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -2364,7 +2364,6 @@ class SettingsWindow(QDialog):
         self.stack = QStackedWidget()
         self.heading = QLabel("")
         self.heading.setProperty("role", "title")
-        self.heading.setFont(theme.title_font(self.heading.font()))
         self.heading.setAccessibleName("Settings page")
         self.saving = note("")                           # (how the page saves, in the same place on every page)
         right = QVBoxLayout()
@@ -2455,7 +2454,6 @@ class SettingsWindow(QDialog):
         from tpt_qt.widgets import alive
         if key != "text_size" or not alive(self):
             return
-        self.heading.setFont(theme.title_font(QApplication.font()))
         self._find()
         self._fit_nav()
         QTimer.singleShot(0, self, self._widen)          # (once the page has its new sizes)

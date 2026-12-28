@@ -161,3 +161,19 @@ def test_the_seats_window_has_labelled_times_and_says_why_it_cannot_save(page):
         assert not win.save_buttons[0].isEnabled() and "choose other times" in win.save_buttons[0].toolTip()
     finally:
         win.close()
+
+
+def test_a_shortened_status_line_keeps_its_words_in_its_tooltip_after_the_page_clears_it(qtbot):
+    from tpt_qt.trackmap.common import _StatusLine
+    line = _StatusLine()
+    qtbot.addWidget(line)
+    line.resize(200, 40)
+    line.set_short(True)
+    said = "The last train finished at 00:30 and the next one is at 01:50. " * 4
+    line.setText(said)
+    assert line.toolTip() == said
+    line.setToolTip("")                         # (a new view of the map does this)
+    line.setText(said)
+    assert line.toolTip() == said
+    line.setText("Ready.")
+    assert line.toolTip() == ""

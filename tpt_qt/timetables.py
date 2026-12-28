@@ -568,7 +568,7 @@ class TimetablesPage(RunPage, QWidget):
         self._show_needs()
         self.log_line("Error: " + text, "error")
         title = f"{self._title} failed"
-        self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
+        self.notify_end(title, (text.splitlines() or ["Failed"])[0], False)
         self.action_bar.result.fail(title, text)
 
     def _open_checklist(self) -> None:

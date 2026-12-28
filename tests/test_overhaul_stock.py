@@ -229,7 +229,13 @@ def test_a_comparison_shows_without_scrolling_at_the_default_size(tab, qtbot, si
     tab.window_.resize(*size)
     for mode in ("compare", "batch", "cumulative"):
         tab.set_mode(mode)
+        tab._read_days()                                   # (the days' note, shown a moment later: until 5.0.86 it made
+        assert tab.day_note.isVisibleTo(tab) == (mode != "batch")         #  the page 15 px too tall, seen only by
+        #  a late look; folders are compared for every day)
+        assert not any(b.isVisibleTo(tab) for b in tab.day_picks)            # (no days to pick yet)
         qtbot.waitUntil(lambda: tab.page_scroll.side_by_side() and not tab.page_scroll.verticalScrollBar().maximum())
+    tab._show_days({0, 1, 2}, "")
+    assert all(b.isVisibleTo(tab) for b in tab.day_picks)
 
 
 @pytest.mark.parametrize("tool", ["stock", "stats", "timing", "live"])

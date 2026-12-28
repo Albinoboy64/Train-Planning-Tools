@@ -275,10 +275,11 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: Non
     crowded = sum(1 for c in rep.found if (c.fig.used or 0) >= CROWDED)
     proposed = sum(1 for f in rep.fixes if f.proposed)
     used = [c.fig.used for c in rep.found if c.fig.used is not None]
-    summary = (f"{plural(len(rep.found), 'train')} checked; {crowded} {'is' if crowded == 1 else 'are'} "
+    held = len(rep.fixes) - proposed
+    fixes = ([f"{plural(proposed, 'fix', 'fixes')} proposed"] if proposed or not held else []) + (
+        [(f"{held:,}" if proposed else plural(held, "fix", "fixes")) + " waiting on a rule or a check"] if held else [])
+    summary = (f"{plural(len(rep.found), 'train')} checked; {crowded or 'none'} {'are' if crowded > 1 else 'is'} "
                f"{CROWDED:.0f}% full or more at the busiest point"
                + (f" (median {statistics.median(used):.0f}%)" if used else "")
-               + f"; {plural(proposed, 'fix', 'fixes')} proposed"
-               + (f", {len(rep.fixes) - proposed} waiting on a rule or a check" if len(rep.fixes) > proposed else "")
-               + ".")
+               + "; " + ", ".join(fixes) + ".")
     return Done(path, book, rep, summary, first)

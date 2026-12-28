@@ -14,7 +14,8 @@ from rstools.clock import xml_secs
 # what Attune's diagram exchange XML holds (the May and December 2026 and May 2027 exports): a part or attribute
 # outside these is noted as not read (rstools.formats), as Attune may have added or renamed it
 KNOWN: Dict[str, frozenset] = {tag: frozenset(attrs.split()) for tag, attrs in {
-    "diagramExchange": "creationdate enddate plantype startdate user version",
+    "diagramExchange": "creationdate enddate plantype startdate user version "
+                       "company operator operatorcode owner toc toccode",      # (stationbook._OPERATOR_KEYS)
     "locationList": "", "location": "longDesc shortDesc tiploc",
     "trainList": "", "train": "bus daysRun id planType provisional trainKey validFrom validUntil",
     "leg": "arr arrPlat arrPub arrStopType dep depPlat depPub depStopType dest origin",

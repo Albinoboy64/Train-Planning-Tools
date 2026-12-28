@@ -34,6 +34,8 @@ def test_the_run_button_says_the_tool_pages_own_words_for_the_task():
     for mode, label in TASKS.items():                       # every task: its tool's words, never a copy of them
         link = crosslinks.for_live(mode)
         assert link is not None and choices.run_text(mode, label) == crosslinks.run_words(link), mode
+        done, failed = crosslinks.end_titles(link)          # (and its result's short title, not the task's name)
+        assert done and failed and label not in done + failed, mode
     for mode in ("units", "capacity"):                      # (the Stats Pack's own tasks for two plans: choice 5)
         link = crosslinks.for_live(mode)
         assert choices.run_text(mode, TASKS[mode]) == sp.MODES.get(link.mode, ("", "Compare"))[1]

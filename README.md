@@ -129,6 +129,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.86** - Text size reaches every word, and results read the same on every page
+* **Text size:** page titles, the task lists' headings and the menu bar now change with it at once. Titles and headings kept their old size until the app was opened again, and the menu bar's words never grew. Changing it is a little quicker.
+* **Results:** a finished run has a short title, the same on its own page and in Side by side (*Train list comparison finished*, not *Compare two Attune train lists finished*). The files saved are shown one way on every page, each on a line with its folder. The line at the window's foot no longer repeats the result bar, and says a run has ended only when another page is shown. Crowding, robustness and change summary results leave out counts of nothing.
+* **Sample files:** trying a task with them no longer says the XML has parts the app does not read. Samples already unpacked are left as they are.
+* **Small things:** the greyed day buttons look the same in Stock Tools and Side by side, and Settings' *Units and places* is *Units and locations*. Stock Tools' *Compare two CWNs* fits the window it opens in without scrolling; *All*, *Weekdays*, *Weekend* and *None* show once there are days to pick. In high contrast with the largest text, the track map's buttons are no longer cut off in a small window. With larger text the track map keeps its rows closer together in a small window, so its controls keep their height, and a status line cut short always has its whole words in its tooltip.
+
 **5.0.85** - GTR loadings read about three times as fast, and the last wording points
 * **A GTR loadings file is read a week to a processor core:** on this PC a real period's file takes about half a minute the first time, not well over a minute, for the crowding check, the capacity report and the change summary. The counts are the same, and Stop ends the read at once. After the first read it is kept, as before. A PC short of free memory or cores reads it one week after another.
 * **Messages:** every tool and the STP macro now say the same of a file that is not an Attune diagram XML, and a file that cannot be saved reads *could not be saved*. The Stats Pack names the XML that has no trains.
@@ -146,11 +152,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.83** - Housekeeping
 * **Updated:** coverage 7.18.1, for the tests. Every other package, GitHub action and the Python version were checked and are already the latest.
 * Nothing else to remove: the dead-code check is clean, and no script, test helper or whitelisted name is unused.
-
-**5.0.82** - Two small fixes from a review of every window
-* **Help > Error log:** the list of errors fills its width at any window size, with *What happened* taking the room; it left a gap on the right and a stray scroll bar under the list.
-* **User guide:** its search box has the search icon every other search box has.
-* A track map test that waited for helper threads no longer fails on a slow GitHub runner (it failed 5.0.81's first build on time alone).
 
 ## Command line (optional)
 

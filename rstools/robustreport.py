@@ -577,20 +577,25 @@ def write_workbook(path: str, rep: Report) -> str:
     return path
 
 
+def _measured(measured: int, late: int, days: str) -> str:
+    """'12 measured on 20 ordinary days, 3 too late at least once'; 'none measured' when there was no running."""
+    if not measured:
+        return "none measured"
+    return f"{measured:,} measured{days}, {late or 'none'} too late at least once"
+
+
 def summary(rep: Report) -> str:
     check = rep.query.check
     days = f" on {plural(len(rep.runs.ordinary), 'ordinary day')}"
     if check == "turnarounds":
         ranked = ranked_links(rep.links)
         late = sum(1 for x in ranked if x.fails)
-        return (f"{plural(len(rep.links), 'turnaround')}; {len(ranked):,} measured{days}, "
-                f"{late:,} too late at least once."
+        return (f"{plural(len(rep.links), 'turnaround')}; {_measured(len(ranked), late, days)}."
                 + (f" New timetable: {_status_counts(rep)}." if rep.compared else ""))
     if check == "crew":
         ranked = ranked_links(rep.links)
         late = sum(1 for x in ranked if x.fails)
-        return (f"{plural(len(rep.links), 'crew changeover')}; {len(ranked):,} measured{days}, "
-                f"{late:,} too late at least once."
+        return (f"{plural(len(rep.links), 'crew changeover')}; {_measured(len(ranked), late, days)}."
                 + (f" New timetable: {_status_counts(rep)}." if rep.compared else ""))
     if check == "connections":
         conns = ranked_connections(rep.connections)

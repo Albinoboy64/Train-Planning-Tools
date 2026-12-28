@@ -396,12 +396,12 @@ def test_unit_reports():
            '<location tiploc="LOVRSWS" longDesc="Lovers Walk T&amp;R.S.M.D"/>'
            '<location tiploc="BRGHTN" longDesc="Brighton"/>'
            '<location tiploc="HOVEY36" longDesc="Hove Yard Sidings 3-6"/><location tiploc="EBOUSID" '
-           'longDesc="Eastbourne Sidings"/></locationList><diagramList>'
+           'longDesc="Eastbourne Sidings"/></locationList><unitDiagramList>'
            '<unitDiagram id="1" daysrun="NNYNNNNNN"><depot id="BI"/><details><diagStatic legno="9" loc="HOVEY36">'
            '<activity id=" "><text>BI2 05+00TO (F)</text></activity></diagStatic></details></unitDiagram>'
            '<unitDiagram id="2" daysrun="NNNYNNNNN"><depot id="BI"/><details><diagStatic legno="9" loc="LOVRSWS">'
            '<activity id=" "><text>Stabld</text></activity></diagStatic></details></unitDiagram>'
-           '</diagramList></diagramExchange>')
+           '</unitDiagramList></diagramExchange>')
     with tempfile.TemporaryDirectory() as d:
         x, p = os.path.join(d, "u.xml"), os.path.join(d, "u.docx")
         with open(x, "w", encoding="utf-8") as fh:

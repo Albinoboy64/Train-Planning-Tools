@@ -757,9 +757,9 @@ def test_section4_remarks_rar_and_maint(tmp_path):
                  + tr("5D07XX", "AAA", "02:00:00", "DEP", "02:20:00", via="BBB")             # to the depot via BBB
                  + '</trainList><locationList><location tiploc="AAA" longDesc="Alpha"/>'
                  '<location tiploc="BBB" longDesc="Beta Jn"/><location tiploc="DEP" longDesc="Delta Depot"/>'
-                 '</locationList><diagramList><unitDiagram id="9" daysrun="NNNYNNNNN"><depot id="MA"/>'
+                 '</locationList><unitDiagramList><unitDiagram id="9" daysrun="NNNYNNNNN"><depot id="MA"/>'
                  '<res id="MAINT"/><journey origin="AAA" dest="BBB" dep="02:00:00" arr="02:10:00">'
-                 '<activity trainid="5A06XX"/></journey></unitDiagram></diagramList></diagramExchange>')
+                 '<activity trainid="5A06XX"/></journey></unitDiagram></unitDiagramList></diagramExchange>')
     plan = SB.read_plan(x)
     per = S4.Period("Periods A and B", date(2026, 12, 13), date(2027, 2, 14))
 

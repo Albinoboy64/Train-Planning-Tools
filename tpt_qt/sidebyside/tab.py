@@ -264,6 +264,7 @@ class SideTab(RunPage, QWidget):
         grid.setAlignment(self.days_label, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.days_note = self.days.note
         self.days_note.setText(choices.DAYS_LATER)
+        self._days_unknown()
         self._build_option_ticks()
         self._build_uses_row()
         files.installEventFilter(self)       # (as tall as its rows need at its width: _fit_card)
@@ -738,6 +739,13 @@ class SideTab(RunPage, QWidget):
         mode = self.mode()
         return next((lab for _g, ms in MODE_GROUPS for m, lab in ms if m == mode), NAME)
 
+    def end_titles(self) -> Tuple[str, str]:
+        """A finished run's title and a failed one's, as the tool page making the same comparison says them."""
+        from rstools.sidebyside import crosslinks
+        link = crosslinks.for_live(self.mode())
+        name = self.task_name()
+        return crosslinks.end_titles(link) if link is not None else (finish_title(name), f"{name} failed")
+
     def _mode_changed(self) -> None:
         before, mode = self._mode_now, self.mode()
         self._mode_now = mode
@@ -891,7 +899,7 @@ class SideTab(RunPage, QWidget):
         self._not_found = ""
         self._days_known = set()
         self.watching = {}
-        self.days.setEnabled(False)
+        self._days_unknown()
         self._days_token += 1                        # (a reading of the files before is no longer wanted)
         if self.mode() == "cwn":
             self.days_note.setText(choices.DAYS_LATER)
@@ -925,12 +933,19 @@ class SideTab(RunPage, QWidget):
             return
         self._set_days(days)
 
+    def _days_unknown(self) -> None:
+        """The days greyed and all chosen, as in Stock Tools: every day is compared until the CWNs' own are known."""
+        self.days.set_chosen(range(7))
+        self.days.setEnabled(False)
+        self.days.offer_picks(False)
+
     def _set_days(self, known: Set[int]) -> None:
         """The days the CWNs cover offered (all ticked), the rest greyed."""
         self._days_known = set(known)
         self.days.set_chosen(sorted(known))
         self.days.set_enabled_keys(sorted(known))
         self.days.setEnabled(bool(known))
+        self.days.offer_picks(bool(known))
         self.days_note.setText(choices.days_note(set(known)))
 
     def take_files(self, paths: Sequence[str], target=None) -> None:
@@ -1236,7 +1251,7 @@ class SideTab(RunPage, QWidget):
         self._size_columns(cols, choices.column_texts(res))
         self._fill_list()
         if kind == choices.COMPARED:
-            title, summary = finish_title(self.task_name()), choices.finish_summary(mode, len(res.items), diffs)
+            title, summary = self.end_titles()[0], choices.finish_summary(mode, len(res.items), diffs)
             look = choices.to_look_at(mode, res)
             if look:
                 said = self.status.text()
@@ -1255,8 +1270,8 @@ class SideTab(RunPage, QWidget):
             return
         from rstools import run_texts
         self.status.setText(run_texts.FAILED)
-        title = f"{self.task_name()} failed"
-        self.window_.notify_done(title, (msg.splitlines() or ["Failed"])[0], False)
+        title = self.end_titles()[1]
+        self.notify_end(title, (msg.splitlines() or ["Failed"])[0], False)
         self.result_bar.fail(title, msg[:1500])          # (on the page, never a message box)
 
     def _stopped(self, _saved: Sequence[str] = ()) -> None:

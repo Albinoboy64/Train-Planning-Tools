@@ -199,9 +199,16 @@ class RunPage:
         state = run_texts.result_state(["check"] if check else look, failed)
         self.status.setText(run_texts.took(self._took, state))
         words = [summary, *look] if check else [*look, summary]
-        self.window_.notify_done(title, " ".join([*look[:0 if check else 1], summary]), state != "error")
+        self.notify_end(title, " ".join([*look[:0 if check else 1], summary]), state != "error")
         self.action_bar.result.say(title, run_texts.result_words([*words, details]), state=state, actions=actions)
         return state
+
+    def notify_end(self, title: str, message: str, ok: bool = True) -> None:
+        """The run's end notified (shell.notify_done). The line at the window's foot says it only when another
+        page is shown: on this one the result bar has just said it."""
+        self.window_.notify_done(title, message, ok)
+        if isinstance(self, QWidget) and self.isVisible():
+            self.window_.show_status("")
 
     def stopped_run(self, saved: Sequence[str] = ()) -> None:
         """A run ended by Stop: what it had saved by then is said and Open opens it; else that nothing was saved."""

@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QRectF, QStringListModel, Qt, QTimer
+from PySide6.QtCore import QEvent, QRectF, QStringListModel, Qt, QTimer
 from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QKeySequence, QShortcut,
                            QSurfaceFormat)
 from PySide6.QtQuick import QQuickView
@@ -292,10 +292,17 @@ class MapPage(QWidget):
         super().resizeEvent(event)
         self._fit_height()
 
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange and hasattr(self, "_short"):
+            self._fit_height()
+
     def _fit_height(self) -> None:
-        """A short page (a small window) keeps its rows closer together and the operators' key to one line, so its
-        controls keep their height and the map has what is left."""
-        short = self.height() < SHORT_PAGE
+        """A short page (a small window, or a larger one with larger text) keeps its rows closer together, its title
+        no larger than at normal text and the operators' key to one line, so its controls keep their height and the
+        map has what is left."""
+        from tpt_qt import theme
+        short = self.height() < SHORT_PAGE * theme.text_scale()
         if short == self._short:
             return
         self._short = short
@@ -303,6 +310,8 @@ class MapPage(QWidget):
             low = min(pad.bottom(), top)
             box.setContentsMargins(pad.left(), top if short else pad.top(), pad.right(), low if short else pad.bottom())
             box.setSpacing(4 if short else gap)
+        self.title_label.setProperty("short", short)
+        self.title_label.style().polish(self.title_label)
         self.key.set_lines(1 if short else MAX_LINES)
         self.status.set_short(short)
         self.loading.set_brief(short)
@@ -878,7 +887,6 @@ class MapPage(QWidget):
         row.setSpacing(theme.GAP * 2)
         name = QLabel("Track map", head)
         name.setProperty("role", "title")
-        name.setFont(theme.title_font(name.font()))
         name.setAccessibleName("Track map")
         about = _ShortenedLabel(ABOUT, head)            # (never widens the window: shortened with "..." when
         about.setProperty("role", "subtitle")            #  narrow, the whole line in its tooltip)

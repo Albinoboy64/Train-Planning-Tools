@@ -29,7 +29,7 @@ from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header, typing_in
 from tpt_qt.widgets import LABEL_MOST, FileBox, FlowLayout, Form, LabelColumn, LogView, OutputCard, Pills, RunBar
 from tpt_qt.widgets import QWIDGETSIZE_MAX, TaskBox, TwoColumns, count_suffix, wrap_ticks
-from tpt_qt.widgets import (StatusLine, alive, enter_runs, finish_title, folder_ready, open_actions, remote,
+from tpt_qt.widgets import (StatusLine, alive, enter_runs, folder_ready, open_actions, remote,
                             settings_link, share_other_files, start_folder)
 
 TITLE = f"{APP_TITLE} - Timing Tools"
@@ -1860,7 +1860,7 @@ class TimingTab(RunPage, QWidget):
         self.begin_run()
 
     def _title(self) -> str:
-        return choices.done_title(self._mode) or finish_title(choices.task_name(self._mode))
+        return choices.done_title(self._mode)
 
     def _finished(self, outputs: List[str], summary: str, look: Sequence[str] = (), check: bool = False) -> None:
         """A run that saved `outputs`, said as every page says it (RunPage.tell: `look` is what needs looking at,
@@ -1870,9 +1870,8 @@ class TimingTab(RunPage, QWidget):
             self.out.name_used()                     # (a typed name is for one run: the hint shows again)
         self.open_button.set_files(outputs)
         self.window_.open_outputs(outputs)
-        shown = [os.path.basename(p) for p in outputs[:6]] + ([f"and {len(outputs) - 6} more"] if outputs[6:] else [])
         mode, files = self._ran
-        self.tell(self._title(), summary, look, check=check, details="Saved: " + ", ".join(shown) if shown else "",
+        self.tell(self._title(), summary, look, check=check, details=run_texts.saved_words(outputs),
                   actions=open_actions(outputs, self.window_) + self.window_.browse_action("timing", mode, files))
 
     def _done(self, res) -> None:
@@ -2047,7 +2046,7 @@ class TimingTab(RunPage, QWidget):
         self._finish("failed")
         self.log_line("Error: " + text, "error")
         title = title or choices.failed_title(self._mode)
-        self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
+        self.notify_end(title, (text.splitlines() or ["Failed"])[0], False)
         self.action_bar.result.fail(title, text)
 
     def close_page(self) -> None:
