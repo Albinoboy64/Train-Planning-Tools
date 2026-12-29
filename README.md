@@ -129,6 +129,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.88** - Merge check: clearer words, depot to depot, and timetable periods by name
+* **How alike** now says exactly what differs: *Next-day number only*, *Attached unit's number only*, both, or nothing (*Identical*), with the numbers and their days in a column of their own.
+* **Next-day numbers:** a different one stops a merge until it is the same, so those diagrams are on *Nearly the same* as well as *Diagram merges*, are counted apart and come last in the *Steps*. The *Next-day merges* tab has gone, as its rows are on those two. A next-day number that is the same each day, with only the day beside it different, is no longer taken for a difference.
+* **Depot to depot:** a column marks the diagrams that start and end at a depot with no next-day number, the quickest to merge. They come first among the diagrams in the *Steps*.
+* **Timetable period:** every tab names the part of the timetable each version runs in (*Pre-summer*, *Summer*, *Leaf fall*, *Whole timetable*...), using your own names from *Name the date splits...* where you gave them.
+* *Nearly the same* no longer pairs versions of different dates, which could never be one. Side by side shows all of this too.
+
 **5.0.87** - Damaged, cut-off and wrong files are named, and the slowest checks are quicker
 * **Cut-off files:** a VPT or CIF that stops part way through (a download or copy that did not finish) still reads, less its last trains, so the result now says it looks cut off. It used to pass for a shorter file.
 * **Wrong files:** a SCHEDULE file that is not one is called that, not *has no GTR trains*. Side by side says when nothing is in both sides, as the tool pages do, and its notes now include what a file had that the app does not read.
@@ -146,15 +153,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **A GTR loadings file is read a week to a processor core:** on this PC a real period's file takes about half a minute the first time, not well over a minute, for the crowding check, the capacity report and the change summary. The counts are the same, and Stop ends the read at once. After the first read it is kept, as before. A PC short of free memory or cores reads it one week after another.
 * **Messages:** every tool and the STP macro now say the same of a file that is not an Attune diagram XML, and a file that cannot be saved reads *could not be saved*. The Stats Pack names the XML that has no trains.
 * **Wording:** *Network Rail already has* in the changes sheet's notes and the guide; the depot option's tooltip names Three Bridges TL Up Depot in full.
-
-**5.0.84** - Wording and labels from a review of every task
-* **Stock Tools:** the labels beside choices (*Operators:*, *Days:*, *Layout:*, *Locations:* and the like) end in a colon as every other label does, and *Create a CWN*'s Sunday choice reads *Su* as elsewhere.
-* **Messages:** one wording for a file that is not an Attune diagram XML and for a comparison CWN chosen by mistake; the missing PDF reader, the reused highlight colour, reading track maps again and the crew prints' result are said more plainly, with no internal names.
-* **Timing Tools:** *Compare two sets of Section 4 PDFs* (it was *...Section 4 documents*), to match its own boxes and every other mention. Saved settings carry over.
-* ***Location*, not *place*,** for anywhere with a TIPLOC, in the window's notes and messages and through the user guide; Excel's *Trust Centre* is spelt as UK Excel shows it.
-* **Updates:** *Stop download* (it was *Cancel download*), as every other run is stopped.
-* **User guide:** the run button *Add new round*, the error log's lower list and *Send to my other PC* are named as the window names them.
-* Every task's page was pictured and timed: a task opens in under a quarter of a second, and nothing needed changing in the layouts.
 
 ## Command line (optional)
 

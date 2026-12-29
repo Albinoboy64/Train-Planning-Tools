@@ -83,7 +83,7 @@ The earlier name of `cwn-periods --layout own`. It still works for now.
 TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days] [--operators SNGX,TLGN,Other] [--name NAME] [--out FOLDER]
 ```
 
-Weekday versions of unit diagrams, trains and crew turns that could be one version, a suggested renumbering and the steps for Attune, and the versions one thing apart; `--vpt` compares the trains in full from the same plan's VPT; `--after` checks the XML after the merges runs the same on every date.
+Weekday versions of unit diagrams, trains and crew turns that could be one version, with how alike they are, the numbers that differ, which are depot to depot and the timetable period each runs in, a suggested renumbering and the steps for Attune, and the versions one thing apart; `--vpt` compares the trains in full from the same plan's VPT; `--after` checks the XML after the merges runs the same on every date.
 
 ## date-splits
 

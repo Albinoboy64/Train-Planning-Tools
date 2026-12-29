@@ -189,3 +189,16 @@ def test_audit5_the_guide_gives_the_cause_windows_the_code_uses():
     assert f"Summer timetable, for a part within {day(SC.SUMMER[0])} to {day(SC.SUMMER[1])}" in text
     assert f"Leaf fall, for a part within {day(SC.LEAF_FALL[0])} to {day(SC.LEAF_FALL[1])}" in text
     assert "mid-July" not in text and "mid-December" not in text
+
+
+def test_the_periods_are_named_by_their_causes():
+    """The merge check's period names (5.0.88): a part beside a named one is named from it, two alike keep their
+    dates, and nothing is named where no cause is known."""
+    parts = [DS.Span(D(2027, 5, 16), D(2027, 7, 17)), DS.Span(D(2027, 7, 18), D(2027, 9, 4)),
+             DS.Span(D(2027, 9, 5), D(2027, 10, 3)), DS.Span(D(2027, 10, 4), D(2027, 12, 11))]
+    at = [s.dates() for s in parts]
+    causes = {at[1]: "Summer timetable", at[3]: "Leaf fall"}
+    assert SC.period_names(parts, causes) == dict(zip(at, ["Pre-summer", "Summer", "Post-summer", "Leaf fall"]))
+    assert SC.period_names(parts, {at[3]: "Leaf fall"}) == {
+        **{d: f"Pre-leaf fall ({d})" for d in at[:3]}, at[3]: "Leaf fall"}
+    assert SC.period_names(parts, {}) == {}

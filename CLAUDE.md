@@ -248,7 +248,10 @@
     `groups_of` for the near misses, `read_vpt` for a VPT's details, `code_free` for day codes in notes). Timing
     Tools' own day merge task was retired in stage 1 of the plan to 5.0 (the owner: no weekend merges; its VPT
     details and near misses moved into the merge check). A crew turn version's work:
-    `rstools.crew.reliefs.turn_print` (the `crew_turns` list).
+    `rstools.crew.reliefs.turn_print` (the `crew_turns` list). Since 5.0.88 (the owner): a next-day number that differs
+    holds a merge until it is the same (`held`), so it is on *Diagram merges* and *Nearly the same*; a diagram between major
+    depots (`units.DEPOT_ROADS`) with no next-day number is marked *Depot to depot*; and each version's timetable
+    period is named (`merges.Periods`: the planner's names, else `splitcause.period_names`).
   - Crew turn versions compared (stage 13b, 4.58.0; the date splits report's *Crew turn splits* tab, with its
     crew tabs; in the merge check in 4.57.0 only, the owner moved it): `rstools/crew/turnsplits.py`. The
     `crew_turns` list keeps each version's work as JSON (`Work`, `work_of`, `version_of`); rows read before 4.57.0

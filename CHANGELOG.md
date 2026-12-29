@@ -6,6 +6,15 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.84** - Wording and labels from a review of every task
+* **Stock Tools:** the labels beside choices (*Operators:*, *Days:*, *Layout:*, *Locations:* and the like) end in a colon as every other label does, and *Create a CWN*'s Sunday choice reads *Su* as elsewhere.
+* **Messages:** one wording for a file that is not an Attune diagram XML and for a comparison CWN chosen by mistake; the missing PDF reader, the reused highlight colour, reading track maps again and the crew prints' result are said more plainly, with no internal names.
+* **Timing Tools:** *Compare two sets of Section 4 PDFs* (it was *...Section 4 documents*), to match its own boxes and every other mention. Saved settings carry over.
+* ***Location*, not *place*,** for anywhere with a TIPLOC, in the window's notes and messages and through the user guide; Excel's *Trust Centre* is spelt as UK Excel shows it.
+* **Updates:** *Stop download* (it was *Cancel download*), as every other run is stopped.
+* **User guide:** the run button *Add new round*, the error log's lower list and *Send to my other PC* are named as the window names them.
+* Every task's page was pictured and timed: a task opens in under a quarter of a second, and nothing needed changing in the layouts.
+
 **5.0.83** - Housekeeping
 * **Updated:** coverage 7.18.1, for the tests. Every other package, GitHub action and the Python version were checked and are already the latest.
 * Nothing else to remove: the dead-code check is clean, and no script, test helper or whitelisted name is unused.

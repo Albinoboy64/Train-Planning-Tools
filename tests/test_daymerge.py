@@ -157,18 +157,21 @@ def test_the_merge_check_compares_the_vpt_and_lists_the_near_misses(tmp_path):
     v = write_vpt(tmp_path / "Plan.vpt")
     plain = M.find(read_xml(x), turns=[])
     assert [(t.headcode, [M.days_code(d) for d in t.days]) for t in plain.trains] == [("1A01XX", ["TO", "WO", "ThO"])]
-    near = _near(plain.near)
-    assert near[("1A02XX", "MO", "TO")] == ["platforms"] and ("XX4", "MO", "TO") not in near
+
+    def nearly(found):
+        return {(n.name, *(_code(d) for d in n.days)): n.what for n in found.near}
+    near = nearly(plain)
+    assert near[("1A02XX", "MO", "TO")] == "Platforms only" and ("XX4", "MO", "TO") not in near
     full = M.find(read_xml(x), turns=[], vpt=v)
     assert [(t.headcode, [M.days_code(d) for d in t.days]) for t in full.trains] == [("1A01XX", ["TO", "WO"])]
-    assert _near(full.near)[("1A01XX", "TO", "ThO")] == ["lines"]
+    assert nearly(full)[("1A01XX", "TO", "ThO")] == "Lines only"
     with pytest.raises(M.MergeError, match="not an Attune Voyager"):
         M.find(read_xml(x), turns=[], vpt=x)
     path, summary = M.run(x, str(tmp_path), "check", turns=[], vpt=v)
     wb = openpyxl.load_workbook(path)
     assert "Nearly the same" in wb.sheetnames and wb["Summary"]["B4"].value == "Plan.xml and Plan.vpt"
     rows = [r for r in wb["Nearly the same"].iter_rows(min_row=4, values_only=True) if r[0]]
-    assert ("Train", "1A01XX", "L", "TO", "ThO", "lines") in rows
+    assert ("Train", "1A01XX", "TO, ThO", "Lines only") in [(r[0], r[1], r[4], r[7]) for r in rows]
 
 
 def test_the_command_line(tmp_path, capsys):

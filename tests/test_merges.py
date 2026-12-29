@@ -77,22 +77,89 @@ def read(tmp_path, text, name="week.xml"):
 def test_the_merge_check_finds_diagram_train_and_next_day_merges(tmp_path):
     got = M.find(read(tmp_path, week()), "neighbours", turns=[])
     found = {(m.key, M.days_code(m.merged)): m.kind for m in got.diagrams}
-    assert found == {("BI1", "SX"): "Identical", ("BI2", "MTO"): "Once its trains are merged",
-                     ("BI5", "MTO"): "Next-day number only"}
+    assert found == {("BI1", "SX"): "Identical", ("BI2", "MTO"): "Identical once its trains are merged",
+                     ("BI5", "MTO"): "Next-day number only; the next-day diagrams start alike"}
+    five = next(m for m in got.diagrams if m.key == "BI5")
+    assert five.held and five.numbers == "Next day: BI6 (MO), BI7 (TO)"
+    assert not any(m.held for m in got.diagrams + got.after_renumber if m is not five)
+    assert [(n.name, n.what, n.numbers) for n in got.near if n.name == "BI5"] == [
+        ("BI5", five.kind, five.numbers)]                                  # (on both tabs: the owner, 5.0.88)
     assert [(t.headcode, [M.days_code(d) for d in t.days]) for t in got.trains] == [("2B01", ["MO", "TO"])]
     assert sorted((r.day, r.old, r.new) for r in got.renumber) == [(1, "BI3", "BI4"), (1, "BI4", "BI3")]
     assert sorted((m.key, M.days_code(m.merged)) for m in got.after_renumber) == [("BI3", "MTO"), ("BI4", "MTO")]
+    assert {m.kind for m in got.after_renumber} == {"Identical after renumbering"}
     anyday = M.find(read(tmp_path, week()), "any", turns=[])
     assert ("BI10", "MWO") in {(m.key, M.days_code(m.merged)) for m in anyday.diagrams}
     assert "BI10" not in {m.key for m in got.diagrams}                     # (Tuesday differs: not neighbours)
 
 
-def test_a_next_day_merge_needs_the_next_day_diagrams_to_match(tmp_path):
+def test_a_next_day_difference_says_whether_the_next_day_diagrams_start_alike(tmp_path):
     other = week().replace('<unitDiagram id="7" type="L" daysrun="' + mask(2) + '"><depot id="BI"/><res id="377/5"/>',
                            '<unitDiagram id="7" type="L" daysrun="' + mask(2) + '"><depot id="BI"/><res id="387/3"/>')
     assert other != week()
     kinds = {m.key: m.kind for m in M.find(read(tmp_path, other), turns=[]).diagrams}
-    assert kinds.get("BI5") == "Unit numbers only"                         # (BI7 is another unit type now)
+    assert kinds.get("BI5") == "Next-day number only"                      # (BI7 is another unit type now)
+
+
+def short_week(diagrams, start="2027-05-17", end="2027-12-10"):
+    """1A01 every weekday, Lovers Walk to Selhurst (depot to depot), with these diagrams."""
+    runs = [train("1A01", "a", [("LOVRSWS", "06:00:00", "SLHRSTD", "07:00:00", "", "")], SX)]
+    return xml(runs, diagrams, start, end)
+
+
+def work(num, day, note="", coupled=()):
+    return diagram(num, "377/4", [("LOVRSWS", "06:00:00", "SLHRSTD", "07:00:00", "1A01", "a", list(coupled))],
+                   note, mask(day))
+
+
+def test_how_alike_names_the_number_that_differs(tmp_path):
+    """The owner's wording (5.0.88): only the next-day number, only an attached unit's, or both, with the numbers;
+    depot to depot only where no next-day number is needed."""
+    def one(*diagrams):
+        got = M.find(read(tmp_path, short_week(list(diagrams))), turns=[])
+        return [(m.kind, m.numbers, m.depot, m.held) for m in got.diagrams if m.key == "BI1"]
+    assert one(work(1, 0), work(1, 1)) == [("Identical", "", True, False)]
+    assert one(work(1, 0, "BI6 05+10TO"), work(1, 1, "BI6 05+10WO")) == [("Identical", "", False, False)]
+    assert one(work(1, 0, coupled=[8]), work(1, 1, coupled=[9])) == [
+        ("Attached unit's number only", "Attached: BI8 (MO), BI9 (TO)", True, False)]
+    assert one(work(1, 0, "BI6 05+10"), work(1, 1, "BI7 05+10")) == [
+        ("Next-day number only", "Next day: BI6 (MO), BI7 (TO)", False, True)]
+    assert one(work(1, 0, "BI6 05+10", [8]), work(1, 1, "BI7 05+10", [9])) == [
+        ("Next-day number and an attached unit's number only",
+         "Next day: BI6 (MO), BI7 (TO). Attached: BI8 (MO), BI9 (TO)", False, True)]
+    kind, numbers, _depot, held = one(work(1, 0, "BI6 05+10"), work(1, 1, "BI6 05+20"))[0]
+    assert (kind, held) == ("Next-day time only", True) and "05+10 (MO)" in numbers and "05+20 (TO)" in numbers
+
+
+def test_each_version_shows_its_timetable_period_by_name(tmp_path, monkeypatch):
+    """The date split parts' names (5.0.88): the planner's own, else by their causes, else the dates; a version of
+    every part runs the whole timetable."""
+    from rstools import datesplit as DS
+    monkeypatch.setattr(DS, "load_names", lambda path="": {"17/05/27 to 03/10/27": "Before autumn"})
+
+    def dated(d, start, end):
+        return d.replace("<unitDiagram ", f'<unitDiagram startdate="{start}" enddate="{end}" ', 1)
+    whole = [dated(work(1, day), "2027-05-17", "2027-12-10") for day in range(5)]
+    split = [dated(work(2 if first else 3, day), *((
+        "2027-05-17", "2027-10-03") if first else ("2027-10-04", "2027-12-10"))) for first in (True, False)
+        for day in range(5)]
+    x = read(tmp_path, short_week(whole + split))
+    got = M.find(x, turns=[])
+    when = {m.key: m.when for m in got.diagrams}
+    assert when["BI1"] == "Whole timetable" and when["BI2"] == "Before autumn"
+    assert when["BI3"] == "04/10/27 to 10/12/27" and "Before autumn (17/05/27 to 03/10/27)" in got.periods
+    assert M.find(read(tmp_path, short_week(whole), "one.xml"), turns=[]).periods.startswith("No date splits")
+
+
+def test_a_version_of_another_period_is_not_nearly_the_same(tmp_path):
+    """Versions of other dates can never be one (5.0.88: one before leaf fall was paired with one in it)."""
+    def dated(d, start, end):
+        return d.replace("<unitDiagram ", f'<unitDiagram startdate="{start}" enddate="{end}" ', 1)
+    one, other = work(1, 0, coupled=[8]), work(1, 1, "Clean at depot", [8])
+    same = short_week([dated(one, "2027-05-17", "2027-12-10"), dated(other, "2027-05-18", "2027-12-07")])
+    assert [n.what for n in M.find(read(tmp_path, same), turns=[]).near] == ["Notes only"]
+    apart = short_week([dated(one, "2027-05-17", "2027-10-03"), dated(other, "2027-10-05", "2027-12-07")])
+    assert M.find(read(tmp_path, apart), turns=[]).near == []
 
 
 def test_crew_turn_versions_alike_but_for_their_days_merge():
@@ -114,14 +181,17 @@ def test_the_workbook_and_the_check_after_the_merges(tmp_path):
     before.write_text(week(), encoding="utf-8")
     after.write_text(week(merged=True), encoding="utf-8")
     path, summary = M.run(str(before), str(tmp_path), "check", after=str(after), turns=[])
-    assert summary == ("4 diagram merges, 1 next-day merge, 1 train merge found. After the merges: every train "
-                       "and diagram runs the same on every date.")
+    assert summary == ("4 diagram merges, 1 train merge found. 1 more diagram merge needs its next-day number made "
+                       "the same first. After the merges: every train and diagram runs the same on every date.")
     wb = openpyxl.load_workbook(path)
-    assert wb.sheetnames == ["Summary", "Diagram merges", "Next-day merges", "Train merges", "Nearly the same",
+    assert wb.sheetnames == ["Summary", "Diagram merges", "Train merges", "Nearly the same",
                              "Crew turn merges", "Suggested numbering", "Steps", "Check after the merges"]
     steps = [r[1] for r in wb["Steps"].iter_rows(min_row=4, values_only=True) if r[0]]
-    assert steps == ["Merge trains", "Renumber diagrams", "Renumber diagrams", "Merge diagrams",
-                         "Merge diagrams", "Merge diagrams", "Merge diagrams", "Merge diagrams"]
+    assert steps == ["Merge trains", "Renumber diagrams", "Renumber diagrams", *["Merge diagrams"] * 4,
+                     "Merge diagrams, next-day number first"]
+    heads = [c.value for c in wb["Diagram merges"][3]]
+    assert heads == ["Diagram", "Unit type", "Timetable period", "Plan and dates", "Versions now", "Could be",
+                     "Depot to depot", "How alike", "Numbers that differ"]
     wrong = tmp_path / "wrong.xml"
     wrong.write_text(week(merged=True).replace(f'<unitDiagram id="1" type="L" daysrun="{mask(4)}"',
                                                f'<unitDiagram id="1" type="L" daysrun="{mask(3)}"'), encoding="utf-8")
@@ -144,8 +214,10 @@ def test_side_by_side_lists_the_same_merges(tmp_path, monkeypatch):
     found = M.find(read_xml(str(path)), "neighbours")
     res = adapters.merge_check(str(path), "", lambda _m: None, {"merge_days": "neighbours"})
     groups = [i.group for i in res.items]
-    assert groups.count("Diagram merges") + groups.count("Next-day merges") == len(found.diagrams) + len(
-        found.after_renumber)
+    assert groups.count("Diagram merges") == len(found.diagrams) + len(found.after_renumber)
+    assert groups.count("Nearly the same") == len(found.near)
+    five = next(i for i in res.items if i.label == "BI5" and i.group == "Diagram merges")
+    assert ["Numbers that differ", "Next day: BI6 (MO), BI7 (TO)", ""] in [list(r.cells) for r in five.rows]
     assert groups.count("Train merges") == len(found.trains)
     assert groups.count("Suggested numbering") == len(found.renumber)
     assert any("No crew prints read" in n for n in res.warnings)

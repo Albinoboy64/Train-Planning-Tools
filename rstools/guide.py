@@ -747,18 +747,25 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'with LTP and STP with STP, and versions only within the same dates. Under Options, Day groups chooses '
              'neighbouring days only (SX, MTWO, TWThO...) or any days (MWFO, TThO...), and Operators whose diagrams '
              'are checked (the same Operators as the date splits report).'),
-            ('• Diagram merges: day versions of a diagram that are identical (every train, time, stop, activity, '
-             'formation and note; a day code inside a note is not a difference), that would be identical once their '
-             "trains are merged, that differ only in unit numbers (the coupled units' and next-day numbers; not "
-             'their unit types), or that a renumbering lets merge.'),
-            ('• Next-day merges: day versions that differ only in the next-day number, where the next-day diagrams '
-             'match too: unit type, formation, first departure time and location, and platform.'),
+            ('• Diagram merges: day versions of a diagram that could be one, with How alike in words: Identical (every '
+             'train, time, stop, activity, formation and note; the same next-day number each day counts as the same), '
+             "Identical once its trains are merged, Attached unit's number only, Next-day number only, or any of these "
+             'after renumbering. Numbers that differ gives each number and its days.'),
+            ('• A next-day number that differs stops a merge in Attune until it is the same. Those diagrams are on '
+             'Diagram merges and on Nearly the same, and come last in the Steps. The next-day diagrams start alike '
+             'means the same unit type, formation, first departure time and location, and platform.'),
+            ('• Depot to depot: Yes where a diagram starts and ends at a depot (Lovers Walk, Selhurst, Stewarts Lane, '
+             'Hornsey, Three Bridges TL Up or Bedford Cauldwell) and has no next-day number: the quickest to merge.'),
+            ('• Timetable period: the part of the timetable each runs in: Pre-summer, Summer, Leaf fall and so on, or '
+             'Whole timetable. The names you gave in Name the date splits... come first; a part with no name or known '
+             'cause shows its dates. The Summary lists the periods.'),
             ("• Train merges: versions of a headcode that differ in nothing but their days and Attune's train key "
              '(times, platforms, stops, dates by week and formation), weekdays only. Choose the VPT of the same '
              'plan too, and every other detail of the trains is compared as well: lines, allowances, activities, '
              'timing load, power type and speed.'),
-            ('• Nearly the same: versions of a train or diagram on separate weekdays that differ in one thing only, '
-             'with what differs, for you to look at. Pairs a merge above already puts together are left out.'),
+            ('• Nearly the same: versions of a train or diagram on separate weekdays, within the same dates, that '
+             'differ in one thing only, with what differs. Apart from those with a next-day number to change, pairs a '
+             'merge above puts together are left out.'),
             ('• Crew turn merges: versions of a crew turn the same in everything but their days and dates, from the '
              'crew prints read under Settings > Crew rules > Read crew prints... (none until they are read). A turn '
              'that works a train with a train merge is marked.'),
@@ -767,7 +774,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'changes the fewest. Saturday and Sunday keep their numbers.'),
             '• Weekend versions are not merged.',
             ('• Steps: the merges in the order to make them in Attune: trains first, then the renumbering, then the '
-             'diagrams, then the crew turns.'),
+             'depot to depot diagrams, the other diagrams, those with a next-day number to change, and the crew '
+             'turns.'),
             ('Choose the Attune XML after the merges too, and the check also compares the two on every date: every '
              'train and diagram should run the same, only held as fewer versions. Anything that differs is listed '
              'on Check after the merges, by weekday, with its first and last date.'),

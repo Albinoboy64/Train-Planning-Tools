@@ -324,6 +324,23 @@ def cause(c: Change, part: DS.Span) -> str:
     return ""
 
 
+def period_names(spans: Sequence[DS.Span], causes: Dict[str, str]) -> Dict[str, str]:
+    """Names for a timetable's periods from their causes (`causes`: by Span.dates()): *Summer*, *Leaf fall*, and the
+    others by the one beside them: *Pre-summer*, *Post-summer*, *Pre-leaf fall*... Two that would share a name have
+    their dates after it; none has one where no cause is known."""
+    known = {"Summer timetable": "Summer", "Leaf fall": "Leaf fall"}
+    named = [known.get(causes.get(s.dates(), ""), "") for s in spans]
+    out: Dict[str, str] = {}
+    for i, s in enumerate(spans):
+        before = next((n for n in reversed(named[:i]) if n), "")
+        after = next((n for n in named[i + 1:] if n), "")
+        name = named[i] or (f"Post-{before.lower()}" if before else f"Pre-{after.lower()}" if after else "")
+        if name:
+            out[s.dates()] = name
+    count = Counter(out.values())
+    return {dates: v if count[v] == 1 else f"{v} ({dates})" for dates, v in out.items()}
+
+
 def details(versions: Sequence[Version], spans: Sequence[DS.Span], name: Callable[[str], str] = lambda t: t
             ) -> Dict[str, Change]:
     """Each part's Change from the main part (datesplit.main), by its dates; the main part has none."""

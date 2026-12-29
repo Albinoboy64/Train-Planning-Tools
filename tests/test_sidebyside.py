@@ -712,7 +712,7 @@ def test_the_merge_check_in_side_by_side_takes_the_vpt_and_lists_the_near_misses
     plain = compute("sp_merges", {"xa": [xml]})
     by = {(i.group, i.label): i for i in plain.items}
     assert by[("Train merges", "1A01XX")].status == "Could be one TWThO version"
-    assert by[("Nearly the same", "1A02XX (train)")].status == "Differs only in platforms"
+    assert by[("Nearly the same", "1A02XX (train)")].status == "Platforms only"
     both = compute("sp_merges", files)
     assert [i.status for i in both.items if i.group == "Train merges"] == ["Could be one TWO version"]
     assert "1A01XX (train)" in {i.label for i in both.items if i.group == "Nearly the same"}

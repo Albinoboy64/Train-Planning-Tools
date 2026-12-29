@@ -820,40 +820,51 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
         raise SideError(str(exc))
     items: List[SideItem] = []
     for m in got.diagrams + got.after_renumber:
-        group = "Next-day merges" if m.kind == "Next-day number only" else "Diagram merges"
-        rows = [SideRow(["Unit type", m.fleet, ""], SAME), SideRow(["Plan and dates", M._dates(m.period), ""], SAME),
+        rows = [SideRow(["Unit type", m.fleet, ""], SAME), SideRow(["Timetable period", m.when, ""], SAME),
+                SideRow(["Plan and dates", M._dates(m.period), ""], SAME),
                 SideRow(["Versions", ", ".join(M.days_code(d) for d in m.days), M.days_code(m.merged)], CHANGED),
-                SideRow(["How alike", m.kind, ""], SAME)]
-        items.append(SideItem(f"D|{m.key}|{m.period}|{sorted(m.merged)}|{m.kind}", group, m.key, CHANGED,
-                              f"Could be one {M.days_code(m.merged)} version ({m.kind.lower()})", rows, [],
+                SideRow(["Depot to depot", "Yes" if m.depot else "", ""], SAME),
+                SideRow(["How alike", m.kind, ""], ISSUE if m.held else SAME)]
+        if m.numbers:
+            rows.append(SideRow(["Numbers that differ", m.numbers, ""], ISSUE if m.held else SAME))
+        items.append(SideItem(f"D|{m.key}|{m.period}|{sorted(m.merged)}|{m.kind}", "Diagram merges", m.key, CHANGED,
+                              f"Could be one {M.days_code(m.merged)} version "
+                              f"({'depot to depot, ' if m.depot else ''}{m.kind[:1].lower()}{m.kind[1:]})", rows, [],
                               len(items)))
     for t in got.trains:
         merged = set().union(*t.days)
-        rows = [SideRow(["Plan and dates", M._dates(t.period), ""], SAME),
+        rows = [SideRow(["Timetable period", t.when, ""], SAME),
+                SideRow(["Plan and dates", M._dates(t.period), ""], SAME),
                 SideRow(["From", x.locations.get(t.origin, t.origin), ""], SAME),
                 SideRow(["Departs", M._hhmm(t.dep), ""], SAME),
                 SideRow(["Versions", ", ".join(M.days_code(d) for d in t.days), M.days_code(merged)], CHANGED)]
         items.append(SideItem(f"T|{t.headcode}|{t.period}|{sorted(merged)}", "Train merges", t.headcode, CHANGED,
                               f"Could be one {M.days_code(merged)} version", rows, [], len(items)))
     for c in got.turns:
-        rows = [SideRow(["Versions", ", ".join(c.days), M.days_code(c.merged)], CHANGED),
+        rows = [SideRow(["Timetable period", c.when, ""], SAME),
+                SideRow(["Versions", ", ".join(c.days), M.days_code(c.merged)], CHANGED),
                 SideRow(["Trains worked", " ".join(c.trains), ""], SAME),
                 SideRow(["A train merge too", "Yes" if c.trains_merge else "", ""], SAME)]
         items.append(SideItem(f"C|{c.turn}|{sorted(c.merged)}", "Crew turn merges", c.turn, CHANGED,
                               f"Could be one {M.days_code(c.merged)} version", rows, [], len(items)))
     for r in got.renumber:
-        items.append(SideItem(f"R|{r.day}|{r.old}", "Suggested numbering", f"{DAY_NAMES[r.day]} {r.old}", CHANGED,
+        items.append(SideItem(f"R|{r.day}|{r.old}|{r.period}", "Suggested numbering",
+                              f"{DAY_NAMES[r.day]} {r.old}", CHANGED,
                               f"Renumber to {r.new}", [SideRow(["Number", r.old, r.new], CHANGED),
+                                                       SideRow(["Timetable period", r.when, ""], SAME),
                                                        SideRow(["Depot and unit type", f"{r.depot} {r.fleet}", ""],
                                                                SAME)], [], len(items)))
-    for n in sorted(got.near, key=lambda n: (n.kind != "Diagram", n.a.name, sorted(n.a.days), sorted(n.b.days))):
-        why = "; ".join(n.differs)
-        rows = [SideRow(["Kind", n.kind, ""], SAME), SideRow(["Plan", n.a.plan, ""], SAME),
-                SideRow(["Days", M.days_code(n.a.days), ""], SAME),
-                SideRow(["Other days", M.days_code(n.b.days), ""], SAME), SideRow(["What differs", why, ""], ISSUE)]
-        items.append(SideItem(f"N|{n.kind}|{n.a.name}|{sorted(n.a.days)}|{sorted(n.b.days)}", "Nearly the same",
-                              f"{n.a.name} ({n.kind.lower()})", ISSUE, f"Differs only in {why}", rows, [why],
-                              len(items)))
+    for n in got.near:
+        would = M.days_code(set().union(*n.days))
+        rows = [SideRow(["Kind", n.kind, ""], SAME), SideRow(["Timetable period", n.when, ""], SAME),
+                SideRow(["Plan and dates", n.plan, ""], SAME),
+                SideRow(["Versions", ", ".join(M.days_code(d) for d in n.days), would], SAME),
+                SideRow(["Depot to depot", "Yes" if n.depot else "", ""], SAME),
+                SideRow(["What differs", n.what, ""], ISSUE)]
+        if n.numbers:
+            rows.append(SideRow(["Numbers that differ", n.numbers, ""], ISSUE))
+        items.append(SideItem(f"N|{n.kind}|{n.name}|{n.plan}|{[sorted(d) for d in n.days]}|{n.what}", "Nearly the same",
+                              f"{n.name} ({n.kind.lower()})", ISSUE, n.what, rows, [n.what], len(items)))
     notes = []
     if y is not None:
         log(f"Checking {os.path.basename(after)} against it")

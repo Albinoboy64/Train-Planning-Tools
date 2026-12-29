@@ -46,6 +46,8 @@ class Version:
     notes: Tuple[str, ...] = ()
     moves: int = 0
     trains: Tuple[str, ...] = ()            # a diagram's trains, in order
+    start: str = ""                         # the dates it runs between, 'yyyy-mm-dd' ('' when not given)
+    end: str = ""
 
 
 @dataclass
@@ -120,7 +122,7 @@ def read_xml(path: str):
                                     frozenset(days_of_mask(rec.days_mask)), parts,
                                     tuple(m.key for m in rec.moves), first.origin if first else "",
                                     rec.moves[-1].dest if first else "", first.dep if first else None, rec.fleet,
-                                    notes, len(rec.moves), tuple(m.train for m in rec.moves)))
+                                    notes, len(rec.moves), tuple(m.train for m in rec.moves), rec.start, rec.end))
     formation = {k: tuple(sorted(v)) for k, v in form.items()}
     trains: List[Version] = []
     keys: Dict[Tuple[str, FrozenSet[int]], str] = {}
@@ -140,7 +142,8 @@ def read_xml(path: str):
                  **({"formation": formation[key]} if key in formation else {})}
         trains.append(Version(tid, ax.plan_type(a), days, tparts, (key,), legs[0].get("origin", "") if legs else "",
                               legs[-1].get("dest", "") if legs else "",
-                              ax.secs(legs[0].get("dep")) if legs else None))
+                              ax.secs(legs[0].get("dep")) if legs else None, start=a.get("validFrom", ""),
+                              end=a.get("validUntil", "")))
     return trains, diagrams, formation, keys, names
 
 
@@ -188,7 +191,7 @@ def read_vpt(path: str, formation: Dict[str, tuple], keys: Dict[Tuple[str, Froze
         out.append(Version(tid, h[3].strip() or "L", days, {k: tuple(v) for k, v in parts.items()},
                            (key,) if key else (), first[3].strip() if first else "",
                            rows[-1][4].strip() if rows else "",
-                           int(first[11] or 0) if first else None))
+                           int(first[11] or 0) if first else None, start=vpt._iso(h[2]), end=vpt._iso(h[12])))
     return out
 
 

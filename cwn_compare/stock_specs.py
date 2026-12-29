@@ -105,7 +105,8 @@ BERTH_MODES = {
                [("Attune XML (the whole week):", "xml"), ("VPT (optional):", "vpt"),
                 ("Attune XML after the merges (optional):", "xml")],
                "Check for merges", "Lists the weekday versions of unit diagrams, trains and crew turns that are the "
-               "same or nearly the same and could be put together, Monday to Friday. With the XML after the merges, "
+               "same or nearly the same and could be put together, Monday to Friday, with the timetable period each "
+               "runs in and those from depot to depot marked. With the XML after the merges, "
                "checks that every train and diagram still runs as before on every date."),
     "places": ("List the trains at chosen locations",
                [(label, "plan") for _key, label, *_r in PL_BOXES],                 # (the words its checks use)
