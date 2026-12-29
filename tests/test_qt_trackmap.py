@@ -393,6 +393,19 @@ def test_maps_an_older_version_read_are_offered_to_be_read_again(page, qtbot, wo
     assert "Drop these PDFs again: gone" in page.old_note.text()
 
 
+def test_a_closed_map_asks_nothing(page, qtbot, monkeypatch):
+    """A check that ends after the window has closed keeps its result and shows no message box (5.0.88: one opened
+    on a closed window)."""
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2])
+                                                              or QMessageBox.StandardButton.No))
+    page._outdated_ask((["map"], ["gone"]), "")
+    assert len(asked) == 1
+    page.window().close()
+    page._outdated_ask((["map"], ["gone"]), "")
+    assert len(asked) == 1 and page._outdated == ["gone"]
+
+
 def test_maps_open_side_by_side_in_windows_of_their_own(page, qtbot, world):
     from tpt_qt.trackmap import window as W
     win = W.open_window(page.window_, str(world / "plan.xml"), "Brighton")

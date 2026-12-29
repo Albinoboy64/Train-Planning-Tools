@@ -98,6 +98,18 @@ def pytest_sessionstart(session):
     _STARTED[:] = [time.monotonic()]
 
 
+def delete_closed_windows() -> None:
+    """The windows a test closed, deleted as it ends. pytest-qt only queues their deletion, and processEvents() never
+    runs that queue, so they lived on into later tests with their timers: a closed track map asked about its maps in
+    another test, and the worker ended with heap corruption on GitHub (5.0.88)."""
+    if "PySide6.QtWidgets" not in sys.modules:
+        return
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+    if QApplication.instance() is not None:
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 def put_windows_away() -> None:
     """Every window the tests left, deleted while Qt is whole. pytest-qt closes a test's windows and queues their
     deletion, and nothing runs the queue after a process's last test: when that window held a map, the process ended
@@ -263,6 +275,7 @@ def _private_folders(tmp_path_factory, monkeypatch):
     finally:
         if "tpt_qt.workers" in sys.modules:   # a window's helper threads end with its test, not in a later one
             sys.modules["tpt_qt.workers"].wait()
+        delete_closed_windows()
         clipboard.undo()
         _reset_caches()
 

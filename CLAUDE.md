@@ -664,6 +664,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A window test never waits to catch a passing state** (a day being read, a load under way): between two looks the
   window can go through all of it, 1 run in 24 beside other work (5.0.64). Start the step itself and check at once,
   or wait for how it ends.
+- **A window a test closed must be deleted before the next test** (5.0.88, `conftest.delete_closed_windows`): pytest-qt
+  only queues it, and `processEvents()` never runs that queue, so a closed track map's timer opened a message box in a
+  later test and the worker crashed. A message box that a helper thread's result opens checks its window is still open.
 - **GitHub's runner keeps the repository on D: and its temp folder on C:**: `os.path.relpath` across drives raises
   ValueError, so a path shown relative to the repository needs a fallback (`prepush.shown_path`, 4.37.26).
 - **One full suite or build at a time across the PC:** a TPT run beside the Sims 2 build at 13:31 on 15 Dec had no

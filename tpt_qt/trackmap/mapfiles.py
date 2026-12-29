@@ -36,7 +36,7 @@ def _check_outdated(self: MapPage) -> None:
 def _outdated_ask(self: MapPage, value, error: str) -> None:
     again, self._outdated = value
     self._fill_notes()
-    if again and QMessageBox.question(
+    if again and self.window().isVisible() and QMessageBox.question(      # (not once the window has closed)
             self, TITLE, "Read again, from their PDFs, the track maps an older version of the app read (they may "
                          "miss some track)? It can take a few minutes.\n\n" + "\n".join(again)) == \
             QMessageBox.StandardButton.Yes:
