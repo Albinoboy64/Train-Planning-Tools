@@ -3,6 +3,7 @@ run in LibreOffice beside the app's own comparison on made-up files: the same ch
 marked (packaging/macro_check_fn1.py)."""
 import os
 
+import pytest
 from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
 
 
@@ -107,14 +108,17 @@ def _workings_pairs(d):
 
 
 @NEEDS_LIBREOFFICE
-def test_stage14_the_macro_marks_the_changes_the_app_marks(tmp_path, monkeypatch):
+@pytest.mark.parametrize("part", range(3))
+def test_stage14_the_macro_marks_the_changes_the_app_marks(tmp_path, monkeypatch, part):
     """Every pair compared by the macro (in LibreOffice) and by the app: the same changes, in the same order, and
-    the same cells filled, struck through and noted."""
+    the same cells filled, struck through and noted. (In three parts, 5.0.91: on a busy PC all of them in one
+    LibreOffice took over the 5 minutes a stuck test is given.)"""
     import macro_check_fn1
     own_folders(monkeypatch, tmp_path)
     files = tmp_path / "files"
     files.mkdir()
-    pairs = _cwn_pairs(str(files)) + _workings_pairs(str(files))
+    pairs = (_cwn_pairs(str(files)) + _workings_pairs(str(files)))[part::3]
+    assert len(pairs) >= 4
     got = macro_check_fn1.check_pairs(pairs, str(tmp_path / "run"))
     assert {os.path.basename(p[0]): d for p, d in zip(pairs, got) if d} == {}
 
