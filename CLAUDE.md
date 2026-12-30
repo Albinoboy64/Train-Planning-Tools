@@ -262,6 +262,10 @@
     `timetable/vptwrite.save_records`, which changes only the fields named; the RSID check's filled-in copy goes through it
     too. What repeats a value is changed with it (`Timetable._one`, `_settle`): a train ID is in three fields, its dates are on its
     changes en route, and a path's closing record holds its time in field 11 with 0 in 9. Each action is all or nothing.
+    Which trains go in the copy is `vptedit/choose.py` (5.0.91): whole trains only, never with their dates or days cut down.
+  - An RSID for a train that has none: `rstools/rsid.py` (`fill`, `suggest`, `_versions`; 5.0.91). All of a train's day and date
+    versions share a number (a Sunday range's matching one on Sundays), and a number need only be free on the days run. An
+    earlier timetable's numbers win even where it gave a train's versions different ones.
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of

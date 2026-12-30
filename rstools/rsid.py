@@ -1212,6 +1212,7 @@ def _fits_days(r: Range, days: frozenset) -> bool:
 LONDON = frozenset({"VIC", "LBG", "CHX", "BFR", "CTK", "CST", "KGX", "STP", "MOG"})     # a band's London ends
 SHARED = 5 * 60                     # trains between the same ends on other days within this share a new number
 CHANGED_END = 30 * 60               # a train with one end changed leaves within this of its earlier timetable's
+SAME_TRAIN = 15 * 60                # a headcode leaving within this on other days is one train, whatever runs nearer
 
 
 def _band_time(t: Train, ctx: Context) -> Optional[int]:
@@ -1227,8 +1228,10 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
     its other portion has); else the one its headcode has in the `earlier` timetable, one end changed; for a new STP
     train the next free number of its brand's STP range; else a service group whose stations hold both its ends and
     whose days fit (the one most trains of its class and letter are in), at its time band, odd or even as its
-    headcode, or the nearest number to it its brand does not use. `why`, when given, is filled with where each came
-    from, by id."""
+    headcode, or the nearest number to it its brand does not use. A train's versions for other days and dates
+    (_versions) take one number, a Sunday range's number the same last three digits (_for_days); a range with none
+    left gives one used on other days only, as a number need only be a train's own on the day. `why`, when given, is
+    filled with where each came from, by id."""
     why = {} if why is None else why
     need = {id(i.train) for i in issues if i.kind in ("No RSID", "Not valid")}
     used: Dict[str, Set[int]] = defaultdict(set)
@@ -1253,13 +1256,30 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
         if r is not None:
             letters[(t.brand, t.headcode[:2], r.name)] += 1
 
+    def clear(t: Train, n: int) -> bool:
+        return not any(_overlap(x, t) and not pair(x, t) for x in holders[(t.brand, n)])
+
     def free(t: Train, n: int) -> bool:
         r = range_of(n, t.brand)
-        return ((r is None or _fits_days(r, t.days))
-                and not any(_overlap(x, t) and not pair(x, t) for x in holders[(t.brand, n)]))
+        return (r is None or _fits_days(r, t.days)) and clear(t, n)
 
     def pair(a: Train, b: Train) -> bool:
         return {a.portion, b.portion} == {"1", "2"}
+
+    def new(t: Train, start: int, lo: int, hi: int) -> Optional[int]:
+        """The number for `t` nearest `start`: one its brand uses for nothing, for `t` or its versions still to be
+        given one; else one it uses only on days none of them run; else on days `t` does not."""
+        others = [o for o in close[id(t)] if id(o) not in out]
+        theirs = {n: [(o, m) for o in others for m in [_for_days(n, o)] if m is not None] for n in range(lo, hi + 1)}
+        gone = used[t.brand]
+        for fits in (lambda n: n not in gone and not any(m in gone for _o, m in theirs[n]),
+                     lambda n: n not in gone,
+                     lambda n: clear(t, n) and all(clear(o, m) for o, m in theirs[n]),
+                     lambda n: clear(t, n)):
+            n = _nearest(start, lo, hi, fits)
+            if n is not None:
+                return n
+        return None
     for t in trains:
         if id(t) not in need and t.number.isdecimal() and t.plan != "C":
             take(t, int(t.number))
@@ -1275,19 +1295,36 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
         take(t, n)
         out[id(t)] = f"{t.brand}{n:04d}{PORTION_CODE.get(t.portion, '00')}"
         why[id(t)] = "Earlier timetable"
-    # (in the order of their time bands, from 02:00, so each new number is as near its own band as it can be)
-    left.sort(key=lambda t: ((_band_time(t, ctx) or 0) - 2 * 60 * 60) % DAY)
-    for t in left:
-        portion = PORTION_CODE.get(t.portion, "00")
-        same = None
-        # (its own headcode's number first, then another train's between the same ends at about the same time)
+    close, far = _versions([t for t in trains if t.brand in BRANDS and t.plan != "C" and t.passenger], ctx)
+    waiting = {id(t): i for i, t in enumerate(left)}
+
+    def turn(t: Train) -> Tuple[int, int, int]:
+        """In the order of the time bands, from 02:00, so each new number is as near its own band as it can be, a
+        train's versions one after another at the time of the one run on most days."""
+        lead = min((o for o in [t, *close[id(t)]] if id(o) in waiting), key=lambda o: (-len(o.days), waiting[id(o)]))
+        return ((_band_time(lead, ctx) or 0) - 2 * 60 * 60) % DAY, waiting[id(lead)], -len(t.days)
+    left.sort(key=turn)
+
+    def version(t: Train, among: Sequence[Train]) -> Optional[int]:
+        for o in among:
+            has = out[id(o)][2:6] if id(o) in out else "" if id(o) in need else o.number
+            m = _for_days(int(has), t) if has.isdecimal() and o.ltp == t.ltp else None
+            if m is not None and free(t, m):
+                return m
+        return None
+
+    def journey(t: Train) -> Optional[int]:
+        """Another train's between the same ends at about the same time (its own headcode's first)."""
         for o, m in sorted(journeys[(t.brand, t.origin, t.dest)], key=lambda j: j[0].headcode != t.headcode):
             if o.ltp == t.ltp and (pair(o, t) or not _overlap(o, t)) and free(t, m) \
                     and o.dep is not None and t.dep is not None and abs(o.dep - t.dep) <= SHARED \
                     and (o.headcode == t.headcode or o.headcode[-1:].isdecimal() and t.headcode[-1:].isdecimal()
                          and int(o.headcode[-1]) % 2 == int(t.headcode[-1]) % 2):
-                same = m
-                break
+                return m
+        return None
+    for t in left:
+        portion = PORTION_CODE.get(t.portion, "00")
+        same = next((m for m in (version(t, close[id(t)]), journey(t), version(t, far[id(t)])) if m is not None), None)
         if same is not None:
             take(t, same)
             out[id(t)] = f"{t.brand}{same:04d}{portion}"
@@ -1310,21 +1347,15 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
             # (a Sunday range first for a Sunday train, then the group most trains of its class and letter are in)
             fit.sort(key=lambda g: (t.days == {SUNDAY} and g.lo < 6000,
                                     -letters[(t.brand, t.headcode[:2], _name(g, t))]))
-            if not fit:
-                continue
-            g = fit[0]
-            r = range_of(g.lo, t.brand)
-            assert r is not None
-            lo, hi = r.lo, r.hi
-            when = _band_time(t, ctx)
-            start = lo + (band_number(when, r.freq, odd) if r.freq and when is not None else int(odd))
+            when, n = _band_time(t, ctx), None
+            for r in [r for g in fit for r in [range_of(g.lo, t.brand)] if r is not None]:
+                n = new(t, r.lo + (band_number(when, r.freq, odd) if r.freq and when is not None else int(odd)),
+                        r.lo, r.hi)
+                if n is not None:
+                    break
         else:
             stp = next((s for s in RANGES if s.kind == "stp" and t.brand in s.brands), None)
-            if stp is None:
-                continue
-            lo, hi = stp.lo, stp.hi
-            start = lo + int(odd)
-        n = _free(start, lo, hi, used[t.brand])
+            n = new(t, stp.lo + int(odd), stp.lo, stp.hi) if stp is not None else None
         if n is not None:
             take(t, n)
             out[id(t)] = f"{t.brand}{n:04d}{portion}"
@@ -1337,10 +1368,46 @@ def _name(g: Group, t: Train) -> str:
     return r.name if r is not None else ""
 
 
-def _free(start: int, lo: int, hi: int, used: Set[int]) -> Optional[int]:
-    """The number nearest `start` in the range, of its odd or even, not in `used` (the later of two as near)."""
-    return min((n for n in range(lo + (start - lo) % 2, hi + 1, 2) if n not in used),
-               key=lambda n: (abs(n - start), -n), default=None)
+def _nearest(start: int, lo: int, hi: int, fits: Callable[[int], bool]) -> Optional[int]:
+    """The number nearest `start` in the range, of its odd or even, that `fits` (the later of two as near)."""
+    return next((n for n in sorted(range(lo + (start - lo) % 2, hi + 1, 2), key=lambda n: (abs(n - start), -n))
+                 if fits(n)), None)
+
+
+def _for_days(n: int, t: Train) -> Optional[int]:
+    """Number `n` as train `t` has it on its days: itself, or a Sunday range's number for its group's (6035 for 0035)
+    and the other way about. None when neither range runs on them."""
+    r = range_of(n, t.brand)
+    if r is None or _fits_days(r, t.days):
+        return n
+    for sunday, base in _SUNDAY_OF.items():
+        for a, b in ((base, sunday), (sunday, base)):
+            to = range_of(b, t.brand)
+            if r.lo == a and to is not None and _fits_days(to, t.days) and b + n - a <= to.hi:
+                return b + n - a
+    return None
+
+
+def _versions(trains: Sequence[Train], ctx: Context) -> Tuple[Dict[int, List[Train]], Dict[int, List[Train]]]:
+    """Each train's versions for other days and dates, by id: its headcode, one of its ends the same, never running
+    on a day it does, leaving within CHANGED_END; those with both ends the same first, then the nearest in time.
+    First those that are surely the same train (on other dates of the same days, or within SAME_TRAIN), then the
+    rest: a Saturday train half an hour from its weekday headcode often runs in another weekday train's path."""
+    by: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
+    for t in trains:
+        by[(t.brand, t.headcode)].append(t)
+    close: Dict[int, List[Train]] = {}
+    far: Dict[int, List[Train]] = {}
+    for ts in by.values():
+        for t in ts:
+            ends = ctx.at(t)
+            near = [(ctx.at(o) != ends, abs(o.dep - t.dep), i) for i, o in enumerate(ts)
+                    if o is not t and o.dep is not None and t.dep is not None and abs(o.dep - t.dep) <= CHANGED_END
+                    and (ctx.at(o)[0] == ends[0] or ctx.at(o)[1] == ends[1]) and not _overlap(o, t)]
+            found = [(gap <= SAME_TRAIN or bool(ts[i].days & t.days), ts[i]) for _ends, gap, i in sorted(near)]
+            close[id(t)] = [o for sure, o in found if sure]
+            far[id(t)] = [o for sure, o in found if not sure]
+    return close, far
 
 
 # ------------------------------------------------------------------------------------------------- filling them in
@@ -1354,7 +1421,8 @@ class Filled:
 
 def fill(trains: Sequence[Train], earlier: Sequence[Train], ctx: Context) -> List[Filled]:
     """Every GTR passenger train that runs, with the RSID it should carry: the earlier timetable's number and portion
-    for a train found there (an RSID is kept, so it takes the place of one the file has); else the file's own, when
+    for a train found there (an RSID is kept, so it takes the place of one the file has); else the number of its version
+    on other days or dates found there; else the file's own, when
     no train with an earlier number has it on those days; else the one `suggest` gives. A train none fits has none."""
     matched = match_earlier(trains, earlier, ctx) if earlier else {}
     want = [t for t in _ordered(trains) if t.plan != "C" and t.passenger and t.brand in BRANDS]
@@ -1362,21 +1430,43 @@ def fill(trains: Sequence[Train], earlier: Sequence[Train], ctx: Context) -> Lis
     held: Dict[Tuple[str, str], List[Tuple[Train, Train]]] = defaultdict(list)      # number -> (train, its match)
     words = {"same": "Earlier timetable", "retimed": "Earlier timetable, retimed",
              "headcode": "Earlier timetable, another headcode"}
-    for how in words:                                       # (its own headcode's train before one on the same path)
+
+    def holds(t: Train, number: str, portion: str) -> bool:
+        """Another train found in the earlier timetable has the number on a day `t` runs."""
+        return any(_overlap(o, t) and {done[id(o)].now.portion, portion} != {"1", "2"}
+                   for o, _e in held[(t.brand, number)])
+
+    def found(how: str) -> None:
         for t in want:
             m = matched.get(id(t))
-            if m is None or m.how != how or not re.fullmatch(r"\d{4}", m.train.number):
+            if id(t) in done or m is None or m.how != how or not re.fullmatch(r"\d{4}", m.train.number):
                 continue
             key = (t.brand, m.train.number)
             if any(e is m.train and _overlap(o, t) for o, e in held[key]):  # (one earlier train, two on one day)
                 continue
             held[key].append((t, m.train))
             done[id(t)] = Filled(t, replace(t, number=m.train.number, portion=m.train.portion, full=""), words[how])
+    found("same")
+    found("retimed")
+    close, far = _versions(want, ctx) if done else ({}, {})
+
+    def follow(versions: Dict[int, List[Train]]) -> None:
+        """The number of a version of it found there, for a train retimed too far to be found itself."""
+        for t in want:
+            for o in versions.get(id(t), ()) if id(t) not in done and t.portion in PORTION_CODE else ():
+                f = done.get(id(o))
+                n = _for_days(int(f.now.number), t) if f is not None and o.ltp == t.ltp else None
+                if f is not None and n is not None and not holds(t, f"{n:04d}", t.portion):
+                    held[(t.brand, f"{n:04d}")].append((t, f.was))
+                    done[id(t)] = Filled(t, replace(t, number=f"{n:04d}", full=""), "The same journey on other days")
+                    break
+    follow(close)
+    found("headcode")                   # (its own headcode's train before one on the same path)
+    follow(far)
     for t in want:
         if id(t) in done or not re.fullmatch(r"\d{4}", t.number) or t.portion not in PORTION_CODE:
             continue
-        if not any(_overlap(o, t) and {done[id(o)].now.portion, t.portion} != {"1", "2"}
-                   for o, _e in held[(t.brand, t.number)]):
+        if not holds(t, t.number, t.portion):
             done[id(t)] = Filled(t, replace(t, full=""), "Already in the file")
     out = [done.get(id(t)) or Filled(t, replace(t, number="", full=""), "") for t in want]
     blank = [f for f in out if not f.now.number]

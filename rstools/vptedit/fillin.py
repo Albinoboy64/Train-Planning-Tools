@@ -83,9 +83,9 @@ def put(tt: Timetable, chosen: Sequence[Odd]) -> Batch:
     return tt.set_each([(o.train, o.key, o.like) for o in chosen], "Details set from trains like each other")
 
 
-def rsids(tt: Timetable, earlier: str) -> List[Tuple[Train, str, str]]:
+def rsids(tt: Timetable, earlier: str) -> Tuple[List[Tuple[Train, str, str]], List[Train]]:
     """Every GTR passenger train's RSID as the RSID check fills it in (rstools.rsid.fill), from the earlier
-    timetable's VPT or RSID list ('' for none): rows for Timetable.set_each."""
+    timetable's VPT or RSID list ('' for none): rows for Timetable.set_each, and the trains still with none."""
     from rstools import rsid
     trains = rsid.from_records([t.head.cells for t in tt.trains],
                                {t.head.cells[6]: [leg.cells for leg in t.legs] for t in tt.trains})
@@ -93,9 +93,21 @@ def rsids(tt: Timetable, earlier: str) -> List[Tuple[Train, str, str]]:
     rsid._brands(trains)
     rsid._brands(before)
     ctx = rsid.Context(rsid.groups(), rsid.Places())
-    rows = []
+    rows: List[Tuple[Train, str, str]] = []
+    none = []
     for f in rsid.fill(trains, before, ctx):
         t = tt.trains[int(f.was.ref.split()[1]) - 1]
         if f.now.number:
             rows += [(t, "rsid", f.now.number), (t, "portion", f.now.portion)]
-    return rows
+        else:
+            none.append(t)
+    return rows, none
+
+
+def none_words(none: Sequence[Train], earlier: str) -> str:
+    """What the page says of the trains that could not be given an RSID."""
+    from rstools.naming import agree, plural
+    return (f"{plural(len(none), 'passenger train')} still {agree(len(none), 'has', 'have')} no RSID. "
+            "The service groups between their ends have no number free on the days they run. Details lists them."
+            + ("" if earlier else " Choose the earlier timetable's RSID list or VPT when filling in: trains found "
+               "there keep their numbers, which leaves more free."))

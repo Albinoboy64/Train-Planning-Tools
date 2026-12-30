@@ -12,7 +12,7 @@ import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import AbstractSet, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from rstools import clock
 from rstools.days import timetable_days
@@ -645,29 +645,33 @@ class Timetable:
         return {key: kept for key, fields in now.items()
                 if (kept := {i: text for i, text in fields.items() if text != first[(key, i)]})}
 
-    def save(self, dst: str) -> int:
-        """Save a copy with every change to the new file `dst`, read it back and check it. Returns the number of
-        trains changed."""
+    def save(self, dst: str, only: Optional[AbstractSet[int]] = None) -> None:
+        """Save a copy with every change to the new file `dst`, read it back and check it. `only`: these trains (by
+        their number) and no others."""
         edits = self._edits()
+        trains = self.trains if only is None else [t for t in self.trains if t.n in only]
+        if only is not None:
+            theirs = {r.key for t in trains for r in (t.head, *t.legs, *t.notes)}
+            edits = {key: fields for key, fields in edits.items() if key in theirs}
         try:
-            save_records(self.path, dst, edits)
-            wrong = self._differs(dst)
+            save_records(self.path, dst, edits, only)
+            wrong = self._differs(dst, trains)
         except (VptWriteError, vpt.PrintError) as exc:
             raise EditError(str(exc))
         if wrong:
             os.remove(dst)
             raise EditError(f"The copy did not read back as it should at {wrong}, so it was not kept. The file opened "
                             "may have changed since: open it again.")
-        self._saved = tuple(self.done)
-        return len({c.train for c in self.changes()})
+        if only is None or not {c.train for c in self.changes()} - only:
+            self._saved = tuple(self.done)
 
-    def _differs(self, path: str) -> str:
-        """The first train whose records in the file at `path` are not those held ('' for none)."""
+    def _differs(self, path: str, trains: Sequence[Train]) -> str:
+        """The first of the trains whose records in the file at `path` are not those held ('' for none)."""
         _top, heads, legs = vpt._records(path)
         notes = vpt.en_route(path)
-        if len(heads) != len(self.trains):
+        if len(heads) != len(trains):
             return "its number of trains"
-        for t, h in zip(self.trains, heads):
+        for t, h in zip(trains, heads):
             held = {r.key: r.cells for r in (t.head, *t.legs, *t.notes)}
             got = {("01", "", t.n): h, **{("04", h[6], k): r for k, r in enumerate(legs.get(h[6], ()), 1)},
                    **{("03", h[6], k): r for k, r in enumerate(notes.get(h[6], ()), 1)}}

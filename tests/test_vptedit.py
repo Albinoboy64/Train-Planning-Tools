@@ -6,7 +6,8 @@ import os
 import pytest
 
 import vpt_fixture
-from rstools.vptedit import fillin, report
+from rstools.vptedit import choose, fillin, report
+from rstools.vptedit.choose import Choice, Rule
 from rstools.vptedit.model import EditError, Timetable
 
 HOUR = 3600
@@ -73,7 +74,8 @@ def test_a_copy_differs_only_in_the_fields_changed_and_undo_takes_them_back(tt, 
     tt.set_call(tt.trains[0], 0, "plat", "7")
     assert report.summary(tt) == "3 changes to 2 trains" and tt.unsaved
     out = str(tmp_path / "copy.vpt")
-    assert tt.save(out) == 2 and not tt.unsaved
+    tt.save(out)
+    assert not tt.unsaved
     after = lines(out)
     assert lines(tt.path) == before and len(after) == len(before)
     changed = [(a.split(b","), b.split(b",")) for a, b in zip(before, after) if a != b]
@@ -212,8 +214,8 @@ def test_a_detail_nearly_all_agree_on_is_listed_not_ticked(tmp_path):
 
 def test_rsids_are_filled_in_by_the_checks_own_rules(tt):
     tt.set_field(tt.trains, "service", SOUTHERN)
-    rows = fillin.rsids(tt, "")
-    assert {key for _t, key, _v in rows} <= {"rsid", "portion"}
+    rows, none = fillin.rsids(tt, "")
+    assert not none and {key for _t, key, _v in rows} <= {"rsid", "portion"}
     tt.set_each(rows, "RSIDs filled in")
     given = [t["rsid"] for t in tt.trains]
     assert all(len(g) == 4 and g.isdecimal() for g in given), given
@@ -221,14 +223,15 @@ def test_rsids_are_filled_in_by_the_checks_own_rules(tt):
 
 def test_the_copy_comes_with_a_workbook_of_the_changes(tt, tmp_path):
     import openpyxl
-    with pytest.raises(EditError, match="nothing to save"):
+    with pytest.raises(EditError, match="the same as the file opened"):
         report.save_copy(tt, str(tmp_path))
     tt.set_field(tt.trains[:1], "service", OTHER)
     assert report.as_new(tt) == ""
     tt.set_field(tt.trains[1:3], "days", "SO")
     assert report.as_new(tt).startswith("2 trains changed ID, days or dates. Voyager Plan matches trains by these")
-    vpt, book = report.save_copy(tt, str(tmp_path))
-    again, _book = report.save_copy(tt, str(tmp_path))
+    vpt, book, only = report.save_copy(tt, str(tmp_path))
+    again, _book, _only = report.save_copy(tt, str(tmp_path))
+    assert only is None
     assert [os.path.basename(p) for p in (vpt, book)] == ["plan – edited.vpt", "plan – edited.xlsx"] and again != vpt
     wb = openpyxl.load_workbook(book)
     assert wb.sheetnames == ["Summary", "Changes", "To Check"]
@@ -253,3 +256,91 @@ def test_a_file_that_is_not_a_vpt_says_so(tmp_path):
         Timetable(str(bad))
     with pytest.raises(EditError, match="No trains were found"):
         Timetable(write(tmp_path))
+
+
+def chosen(tt, **choice):
+    return [t.id for t in choose.pick(tt, Choice(**choice))]
+
+
+def test_trains_are_chosen_by_the_dates_and_days_they_run(tmp_path):
+    tt = Timetable(write(
+        tmp_path, train("1A01BS", "1", last="20270226"), train("1A01BU", "2", first="20270301"),
+        train("1A03BT", "3", days=SO), train("1A05BU", "4", days=SU)))
+    assert chosen(tt) == ["1A01BS", "1A01BU", "1A03BT", "1A05BU"]
+    assert chosen(tt, first="01/03/2027", last="05/03/2027") == ["1A01BU"]        # (a Monday to Friday)
+    assert chosen(tt, last="18/12/2026") == ["1A01BS"]
+    assert chosen(tt, days=frozenset({5, 6})) == ["1A03BT", "1A05BU"]
+    assert chosen(tt, first="27/02/2027", last="28/02/2027", days=frozenset({0, 5})) == ["1A03BT"]
+    assert chosen(tt, among=frozenset({2, 3}), days=frozenset({0})) == ["1A01BU"]
+    for wrong, words in (({"first": "02/01/2027", "last": "01/01/2027"}, "the wrong way round"),
+                         ({"first": "soon"}, "'soon' is not a date"), ({"days": frozenset()}, "at least one day")):
+        with pytest.raises(EditError, match=words):
+            chosen(tt, **wrong)
+
+
+@pytest.mark.parametrize("key, how, text, want", [
+    ("id", "starts", "1a", ["1A01BT", "1A03BT"]), ("id", "is", "2C05BT, 1A01BT", ["1A01BT", "2C05BT"]),
+    ("id", "not", "2C05BT, 1A01BT", ["1A03BT"]), ("id", "has", "03", ["1A03BT"]),
+    ("id", "hasnt", "03", ["1A01BT", "2C05BT"]), ("service", "blank", "", ["2C05BT"]),
+    ("service", "filled", "", ["1A01BT", "1A03BT"]), ("days", "is", "SO", ["1A03BT"]),
+    ("days", "not", "SO", ["1A01BT", "2C05BT"]), ("dep", "before", "09:00", ["1A01BT"]),
+    ("dep", "after", "09:00", ["2C05BT"]), ("dep", "is", "0900", ["1A03BT"]),
+    ("last", "before", "01/03/2027", ["1A01BT"]), ("last", "is", "14/05/2027", ["1A03BT", "2C05BT"]),
+    ("calls", "is", "hywrdsh", []), ("through", "is", "hywrdsh", ["1A01BT", "1A03BT"]),
+    ("calls", "has", "gatwick", ["1A01BT", "1A03BT"]), ("calls", "not", "GTWK", ["2C05BT"]),
+    ("origin", "is", "Brighton", ["1A01BT", "1A03BT", "2C05BT"])])
+def test_a_filter_finds_its_trains(tmp_path, key, how, text, want):
+    tt = Timetable(write(tmp_path, train("1A01BT", "1", last="20270226"), train("1A03BT", "2", 9 * HOUR, days=SO),
+                         train("2C05BT", "3", 10 * HOUR, service="        ", stops=("BRGHTN", "HOVE"))))
+    assert how in dict(choose.ways(key))
+    assert chosen(tt, rules=(Rule(key, how, text),)) == want
+
+
+def test_filters_are_all_met_or_any(tt):
+    two = (Rule("id", "starts", "1A05"), Rule("days", "is", "SO"))
+    assert chosen(tt, rules=two) == ["1A05BU"]
+    assert chosen(tt, rules=(two[0], Rule("dep", "is", "08:00")), any_rule=True) == ["1A01BT", "1A05BT", "1A05BU"]
+    for rule, words in ((Rule("id", "is", " "), "Type what to look for in Train"),
+                        (Rule("days", "is", "whenever"), "not a days code"), (Rule("dep", "is", "noon"), "not a time"),
+                        (Rule("dep", "after", "08:00, 09:00"), "Type one time")):
+        with pytest.raises(EditError, match=words):
+            chosen(tt, rules=(rule,))
+
+
+def test_a_copy_of_the_chosen_trains_holds_them_whole_and_no_others(tt, tmp_path):
+    import openpyxl
+    was = lines(tt.path)
+    tt.set_field([tt.trains[1]], "service", OTHER)
+    tt.set_field([tt.trains[3]], "load", "700")
+    choice = Choice(frozenset({2, 4}), "Only the trains changed", rules=(Rule("id", "starts", "1A03"),))
+    vpt, book, only = report.save_copy(tt, str(tmp_path), choice)
+    assert os.path.basename(vpt) == "plan – chosen trains.vpt" and only == {2} and tt.unsaved     # (1A05BU is left)
+    theirs = (b"00,", b"01,1A03BT", b"03,103,", b"04,103,")
+    kept = [line for line in was if line.startswith(theirs)] + [b""]
+    got = lines(vpt)
+    assert [x.replace(OTHER.encode(), CODE.encode()) for x in got] == \
+        [x.replace(OTHER.encode(), CODE.encode()) for x in kept] and got != kept
+    again = Timetable(vpt)
+    assert [t.id for t in again.trains] == ["1A03BT"] and again.trains[0].notes and again.trains[0]["service"] == OTHER
+    wb = openpyxl.load_workbook(book)
+    assert wb.sheetnames == ["Summary", "Changes", "To Check", "Trains Saved"]
+    said = "\n".join(str(r[0]) for r in wb["Summary"].iter_rows(values_only=True))
+    for words in ("Changed: 1 change to 1 train", "Trains saved: 1 of 4 trains", "Only the trains changed",
+                  "Filter: Train starts with 1A03", "has not been checked"):
+        assert words in said
+    vpt, _book, only = report.save_copy(tt, str(tmp_path), Choice(frozenset({2, 4}), "Only the trains changed"))
+    assert only == {2, 4} and not tt.unsaved and [t.id for t in Timetable(vpt).trains] == ["1A03BT", "1A05BU"]
+
+
+def test_an_unchanged_timetable_is_saved_in_part_but_not_whole(tt, tmp_path):
+    with pytest.raises(EditError, match="the same as the file opened"):
+        report.save_copy(tt, str(tmp_path))
+    with pytest.raises(EditError, match="No train fits"):
+        report.save_copy(tt, str(tmp_path), Choice(rules=(Rule("id", "is", "9Z99"),)))
+    vpt, _book, only = report.save_copy(tt, str(tmp_path), Choice(days=frozenset({5})))
+    assert only == {4} and [t.id for t in Timetable(vpt).trains] == ["1A05BU"]
+    assert choose.count_words(tt, []).startswith("No train fits")
+    tt.set_field(tt.trains[:2], "load", "700")
+    assert choose.count_words(tt, tt.trains) == "All 4 trains will be saved, 2 of them changed."
+    assert choose.count_words(tt, tt.trains[1:]) == \
+        "3 of 4 trains will be saved, 1 of them changed. 1 train you changed is not in it."

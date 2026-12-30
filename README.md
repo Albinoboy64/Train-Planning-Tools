@@ -131,6 +131,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.91** - RSIDs the same on all of a train's days and dates, and a choice of which trains to save
+* **RSIDs:** a train split by days or dates gets one new number for all its versions; a Sunday one takes the matching number where the group has a Sunday range. Versions retimed by a few minutes, or a weekend one up to 15 minutes from the weekday train, used to be given numbers of their own.
+* **Fewer trains left without one:** a new number needs only to be free on the days the train runs, once no wholly unused one is left. It had to be unused on every day, so with no earlier timetable the ranges ran out. The page now says which trains still have none, and why.
+* **Timetable editor, Save a copy...** asks which trains go in the new VPT: all, those changed, those listed or selected, those running in a range of dates or on some days, and any filters you add on a detail or a location. Each train is saved whole, and the workbook lists those saved.
+
 **5.0.90** - Timetable editor: look through an Attune VPT and change its trains, one at a time or many at once
 * **Timetable editor** is a new tool in the side bar (Ctrl+6). It opens a VPT, lists its trains and shows each one's times. Type in a cell to change a detail, a time, a platform, a line, an activity or an allowance; later times can follow.
 * **Many trains at once:** set a detail or find and replace in it, retime, change the platform at a location, paste rows from Excel and fill down. Each lists its changes before any is made, and Undo takes back a whole change.
@@ -150,13 +155,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Timetable period:** every tab names the part of the timetable each version runs in (*Pre-summer*, *Summer*, *Leaf fall*, *Whole timetable*...), using your own names from *Name the date splits...* where you gave them.
 * *Nearly the same* no longer pairs versions of different dates, which could never be one. Side by side shows all of this too.
 * **Track map:** closing the window as the app opens no longer leaves it asking about older maps.
-
-**5.0.87** - Damaged, cut-off and wrong files are named, and the slowest checks are quicker
-* **Cut-off files:** a VPT or CIF that stops part way through (a download or copy that did not finish) still reads, less its last trains, so the result now says it looks cut off. It used to pass for a shorter file.
-* **Wrong files:** a SCHEDULE file that is not one is called that, not *has no GTR trains*. Side by side says when nothing is in both sides, as the tool pages do, and its notes now include what a file had that the app does not read.
-* **Messages:** those that said *this file* name it, and those that only said a file could not be read say what to do next. No message gives a file's name twice.
-* **Quicker:** the crowding, robustness and Timetable Planning Rules checks read the TPRs' station figures side by side; the delay check on Live records takes about half the time; comparing two CWNs, and telling which part of the XML a CWN is for, repeat less work. The outputs are the same.
-* Every task was tried with each of its files missing, empty, damaged, cut short and wrong (643 runs): none stopped the app or held the window.
 
 ## Command line (optional)
 

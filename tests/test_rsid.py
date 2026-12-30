@@ -591,6 +591,61 @@ def test_audit5_a_suggested_rsid_is_one_journeys_on_every_day_and_no_other_train
     assert got["1C12BS"] == first and got["1A02BS"] not in ("", first)
 
 
+def test_a_trains_versions_for_other_days_and_dates_share_its_number(tmp_path):
+    """(5.0.91) A version more than five minutes from the others, or turned short, had a number of its own."""
+    def dated(full, dep, first, last, d="London Victoria"):
+        return {**row(full, "1A02BS", "SX", dep, d=d, uid=f"P{first[:5]}"), "From": first, "To": last}
+    split = [dated("", "06:00", "14/12/2026", "26/02/2027"), dated("", "06:12", "01/03/2027", "02/04/2027"),
+             dated("", "05:40", "05/04/2027", "30/04/2027", d="Gatwick Airport"),
+             row("", "1A02BT", "SO", "06:14", uid="PSO"), row("", "1A02BU", "Su", "05:50", uid="PSU"),
+             row("", "1A06BS", "SX", "06:30")]
+    trains = rsid.read(write_csv(tmp_path / "now.csv", split))
+    rsid._brands(trains)
+    ctx = rsid.Context(rsid.groups(str(tmp_path)), rsid.Places())
+
+    def numbers(earlier=()):
+        return [f.now.number for f in sorted(rsid.fill(trains, earlier, ctx), key=lambda f: trains.index(f.was))]
+    given = numbers()
+    assert given[0] and len(set(given[:5])) == 1 and given[5] not in ("", given[0])
+    # only the first period is near enough to be found in the earlier timetable: the rest follow it, not the file's own
+    earlier = rsid.read(write_csv(tmp_path / "before.csv", [row("SN027600", "1A02BS", "SX", "05:58")]))
+    rsid._brands(earlier)
+    trains[1].number = "0250"
+    assert numbers(earlier)[:5] == ["0276"] * 5
+
+
+def test_a_sunday_ranges_number_matches_the_weekday_one(tmp_path):
+    """(5.0.91) The process document: the equivalent code within the Sunday range."""
+    got = suggested(tmp_path, [
+        row("", "1G15BR", "Su", "09:12", o="Gatwick Airport", service=GX),
+        row("", "1G15BS", "SX", "09:23", o="Gatwick Airport", service=GX)])
+    assert got["1G15BR"] == "GX6" + got["1G15BS"][3:]
+
+
+def test_a_weekend_train_far_from_its_headcode_takes_the_path_it_runs_in(tmp_path):
+    """(5.0.91) Half an hour from the weekday 1W84, a Saturday 1W84 in the weekday 1W82's path takes its number."""
+    got = suggested(tmp_path, [row("", "1W82BS", "SX", "15:30"), row("", "1W84BS", "SX", "16:00"),
+                               row("", "1W84BT", "SO", "15:30", uid="PSO")])
+    assert got["1W84BT"] == got["1W82BS"] != got["1W84BS"]
+
+
+def test_a_full_range_gives_a_number_used_on_other_days_only(tmp_path):
+    """(5.0.91) A number need only be a train's own on the day: trains were left with none once a range's fifty odd
+    (or even) numbers had each been used on some day."""
+    def seaford(days, n):                              # (thirty a day, the Saturday ones never near a weekday one)
+        at = 6 * 60 + n * 20 + (10 if days == "SO" else 0)
+        return row("", f"2{'C' if days == 'SX' else 'D'}{n * 2:02d}B{days[1]}", days, f"{at // 60:02d}:{at % 60:02d}",
+                   o="Seaford", d="Brighton", uid=f"P{days}{n}")
+    trains = rsid.read(write_csv(tmp_path / "now.csv", [
+        seaford(days, n) for days in ("SX", "SO") for n in range(30)]))
+    rsid._brands(trains)
+    ctx = rsid.Context(rsid.groups(str(tmp_path)), rsid.Places())
+    got = [f.now for f in rsid.fill(trains, [], ctx)]
+    assert all(t.number for t in got)
+    for days in (frozenset(range(5)), frozenset({5})):
+        assert len({t.number for t in got if t.days == days}) == 30
+
+
 def test_a_file_with_only_other_operators_trains_says_nothing_was_checked(tmp_path):
     """(5.0.46) It was worked out before the trains had their brands, so it was never said for such a file."""
     other = [row("", "1A02BS", "SX", "06:00", service="24462000"), row("", "5D10BS", "SX", "16:00", cat="EE")]

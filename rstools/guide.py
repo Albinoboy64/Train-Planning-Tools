@@ -2095,9 +2095,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '30-minute tables, one band either way). Until December 2027 only trains in an attach or divide need '
              'an RSID, so trains with none are expected in earlier timetables.'),
             ('• Save a copy of the VPT with the RSIDs filled in (option, with a VPT): every GTR passenger train gets '
-             "the earlier timetable's number and portion where it is there, in place of one it has now; else it "
-             'keeps its own; else it shares the number the same journey has on other days, or takes a new one by '
-             "its time band (towards London its arrival's, else its departure's). Only the RSID and business "
+             "the earlier timetable's number and portion where it is there, in place of one it has now; else the "
+             'number the same train has on its other days or dates; else its own; else a new one by '
+             "its time band (towards London its arrival's, else its departure's), the same for all its days and "
+             'dates. On Sundays the number is the matching one where the service group has a Sunday range. Without '
+             'the earlier timetable most numbers are new, and a range can run out. Only the RSID and business '
              "sector change, on a copy beside the report: your VPT is never altered. The report's RSIDs Filled In "
              'tab says where each came from, and Left to Check lists what is still wrong, such as a number the '
              'earlier timetable itself has twice. Try the copy in a copy of the timetable in Attune first.'),
@@ -3521,7 +3523,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('3. Type in a cell to change it. Select a train to see its times under the table, and change its times, '
              'platforms, lines, activities and allowances there. Grey cells cannot be changed: a train\'s origin, '
              'destination and end times come from its calls.'),
-            '4. Look at the Changes and To check tabs, then press Save a copy.',
+            '4. Look at the Changes and To check tabs, then press Save a copy... and choose which trains go in it.',
             ('• Later times follow (over the times): changing a time moves every later time of that train by as much. '
              'A change that would make a train go back in time is not made, and the page says why.'),
             ('• What cannot be done here: adding or taking out trains or calls, and anything the VPT does not hold, '
@@ -3544,10 +3546,27 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'something else is listed. Blank details are ticked to be filled in. The rest are for you to look at, as '
              'some will be right: tick the ones to change.'),
             ("• Fill in RSIDs... gives each GTR passenger train its RSID, as the RSID check's Save a copy of the VPT "
-             'with the RSIDs filled in does. Give the earlier timetable to keep its numbers.'),
+             'with the RSIDs filled in does. Give the earlier timetable to keep its numbers: without it a range can '
+             'run out, and the page says which trains were left with none.'),
             ("• To check tab: trains changed so that they run on no day, run outside the timetable's dates or run on "
              'the same date as another train with the same ID, and trains whose service code also changes on the way, '
              'where that later code is left as it was. Double-click one to go to it.'),
+        ]),
+        ('Choose which trains to save', [
+            ('Save a copy... asks which trains go in the new VPT, and says how many that is before you save. A train '
+             'has to meet everything you set to go in.'),
+            ('• Trains: all of them, only those changed, those listed on the page (after a search) or those '
+             'selected on the page.'),
+            ('• Running from and to: trains that run on any date in the range. Leave either blank for no limit. To '
+             'find trains whose own dates start or end in a period, add a filter on From or To instead.'),
+            '• Running on: trains that run on any of the days chosen.',
+            ('• Add a filter: any detail in the table, such as Train, Service code or Departs, or the locations a '
+             'train calls at or runs through, with a comparison such as is, contains, is before or is blank. Commas '
+             'separate several values, any of which will do. With more than one filter, choose whether to match all '
+             'or any.'),
+            ('Each train is saved whole, with all its own days and dates: a Monday to Friday train chosen for one '
+             'week still has its full dates in the copy. How Attune treats the trains that are not in the file has '
+             'not been checked, so import one of these into a copy of the timetable first.'),
         ]),
         ('Saving and importing', [
             ('• Save a copy puts two files in your output folder: the VPT with the changes, and an Excel workbook that '

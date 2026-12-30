@@ -6,6 +6,13 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.87** - Damaged, cut-off and wrong files are named, and the slowest checks are quicker
+* **Cut-off files:** a VPT or CIF that stops part way through (a download or copy that did not finish) still reads, less its last trains, so the result now says it looks cut off. It used to pass for a shorter file.
+* **Wrong files:** a SCHEDULE file that is not one is called that, not *has no GTR trains*. Side by side says when nothing is in both sides, as the tool pages do, and its notes now include what a file had that the app does not read.
+* **Messages:** those that said *this file* name it, and those that only said a file could not be read say what to do next. No message gives a file's name twice.
+* **Quicker:** the crowding, robustness and Timetable Planning Rules checks read the TPRs' station figures side by side; the delay check on Live records takes about half the time; comparing two CWNs, and telling which part of the XML a CWN is for, repeat less work. The outputs are the same.
+* Every task was tried with each of its files missing, empty, damaged, cut short and wrong (643 runs): none stopped the app or held the window.
+
 **5.0.86** - Text size reaches every word, and results read the same on every page
 * **Text size:** page titles, the task lists' headings and the menu bar now change with it at once. Titles and headings kept their old size until the app was opened again, and the menu bar's words never grew. Changing it is a little quicker.
 * **Results:** a finished run has a short title, the same on its own page and in Side by side (*Train list comparison finished*, not *Compare two Attune train lists finished*). The files saved are shown one way on every page, each on a line with its folder. The line at the window's foot no longer repeats the result bar, and says a run has ended only when another page is shown. Crowding, robustness and change summary results leave out counts of nothing.

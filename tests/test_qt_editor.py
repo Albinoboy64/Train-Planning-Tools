@@ -10,9 +10,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QMessageBox
 
-from rstools.vptedit.model import FIELDS
+from rstools.vptedit import report
+from rstools.vptedit.choose import Rule
+from rstools.vptedit.model import FIELDS, Timetable
 from test_vptedit import CODE, HOUR, OTHER, SO, SOUTHERN, train, write
 from tpt_qt.editor import dialogs
+from tpt_qt.editor.saving import SaveDialog
 
 COL = {f.key: i for i, f in enumerate(FIELDS)}
 
@@ -172,17 +175,82 @@ def test_the_checks_run_on_a_helper_thread_and_end(page, qtbot, monkeypatch):
     assert all(t["rsid"] for t in page.tt.trains)
 
 
-def test_a_copy_is_saved_with_its_workbook_and_the_file_left_alone(page, qtbot, tmp_path):
+def test_the_page_says_which_trains_could_not_be_given_an_rsid(page):
+    t = page.tt.trains[0]
+    page._put_rsids(([(page.tt.trains[1], "rsid", "0230")], [t], ""))
+    said = page.action_bar.result.text.text()
+    assert "1 passenger train still has no RSID." in said and page.tt.trains[1]["rsid"] == "0230"
+    assert f"No RSID: {t.id}" in page.log.toPlainText()
+    page._put_rsids(([], [t, page.tt.trains[1]], "before.vpt"))
+    assert "2 passenger trains still have no RSID." in page.action_bar.result.text.text()
+
+
+def saving(monkeypatch, do=lambda dlg: None):
+    """The Save a copy window filled in by `do` and answered: OK where it can be pressed, else Cancel."""
+    seen = []
+
+    def answer(dlg):
+        do(dlg)
+        dlg.look()
+        seen.append(dlg.said.text())
+        return dlg.ok.isEnabled()
+    monkeypatch.setattr(SaveDialog, "exec", answer)
+    return seen
+
+
+def test_a_copy_is_saved_with_its_workbook_and_the_file_left_alone(page, qtbot, tmp_path, monkeypatch):
+    seen = saving(monkeypatch)
     page.run()
-    assert "Nothing has been changed yet." in page.action_bar.result.text.text()
+    assert not page.running and seen == [report.NOTHING]
     with open(page.tt.path, "rb") as fh:
         was = fh.read()
     page.trains.setData(cell(page, 0, "service"), OTHER)
     page.run()
     qtbot.waitUntil(lambda: not page.running)
     assert {"plan – edited.vpt", "plan – edited.xlsx"} <= set(os.listdir(tmp_path)) and not page.tt.unsaved
+    assert seen[1] == "All 4 trains will be saved, 1 of them changed."
     with open(page.tt.path, "rb") as fh:
         assert fh.read() == was
+
+
+def test_only_the_trains_chosen_are_saved_and_the_choice_is_offered_again(page, qtbot, tmp_path, monkeypatch):
+    page.trains.setData(cell(page, 0, "service"), OTHER)
+    page.trains.setData(cell(page, 3, "service"), OTHER)
+
+    def weekday(dlg):
+        assert [dlg.scope.itemData(i) for i in range(dlg.scope.count())][:2] == ["all", "changed"]
+        dlg.scope.setCurrentIndex(1)
+        dlg.days.set_chosen(["0"])
+        row = dlg.add_rule()
+        assert not dlg.match.isVisibleTo(dlg) and row.isVisibleTo(dlg)
+        dlg.look()
+        assert "Type what to look for in Train" in dlg.said.text() and not dlg.ok.isEnabled()
+        row.how.setCurrentIndex(row.how.findData("starts"))
+        row.text.setText("1a")
+        dlg.remove_rule(dlg.add_rule())
+    seen = saving(monkeypatch, weekday)
+    page.run()
+    qtbot.waitUntil(lambda: not page.running)
+    assert seen == ["1 of 4 trains will be saved, 1 of them changed. 1 train you changed is not in it."]
+    assert [t.id for t in Timetable(str(tmp_path / "plan – chosen trains.vpt")).trains] == ["1A01BT"]
+    assert "1 of 4 trains saved in plan – chosen trains.vpt" in page.action_bar.result.text.text() and page.tt.unsaved
+    again = SaveDialog(page, page.tt, [], page.trains.rows, page._chose)
+    qtbot.addWidget(again)
+    assert again.state() == page._chose and again.scope.currentData() == "changed" and len(again.rules) == 1
+
+
+def test_a_filter_offers_only_what_suits_its_detail(page, qtbot):
+    dlg = SaveDialog(page, page.tt, page.tt.trains[:1], page.tt.trains[:2])
+    qtbot.addWidget(dlg)
+    assert [dlg.scope.itemData(i) for i in range(dlg.scope.count())] == ["all", "listed", "selected"]
+    row = dlg.add_rule(Rule("dep", "after", "09:00"))
+    assert row.rule() == Rule("dep", "after", "09:00") and row.how.findData("has") < 0
+    row.detail.setCurrentIndex(row.detail.findData("service"))
+    row.how.setCurrentIndex(row.how.findData("blank"))
+    assert not row.text.isVisibleTo(dlg)
+    dlg.first.setText("rubbish")
+    dlg.look()
+    assert "is not a date" in dlg.said.text() and not dlg.ok.isEnabled()
 
 
 def test_changes_not_saved_are_asked_about_before_they_are_left(page, monkeypatch):

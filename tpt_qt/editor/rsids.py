@@ -9,7 +9,10 @@ from tpt_qt.widgets import FileBox, Form, dialog_buttons, dialog_layout, fit_win
 
 INTRO = ("Gives each GTR passenger train its RSID by the rules the RSID check uses. A train found in the earlier "
          "timetable keeps its number from there; one already in the file stays unless the earlier timetable has "
-         "another. The rest get a free number in their service group's range. Undo takes them all out again.")
+         "another. The rest get a free number in their service group's range, the same one for all of a train's days "
+         "and dates (on Sundays, the matching number where the group has a Sunday range). Choose the earlier "
+         "timetable if you can: without it most numbers are new and a range can run out. Undo takes them all out "
+         "again.")
 
 
 class RsidDialog(QDialog):

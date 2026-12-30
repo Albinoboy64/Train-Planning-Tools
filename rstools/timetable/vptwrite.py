@@ -5,7 +5,7 @@ file is only read; the copy is a new file, never over another."""
 from __future__ import annotations
 
 import os
-from typing import Dict, Mapping, Tuple
+from typing import Collection, Dict, List, Mapping, Optional, Tuple
 
 from .vpt import HEADER
 
@@ -21,10 +21,12 @@ LEAST = {"01": 48, "04": 27, "03": 10}          # the fewest fields of the recor
 FREE = {"01": frozenset({13, 20, 22}), "04": frozenset({9, 10, 11, 12, 18, 22, 23, 24, 25})}    # numbers, any width
 
 
-def save_records(src: str, dst: str, edits: Mapping[Key, Mapping[int, str]]) -> int:
+def save_records(src: str, dst: str, edits: Mapping[Key, Mapping[int, str]],
+                 keep: Optional[Collection[int]] = None) -> int:
     """Copy the VPT at `src` to the new file `dst` with `edits` made: {record: {field: text}}. A text is padded with
     spaces to its field's width (Attune writes days, times and allowances as wide as they are); one too long for it,
-    or holding a comma, a line end or a letter Latin-1 lacks, is refused. Returns the number of records changed."""
+    or holding a comma, a line end or a letter Latin-1 lacks, is refused. `keep`: only these trains (the n-th, from
+    1) go in the copy, each with all its records. Returns the number of records changed."""
     from rstools import limits
     from rstools.fsutil import atomic_new_path, long_path
     name = os.path.basename(src)
@@ -54,12 +56,40 @@ def save_records(src: str, dst: str, edits: Mapping[Key, Mapping[int, str]]) -> 
         new = b",".join(cells) + end
         changed += new != line
         lines[at] = new
+    if keep is not None:
+        lines = _only(lines, keep)
     if left:
         raise VptWriteError(f"'{name}' has changed since it was read, so no copy was saved. Try again "
                             "with the file as it is now.")
     with atomic_new_path(dst) as tmp, open(tmp, "wb") as fh:
         fh.write(b"\n".join(lines))
     return changed
+
+
+def _only(lines: List[bytes], keep: Collection[int]) -> List[bytes]:
+    """The file's lines with the records of the trains not kept taken out: a train's own record, then all that follows
+    it to the next, but for the path of a train kept."""
+    def train(line: bytes) -> bool:
+        return line.startswith(b"01,") and line.count(b",") >= LEAST["01"] - 1
+    paths, n = set(), 0
+    for line in lines:
+        if train(line):
+            n += 1
+            if n in keep:
+                paths.add(line.split(b",", 7)[6])
+    out, n, here = [], 0, True
+    for line in lines:
+        if train(line):
+            n += 1
+            here = n in keep
+        elif line.startswith((b"03,", b"04,")):
+            if line.split(b",", 2)[1] not in paths:
+                continue
+            out.append(line)
+            continue
+        if here or not line.strip():                    # (the line end after the last record too)
+            out.append(line)
+    return out
 
 
 def save_trains(src: str, dst: str, edits: Mapping[int, Mapping[int, str]]) -> int:

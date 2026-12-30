@@ -15,6 +15,7 @@ from rstools import run_texts
 from rstools.filetypes import dialog_filter, exts
 from rstools.naming import plural
 from rstools.vptedit import fillin, report
+from rstools.vptedit.choose import Choice
 from rstools.vptedit.model import FIELDS, Batch, EditError, Timetable, Train
 from tpt_qt import theme, workers
 from tpt_qt.editor.dialogs import BulkDialog, DetailDialog, FillDialog, PlatformDialog, RetimeDialog, table_view
@@ -27,7 +28,7 @@ from tpt_qt.widgets import (ActionBar, FileBox, FlowLayout, Form, LogView, OpenB
 
 ABOUT = ("Open an Attune VPT to look through its trains and change them, one at a time or many at once. The file you "
          "open is never changed: Save a copy makes a new one.")
-RUN_TEXT = "Save a copy"
+RUN_TEXT = "Save a copy..."
 NO_FILE = "Open a VPT first."
 NOTHING = "Nothing has been changed yet."
 NO_TRAIN = "Select a train above to see its times."
@@ -63,6 +64,7 @@ class EditorPage(RunPage, QWidget):
         self.running = False
         self.tt: Optional[Timetable] = None
         self._opening = ""                                 # the file being opened
+        self._chose: Optional[Tuple[str, Choice]] = None   # the trains the last copy of this file was made of
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "opened": self._opened, "did": self._did, "saved": self._saved, "log": self.log_line,
@@ -282,6 +284,7 @@ class EditorPage(RunPage, QWidget):
         self._finish()
         self.tt = tt
         self.window_.add_recent("editor_vpt", tt.path)
+        self._chose = None
         self.search.clear()
         self.only.setChecked(False)
         self.trains.show(tt)
@@ -374,7 +377,7 @@ class EditorPage(RunPage, QWidget):
         self.tabs.setTabText(2, f"To check ({problems:,})" if problems else "To check")
         self._grey()
         if tt is not None and not self.running:
-            self.status.setText((f"{report.summary(tt, changes)}, " + ("not saved." if tt.unsaved else "saved."))
+            self.status.setText((f"{report.summary(tt)}, " + ("not saved." if tt.unsaved else "saved."))
                                 if changes else NOTHING)
 
     def _grey(self) -> None:
@@ -513,12 +516,18 @@ class EditorPage(RunPage, QWidget):
         done, earlier = dlg.exec(), dlg.earlier.text().strip().strip('"')
         dlg.deleteLater()
         if done:
-            self._work("Working out the RSIDs...", lambda: ("did", self._put_rsids, fillin.rsids(tt, earlier)))
+            self._work("Working out the RSIDs...",
+                       lambda: ("did", self._put_rsids, (*fillin.rsids(tt, earlier), earlier)))
 
-    def _put_rsids(self, rows: Sequence[Tuple[Train, str, str]]) -> None:
+    def _put_rsids(self, found: Tuple[Sequence[Tuple[Train, str, str]], Sequence[Train], str]) -> None:
+        rows, none, earlier = found
         before = len(self.tt.changes()) if self.tt is not None else 0
         self._set_each(rows, "RSIDs filled in")
-        if self.tt is not None and len(self.tt.changes()) == before:
+        for t in none:
+            self.log_line(f"No RSID: {t.id} {t['origin']} to {t['dest']}")
+        if none:
+            self.say_problem(fillin.none_words(none, earlier))
+        elif self.tt is not None and len(self.tt.changes()) == before:
             self.say_problem("No RSIDs were changed: every train the rules cover has one that fits.")
 
     # ------------------------------------------------------------------------------------------------ saving
@@ -530,13 +539,16 @@ class EditorPage(RunPage, QWidget):
         if tt is None:
             self.refused(NO_FILE)
             return
-        if not tt.changes():
-            self.refused(f"{NOTHING} Change a train first, then save the copy.")
-            return
-        folder = self.window_.opts.save_folder()
-        self._work("Saving the copy...", lambda: ("saved", *report.save_copy(tt, folder)))
+        from tpt_qt.editor.saving import SaveDialog
+        dlg = SaveDialog(self, tt, self.selected(), self.trains.rows, self._chose)
+        done, chose = dlg.exec(), dlg.state()
+        dlg.deleteLater()
+        if done:
+            self._chose = chose
+            folder = self.window_.opts.save_folder()
+            self._work("Saving the copy...", lambda: ("saved", *report.save_copy(tt, folder, chose[1])))
 
-    def _saved(self, vpt: str, book: str) -> None:
+    def _saved(self, vpt: str, book: str, only: report.Only) -> None:
         self._finish()
         tt = self.tt
         if tt is None:
@@ -546,10 +558,13 @@ class EditorPage(RunPage, QWidget):
         self.log_line(f"Saved: {book}")
         self.action_bar.open_button.set_files([book], folder=os.path.dirname(vpt))
         self.window_.open_outputs([book], saved=[vpt, book])
-        look = [f"{t.id}: {text}" for t, text in tt.problems()]
-        if new := report.as_new(tt):
+        look = [f"{t.id}: {text}" for t, text in tt.problems() if only is None or t.n in only]
+        if new := report.as_new(tt, only):
             self.log_line(new)
-        self.tell("Copy saved", f"{report.summary(tt)} saved in {os.path.basename(vpt)}, read back and checked.", look,
+        if only is not None:
+            self.log_line(report.PART)
+        saved = report.summary(tt, only) if only is None else f"{len(only):,} of {plural(len(tt.trains), 'train')}"
+        self.tell("Copy saved", f"{saved} saved in {os.path.basename(vpt)}, read back and checked.", look,
                   actions=open_actions([book], self.window_))
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
