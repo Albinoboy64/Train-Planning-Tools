@@ -202,3 +202,14 @@ def test_the_periods_are_named_by_their_causes():
     assert SC.period_names(parts, {at[3]: "Leaf fall"}) == {
         **{d: f"Pre-leaf fall ({d})" for d in at[:3]}, at[3]: "Leaf fall"}
     assert SC.period_names(parts, {}) == {}
+
+
+def test_the_main_part_is_named_from_the_part_before_it():
+    """The part every other is compared with has no change of its own: a leaf fall longer than a short part before it
+    was left without a name, and took *Post-summer* from the part before (5.0.91)."""
+    vs, a, b = two([[leg(f"1A{i:02}", 600 + i, 660 + i)] for i in range(10)],
+                   [[leg(f"1A{i:02}", 600 + i, 663 + i)] for i in range(10)], first=D(2027, 9, 1))
+    assert DS.main([a, b]) == b and SC.details(vs, [a, b])[a.dates()].cause == ""
+    causes = SC.main_cause(vs, [a, b])
+    assert causes == {b.dates(): "Leaf fall"} and SC.main_cause(vs, [a]) == {}
+    assert SC.period_names([a, b], causes) == {a.dates(): "Pre-leaf fall", b.dates(): "Leaf fall"}

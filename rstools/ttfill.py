@@ -95,7 +95,7 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
         "berth_round": {"a": (EARLIER, "charts", False), "xa": (EARLIER, "xmls", True), "xb": (THIS, "xmls", True)},
     },
     "trackmap": {"": {"xml": (THIS, "xmls", False)}},
-    "editor": {"": {"vpt": (THIS, "vpts", False)}},
+    "editor": {"": {"vpt": (THIS, "vpts", False), "xml": (THIS, "xmls", False)}},
 }
 
 

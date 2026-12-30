@@ -159,9 +159,11 @@ class Periods:
         own = [only_operators(x, operators)]
         self.spans = engine.shown_parts(own)[0]
         if len(self.spans) > 1:
-            info = SC.details(SC.from_xml(own), self.spans)
-            self.spans = DS.name_all(self.spans, {**SC.period_names(self.spans, {k: c.cause for k, c in info.items()}),
-                                                  **DS.carried(self.spans, DS.load_names())})
+            read = SC.from_xml(own)
+            causes = {k: c.cause for k, c in SC.details(read, self.spans).items()}
+            self.spans = DS.name_all(self.spans, {
+                **SC.period_names(self.spans, {**causes, **SC.main_cause(read, self.spans)}),
+                **DS.carried(self.spans, DS.load_names())})
 
     def of(self, versions: Iterable[Any]) -> str:
         """The periods these versions (days, start and end) run in: 'Pre-summer', 'Summer, Leaf fall', or 'Whole

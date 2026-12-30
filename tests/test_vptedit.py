@@ -292,7 +292,7 @@ def test_trains_are_chosen_by_the_dates_and_days_they_run(tmp_path):
 def test_a_filter_finds_its_trains(tmp_path, key, how, text, want):
     tt = Timetable(write(tmp_path, train("1A01BT", "1", last="20270226"), train("1A03BT", "2", 9 * HOUR, days=SO),
                          train("2C05BT", "3", 10 * HOUR, service="        ", stops=("BRGHTN", "HOVE"))))
-    assert how in dict(choose.ways(key))
+    assert how in dict(choose.ways(tt, key))
     assert chosen(tt, rules=(Rule(key, how, text),)) == want
 
 

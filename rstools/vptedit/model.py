@@ -11,41 +11,18 @@ import datetime as _dt
 import os
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import AbstractSet, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from rstools import clock
-from rstools.days import timetable_days
 from rstools.naming import agree, plural
 from rstools.rsid import _date as read_date, days_words
 from rstools.timetable import vpt
 from rstools.timetable.vptwrite import FREE, Key, VptWriteError, save_records
 
+from .doc import Batch, Book, Change, Document, EditError, Field, typed_date, typed_days
+
 DAY = clock.DAY_SECONDS
-
-
-class EditError(Exception):
-    """A change that cannot be made, or a file that cannot be opened or saved, in words for the planner."""
-
-
-@dataclass(frozen=True)
-class Field:
-    """A detail of a train: where it is in its 01 record and how it is typed. `also`: the fields repeating it."""
-    key: str
-    name: str
-    at: int
-    kind: str = "text"                  # text, date, days, time, place
-    pattern: str = ""                   # what a typed value must match ('' anything that fits)
-    hint: str = ""                      # what it may be, in words, for the message when it does not
-    choices: Tuple[Tuple[str, str], ...] = ()       # (value, meaning), offered beside those the file has
-    edit: bool = True
-    also: Tuple[int, ...] = ()
-
-    @property
-    def words(self) -> str:
-        """Its name inside a sentence."""
-        return self.name if self.name[:2].isupper() else self.name[0].lower() + self.name[1:]
-
 
 CATEGORIES = (("OO", "Ordinary passenger"), ("XX", "Express passenger"), ("EE", "Empty stock"))
 CHARACTERISTICS = (("D", "Driver only (passenger)"), ("G", "Guard"), ("Q", "Runs as required"),
@@ -78,7 +55,6 @@ FIELDS: Tuple[Field, ...] = (
     Field("uid", "UID", 16, edit=False),
 )
 BY_KEY = {f.key: f for f in FIELDS}
-EDITABLE = tuple(f for f in FIELDS if f.edit)
 
 # a call's details: where each is in its leg (04 record)
 END, START, DWELL, PLATFORM, ACTIVITY, LINE, KIND = 9, 11, 18, 19, 20, 21, 26
@@ -100,25 +76,6 @@ class Record:
 
     def text(self, i: int) -> str:
         return self.cells[i].strip() if i < len(self.cells) else ""
-
-
-@dataclass
-class Change:
-    """One field changed: `what` in words, `was` and `now` as the planner reads them, `raw` the fields themselves
-    (field, before, after)."""
-    train: int
-    place: str
-    what: str
-    was: str
-    now: str
-    raw: List[Tuple[Record, int, str, str]]
-
-
-@dataclass
-class Batch:
-    """What one action changed; undone and done again together."""
-    label: str
-    changes: List[Change] = field(default_factory=list)
 
 
 @dataclass
@@ -198,6 +155,13 @@ class Train:
             return places.get(text.upper(), text)
         return text
 
+    def secs(self, key: str) -> Optional[int]:
+        return _secs(self[key])
+
+    def locations(self, through: bool) -> List[str]:
+        """Where it calls, or every location it runs through."""
+        return [c.loc for c in self.calls() if through or c.kind != "P"]
+
     @property
     def id(self) -> str:
         return self["id"]
@@ -258,15 +222,9 @@ def typed(f: Field, text: str) -> str:
     """What the planner typed for a detail, as the file writes it."""
     text = (text or "").strip()
     if f.kind == "date":
-        day = read_date(text) if not text.isdecimal() else None
-        if day is None:
-            raise EditError(f"'{text}' is not a date. Type it as dd/mm/yyyy.")
-        return f"{day:%Y%m%d}"
+        return f"{typed_date(text):%Y%m%d}"
     if f.kind == "days":
-        days = set(range(6)) if text.casefold() == "sux" else timetable_days(text)
-        if not days:
-            raise EditError(f"'{text}' is not a days code. Type SX, SO, Su, FSX, MO or the day letters (MTWThFSSu).")
-        return str(sum(vpt.WEEKDAY_BIT[d] for d in days))
+        return str(sum(vpt.WEEKDAY_BIT[d] for d in typed_days(text)))
     text = text.upper()
     if not re.fullmatch(f.pattern, text):
         raise EditError(f"'{text}' cannot be {'an' if f.key == 'rsid' else 'a'} {f.words}: it is {f.hint}.")
@@ -276,10 +234,22 @@ def typed(f: Field, text: str) -> str:
 Edit = Callable[[Batch, Train], None]
 
 
-class Timetable:
+class Timetable(Document):
     """A VPT open for editing."""
+    noun, ext = "train", ".vpt"
+    fields = FIELDS
+    where = (("calls", "Calls at"), ("through", "Runs through"))
+    book = Book(("Train", "Days", "From", "To", "Origin", "Departs", "Destination"), (10, 9, 11, 11, 24, 9, 24), (3, 4),
+                "Trains changed that run on no day, run outside the timetable's dates, or share a train ID with "
+                "another on the same day.",
+                "Unit diagrams and next-day workings are in Attune's XML, which is not changed.",
+                "Each train is saved whole, with all its own days and dates. How Attune treats trains that are not in "
+                "the file has not been checked: import it into a copy of the timetable first.",
+                "{} changed ID, days or dates. Voyager Plan matches trains by these, so it may add such a train as a "
+                "new one, or refuse it where the dates overlap.", ("id", "days", "first", "last"))
 
     def __init__(self, path: str) -> None:
+        super().__init__()
         from rstools.timetable.base import load_tiplocs
         try:
             top, heads, legs = vpt._records(path)
@@ -306,9 +276,6 @@ class Timetable:
                 self.trains.append(train)
         except vpt.PrintError as exc:
             raise EditError(str(exc))
-        self.done: List[Batch] = []
-        self.undone: List[Batch] = []
-        self._saved: Optional[Tuple[Batch, ...]] = ()
 
     # ------------------------------------------------------------------------------------------------- the changes
     def _put(self, raw: List[Tuple[Record, int, str, str]], rec: Record, i: int, text: str) -> None:
@@ -344,46 +311,6 @@ class Timetable:
             for rec, i, was, now in reversed(change.raw) if back else change.raw:
                 rec.cells[i] = was if back else now
 
-    def preview(self, action: Callable[[], Batch]) -> List[Change]:
-        """What an action would change, with nothing changed (EditError as the action would give it)."""
-        done, undone = list(self.done), list(self.undone)
-        try:
-            batch = action()
-        finally:
-            made = [b for b in self.done if not any(b is d for d in done)]
-            for b in reversed(made):
-                self._turn(b, back=True)
-            self.done, self.undone = done, undone
-        return batch.changes
-
-    def undo(self) -> Optional[Batch]:
-        if not self.done:
-            return None
-        batch = self.done.pop()
-        self._turn(batch, back=True)
-        self.undone.append(batch)
-        return batch
-
-    def redo(self) -> Optional[Batch]:
-        if not self.undone:
-            return None
-        batch = self.undone.pop()
-        self._turn(batch, back=False)
-        self.done.append(batch)
-        return batch
-
-    @property
-    def unsaved(self) -> bool:
-        return self._saved is None or len(self._saved) != len(self.done) \
-            or any(a is not b for a, b in zip(self._saved, self.done))
-
-    def edited(self) -> Dict[int, set]:
-        """{train: the details changed}, for the colours of the table."""
-        out: Dict[int, set] = defaultdict(set)
-        for change in self.changes():
-            out[change.train].add(change.what if not change.place else "path")
-        return dict(out)
-
     def changes(self) -> List[Change]:
         """What differs from the file, one row a detail however often it was changed, by train."""
         first: Dict[Tuple[int, str, str], Change] = {}
@@ -393,6 +320,21 @@ class Timetable:
                 was = first[key].was if key in first else c.was
                 first[key] = Change(c.train, c.place, c.what, was, c.now, c.raw)
         return sorted((c for c in first.values() if c.was != c.now), key=lambda c: c.train)
+
+    @property
+    def rows(self) -> Sequence[Train]:
+        return self.trains
+
+    def row(self, n: int) -> Train:
+        return self.trains[n - 1]
+
+    def row_name(self, n: int) -> str:
+        return self.trains[n - 1].id
+
+    def about(self, t: Train) -> List:
+        first, last = t.dates
+        return [t.id, t.shown("days", self.places), first, last, t.shown("origin", self.places),
+                t.shown("dep", self.places), t.shown("dest", self.places)]
 
     def path_changes(self, t: Train) -> Dict[Tuple[int, str], str]:
         """{(call, detail): what the file has} for the details of a train's calls that differ from the file."""

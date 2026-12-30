@@ -1,4 +1,5 @@
-"""The Timetable editor's tables: every train of the VPT, one train's calls, and the changes made."""
+"""The Timetable editor's tables: every train of a VPT or unit diagram of an XML, one train's calls or one diagram's
+work, and the changes made."""
 from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -7,7 +8,8 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelInd
 from PySide6.QtGui import QBrush, QColor, QFont
 
 from rstools.naming import natural_key
-from rstools.vptedit.model import CALL_NAMES, FIELDS, Call, Change, EditError, Timetable, Train
+from rstools.vptedit.doc import Change, Document, EditError, Field, Row
+from rstools.vptedit.model import CALL_NAMES, Call, Timetable, Train
 
 Index = QModelIndex | QPersistentModelIndex
 ROLE = Qt.ItemDataRole
@@ -46,14 +48,17 @@ class _Table(QAbstractTableModel):
         return QBrush(QColor(self.colours()["muted"]))
 
 
-class TrainModel(_Table):
-    """The trains, those the search leaves, in the order of the column chosen. Typing in a cell changes the train."""
-    HEADS = tuple(f.name for f in FIELDS)
+class RowModel(_Table):
+    """The trains or diagrams, those the search leaves, in the order of the column chosen. Typing in a cell changes
+    one."""
 
-    def __init__(self, colours, edited: Callable[[], object], refused: Say, parent=None) -> None:
+    def __init__(self, fields: Sequence[Field], colours, edited: Callable[[], object], refused: Say, parent=None
+                 ) -> None:
         super().__init__(colours, parent)
-        self.tt: Optional[Timetable] = None
-        self.rows: List[Train] = []
+        self.fields = tuple(fields)
+        self.HEADS = tuple(f.name for f in fields)
+        self.tt: Optional[Document] = None
+        self.rows: List[Any] = []
         self.changed: Dict[int, set] = {}
         self._words: Dict[int, str] = {}                  # each train's row in lower case, for the search
         self._edited, self._refused = edited, refused
@@ -65,17 +70,17 @@ class TrainModel(_Table):
 
     def flags(self, index: Index) -> Qt.ItemFlag:
         flags = super().flags(index)
-        return flags | Qt.ItemFlag.ItemIsEditable if index.isValid() and FIELDS[index.column()].edit else flags
+        return flags | Qt.ItemFlag.ItemIsEditable if index.isValid() and self.fields[index.column()].edit else flags
 
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = ROLE.DisplayRole) -> Any:
-        if orientation == Qt.Orientation.Horizontal and role == ROLE.ToolTipRole and not FIELDS[section].edit:
+        if orientation == Qt.Orientation.Horizontal and role == ROLE.ToolTipRole and not self.fields[section].edit:
             return READ_ONLY
         return super().headerData(section, orientation, role)
 
     def data(self, index: Index, role: int = ROLE.DisplayRole) -> Any:
         if not index.isValid() or self.tt is None:
             return None
-        t, f = self.rows[index.row()], FIELDS[index.column()]
+        t, f = self.rows[index.row()], self.fields[index.column()]
         if role in (ROLE.DisplayRole, ROLE.EditRole):
             return t.shown(f.key, self.tt.places)
         if role in (ROLE.BackgroundRole, ROLE.FontRole):
@@ -89,11 +94,11 @@ class TrainModel(_Table):
     def setData(self, index: Index, value: Any, role: int = ROLE.EditRole) -> bool:
         if role != ROLE.EditRole or self.tt is None or not index.isValid():
             return False
-        t, f = self.rows[index.row()], FIELDS[index.column()]
+        t, f = self.rows[index.row()], self.fields[index.column()]
         if str(value).strip() == t.shown(f.key, self.tt.places):
             return True
         try:
-            self.tt.set_field([t], f.key, str(value), f"{t.id}: {f.words}")
+            self.tt.set_field([t], f.key, str(value), f"{self.tt.row_name(t.n)}: {f.words}")
         except EditError as exc:
             self._refused(str(exc))
             return False
@@ -101,13 +106,13 @@ class TrainModel(_Table):
         return True
 
     # ------------------------------------------------------------------------------------------- what the page sets
-    def show(self, tt: Optional[Timetable]) -> None:
+    def show(self, tt: Optional[Document]) -> None:
         self.tt = tt
         self._words.clear()
         self.refresh()
 
     def refresh(self) -> None:
-        """After a change, or for another search: the rows looked for again."""
+        """After a change: the rows looked for again."""
         self.changed = self.tt.edited() if self.tt is not None else {}
         for n in self.changed:
             self._words.pop(n, None)
@@ -121,10 +126,10 @@ class TrainModel(_Table):
         self._find, self._only = text.casefold(), only_changed
         self._arrange()
 
-    def _row_words(self, t: Train) -> str:
+    def _row_words(self, t: Row) -> str:
         got = self._words.get(t.n)
         if got is None and self.tt is not None:
-            got = self._words[t.n] = "\n".join(t.shown(f.key, self.tt.places) for f in FIELDS).casefold()
+            got = self._words[t.n] = "\n".join(t.shown(f.key, self.tt.places) for f in self.fields).casefold()
         return got or ""
 
     def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
@@ -132,7 +137,7 @@ class TrainModel(_Table):
         self._arrange()
 
     def _arrange(self) -> None:
-        trains: List[Train] = list(self.tt.trains) if self.tt is not None else []
+        trains: List[Any] = list(self.tt.rows) if self.tt is not None else []
         if self._only:
             trains = [t for t in trains if t.n in self.changed]
         looked = self._find.split()
@@ -143,10 +148,10 @@ class TrainModel(_Table):
             trains = [t for t in trains if all(days[t.n] == w for w in runs)
                       and all(w in self._row_words(t) for w in rest)]
         column, order = self._sort
-        if 0 <= column < len(FIELDS):
-            f = FIELDS[column]
+        if 0 <= column < len(self.fields):
+            f = self.fields[column]
 
-            def key(t: Train) -> Any:
+            def key(t: Row) -> Any:
                 if f.kind in ("date", "time"):
                     return int(t[f.key] or 0)
                 if f.kind == "days":
@@ -154,7 +159,7 @@ class TrainModel(_Table):
                 return natural_key(t.shown(f.key, self.tt.places if self.tt is not None else {}))
             trains.sort(key=key, reverse=order == Qt.SortOrder.DescendingOrder)
         if trains == self.rows and trains:           # (the same rows: the table keeps its place and selection)
-            self.dataChanged.emit(self.index(0, 0), self.index(len(trains) - 1, len(FIELDS) - 1))
+            self.dataChanged.emit(self.index(0, 0), self.index(len(trains) - 1, len(self.fields) - 1))
             return
         self.beginResetModel()
         self.rows = trains
@@ -231,19 +236,19 @@ class CallModel(_Table):
 
 class ChangeModel(_Table):
     """Changes, one row each: those made, or those an action would make."""
-    HEADS = ("Train", "Location", "Detail", "Was", "Now")
 
-    def __init__(self, colours, parent=None) -> None:
+    def __init__(self, colours, parent=None, noun: str = "train") -> None:
         super().__init__(colours, parent)
+        self.HEADS = (noun.capitalize(), "Location" if noun == "train" else "On trains", "Detail", "Was", "Now")
         self.rows: List[Tuple[int, Tuple[str, ...]]] = []
 
     def rowCount(self, parent: Index = ROOT) -> int:
         return 0 if parent.isValid() else len(self.rows)
 
-    def show(self, tt: Optional[Timetable], changes: Sequence[Change]) -> None:
+    def show(self, tt: Optional[Document], changes: Sequence[Change]) -> None:
         self.beginResetModel()
         self.rows = [] if tt is None else [
-            (c.train, (tt.trains[c.train - 1].id, c.place, c.what, c.was or "(blank)", c.now or "(blank)"))
+            (c.train, (tt.row_name(c.train), c.place, c.what, c.was or "(blank)", c.now or "(blank)"))
             for c in changes]
         self.endResetModel()
 
@@ -253,21 +258,46 @@ class ChangeModel(_Table):
 
 class ProblemModel(_Table):
     """What to look at before the copy is used."""
-    HEADS = ("Train", "Days", "Dates", "What to check")
 
-    def __init__(self, colours, parent=None) -> None:
+    def __init__(self, colours, parent=None, noun: str = "train") -> None:
         super().__init__(colours, parent)
+        self.HEADS = (noun.capitalize(), "Days", "Dates", "What to check")
         self.rows: List[Tuple[int, Tuple[str, ...]]] = []
 
     def rowCount(self, parent: Index = ROOT) -> int:
         return 0 if parent.isValid() else len(self.rows)
 
-    def show(self, tt: Optional[Timetable]) -> None:
+    def show(self, tt: Optional[Document], problems: Sequence[Tuple[Any, str]] = ()) -> None:
         self.beginResetModel()
         self.rows = [] if tt is None else [
-            (t.n, (t.id, t.shown("days", tt.places), f"{t.shown('first', tt.places)} to {t.shown('last', tt.places)}",
-                   text)) for t, text in tt.problems()]
+            (t.n, (tt.row_name(t.n), t.shown("days", tt.places), f"{t.shown('first', tt.places)} to "
+                   f"{t.shown('last', tt.places)}", text)) for t, text in problems]
         self.endResetModel()
 
     def data(self, index: Index, role: int = ROLE.DisplayRole) -> Any:
         return self.rows[index.row()][1][index.column()] if index.isValid() and role == ROLE.DisplayRole else None
+
+
+class WorkModel(_Table):
+    """One unit diagram's work, in order: the trains it works and what it does where it stands. To read only."""
+    HEADS = ("Train or activity", "From", "Departs", "To", "Arrives", "Units, front first")
+
+    def __init__(self, colours, parent=None) -> None:
+        super().__init__(colours, parent)
+        self.rows: List[Tuple[str, ...]] = []
+
+    def rowCount(self, parent: Index = ROOT) -> int:
+        return 0 if parent.isValid() else len(self.rows)
+
+    def show(self, rows: Sequence[Tuple[str, ...]]) -> None:
+        self.beginResetModel()
+        self.rows = list(rows)
+        self.endResetModel()
+
+    def data(self, index: Index, role: int = ROLE.DisplayRole) -> Any:
+        if not index.isValid():
+            return None
+        row = self.rows[index.row()]
+        if role == ROLE.DisplayRole:
+            return row[index.column()]
+        return self.greyed() if role == ROLE.ForegroundRole and not row[2] else None

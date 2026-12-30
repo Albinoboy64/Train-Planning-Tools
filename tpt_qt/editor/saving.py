@@ -1,4 +1,5 @@
-"""The Timetable editor's Save a copy window: which trains go in the copy (rstools.vptedit.choose decides)."""
+"""The Timetable editor's Save a copy window: which trains or diagrams go in the copy (rstools.vptedit.choose
+decides)."""
 from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple
@@ -8,12 +9,12 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdi
                                QVBoxLayout, QWidget)
 
 from rstools.vptedit import choose, report
-from rstools.vptedit.model import EditError, Timetable, Train
+from rstools.vptedit.doc import Document, EditError, Row
 from tpt_qt import APP_TITLE, theme
 from tpt_qt.editor.dialogs import WAIT
 from tpt_qt.widgets import (DayPicker, Form, Pills, dialog_buttons, dialog_layout, fit_window, note, set_enabled)
 
-INTRO = ("Choose which trains go in the new VPT. Each is saved whole, with all its own days and dates, and the file "
+INTRO = ("Choose which {} go in the new {}. Each is saved whole, with all its own days and dates, and the file "
          "you opened is not changed.")
 HINTS = {"days": "e.g. SX, SO", "date": "dd/mm/yyyy", "time": "e.g. 07:00",
          "place": "e.g. Brighton, VICTRIC", "where": "e.g. Gatwick Airport, HYWRDSH"}
@@ -27,7 +28,8 @@ class RuleRow(QWidget):
         self.detail, self.how, self.text = QComboBox(), QComboBox(), QLineEdit()
         for box, name in ((self.detail, "Filter: detail"), (self.how, "Filter: how"), (self.text, "Filter: value")):
             box.setAccessibleName(name)
-        for key, words in choose.DETAILS:
+        self.doc = window.tt
+        for key, words in choose.details(self.doc).items():
             self.detail.addItem(words, key)
         self.out = QPushButton("Remove")
         self.out.setProperty("role", "quiet")
@@ -58,11 +60,11 @@ class RuleRow(QWidget):
         kept, key = self.how.currentData(), self.detail.currentData()
         self.how.blockSignals(True)
         self.how.clear()
-        for how, words in choose.ways(key):
+        for how, words in choose.ways(self.doc, key):
             self.how.addItem(words, how)
         self.how.setCurrentIndex(max(0, self.how.findData(kept)))
         self.how.blockSignals(False)
-        self.text.setPlaceholderText(HINTS.get(choose.kind_of(key), "commas between several"))
+        self.text.setPlaceholderText(HINTS.get(choose.kind_of(self.doc, key), "commas between several"))
         self._typed()
 
     def _typed(self) -> None:
@@ -73,15 +75,16 @@ class RuleRow(QWidget):
 
 
 class SaveDialog(QDialog):
-    """Which trains to save. `choice()` after OK; `before`: what was chosen last time (state())."""
+    """Which trains or diagrams to save. `choice()` after OK; `before`: what was chosen last time (state())."""
 
-    def __init__(self, page: QWidget, tt: Timetable, selected: Sequence[Train], listed: Sequence[Train],
+    def __init__(self, page: QWidget, tt: Document, selected: Sequence[Row], listed: Sequence[Row],
                  before: Optional[Tuple[str, choose.Choice]] = None) -> None:
         super().__init__(page)
         self.tt = tt
         self.setWindowTitle(f"{APP_TITLE} - Save a copy")
         lay = dialog_layout(self)
-        text = QLabel(INTRO)
+        many = f"{tt.noun}s"
+        text = QLabel(INTRO.format(many, tt.ext[1:].upper()))
         text.setWordWrap(True)
         lay.addWidget(text)
         top = QWidget()
@@ -90,10 +93,10 @@ class SaveDialog(QDialog):
         changed = {c.train for c in tt.changes()}
         self.among = {"all": None, "changed": frozenset(changed), "listed": frozenset(t.n for t in listed),
                       "selected": frozenset(t.n for t in selected)}
-        self.scope.addItem(f"All of them ({len(tt.trains):,})", "all")
+        self.scope.addItem(f"All of them ({len(tt.rows):,})", "all")
         if changed:
             self.scope.addItem(f"Only those changed ({len(changed):,})", "changed")
-        if len(listed) < len(tt.trains):
+        if len(listed) < len(tt.rows):
             self.scope.addItem(f"Those listed on the page ({len(listed):,})", "listed")
         if selected:
             self.scope.addItem(f"Those selected on the page ({len(selected):,})", "selected")
@@ -109,10 +112,10 @@ class SaveDialog(QDialog):
         row.addWidget(QLabel("to"))
         row.addWidget(self.last, 1)
         self.days = DayPicker("Running on")
-        form.add_row("Trains", self.scope)
-        form.add_row("Running from", dates, optional=True, tip="Trains that run on any date from the first to the "
-                     "last. Leave either blank for no limit.")
-        form.add_row("Running on", self.days, tip="Trains that run on any of the days chosen.")
+        form.add_row(many.capitalize(), self.scope)
+        form.add_row("Running from", dates, optional=True, tip=f"{many.capitalize()} that run on any date from "
+                     "the first to the last. Leave either blank for no limit.")
+        form.add_row("Running on", self.days, tip=f"{many.capitalize()} that run on any of the days chosen.")
         lay.addWidget(top)
         head = QHBoxLayout()
         self.add_button = QPushButton("Add a filter")
@@ -185,8 +188,9 @@ class SaveDialog(QDialog):
 
     def choice(self) -> choose.Choice:
         scope = self.scope.currentData()
-        named = {"changed": "Only the trains changed", "listed": "The trains listed on the page",
-                 "selected": "The trains selected on the page"}.get(scope, "")
+        many = f"{self.tt.noun}s"
+        named = {"changed": f"Only the {many} changed", "listed": f"The {many} listed on the page",
+                 "selected": f"The {many} selected on the page"}.get(scope, "")
         return choose.Choice(self.among[scope], named, self.first.text().strip(), self.last.text().strip(),
                              frozenset(int(d) for d in self.days.chosen()), tuple(r.rule() for r in self.rules),
                              self.match.value() == "any")
@@ -206,8 +210,8 @@ class SaveDialog(QDialog):
             trains = choose.pick(self.tt, self.choice())
             words = choose.count_words(self.tt, trains)
             fits = bool(trains)
-            if len(trains) == len(self.tt.trains) and not self.tt.changes():
-                words, fits = report.NOTHING, False
+            if len(trains) == len(self.tt.rows) and not self.tt.changes():
+                words, fits = report.nothing(self.tt), False
         except EditError as exc:
             words, fits = str(exc), False
         self.said.setText(words)

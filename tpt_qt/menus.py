@@ -151,9 +151,10 @@ PAGE_SHORTCUTS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
                    ("Up, Down, Ctrl+Left, Ctrl+Right", "Move the map"), ("Ctrl+F", "Find a train or location"),
                    ("N", "Show or hide the network"), ("F9", "Show or hide the side panel"), ("F11", "Full screen"),
                    ("Esc", "Leave full screen, or stop picking a track"))),
-    ("Timetable editor", (("Ctrl+F", "Find trains"), ("Ctrl+Z", "Undo"), ("Ctrl+Y", "Redo"), ("Ctrl+S", "Save a copy"),
+    ("Timetable editor", (("Ctrl+F", "Find trains or diagrams"), ("Ctrl+Z", "Undo"), ("Ctrl+Y", "Redo"),
+                          ("Ctrl+S", "Save a copy"),
                           ("Ctrl+C", "Copy the cells selected"), ("Ctrl+V", "Paste rows copied in Excel"),
-                          ("Ctrl+D", "Fill the top cell down (in the trains)"), ("Alt+F", "The file box"))),
+                          ("Ctrl+D", "Fill the top cell down (in the table)"), ("Alt+F", "The file box"))),
     ("Settings lists", (("Ctrl+V", "Add rows copied in Excel"), ("Ctrl+Z", "Undo the paste"))),
 )
 

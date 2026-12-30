@@ -289,6 +289,7 @@ class Kind:
 _PARTS = (("berthing", "berthing charts"), ("statspack", "the Stats Pack"), ("trackmap", "the track map"),
           ("livefeed", "Live trains"), ("network", "the track map's network"), ("mapdata", "the track map's data"),
           ("sidebyside", "Side by side"), ("crew", "crew tasks"), ("vptedit", "the Timetable editor"),
+          ("xmledit", "the Timetable editor"),
           ("editor", "the Timetable editor"), ("timing", "Timing Tools"),
           ("timetable", "Timing Tools"), ("associations", "the associations check"), ("stock", "Stock Tools"),
           ("cwn_compare", "Stock Tools"), ("stationbook", "station working books"), ("settings", "Settings"),

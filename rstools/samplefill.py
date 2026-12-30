@@ -76,7 +76,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "cwn_check": {"a": ["cwncheck.xlsx"], "xa": ["cwnbuild.xml"], "xb": ["cwnbuild.vpt"]},
     },
     "trackmap": {"": {"xml": ["berth.xml"]}},
-    "editor": {"": {"vpt": ["cwnbuild.vpt"]}},
+    "editor": {"": {"vpt": ["cwnbuild.vpt"], "xml": ["split.xml"]}},
 }
 
 # the words and dates a task needs beside its sample files, by the same keys as its boxes

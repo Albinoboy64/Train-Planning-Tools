@@ -27,7 +27,7 @@ def page(main_window, qtbot, tmp_path, monkeypatch):
     w = main_window(boxes_ok=True, recent=True, notify=True, outputs=True)
     w.opts.output_root = str(tmp_path)
     w.show_tool("editor")
-    p = w.page("editor")
+    p = w.page("editor").trains
     p.file.set_text(write(tmp_path, train("1A01BT", "101"), train("1A03BT", "103", 9 * HOUR),
                           train("2B05BT", "105", 10 * HOUR), train("2B05BU", "106", 10 * HOUR, days=SO)))
     qtbot.waitUntil(lambda: p.tt is not None and not p.running)
@@ -35,16 +35,16 @@ def page(main_window, qtbot, tmp_path, monkeypatch):
 
 
 def ids(p):
-    return [t.id for t in p.trains.rows]
+    return [t.id for t in p.table.rows]
 
 
 def cell(p, row, key):
-    return p.trains.index(row, COL[key])
+    return p.table.index(row, COL[key])
 
 
 def test_a_vpt_is_opened_as_it_is_chosen_and_its_first_train_shown(page):
     assert ids(page) == ["1A01BT", "1A03BT", "2B05BT", "2B05BU"]
-    assert page.calls.rowCount() == 4 and page.train_name.text().startswith("1A01BT, 08:00 ")
+    assert page.calls.rowCount() == 4 and page.row_name.text().startswith("1A01BT, 08:00 ")
     assert not page.undo_button.isEnabled() and all(b.isEnabled() for b in page.tools)
 
 
@@ -66,17 +66,17 @@ def test_the_search_finds_words_in_any_detail_and_days_whole(page):
     assert ids(page) == ["2B05BU"] and page.count.text() == "1 of 4 trains listed."
     page.search.setText("")
     page._list()
-    page.trains.sort(COL["dep"], Qt.SortOrder.DescendingOrder)
+    page.table.sort(COL["dep"], Qt.SortOrder.DescendingOrder)
     assert ids(page)[-1] == "1A01BT"
 
 
 def test_typing_in_a_cell_changes_the_train_and_undo_takes_it_back(page):
-    assert page.trains.setData(cell(page, 0, "service"), OTHER)
+    assert page.table.setData(cell(page, 0, "service"), OTHER)
     assert page.tt.trains[0]["service"] == OTHER and page.tabs.tabText(1) == "Changes (1)"
-    assert page.status.text() == "1 change to 1 train, not saved."
+    assert page.page.status.text() == "1 change to 1 train, not saved."
     assert cell(page, 0, "service").data(Qt.ItemDataRole.BackgroundRole) is not None
-    assert not page.trains.setData(cell(page, 0, "service"), "12")
-    assert "8 digits" in page.action_bar.result.text.text()
+    assert not page.table.setData(cell(page, 0, "service"), "12")
+    assert "8 digits" in page.page.action_bar.result.text.text()
     assert not cell(page, 0, "origin").flags() & Qt.ItemFlag.ItemIsEditable
     page.undo()
     assert page.tt.trains[0]["service"] == CODE and page.tabs.tabText(1) == "Changes"
@@ -113,7 +113,7 @@ def test_rows_copied_in_excel_are_pasted_and_a_cell_filled_down(page, qtbot):
 
 
 def test_each_bulk_window_lists_its_changes_before_making_them(page):
-    tt, listed = page.tt, page.trains.rows
+    tt, listed = page.tt, page.table.rows
     detail = dialogs.DetailDialog(page, tt, listed[:2], listed)
     assert not detail.ok.isEnabled()
     detail.choose("service")
@@ -178,11 +178,11 @@ def test_the_checks_run_on_a_helper_thread_and_end(page, qtbot, monkeypatch):
 def test_the_page_says_which_trains_could_not_be_given_an_rsid(page):
     t = page.tt.trains[0]
     page._put_rsids(([(page.tt.trains[1], "rsid", "0230")], [t], ""))
-    said = page.action_bar.result.text.text()
+    said = page.page.action_bar.result.text.text()
     assert "1 passenger train still has no RSID." in said and page.tt.trains[1]["rsid"] == "0230"
-    assert f"No RSID: {t.id}" in page.log.toPlainText()
+    assert f"No RSID: {t.id}" in page.page.log.toPlainText()
     page._put_rsids(([], [t, page.tt.trains[1]], "before.vpt"))
-    assert "2 passenger trains still have no RSID." in page.action_bar.result.text.text()
+    assert "2 passenger trains still have no RSID." in page.page.action_bar.result.text.text()
 
 
 def saving(monkeypatch, do=lambda dlg: None):
@@ -200,12 +200,12 @@ def saving(monkeypatch, do=lambda dlg: None):
 
 def test_a_copy_is_saved_with_its_workbook_and_the_file_left_alone(page, qtbot, tmp_path, monkeypatch):
     seen = saving(monkeypatch)
-    page.run()
-    assert not page.running and seen == [report.NOTHING]
+    page.save()
+    assert not page.running and seen == [report.nothing(page.tt)]
     with open(page.tt.path, "rb") as fh:
         was = fh.read()
-    page.trains.setData(cell(page, 0, "service"), OTHER)
-    page.run()
+    page.table.setData(cell(page, 0, "service"), OTHER)
+    page.save()
     qtbot.waitUntil(lambda: not page.running)
     assert {"plan – edited.vpt", "plan – edited.xlsx"} <= set(os.listdir(tmp_path)) and not page.tt.unsaved
     assert seen[1] == "All 4 trains will be saved, 1 of them changed."
@@ -214,8 +214,8 @@ def test_a_copy_is_saved_with_its_workbook_and_the_file_left_alone(page, qtbot, 
 
 
 def test_only_the_trains_chosen_are_saved_and_the_choice_is_offered_again(page, qtbot, tmp_path, monkeypatch):
-    page.trains.setData(cell(page, 0, "service"), OTHER)
-    page.trains.setData(cell(page, 3, "service"), OTHER)
+    page.table.setData(cell(page, 0, "service"), OTHER)
+    page.table.setData(cell(page, 3, "service"), OTHER)
 
     def weekday(dlg):
         assert [dlg.scope.itemData(i) for i in range(dlg.scope.count())][:2] == ["all", "changed"]
@@ -229,12 +229,13 @@ def test_only_the_trains_chosen_are_saved_and_the_choice_is_offered_again(page, 
         row.text.setText("1a")
         dlg.remove_rule(dlg.add_rule())
     seen = saving(monkeypatch, weekday)
-    page.run()
+    page.save()
     qtbot.waitUntil(lambda: not page.running)
     assert seen == ["1 of 4 trains will be saved, 1 of them changed. 1 train you changed is not in it."]
     assert [t.id for t in Timetable(str(tmp_path / "plan – chosen trains.vpt")).trains] == ["1A01BT"]
-    assert "1 of 4 trains saved in plan – chosen trains.vpt" in page.action_bar.result.text.text() and page.tt.unsaved
-    again = SaveDialog(page, page.tt, [], page.trains.rows, page._chose)
+    said = page.page.action_bar.result.text.text()
+    assert "1 of 4 trains saved in plan – chosen trains.vpt" in said and page.tt.unsaved
+    again = SaveDialog(page, page.tt, [], page.table.rows, page._chose)
     qtbot.addWidget(again)
     assert again.state() == page._chose and again.scope.currentData() == "changed" and len(again.rules) == 1
 
@@ -261,9 +262,9 @@ def test_changes_not_saved_are_asked_about_before_they_are_left(page, monkeypatc
         asked.append(args[2])
         return QMessageBox.StandardButton.No
     monkeypatch.setattr(QMessageBox, "question", staticmethod(answer))
-    assert page.may_leave() and not asked
-    page.trains.setData(cell(page, 0, "service"), OTHER)
-    assert not page.may_leave() and "plan.vpt have not been saved" in asked[0]
+    assert page.page.may_leave() and not asked
+    page.table.setData(cell(page, 0, "service"), OTHER)
+    assert not page.page.may_leave() and "plan.vpt have not been saved" in asked[0]
     page.window_.close()
     assert page.window_.isVisible() and len(asked) == 2
     monkeypatch.setattr(QMessageBox, "question", staticmethod(yes))
@@ -274,13 +275,14 @@ def test_a_file_that_cannot_be_opened_says_why_and_keeps_the_one_open(page, qtbo
     bad.write_text("not a timetable", encoding="utf8")
     page.file.set_text(str(bad))
     qtbot.waitUntil(lambda: not page.running)
-    assert "not an Attune Voyager plan train export" in page.action_bar.result.text.text()
+    assert "not an Attune Voyager plan train export" in page.page.action_bar.result.text.text()
     assert page.tt.name == "plan.vpt" and ids(page) and page.file.text() == page.tt.path
 
 
 def test_the_sample_vpt_opens_with_its_trains(page, qtbot):
     from PySide6.QtWidgets import QPushButton
-    sample = next(b for b in page.timetable_line.findChildren(QPushButton) if b.text() == "Try it with sample files")
+    buttons = page.page.timetable_line.findChildren(QPushButton)
+    sample = next(b for b in buttons if b.text() == "Try it with sample files")
     sample.click()
     qtbot.waitUntil(lambda: page.tt.name == "cwnbuild.vpt" and not page.running)
     assert ids(page) and page.calls.rowCount()

@@ -25,7 +25,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Side by side: the same comparisons and checks in the window, train by train, so each difference can '
              'be looked at and confirmed.'),
             '• Track map: units on their track diagrams, trains on a map of the network, and the real trains now.',
-            "• Timetable editor: an Attune VPT's trains, changed one at a time or many at once and saved as a copy.",
+            ("• Timetable editor: an Attune VPT's trains and an Attune XML's unit diagrams, changed one at a time or "
+             'many at once and saved as a copy.'),
         ]),
         ('Your first run', [
             'The quickest way to see what a task does is with the sample files, which are made up and safe to try.',
@@ -3516,7 +3517,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Change a VPT', [
             ('The Timetable editor opens an Attune VPT export, shows its trains in a table and lets you change them, '
              'one at a time or many at once. The file you open is never changed: Save a copy makes a new VPT to import '
-             'into Attune.'),
+             'into Attune. For unit diagrams, press Unit diagrams (XML) at the top: see Change an '
+             "XML's unit diagrams."),
             '1. Choose the Attune VPT, or drop it on the page. Its trains are listed.',
             ("2. Find the trains: type part of a headcode, a location or a detail, several words together if you like "
              "(1A Brighton SX lists the 1A trains to or from Brighton that run SX). Click a heading to sort."),
@@ -3552,9 +3554,65 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'the same date as another train with the same ID, and trains whose service code also changes on the way, '
              'where that later code is left as it was. Double-click one to go to it.'),
         ]),
-        ('Choose which trains to save', [
-            ('Save a copy... asks which trains go in the new VPT, and says how many that is before you save. A train '
-             'has to meet everything you set to go in.'),
+        ("Change an XML's unit diagrams", [
+            ('Press Unit diagrams (XML) at the top of the Timetable editor and choose the Attune XML. Its diagrams are '
+             'listed, a row for each version, with the timetable period each runs in. The VPT side keeps its own '
+             'file, changes and undo, so both can be open.'),
+            ('1. Find the diagrams: type part of a number, unit type, location or days (BI 377/4 SX). Select one to '
+             'see its trains and activities under the table, with the units coupled on each.'),
+            ('2. Type in a cell to change its number, unit type, days, dates, next-day number or notes. A next-day '
+             'number can be typed on its own (19): when it leaves, the days and the place in the train are filled in '
+             'from that diagram.'),
+            '3. Look at the Changes and To check tabs, then press Save a copy...',
+            ('• What follows by itself: when a number, day or date changes, the units coupled on every diagram that '
+             'shares its trains are listed again, and the next-day notes that name it take its new number. These are '
+             'on the Changes tab too.'),
+            ('• To check tab: two versions of a number on one date, dates outside the timetable, trains that do not '
+             'run on a date the diagram does, two units sent to the same diagram, and next-day notes whose diagram, '
+             'time, place in the train or location does not fit. Tick Every diagram, not only those changed to check '
+             'the file as it came.'),
+            ('• What cannot be done here: changing the trains a diagram works, or adding a new diagram. The trains '
+             'and locations in the XML are left as they are.'),
+            ('• Import the copy into a copy of the timetable first. An edited XML has not yet been tried in Attune, '
+             'so check a few diagrams there, and look for old versions left beside the new ones.'),
+        ]),
+        ('Split, merge and renumber diagrams', [
+            ('Each of these is for the diagrams selected or for every one listed, lists what it would do first, and '
+             'is one step to undo.'),
+            ('• Split...: makes a version for each part of the timetable. Press the timetable\'s own periods, type '
+             'other start dates with commas between them, or both. Split by day makes a version for each group of '
+             'days (MTWThO, FO), and days left out go in one more. Each version keeps the next-day number for its '
+             'own days.'),
+            ('• Merge...: lists the versions that could be one: the same number, unit type, trains and notes, '
+             'and between them running on every date the merged version would. Those that are identical are ticked. '
+             'Those that differ only in a next-day number or a coupled unit\'s number are listed with the numbers, '
+             'and a merged version keeps each day\'s own next-day number. Days are merged Monday to Friday only.'),
+            ('• To merge versions yourself, weekends included, select them (Ctrl+click) and press Merge... If they '
+             'cannot be one, the page says what differs.'),
+            ('• Renumber...: numbers diagrams in order from the one you type, every version of a diagram keeping one '
+             'number, or gives them the numbers the merge check suggests, so that more versions can merge.'),
+        ]),
+        ('Next-day numbers in an XML', [
+            ('Next-day numbers... works out which diagram each unit works next, for the diagrams selected or listed. '
+             'It goes date by date, not by a standard week, so a number that is right before the summer and wrong '
+             'during it is found.'),
+            ('• How: for each night it finds which units stand on each road, in what order they came in, and which '
+             'end they leave by. The unit that can get out first gets the first diagram to leave there. When that '
+             'diagram leaves, its days and the place in the train go in the note as well.'),
+            ('• What is ticked: diagrams with no next-day number where the answer is certain, and notes that name '
+             'the right diagram with the wrong time, days or place.'),
+            ('• What is listed for you to look at: where the note names another diagram than the one worked out, '
+             'where the road or the end units leave by is not known, and where none was found. The reason is beside '
+             'each. A note already there may be right for something the XML does not hold, such as a planned shunt.'),
+            ('• Diagrams that end at a depot are hidden until you tick the box for them, as they often want no '
+             'next-day number.'),
+            ('• Where the next diagram changes part way through the timetable, tick the box to split the diagram '
+             'there, so each version has its own number.'),
+            'A whole timetable takes about half a minute. Stop ends it with nothing changed.',
+        ]),
+        ('Choose what to save', [
+            ('Save a copy... asks which trains go in the new VPT, or which diagrams go in the new XML, and says how '
+             'many that is before you save. A train or diagram has to meet everything you set to go in.'),
             ('• Trains: all of them, only those changed, those listed on the page (after a search) or those '
              'selected on the page.'),
             ('• Running from and to: trains that run on any date in the range. Leave either blank for no limit. To '
@@ -3569,10 +3627,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'not been checked, so import one of these into a copy of the timetable first.'),
         ]),
         ('Saving and importing', [
-            ('• Save a copy puts two files in your output folder: the VPT with the changes, and an Excel workbook that '
-             'lists each one with what it was before. The copy is read back and compared before the page says it is '
-             'saved. Everything you did not change is as it was in the file you opened.'),
-            '• Closing the app or opening another VPT asks first if there are changes not saved.',
+            ('• Save a copy puts two files in your output folder: the VPT or XML with the changes, and an Excel '
+             'workbook that lists each one with what it was before. The copy is read back and compared before the page '
+             'says it is saved. Everything you did not change is as it was in the file you opened.'),
+            '• Closing the app or opening another file asks first if there are changes not saved.',
             ('• Import the copy into a copy of the timetable in Attune first, and check a few of the trains changed, '
              'before you use it on the timetable itself.'),
             ('• Voyager Plan matches a train by its headcode, days and dates. A train with any of these changed may '
@@ -4061,7 +4119,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "s4check": "Berthing charts and the Section 4 check",
             "changes": "The changes sheet"}),
         ("Track map", "Track map", {"place": "Locations and pages"}),
-        ("Timetable editor", "Timetable editor", {"": "Change a VPT"}),
+        ("Timetable editor", "Timetable editor", {"": "Change a VPT", "xml": "Change an XML's unit diagrams"}),
         ("Track map", "The network and Live trains", {"network": "The network view", "live": "Reading Live trains"}),
     )
     for mode, section in tasks.items()}

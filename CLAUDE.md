@@ -263,6 +263,12 @@
     too. What repeats a value is changed with it (`Timetable._one`, `_settle`): a train ID is in three fields, its dates are on its
     changes en route, and a path's closing record holds its time in field 11 with 0 in 9. Each action is all or nothing.
     Which trains go in the copy is `vptedit/choose.py` (5.0.91): whole trains only, never with their dates or days cut down.
+    What the VPT and XML sides share (typed details, undo, choices, the workbook) is `vptedit/doc.py`.
+  - An Attune XML's unit diagrams changed and saved as a copy: `rstools/xmledit` (5.0.91, the Timetable editor's other side).
+    `blocks.py` changes a diagram's text in place, so all else stays byte for byte; `model.Diagrams.commit` makes one action,
+    then `_follow` keeps the coupled lists (each version sharing a move and a date is named once) and the next-day notes
+    in step; a saved copy is read back. `versions.py` splits, merges (by the merge check's fingerprint) and renumbers,
+    `nextday.py` plays each date through `berthing/nextday`, and `checks.py` lists what does not fit.
   - An RSID for a train that has none: `rstools/rsid.py` (`fill`, `suggest`, `_versions`; 5.0.91). All of a train's day and date
     versions share a number (a Sunday range's matching one on Sundays), and a number need only be free on the days run. An
     earlier timetable's numbers win even where it gave a train's versions different ones.
@@ -761,9 +767,11 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   5.0.64). Platform lengths read from a planner's Sectional Appendix (`network/platformlengths.py`) stay in the
   settings folder and are never given to the macro workbook.
 - **A page's own key must not be one of the window's** (`menus.SHORTCUTS`): Qt then fires neither. A table that needs one
-  takes it itself (`ShortcutOverride`, `editor.page.TrainsView`: Ctrl+D; 5.0.90).
+  takes it itself (`ShortcutOverride`, `editor.side.RowsView`: Ctrl+D; 5.0.90).
 - **A wrapped row of controls needs `FlowLayout(tall=True)` on a page that scrolls,** or its second line is not given any
   height; and pytest-qt closes a test's windows before its fixtures end, so a question asked on closing is answered by a patch (5.0.90).
+- **Two units that swap numbers keep their places in the train:** a coupled list is changed entry by entry, each following
+  its own diagram, never by which numbers it should hold (that is the same set after a swap; 5.0.91).
 - **Two reports made one after the other can say different minutes:** compare a report's cells with
   `test_outputs._values`, which masks the *Made* line's time, never with a reader of the test's own (a test failed only on
   GitHub, when the clock went from 17:17 to 17:18; 5.0.52).

@@ -12,7 +12,7 @@ A portable Windows desktop app for GTR train planning (formerly *Rolling Stock T
 * **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; shows how trains really ran against the plan; and summarises and checks timetable changes, crowding and robustness.
 * **Side by side** shows these comparisons and checks inside the app, train by train, and compares again as you save the files.
 * **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight, every train on a map of the network, and the real trains now (*Live trains*).
-* **Timetable editor** changes the trains in an Attune VPT, one at a time or many at once, and saves a copy to import.
+* **Timetable editor** changes the trains in an Attune VPT and the unit diagrams in an Attune XML, one at a time or many at once, and saves a copy to import.
 
 Since version 4 the app has a new window. The previous one is kept as **Train Planning Tools Classic**, released on its own with the same tools and outputs, for anyone who prefers it (see [Updates](#updates)).
 
@@ -81,7 +81,7 @@ The user guide is in the app: *Help > User guide*, or **F1** for the task or the
 * **Side by side**: comparing train by train, confirming, and what each task shows.
 * **Track map**: locations and pages, through the day and overnight, following a train, names and drawing fixes.
 * **The network and Live trains**: the network map and its overlays, the real trains now and their signals.
-* **Timetable editor**: changing a VPT's trains one at a time or many at once, filling in details and saving a copy.
+* **Timetable editor**: changing a VPT's trains or an XML's unit diagrams one at a time or many at once, splitting and merging diagrams, next-day numbers, and saving a copy.
 * **Settings**: what each page holds, backups, the file exchange and shared learning.
 * **Updates and troubleshooting**: updating, *Check this PC...*, the error log, and what to do when something goes wrong.
 * **Glossary and command line**: railway terms and short forms, and an example of each command.
@@ -131,10 +131,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
-**5.0.91** - RSIDs the same on all of a train's days and dates, and a choice of which trains to save
+**5.0.91** - Timetable editor: unit diagrams in an XML, a choice of what to save, and RSIDs the same on all of a train's days and dates
+* **Unit diagrams (XML)** is a new side of the Timetable editor. It lists every version of each diagram with its timetable period, and shows the trains of the one selected. Numbers, unit types, days, dates, next-day numbers and notes can be changed, and the units coupled and next-day notes on other diagrams follow a new number or date.
+* **Split...** makes diagrams into a version for each period of the timetable, other dates or groups of days, and **Merge...** makes versions that are the same into one again. **Renumber...** numbers them in order, or so that more can merge.
+* **Next-day numbers...** works out the diagram each unit works next, date by date, from the order units stand on each road. Certain ones are ticked; the rest are listed with the reason.
+* An edited XML has not been tried in Attune yet: import it into a copy of the timetable first.
+* **Timetable periods:** the longest period had no name of its own, so a leaf fall could be called *Post-summer* in the merge check.
 * **RSIDs:** a train split by days or dates gets one new number for all its versions; a Sunday one takes the matching number where the group has a Sunday range. Versions retimed by a few minutes, or a weekend one up to 15 minutes from the weekday train, used to be given numbers of their own.
 * **Fewer trains left without one:** a new number needs only to be free on the days the train runs, once no wholly unused one is left. It had to be unused on every day, so with no earlier timetable the ranges ran out. The page now says which trains still have none, and why.
-* **Timetable editor, Save a copy...** asks which trains go in the new VPT: all, those changed, those listed or selected, those running in a range of dates or on some days, and any filters you add on a detail or a location. Each train is saved whole, and the workbook lists those saved.
+* **Timetable editor, Save a copy...** asks which trains go in the new VPT: all, those changed, those listed or selected, those running in a range of dates or on some days, and any filters you add on a detail or a location. It does the same for an XML's diagrams. Each is saved whole, and the workbook lists those saved.
 
 **5.0.90** - Timetable editor: look through an Attune VPT and change its trains, one at a time or many at once
 * **Timetable editor** is a new tool in the side bar (Ctrl+6). It opens a VPT, lists its trains and shows each one's times. Type in a cell to change a detail, a time, a platform, a line, an activity or an allowance; later times can follow.

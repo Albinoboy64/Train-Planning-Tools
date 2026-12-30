@@ -11,7 +11,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple, cast
 
 from rstools.plainerror import because
 from rstools.days import days_of_mask
-from rstools.attune_xml import Record as AttuneRecord
+from rstools.attune_xml import RawDiagram, Record as AttuneRecord, timed_moves
 from rstools.stationbook import Call, _calls
 
 # (5.0.21) words Attune runs together where it cut a long name ('Three BridgesTilgate Sdgs'), parted for the
@@ -99,6 +99,21 @@ def _read(path: str) -> BerthXML:
         raise BerthingError(f"'{name}' could not be opened: {because(exc)}")
 
 
+def diagram_of(raw: RawDiagram, source: int = 0) -> UnitDiagram:
+    """A unit diagram as the berthing chart reads it."""
+    cur = UnitDiagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), raw.type, source, notes=list(raw.static_notes),
+                      static_loc=raw.static_loc, start=raw.start, end=raw.end)
+    timed = timed_moves(raw)
+    cur.moves = [Move(m.train, m.key, m.origin, m.dest, dep, arr, m.coupled) for m, dep, arr in timed]
+    kept = {id(m) for m, _d, _a in timed}
+    cur.stops = [(sum(1 for m in raw.moves[:after] if id(m) in kept), loc, tuple(ids))
+                 for (loc, _t, ids), after in zip(raw.stops, raw.stop_after) if ids]
+    cur.stop_secs = [t for (_l, t, ids) in raw.stops if ids]
+    cur.texts = [(sum(1 for m in raw.moves[:raw.stop_after[at]] if id(m) in kept), raw.stops[at][0], text)
+                 for at, text in raw.texts]
+    return cur
+
+
 def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) -> BerthXML:
     """The berthing chart's view of an Attune XML's records (rstools.attune_xml.records): every train version with
     a leg and a trainKey, by trainKey, and every unit diagram with a name and days, with its timed moves."""
@@ -111,17 +126,7 @@ def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) ->
     for kind, item in records:
         if kind == "diagram":
             raw = cast(AX.RawDiagram, item)
-            cur = UnitDiagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), raw.type, source,
-                              notes=list(raw.static_notes), static_loc=raw.static_loc, start=raw.start,
-                              end=raw.end)
-            timed = AX.timed_moves(raw)
-            cur.moves = [Move(m.train, m.key, m.origin, m.dest, dep, arr, m.coupled) for m, dep, arr in timed]
-            kept = {id(m) for m, _d, _a in timed}
-            cur.stops = [(sum(1 for m in raw.moves[:after] if id(m) in kept), loc, tuple(ids))
-                         for (loc, _t, ids), after in zip(raw.stops, raw.stop_after) if ids]
-            cur.stop_secs = [t for (_l, t, ids) in raw.stops if ids]
-            cur.texts = [(sum(1 for m in raw.moves[:raw.stop_after[at]] if id(m) in kept), raw.stops[at][0], text)
-                         for at, text in raw.texts]
+            cur = diagram_of(raw, source)
             if cur.key and cur.days:
                 diagrams.append(cur)
         elif kind == "train":

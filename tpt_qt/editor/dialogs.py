@@ -1,15 +1,17 @@
 """The Timetable editor's bulk changes: each shows every change it would make before any is made."""
 from __future__ import annotations
 
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QComboBox, QDialog, QHeaderView, QLabel, QLineEdit, QPushButton, QTableView,
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QTableView,
                                QTableWidget, QTableWidgetItem, QWidget)
 
 from rstools.naming import plural
 from rstools.vptedit.fillin import Odd
-from rstools.vptedit.model import BY_KEY, EDITABLE, Batch, Change, EditError, Timetable, Train, typed_minutes
+from rstools.vptedit.doc import Batch, Change, EditError
+from rstools.vptedit.model import Timetable, Train, typed_minutes
 from tpt_qt import APP_TITLE
 from tpt_qt.editor.models import ChangeModel
 from tpt_qt.widgets import Form, Pills, dialog_buttons, dialog_layout, fit_table, fit_window, note, set_enabled
@@ -31,11 +33,13 @@ def table_view(name: str) -> QTableView:
 
 
 class BulkDialog(QDialog):
-    """A change to many trains: what to change, which trains (those selected, or all those listed), and every change
-    it would make. `made` after OK: the changes made."""
+    """A change to many trains or diagrams: what to change, which (those selected, or all those listed), and every
+    change it would make. `made` after OK: the changes made."""
     TITLE = ""
+    OK = ""                             # the button ('' Change trains)
+    SAME = ""                           # said when nothing would change
 
-    def __init__(self, page: QWidget, tt: Timetable, selected: Sequence[Train], listed: Sequence[Train]) -> None:
+    def __init__(self, page: QWidget, tt: Any, selected: Sequence[Any], listed: Sequence[Any]) -> None:
         super().__init__(page)
         self.tt, self.selected, self.listed = tt, list(selected), list(listed)
         self.made: Optional[Batch] = None
@@ -45,25 +49,25 @@ class BulkDialog(QDialog):
         self.form = Form(top)
         self.scope = QComboBox()
         if self.selected:
-            self.scope.addItem(f"The {plural(len(self.selected), 'train')} selected", self.selected)
-        self.scope.addItem(f"Every train listed ({len(self.listed):,})", self.listed)
+            self.scope.addItem(f"The {plural(len(self.selected), tt.noun)} selected", self.selected)
+        self.scope.addItem(f"Every {tt.noun} listed ({len(self.listed):,})", self.listed)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(WAIT)
         self.timer.timeout.connect(self.look)
         self.build()
-        self.form.add_row("Trains", self.scope)
+        self.form.add_row(f"{tt.noun.capitalize()}s", self.scope)
         self.scope.currentIndexChanged.connect(lambda _i: self.scope_changed())
         lay.addWidget(top)
         self.said = note("")
         self.said.setAccessibleName("What will change")
         lay.addWidget(self.said)
-        self.model = ChangeModel(lambda: {}, self)
+        self.model = ChangeModel(lambda: {}, self, tt.noun)
         self.view = table_view("Changes this would make")
         self.view.setModel(self.model)
         self.view.setMinimumSize(620, 260)
         lay.addWidget(self.view, 1)
-        self.buttons = dialog_buttons(self, "Change trains", on_ok=self.make)
+        self.buttons = dialog_buttons(self, self.OK or f"Change {tt.noun}s", on_ok=self.make)
         self.ok: QPushButton = self.buttons.main                                        # type: ignore[attr-defined]
         lay.addWidget(self.buttons)
         self.look()
@@ -80,7 +84,7 @@ class BulkDialog(QDialog):
     def scope_changed(self) -> None:
         self.look()
 
-    def trains(self) -> List[Train]:
+    def trains(self) -> List[Any]:
         return self.scope.currentData() or []
 
     def later(self, *_args) -> None:
@@ -94,11 +98,15 @@ class BulkDialog(QDialog):
         try:
             action = self.action()
             if action is not None:
-                changes = self.tt.preview(action)
+                QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+                try:
+                    changes = self.tt.preview(action)
+                finally:
+                    QGuiApplication.restoreOverrideCursor()
                 trains = len({c.train for c in changes})
-                words = (f"{plural(len(changes), 'change')} to {plural(trains, 'train')}"
+                words = (f"{plural(len(changes), 'change')} to {plural(trains, self.tt.noun)}"
                          + (f". The first {SHOWN} are listed." if len(changes) > SHOWN else ".")) if changes else \
-                    "Nothing would change: every train has this already."
+                    self.SAME or f"Nothing would change: every {self.tt.noun} has this already."
         except EditError as exc:
             words = str(exc)
         self.said.setText(words)
@@ -124,8 +132,9 @@ class DetailDialog(BulkDialog):
 
     def build(self) -> None:
         self.detail = QComboBox()
-        for f in EDITABLE:
-            self.detail.addItem(f.name, f.key)
+        for f in self.tt.fields:
+            if f.edit:
+                self.detail.addItem(f.name, f.key)
         self.how = Pills([("set", "Set to"), ("replace", "Find and replace")], exclusive=True, label="How")
         self.how.set_chosen(["set"])
         self.find_text = QLineEdit()
@@ -150,11 +159,11 @@ class DetailDialog(BulkDialog):
             self.detail.setCurrentIndex(at)
 
     def _offer(self) -> None:
-        """The values the timetable has for the detail, the commonest first, with what each means where it is known."""
+        """The values the file has for the detail, the commonest first, with what each means where it is known."""
         from collections import Counter
-        f = BY_KEY[self.detail.currentData()]
+        f = self.tt.field(self.detail.currentData())
         meanings = dict(f.choices)
-        have = Counter(t.shown(f.key, self.tt.places) for t in self.tt.trains)
+        have = Counter(t.shown(f.key, self.tt.places) for t in self.tt.rows)
         values = [v for v, _n in have.most_common(20)] if len(have) <= 200 else []
         values += [v for v in meanings if v not in values]
         self.value.blockSignals(True)
@@ -278,58 +287,97 @@ INTRO = ("Each detail here is not what other trains on the same route with the s
 NONE_ODD = "Every train has the same details as the trains like it, so there is nothing to fill in or look at."
 
 
-class FillDialog(QDialog):
-    """Details that differ from the trains like them. `chosen` after OK: those ticked."""
-    HEADS = ("Change", "Train", "Days", "From", "To", "Detail", "In the file", "Trains like it", "How many agree")
+class TickDialog(QDialog):
+    """A list to tick rows of. `chosen` after OK: the items ticked. `rows`: each item's cells, after its tick."""
+    HEADS: Tuple[str, ...] = ()
+    TITLE = ""
+    WHAT = "row"                        # what a row is, on the button ('Change 3 ticked rows')
+    DO = "Change"
+    SIZE = (920, 380)
 
-    def __init__(self, page: QWidget, tt: Timetable, odd: Sequence[Odd]) -> None:
+    def __init__(self, page: QWidget, items: Sequence[Any], rows: Sequence[Sequence[str]], ticked: Sequence[bool],
+                 intro: str) -> None:
         super().__init__(page)
-        self.odd = list(odd)
-        self.chosen: List[Odd] = []
-        self.setWindowTitle(f"{APP_TITLE} - Fill in and check details")
-        lay = dialog_layout(self)
-        text = QLabel(INTRO if self.odd else NONE_ODD)
+        self.items = list(items)
+        self.chosen: List[Any] = []
+        self.setWindowTitle(f"{APP_TITLE} - {self.TITLE}")
+        lay = self.lay = dialog_layout(self)
+        text = QLabel(intro)
         text.setWordWrap(True)
         lay.addWidget(text)
-        self.table = QTableWidget(len(self.odd), len(self.HEADS))
-        self.table.setAccessibleName("Details to fill in or look at")
+        self.table = QTableWidget(len(self.items), len(self.HEADS))
+        self.table.setAccessibleName(self.TITLE)
         self.table.setHorizontalHeaderLabels(list(self.HEADS))
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setMinimumSize(920, 380)
-        for row, o in enumerate(self.odd):
+        self.table.setMinimumSize(*self.SIZE)
+        for row, (cells, on) in enumerate(zip(rows, ticked)):
             tick = QTableWidgetItem("")
             tick.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            tick.setCheckState(Qt.CheckState.Checked if o.fill else Qt.CheckState.Unchecked)
+            tick.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
             self.table.setItem(row, 0, tick)
-            t = o.train
-            cells: Tuple[str, ...] = (t.id, t.shown("days", tt.places), t.shown("origin", tt.places),
-                                      t.shown("dest", tt.places), o.name, o.was or "(blank)", o.like or "(blank)",
-                                      o.why)
             for col, words in enumerate(cells, 1):
-                self.table.setItem(row, col, QTableWidgetItem(words))
+                cell = QTableWidgetItem(words)
+                cell.setToolTip(words if len(words) > 30 else "")               # (a long one is cut short)
+                self.table.setItem(row, col, cell)
         fit_table(self.table, numbers=())
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self.table.setVisible(bool(self.odd))
+        self.table.setVisible(bool(self.items))
         self.table.itemChanged.connect(lambda _item: self._count())
         lay.addWidget(self.table, 1)
-        self.buttons = dialog_buttons(self, "Change the ticked details") if self.odd else dialog_buttons(self, "OK", "")
+        if self.items:
+            row_of = QHBoxLayout()
+            for words, state in (("Tick the rows selected", Qt.CheckState.Checked),
+                                 ("Untick the rows selected", Qt.CheckState.Unchecked)):
+                b = QPushButton(words)
+                b.setAutoDefault(False)
+                b.clicked.connect(lambda _c=False, to=state: self._set_selected(to))
+                row_of.addWidget(b)
+            row_of.addStretch(1)
+            lay.addLayout(row_of)
+        self.buttons = dialog_buttons(self, self._words(0)) if self.items else dialog_buttons(self, "OK", "")
         self.ok: QPushButton = self.buttons.main                                        # type: ignore[attr-defined]
         lay.addWidget(self.buttons)
         self._count()
         fit_window(self)
 
-    def ticked(self) -> List[Odd]:
-        return [o for row, o in enumerate(self.odd)
-                if (item := self.table.item(row, 0)) is not None and item.checkState() == Qt.CheckState.Checked]
+    def _set_selected(self, state: Qt.CheckState) -> None:
+        """Every row selected ticked, or not; those hidden are left."""
+        self.table.blockSignals(True)
+        for row in sorted({i.row() for i in self.table.selectedIndexes()}):
+            item = self.table.item(row, 0)
+            if item is not None and not self.table.isRowHidden(row):
+                item.setCheckState(state)
+        self.table.blockSignals(False)
+        self._count()
+
+    def ticked(self) -> List[Any]:
+        return [it for row, it in enumerate(self.items) if not self.table.isRowHidden(row)
+                and (item := self.table.item(row, 0)) is not None and item.checkState() == Qt.CheckState.Checked]
+
+    def _words(self, n: int) -> str:
+        return f"{self.DO} {plural(n, f'ticked {self.WHAT}')}" if n else f"{self.DO} the ticked {self.WHAT}s"
 
     def _count(self) -> None:
-        if self.odd:
+        if self.items:
             n = len(self.ticked())
-            self.ok.setText(f"Change {plural(n, 'ticked detail')}" if n else "Change the ticked details")
-            set_enabled(self.ok, bool(n), "" if n else "Tick the details to change.")
+            self.ok.setText(self._words(n))
+            set_enabled(self.ok, bool(n), "" if n else f"Tick the {self.WHAT}s to {self.DO.lower()}.")
 
     def accept(self) -> None:
         self.chosen = self.ticked()
         super().accept()
+
+
+class FillDialog(TickDialog):
+    """Details that differ from the trains like them. `chosen` after OK: those ticked."""
+    HEADS = ("Change", "Train", "Days", "From", "To", "Detail", "In the file", "Trains like it", "How many agree")
+    TITLE, WHAT = "Fill in and check details", "detail"
+
+    def __init__(self, page: QWidget, tt: Timetable, odd: Sequence[Odd]) -> None:
+        def cells(t: Train, o: Odd) -> Tuple[str, ...]:
+            return (t.id, t.shown("days", tt.places), t.shown("origin", tt.places), t.shown("dest", tt.places),
+                    o.name, o.was or "(blank)", o.like or "(blank)", o.why)
+        super().__init__(page, odd, [cells(o.train, o) for o in odd], [o.fill for o in odd],
+                         INTRO if odd else NONE_ODD)

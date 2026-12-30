@@ -350,6 +350,16 @@ def details(versions: Sequence[Version], spans: Sequence[DS.Span], name: Callabl
     return {s.dates(): compare(versions, main, s, name) for s in spans if s != main}
 
 
+def main_cause(versions: Sequence[Version], spans: Sequence[DS.Span]) -> Dict[str, str]:
+    """The main part's own cause, by its dates, from the part before it (else the one after it): details compares the
+    others with it and so has none for it (5.0.91: a leaf fall longer than the parts before it was *Post-summer*)."""
+    if len(spans) < 2:
+        return {}
+    main = DS.main(spans)
+    at = list(spans).index(main)
+    return {main.dates(): compare(versions, spans[at - 1 if at else 1], main).cause}
+
+
 def steps(versions: Sequence[Version], spans: Sequence[DS.Span], name: Callable[[str], str] = lambda t: t
           ) -> List[Tuple[DS.Span, Change]]:
     """Each part's Change from the part before it (the first part has none); a part whose diagrams go back to an
