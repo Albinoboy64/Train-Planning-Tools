@@ -86,8 +86,8 @@ def test_menus_and_shortcuts_are_on_the_window(window):
     keys = {s.key().toString() for s in window.shortcuts}
     assert {"F5", "Ctrl+Return", "Esc", "Ctrl+1", "Ctrl+M", "Ctrl+Tab"} <= keys
     assert "Ctrl+," not in keys and "F1" not in keys           # on their menu items, not twice
-    window.do("tool", "trackmap")
-    assert window.current_tool() == "trackmap"
+    window.do("tool", "editor")
+    assert window.current_tool() == "editor"
     window.do("next_tool", 1)
     assert window.current_tool() == "timetables"                # (first in the side list since stage 11)
     window.do("next_tool", 1)
@@ -720,7 +720,8 @@ def test_the_shortcuts_window_lists_every_key_the_live_view_and_track_map_pages_
     from PySide6.QtGui import QShortcut
     listed = {tool: " ".join(k for k, _w in rows) for tool, rows in menus.PAGE_SHORTCUTS}
     run_pages = "Stock Tools, Stats Pack and Timing Tools"
-    for tool, key in (("Track map", "trackmap"), ("Side by side", "live"), (run_pages, "stock"), (run_pages, "stats"),
+    for tool, key in (("Timetable editor", "editor"),
+                      ("Track map", "trackmap"), ("Side by side", "live"), (run_pages, "stock"), (run_pages, "stats"),
                       (run_pages, "timing")):
         page = window.page(key)
         keys = {sc.key().toString() for sc in page.findChildren(QShortcut)}

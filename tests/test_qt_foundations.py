@@ -38,7 +38,8 @@ def test_the_window_is_titled_as_the_app_with_windows_11_controls(window):
 
 def test_the_navigation_lists_every_tool_with_its_shortcut(window, qtbot):
     names = [window.buttons[k].text() for k, _n, _r in shell.TOOLS]
-    assert names == ["Timetables", "Stock Tools", "Stats Pack", "Timing Tools", "Side by side", "Track map"]
+    assert names == ["Timetables", "Stock Tools", "Stats Pack", "Timing Tools", "Side by side", "Track map",
+                     "Timetable editor"]
     assert [window.buttons[k].toolTip() for k, _n, _r in shell.TOOLS][:2] == ["Timetables (Ctrl+T)",
                                                                               "Stock Tools (Ctrl+1)"]
     assert all(window.buttons[k].isEnabled() for k, _n, _r in shell.TOOLS)

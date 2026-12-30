@@ -110,6 +110,18 @@ def delete_closed_windows() -> None:
         QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+def let_go_of_keys() -> None:
+    """Ctrl, Shift and Alt let go as a test ends. Qt goes on holding a key pressed with qtbot.keyClick until the next
+    key, so a later test's click on a row was a Ctrl+click and picked no row (5.0.90)."""
+    if "PySide6.QtTest" not in sys.modules or "PySide6.QtWidgets" not in sys.modules:
+        return
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QWidget
+    if QApplication.instance() is not None and QApplication.keyboardModifiers() != Qt.KeyboardModifier.NoModifier:
+        QTest.keyRelease(QWidget(), Qt.Key.Key_Control)
+
+
 def put_windows_away() -> None:
     """Every window the tests left, deleted while Qt is whole. pytest-qt closes a test's windows and queues their
     deletion, and nothing runs the queue after a process's last test: when that window held a map, the process ended
@@ -276,6 +288,7 @@ def _private_folders(tmp_path_factory, monkeypatch):
         if "tpt_qt.workers" in sys.modules:   # a window's helper threads end with its test, not in a later one
             sys.modules["tpt_qt.workers"].wait()
         delete_closed_windows()
+        let_go_of_keys()
         clipboard.undo()
         _reset_caches()
 

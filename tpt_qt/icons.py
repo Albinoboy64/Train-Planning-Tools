@@ -19,6 +19,7 @@ GLYPHS: Dict[str, str] = {
     "timing": chr(0xE916),      # Stopwatch
     "live": chr(0xE890),        # View
     "trackmap": chr(0xE826),    # Map
+    "editor": chr(0xE70F),      # Edit
     "settings": chr(0xE713),    # Setting
     "help": chr(0xE897),        # Help
     "open": chr(0xE8A7),        # OpenInNewWindow (OpenFile read poorly at 16 px)

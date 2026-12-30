@@ -41,7 +41,7 @@ import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from rstools.plainerror import because
 from rstools.naming import agree, plural
@@ -475,6 +475,12 @@ def read_vpt(path: str) -> List[Train]:
         _top, heads, legs = vpt._records(path)
     except vpt.PrintError as exc:
         raise RsidError(str(exc))
+    return from_records(heads, legs)
+
+
+def from_records(heads: Sequence[Sequence[str]], legs: Mapping[str, Sequence[Sequence[str]]]) -> List[Train]:
+    """The trains of a VPT's records, as vpt._records gives them or as edited since (rstools.vptedit)."""
+    from rstools.timetable import vpt
     out = Trains()
     for n, h in enumerate(heads, 1):
         first, last = _date(h[2]), _date(h[12])

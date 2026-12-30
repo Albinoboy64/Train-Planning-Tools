@@ -13,7 +13,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Getting started', [
         ('What each tool is for', [
             ('The tools are listed down the left of the window, in the order the work goes. Click one to show it, '
-             'or press Ctrl+T for Timetables and Ctrl+1 to Ctrl+5 for the rest.'),
+             'or press Ctrl+T for Timetables and Ctrl+1 to Ctrl+6 for the rest.'),
             ("• Timetables: keeps each timetable's files together as a set, fills the other tools' boxes from it, "
              'and runs every check the files allow in one go.'),
             ('• Stock Tools: Carriage Working Notices (CWNs), platform workings, berthing charts and station '
@@ -25,6 +25,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Side by side: the same comparisons and checks in the window, train by train, so each difference can '
              'be looked at and confirmed.'),
             '• Track map: units on their track diagrams, trains on a map of the network, and the real trains now.',
+            "• Timetable editor: an Attune VPT's trains, changed one at a time or many at once and saved as a copy.",
         ]),
         ('Your first run', [
             'The quickest way to see what a task does is with the sample files, which are made up and safe to try.',
@@ -198,7 +199,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• User guide: F1 opens this guide at the task or Settings page you are on. Type in the search box to '
              'find something: the best matches come first, and Enter goes to the next.'),
             '• Help on every control: rest the mouse on any option, button or box for a short explanation.',
-            ('• Keys: Ctrl+T and Ctrl+1 to Ctrl+5 show the tools, and Ctrl+Tab moves to the next one. Ctrl+O opens '
+            ('• Keys: Ctrl+T and Ctrl+1 to Ctrl+6 show the tools, and Ctrl+Tab moves to the next one. Ctrl+O opens '
              'the last output, and Ctrl+D shows or hides Details. Help > Shortcuts and drag and drop... lists every '
              'key.'),
             '• Tasks: rest the pointer on a task in the Task list to see what it covers.',
@@ -3509,6 +3510,57 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'this PC learns, and the tables you add, always win over what is shared.'),
         ]),
     ]),
+    ('Timetable editor', [
+        ('Change a VPT', [
+            ('The Timetable editor opens an Attune VPT export, shows its trains in a table and lets you change them, '
+             'one at a time or many at once. The file you open is never changed: Save a copy makes a new VPT to import '
+             'into Attune.'),
+            '1. Choose the Attune VPT, or drop it on the page. Its trains are listed.',
+            ("2. Find the trains: type part of a headcode, a location or a detail, several words together if you like "
+             "(1A Brighton SX lists the 1A trains to or from Brighton that run SX). Click a heading to sort."),
+            ('3. Type in a cell to change it. Select a train to see its times under the table, and change its times, '
+             'platforms, lines, activities and allowances there. Grey cells cannot be changed: a train\'s origin, '
+             'destination and end times come from its calls.'),
+            '4. Look at the Changes and To check tabs, then press Save a copy.',
+            ('• Later times follow (over the times): changing a time moves every later time of that train by as much. '
+             'A change that would make a train go back in time is not made, and the page says why.'),
+            ('• What cannot be done here: adding or taking out trains or calls, and anything the VPT does not hold, '
+             'such as next workings, units and associations.'),
+        ]),
+        ('Change many trains at once', [
+            ('Each of these lists every change before it is made, for the trains selected or for every train listed. '
+             'If one train cannot take the change, none are changed and the page says which train and why.'),
+            ('• Change a detail...: sets a detail such as the service code, category, timing load or dates, or finds '
+             'and replaces part of it.'),
+            '• Retime...: moves every time of the trains earlier or later, in half minutes.',
+            '• Change platforms...: changes the platform at a location, from any platform or from one of them.',
+            ('• From Excel: copy cells there, select the first cell here and press Ctrl+V. One value pasted with '
+             'several cells selected goes in each of them. Ctrl+D copies the top cell selected down to the rest.'),
+            '• Undo and Redo (Ctrl+Z and Ctrl+Y) take back or repeat a whole change, however many trains it was to.',
+        ]),
+        ('Fill in and check details', [
+            ('• Fill in and check... compares each train with the others on the same route with the same kind of '
+             'headcode. Where nearly all of those agree (at least 98 in 100, and at least five trains), a train with '
+             'something else is listed. Blank details are ticked to be filled in. The rest are for you to look at, as '
+             'some will be right: tick the ones to change.'),
+            ("• Fill in RSIDs... gives each GTR passenger train its RSID, as the RSID check's Save a copy of the VPT "
+             'with the RSIDs filled in does. Give the earlier timetable to keep its numbers.'),
+            ("• To check tab: trains changed so that they run on no day, run outside the timetable's dates or run on "
+             'the same date as another train with the same ID, and trains whose service code also changes on the way, '
+             'where that later code is left as it was. Double-click one to go to it.'),
+        ]),
+        ('Saving and importing', [
+            ('• Save a copy puts two files in your output folder: the VPT with the changes, and an Excel workbook that '
+             'lists each one with what it was before. The copy is read back and compared before the page says it is '
+             'saved. Everything you did not change is as it was in the file you opened.'),
+            '• Closing the app or opening another VPT asks first if there are changes not saved.',
+            ('• Import the copy into a copy of the timetable in Attune first, and check a few of the trains changed, '
+             'before you use it on the timetable itself.'),
+            ('• Voyager Plan matches a train by its headcode, days and dates. A train with any of these changed may '
+             'come in as a new train, or be refused if its dates overlap the old one. The result\'s Details and the '
+             'workbook say how many were changed.'),
+        ]),
+    ]),
     ('Settings', [
         ('How Settings saves', [
             ("• The line under each page's name says how it saves: at once, or when you press Save (the lists, the "
@@ -3931,7 +3983,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
 
 # the chapter F1 opens on each tab, where the task shown has no section of its own
 TAB_CHAPTERS = {"Timetables": "Timetables", "Stock Tools": "CWNs", "Stats Pack": "Stats Pack",
-                "Timing Tools": "Timing Tools", "Side by side": "Side by side", "Track map": "Track map"}
+                "Timing Tools": "Timing Tools", "Side by side": "Side by side", "Track map": "Track map",
+                "Timetable editor": "Timetable editor"}
 
 # the section F1 opens for the task chosen on a tab (IMP-42): (tab, task mode) -> (chapter, section).
 # tests/test_overhaul_words.py checks every task has one and every entry names a real section. The track map has
@@ -3989,6 +4042,7 @@ TASK_SECTIONS: Dict[Tuple[str, str], Tuple[str, str]] = {
             "s4check": "Berthing charts and the Section 4 check",
             "changes": "The changes sheet"}),
         ("Track map", "Track map", {"place": "Locations and pages"}),
+        ("Timetable editor", "Timetable editor", {"": "Change a VPT"}),
         ("Track map", "The network and Live trains", {"network": "The network view", "live": "Reading Live trains"}),
     )
     for mode, section in tasks.items()}

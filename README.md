@@ -2,7 +2,7 @@
 
 # Train Planning Tools
 
-A portable Windows desktop app for GTR train planning (formerly *Rolling Stock Tools* and *CWN Compare*). It has six tools, listed down the left of its window:
+A portable Windows desktop app for GTR train planning (formerly *Rolling Stock Tools* and *CWN Compare*). It has seven tools, listed down the left of its window:
 
 * **Timetables** keeps each timetable's files together as a set and checks everything for it in one go.
 * **Stock Tools** compares two **Carriage Working Notices (CWNs)** or platform workings and adds rounds to an earlier comparison, puts a multi-day CWN's day variants in order, splits a CWN by date, adds berthing arrangements and other operators' trains to platform workings, makes and compares **berthing charts** (with next-day diagram numbers, or for chosen dates), makes a CWN from the XML and combines CWNs by period, reports date splits, checks unit diagrams and trains for possible merges, lists the trains at chosen locations, and makes **TRACS-RS style station working books** from an Attune XML. A CWN comparison produces:
@@ -12,6 +12,7 @@ A portable Windows desktop app for GTR train planning (formerly *Rolling Stock T
 * **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; shows how trains really ran against the plan; and summarises and checks timetable changes, crowding and robustness.
 * **Side by side** shows these comparisons and checks inside the app, train by train, and compares again as you save the files.
 * **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight, every train on a map of the network, and the real trains now (*Live trains*).
+* **Timetable editor** changes the trains in an Attune VPT, one at a time or many at once, and saves a copy to import.
 
 Since version 4 the app has a new window. The previous one is kept as **Train Planning Tools Classic**, released on its own with the same tools and outputs, for anyone who prefers it (see [Updates](#updates)).
 
@@ -43,7 +44,7 @@ Your option choices, theme, recent files, rule sets, fleet data and the error lo
 
 Every file you drop on the app or choose with a Browse button (CWNs, XMLs, VPTs, train lists, PDFs, track diagram books) is also copied into the settings folder's **Imported files** folder: the app goes on reading the original while it is there, and the copy once it has been moved or deleted, so remembered files and track maps keep working. From a dropped folder, only the kinds of file the app reads are copied. A changed original replaces its own copy; files over 4 GB (`IMPORT_KEEP_MAX_BYTES`) are not copied. A copy not used for 180 days is removed, and the copies together are kept under 2 GB (`IMPORT_TOTAL_MAX_BYTES`, the least recently used removed first). *Settings > General > Keep a copy of each file brought in* turns the copying off. You can delete *Imported files*, or anything in it, whenever you like.
 
-**Menus and keyboard.** The *Settings* menu opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each list page; *Saved settings* keeps each tool's files and options to load or run again; *Recent outputs* lists the outputs saved lately by any tool, to open with a click (also on the app's taskbar button: right-click it); *Help* has the user guide, shortcuts and drag and drop, updates, data updates, the error log, *Check this PC...* and the licences. Shortcuts: **F5** or **Ctrl+Enter** run the tool shown, **Esc** stops a run, **Ctrl+T**, **Ctrl+1** to **5** or **Ctrl+Tab** switch tools, **F1** opens the user guide at the tool shown, **Ctrl+O** opens the last output, **Ctrl+D** shows *Details*, **Ctrl+F** finds a train in Side by side and **Space** confirms it (*Help > Shortcuts and drag and drop...* lists them all).
+**Menus and keyboard.** The *Settings* menu opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each list page; *Saved settings* keeps each tool's files and options to load or run again; *Recent outputs* lists the outputs saved lately by any tool, to open with a click (also on the app's taskbar button: right-click it); *Help* has the user guide, shortcuts and drag and drop, updates, data updates, the error log, *Check this PC...* and the licences. Shortcuts: **F5** or **Ctrl+Enter** run the tool shown, **Esc** stops a run, **Ctrl+T**, **Ctrl+1** to **6** or **Ctrl+Tab** switch tools, **F1** opens the user guide at the tool shown, **Ctrl+O** opens the last output, **Ctrl+D** shows *Details*, **Ctrl+F** finds a train in Side by side and **Space** confirms it (*Help > Shortcuts and drag and drop...* lists them all).
 
 **Settings window.** Every setting in one place, a page each: *General* (theme, text size, *Save outputs to* (the one folder every tool saves to; see [Where outputs are saved](#where-outputs-are-saved)), *Open outputs when finished*, *Show a notification when a run finishes in the background*, *Show full paths in the file boxes' lists*, *Keep a copy of each file brought in*, *Clear remembered inputs...*, *Opening the app* and *Backups*), *Updates* (check for updates and for data updates when the app starts, check now, *Data updates...*, a GitHub access token), *Accounts and keys* (a card each for the Network Rail open data account, used by Live trains and *Help > Data updates*, with the days of real times to keep and the signalling tables; the HSP key for the delay checks; the Knowledgebase keys for the track map's data; the file exchange with your other PC; and *Share what Live trains learns*), *File limits* (the largest files the app reads), *Fleet data*, *Depots*, *Stabling locations* and *Corridors* (edited as tables in the app: double-click a cell to change it, add, delete or move rows, *Back to built-in*, *Save*; *Open in Excel* is still there for big changes), *Berthing locations* (each chart's sheets and berths; see *Berthing charts* in the guide), *Berthing notes*, *Track map names*, *Section 4 rules* (the Network Rail rules and Section 4 rule sets) and *Crew rules* (your crew diagram compendium's rules and the relief points, kept on this PC only). A change applies at once, apart from the account and keys and the list pages, which keep their own *Save*; Settings asks before closing with typing not yet saved. Your own copies of the SMART, CORPUS and train service code files are chosen in *Help > Data updates* under *Your own copies*.
 
@@ -80,6 +81,7 @@ The user guide is in the app: *Help > User guide*, or **F1** for the task or the
 * **Side by side**: comparing train by train, confirming, and what each task shows.
 * **Track map**: locations and pages, through the day and overnight, following a train, names and drawing fixes.
 * **The network and Live trains**: the network map and its overlays, the real trains now and their signals.
+* **Timetable editor**: changing a VPT's trains one at a time or many at once, filling in details and saving a copy.
 * **Settings**: what each page holds, backups, the file exchange and shared learning.
 * **Updates and troubleshooting**: updating, *Check this PC...*, the error log, and what to do when something goes wrong.
 * **Glossary and command line**: railway terms and short forms, and an example of each command.
@@ -129,6 +131,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.90** - Timetable editor: look through an Attune VPT and change its trains, one at a time or many at once
+* **Timetable editor** is a new tool in the side bar (Ctrl+6). It opens a VPT, lists its trains and shows each one's times. Type in a cell to change a detail, a time, a platform, a line, an activity or an allowance; later times can follow.
+* **Many trains at once:** set a detail or find and replace in it, retime, change the platform at a location, paste rows from Excel and fill down. Each lists its changes before any is made, and Undo takes back a whole change.
+* **Fill in and check:** compares each train with others like it, fills in blank details and lists those that differ. RSIDs can be filled in there too, by the RSID check's rules.
+* **Save a copy** makes a new VPT and a workbook of the changes. The file you opened is never changed, and the copy is read back and compared before it is kept.
+* The side bar is wide enough for its names in every text size.
+
 **5.0.89** - RSIDs filled in on a copy of the VPT, and three faults in the RSID check
 * **Fill in the RSIDs:** *Check every passenger train's RSID* can save a copy of the VPT with every passenger train's RSID filled in: the earlier timetable's where the train is there, else a new one by its time band. Only the RSID and business sector change, and your own VPT is never altered. The report lists where each came from and what is left to check.
 * **Suggested RSIDs** follow the time band at the London end, share a number between trains making the same journey on other days, and stay as near their band as they can.
@@ -148,12 +157,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Messages:** those that said *this file* name it, and those that only said a file could not be read say what to do next. No message gives a file's name twice.
 * **Quicker:** the crowding, robustness and Timetable Planning Rules checks read the TPRs' station figures side by side; the delay check on Live records takes about half the time; comparing two CWNs, and telling which part of the XML a CWN is for, repeat less work. The outputs are the same.
 * Every task was tried with each of its files missing, empty, damaged, cut short and wrong (643 runs): none stopped the app or held the window.
-
-**5.0.86** - Text size reaches every word, and results read the same on every page
-* **Text size:** page titles, the task lists' headings and the menu bar now change with it at once. Titles and headings kept their old size until the app was opened again, and the menu bar's words never grew. Changing it is a little quicker.
-* **Results:** a finished run has a short title, the same on its own page and in Side by side (*Train list comparison finished*, not *Compare two Attune train lists finished*). The files saved are shown one way on every page, each on a line with its folder. The line at the window's foot no longer repeats the result bar, and says a run has ended only when another page is shown. Crowding, robustness and change summary results leave out counts of nothing.
-* **Sample files:** trying a task with them no longer says the XML has parts the app does not read. Samples already unpacked are left as they are.
-* **Small things:** the greyed day buttons look the same in Stock Tools and Side by side, and Settings' *Units and places* is *Units and locations*. Stock Tools' *Compare two CWNs* fits the window it opens in without scrolling; *All*, *Weekdays*, *Weekend* and *None* show once there are days to pick. In high contrast with the largest text, the track map's buttons are no longer cut off in a small window. With larger text the track map keeps its rows closer together in a small window, so its controls keep their height, and a status line cut short always has its whole words in its tooltip.
 
 ## Command line (optional)
 

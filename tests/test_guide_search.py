@@ -13,7 +13,7 @@ def _found(text):
 
 def test_the_guides_shape():
     names = [chapter for chapter, _s in guide.GUIDE]
-    assert names[0] == "Getting started" and names[-1] == "Glossary and command line" and len(names) == 14
+    assert names[0] == "Getting started" and names[-1] == "Glossary and command line" and len(names) == 15
     for chapter, sections in guide.GUIDE:
         assert len({name for name, _p in sections}) == len(sections), chapter
         for section, paras in sections:

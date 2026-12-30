@@ -91,8 +91,7 @@ class RunPage:
         cleared, the taskbar button showing progress."""
         self.running = True
         set_enabled(self.run_bar.run, False, RUN_GOING)
-        if self.LOCKS_TASK:
-            set_enabled(self.task_box, False, self.LOCKED_WHY)
+        self._lock(True)
         self.run_bar.stop.setEnabled(True)
         self.run_bar.bar.setValue(0)
         if self.log is not None:
@@ -107,6 +106,11 @@ class RunPage:
         self.status.setText(status or "Working...")
         self.window_.host.running(True)
         self.window_.host.progress(0.0)
+
+    def _lock(self, on: bool) -> None:
+        """What cannot be changed while a run goes: the task list, on the pages that lock it."""
+        if self.LOCKS_TASK:
+            set_enabled(self.task_box, not on, self.LOCKED_WHY if on else "")
 
     # ------------------------------------------------------------------------------------ the checks before a run
     def look_first(self, texts: Iterable[str], check: Callable[[], Any], go: Callable[[Any], None]) -> None:
@@ -141,8 +145,7 @@ class RunPage:
         self._looking = None
         self.running = False
         set_enabled(self.run_bar.run, True)
-        if self.LOCKS_TASK:
-            set_enabled(self.task_box, True)
+        self._lock(False)
         self.run_bar.stop.setEnabled(False)
         self.window_.host.running(False)
         self.window_.host.clear()
@@ -271,8 +274,7 @@ class RunPage:
         self.running = False
         self.window_.setCursor(Qt.CursorShape.ArrowCursor)
         set_enabled(self.run_bar.run, True)
-        if self.LOCKS_TASK:
-            set_enabled(self.task_box, True)
+        self._lock(False)
         self.run_bar.stop.setEnabled(False)
         if how == "done":
             self.run_bar.bar.setValue(1000)

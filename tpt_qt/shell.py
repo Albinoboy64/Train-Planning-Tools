@@ -1,4 +1,4 @@
-"""The main window: the menu bar, the side navigation (the five tools, then Settings and Help), the tool's page beside
+"""The main window: the menu bar, the side navigation (the tools, then Settings and Help), the tool's page beside
 it and the status line below. A tool's page is built the first time it is shown. Every menu item and shortcut is
 listed in tpt_qt.menus."""
 from __future__ import annotations
@@ -22,6 +22,7 @@ TOOLS: List[Tuple[str, str, bool]] = [
     ("timing", "Timing Tools", True),
     ("live", "Side by side", True),
     ("trackmap", "Track map", True),
+    ("editor", "Timetable editor", True),
 ]
 TAB_OF = {"stock": 0, "stats": 1, "timing": 2, "live": 3}      # a tool's place in Saved settings' tabs
 PREBUILD_AFTER = 1500               # ms after the window first shows: the other tool pages are built, one ...
@@ -29,8 +30,9 @@ PREBUILD_GAP = 300                  # ... every this many ms (so none holds up w
 PREBUILD_QUIET = 700                # ... and never sooner than this after a key, click or scroll (a page takes 80 to
 #                                     150 ms to build: typed keys or a click would wait on it)
 NAV_ICON_GAP = 10                   # px between a navigation icon and its name
+NAV_ROUND = 16 + 18 + NAV_ICON_GAP + 28         # what is round a tool's name: margins, icon, gap and padding
 GUIDE_CHAPTERS = {"timetables": "Timetables", "stock": "Stock Tools", "stats": "Stats Pack", "timing": "Timing Tools",
-                  "live": "Side by side", "trackmap": "Track map"}
+                  "live": "Side by side", "trackmap": "Track map", "editor": "Timetable editor"}
 
 
 def tool_name(key: str) -> str:
@@ -184,7 +186,7 @@ class MainWindow(QMainWindow):
         nav = QWidget(parent)
         nav.setObjectName("nav")
         nav.setAccessibleName("Tools")
-        nav.setFixedWidth(theme.NAV_WIDTH)
+        self.nav = nav
         column = QVBoxLayout(nav)
         column.setContentsMargins(8, 12, 8, 10)
         column.setSpacing(2)
@@ -217,7 +219,15 @@ class MainWindow(QMainWindow):
         self.help_button.clicked.connect(self.open_guide)
         column.addWidget(self.settings_button)
         column.addWidget(self.help_button)
+        self._fit_nav()
         return nav
+
+    def _fit_nav(self) -> None:
+        """The navigation as wide as its longest name needs in the text size chosen (in bold, as the tool shown is)."""
+        self.app_name.ensurePolished()
+        words = self.app_name.fontMetrics()                          # (the app's name is in the same bold)
+        longest = max(words.horizontalAdvance(b.text()) for b in self.buttons.values())
+        self.nav.setFixedWidth(max(theme.NAV_WIDTH, longest + NAV_ROUND))
 
     def _nav_button(self, nav: QWidget, name: str, key: str) -> QToolButton:
         button = QToolButton(nav)
@@ -268,6 +278,9 @@ class MainWindow(QMainWindow):
         if key == "timetables":
             from tpt_qt.timetables import TimetablesPage
             return TimetablesPage(self)
+        if key == "editor":
+            from tpt_qt.editor.page import EditorPage
+            return EditorPage(self)
         from tpt_qt.trackmap.window import MapPage
         return MapPage(self)
 
@@ -548,6 +561,7 @@ class MainWindow(QMainWindow):
             return
         self.opts.text_size = size
         theme.set_text_size(QGuiApplication.instance(), size)            # type: ignore[arg-type]
+        self._fit_nav()
         for page in self.made.values():
             if hasattr(page, "refont"):
                 page.refont()
@@ -952,6 +966,10 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         from tpt_qt.widgets import sure
         if self.running() and not sure(self, "A run is in progress. Stop it and close?"):
+            event.ignore()
+            return
+        editor = self.made.get("editor")
+        if editor is not None and not editor.may_leave():         # type: ignore[attr-defined]
             event.ignore()
             return
         self._close_map_windows()

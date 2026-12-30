@@ -144,6 +144,22 @@ def _records(path: str):
     return top, heads, legs
 
 
+def en_route(path: str) -> Dict[str, List[List[str]]]:
+    """{path id: [03 record fields]}: what changes on a train's way (its service code from a location on, how it is
+    worked), in the file's order. Each carries its train's dates."""
+    from rstools.fsutil import long_path
+    out: Dict[str, List[List[str]]] = defaultdict(list)
+    try:
+        with open(long_path(path), encoding="latin-1", newline="") as fh:
+            for line in fh:
+                if line.startswith("03,") and line.count(",") >= 9:
+                    rec = line.rstrip("\r\n").split(",")
+                    out[rec[1]].append(rec)
+    except OSError as exc:
+        raise PrintError(f"'{os.path.basename(path)}' could not be read ({because(exc)}).")
+    return dict(out)
+
+
 def _stops_short(heads: List[List[str]], legs: Dict[str, List[List[str]]]) -> bool:
     """Whether the file's last train does not get to its destination while all the others do: Attune's export has no
     end record, but each train's last leg ends where its header says it does."""

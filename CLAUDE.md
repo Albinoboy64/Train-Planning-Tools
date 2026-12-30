@@ -258,6 +258,10 @@
     have none and are counted, not compared. Line day codes, unit types and unit diagram numbers are not crew work;
     notes and the link are (the owner, 17 Dec 2026). Any change in who works it stops a merge (the owner: "any
     change of who's driving it"): the link, grade and reliefs are crew work, and a depot or turn is its own turn.
+  - An Attune VPT changed and saved as a copy: `rstools/vptedit` (5.0.90, the Timetable editor), written by
+    `timetable/vptwrite.save_records`, which changes only the fields named; the RSID check's filled-in copy goes through it
+    too. What repeats a value is changed with it (`Timetable._one`, `_settle`): a train ID is in three fields, its dates are on its
+    changes en route, and a path's closing record holds its time in field 11 with 0 in 9. Each action is all or nothing.
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of
@@ -752,6 +756,10 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   re-occupation margins are joined the same way, a part's rows for its own platforms (`workings_check.Margins`,
   5.0.64). Platform lengths read from a planner's Sectional Appendix (`network/platformlengths.py`) stay in the
   settings folder and are never given to the macro workbook.
+- **A page's own key must not be one of the window's** (`menus.SHORTCUTS`): Qt then fires neither. A table that needs one
+  takes it itself (`ShortcutOverride`, `editor.page.TrainsView`: Ctrl+D; 5.0.90).
+- **A wrapped row of controls needs `FlowLayout(tall=True)` on a page that scrolls,** or its second line is not given any
+  height; and pytest-qt closes a test's windows before its fixtures end, so a question asked on closing is answered by a patch (5.0.90).
 - **Two reports made one after the other can say different minutes:** compare a report's cells with
   `test_outputs._values`, which masks the *Made* line's time, never with a reader of the test's own (a test failed only on
   GitHub, when the clock went from 17:17 to 17:18; 5.0.52).
