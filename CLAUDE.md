@@ -251,7 +251,9 @@
     `rstools.crew.reliefs.turn_print` (the `crew_turns` list). Since 5.0.88 (the owner): a next-day number that differs
     holds a merge until it is the same (`held`), so it is on *Diagram merges* and *Nearly the same*; a diagram between major
     depots (`units.DEPOT_ROADS`) with no next-day number is marked *Depot to depot*; and each version's timetable
-    period is named (`merges.Periods`: the planner's names, else `splitcause.period_names`).
+    period is named (`merges.Periods`: the planner's names, else `splitcause.period_names`). Its suggested numbering is the
+    Timetable editor's (`merges.suggest_numbers` calls `xmledit.fewest.work_out`, 5.0.93), so the two always agree: never a
+    second search. The merges after it are found by running the check again on the diagrams as renumbered.
   - Crew turn versions compared (stage 13b, 4.58.0; the date splits report's *Crew turn splits* tab, with its
     crew tabs; in the merge check in 4.57.0 only, the owner moved it): `rstools/crew/turnsplits.py`. The
     `crew_turns` list keeps each version's work as JSON (`Work`, `work_of`, `version_of`); rows read before 4.57.0

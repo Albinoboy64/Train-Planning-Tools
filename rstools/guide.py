@@ -771,18 +771,18 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Crew turn merges: versions of a crew turn the same in everything but their days and dates, from the '
              'crew prints read under Settings > Crew rules > Read crew prints... (none until they are read). A turn '
              'that works a train with a train merge is marked.'),
-            ("• Suggested numbering: a renumbering of each weekday's diagrams, within each depot and unit type and "
-             "using only that day's own numbers, that lets the most diagrams share a number across the week, then "
-             'changes the fewest. Saturday and Sunday keep their numbers.'),
+            ('• Suggested numbering: the numbers that leave the fewest diagrams once merged, then the fewest '
+             'renumbered, as Renumber and merge in the Timetable editor gives (with Any days they can differ). A few '
+             'weekend versions can change too. A number with an STP version keeps it, so the XML of an STP week '
+             'gets few.'),
             '• Weekend versions are not merged.',
             ('• Steps: the merges in the order to make them in Attune: trains first, then the renumbering, then the '
-             'depot to depot diagrams, the other diagrams, those with a next-day number to change, and the crew '
-             'turns.'),
+             'merges as they are after it: the depot to depot diagrams, the other diagrams, those with a next-day '
+             'number to change, and the crew turns.'),
             ('Choose the Attune XML after the merges too, and the check also compares the two on every date: every '
              'train and diagram should run the same, only held as fewer versions. Anything that differs is listed '
              'on Check after the merges, by weekday, with its first and last date.'),
-            ('• To make the diagram merges in the XML itself, press Renumber and merge in the Timetable editor when '
-             'the check has finished.'),
+            '• To make the diagram merges in the XML itself, press Renumber and merge in the Timetable editor.',
         ]),
     ]),
     ('Platform workings and station lists', [
@@ -3617,8 +3617,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'the train in Attune first, export both files again and run this again.'),
             ('• Numbers stay within a depot and unit type. A number with an STP version is never changed, as the STP '
              'diagram stands in for the LTP one of the same number.'),
-            ('• A whole timetable takes about 15 seconds. The numbers can differ from the merge check\'s Suggested '
-             'numbering tab, which looks at one week at a time and does not follow the next-day numbers.'),
+            ('• A whole timetable takes about 15 seconds. The merge check\'s Suggested numbering tab gives the same '
+             'numbers for the same files, for when you would rather make the changes in Attune.'),
         ]),
         ('Next-day numbers in an XML', [
             ('Next-day numbers... works out which diagram each unit works next, for the diagrams selected or listed. '

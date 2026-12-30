@@ -801,7 +801,8 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
     each pair nearly the same; and, with the XML after the merges, each date that differs. `vpt`: the same plan's
     VPT, whose trains are compared in full."""
     from rstools.berthing.xmlread import BerthingError, read_xml
-    from rstools.days import DAY_NAMES
+    from rstools import cancel
+    from rstools.rsid import days_words
     from rstools.statspack import merges as M
     from rstools.statspack.model import OPERATORS
     pack = pack or {}
@@ -815,14 +816,14 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
     except BerthingError as exc:
         raise SideError(str(exc))
     try:
-        got = M.find(x, how, ops, M._crew_turns(), vpt)
+        got = M.find(x, how, ops, M._crew_turns(), vpt, lambda _n, _of: cancel.check())
     except M.MergeError as exc:
         raise SideError(str(exc))
     items: List[SideItem] = []
     for m in got.diagrams + got.after_renumber:
         rows = [SideRow(["Unit type", m.fleet, ""], SAME), SideRow(["Timetable period", m.when, ""], SAME),
                 SideRow(["Plan and dates", M._dates(m.period), ""], SAME),
-                SideRow(["Versions", ", ".join(M.days_code(d) for d in m.days), M.days_code(m.merged)], CHANGED),
+                SideRow(["Versions", m.now, M.days_code(m.merged)], CHANGED),
                 SideRow(["Depot to depot", "Yes" if m.depot else "", ""], SAME),
                 SideRow(["How alike", m.kind, ""], ISSUE if m.held else SAME)]
         if m.numbers:
@@ -848,9 +849,9 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
         items.append(SideItem(f"C|{c.turn}|{sorted(c.merged)}", "Crew turn merges", c.turn, CHANGED,
                               f"Could be one {M.days_code(c.merged)} version", rows, [], len(items)))
     for r in got.renumber:
-        items.append(SideItem(f"R|{r.day}|{r.old}|{r.period}", "Suggested numbering",
-                              f"{DAY_NAMES[r.day]} {r.old}", CHANGED,
+        items.append(SideItem(f"R|{r.old}|{r.words}", "Suggested numbering", f"{r.old} {days_words(r.days)}", CHANGED,
                               f"Renumber to {r.new}", [SideRow(["Number", r.old, r.new], CHANGED),
+                                                       SideRow(["Days and dates", r.words, ""], SAME),
                                                        SideRow(["Timetable period", r.when, ""], SAME),
                                                        SideRow(["Depot and unit type", f"{r.depot} {r.fleet}", ""],
                                                                SAME)], [], len(items)))
@@ -876,6 +877,8 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
                                   len(items)))
         notes.append("After the merges: " + ("every train and diagram runs the same on every date." if not rows_after
                                              else f"{plural(len(rows_after), 'difference')} listed."))
+    if got.why_not:
+        notes.append(f"No suggested numbering: {got.why_not}")
     if not got.crew_read:
         notes.append("No crew prints read (Settings > Crew rules > Read crew prints...): no crew turn merges.")
     return SideResult(f"Merge check: {os.path.basename(xml)}", ["Detail", "Now", "Could be"], items, notes)

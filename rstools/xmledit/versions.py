@@ -165,10 +165,10 @@ def _joined(doc: Diagrams, same: Sequence[Diagram], weekend: bool) -> List[Tuple
     return out
 
 
-def joined(doc: Diagrams, runs: Sequence[int], weekend: bool = False) -> List[List[int]]:
+def joined(doc: Diagrams, runs: Sequence[int], weekend: bool = False, gaps: bool = False) -> List[List[int]]:
     """Which versions of the same work to make one, from the dates each runs on, so that the fewest are left: each part
     runs on every date its days and its first and last dates give, and no other. Several days only side by side, Monday
-    to Friday (`weekend`: any days). Two on one date stay apart."""
+    to Friday (`weekend`: any days; `gaps`: any of Monday to Friday). Two on one date stay apart."""
     if len(runs) < 2:
         return [[i] for i in range(len(runs))]
     layers: List[Tuple[int, List[int]]] = []
@@ -178,22 +178,23 @@ def joined(doc: Diagrams, runs: Sequence[int], weekend: bool = False) -> List[Li
             layers.append((r, [i]))
         else:
             layers[at] = (layers[at][0] | r, [*layers[at][1], i])
-    return [part for _taken, some in layers for part in _fewest(doc, runs, some, weekend)]
+    return [part for _taken, some in layers for part in _fewest(doc, runs, some, weekend, gaps)]
 
 
-def _fewest(doc: Diagrams, runs: Sequence[int], some: Sequence[int], weekend: bool) -> List[List[int]]:
+def _fewest(doc: Diagrams, runs: Sequence[int], some: Sequence[int], weekend: bool, gaps: bool) -> List[List[int]]:
     """`joined` for versions with no date in common."""
     order = sorted(some, key=lambda i: runs[i] & -runs[i])
     spans = {i: doc.span_of(runs[i]) for i in order}
     own = {i: frozenset(day for day in range(7) if runs[i] & doc.on(day)) for i in order}
     days = sorted(frozenset().union(*own.values()))
     groups = {*own.values(), *(frozenset(days[a:b + 1]) for a in range(len(days)) for b in range(a, len(days)))}
-    if weekend:
-        groups = {frozenset(day for at, day in enumerate(days) if n >> at & 1) for n in range(1, 1 << len(days))}
+    if weekend or gaps:
+        groups |= {frozenset(day for at, day in enumerate(days) if n >> at & 1) for n in range(1, 1 << len(days))}
     fits: Dict[int, int] = {1 << at: 1 for at in range(len(order))}         # {versions, a bit each: how many}
     for on in groups:
         # versions of the same days, whichever those are, may be joined by date
-        alike = not weekend and len(on) > 1 and (bool(on - {0, 1, 2, 3, 4}) or len(on) != max(on) - min(on) + 1)
+        alike = not weekend and len(on) > 1 and (bool(on - {0, 1, 2, 3, 4})
+                                                 or not gaps and len(on) != max(on) - min(on) + 1)
         for first in {a for a, _b in spans.values()}:
             for last in {b for _a, b in spans.values()}:
                 whole = doc.bits(on, first, last) if first <= last else 0

@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.89** - RSIDs filled in on a copy of the VPT, and three faults in the RSID check
+* **Fill in the RSIDs:** *Check every passenger train's RSID* can save a copy of the VPT with every passenger train's RSID filled in: the earlier timetable's where the train is there, else a new one by its time band. Only the RSID and business sector change, and your own VPT is never altered. The report lists where each came from and what is left to check.
+* **Suggested RSIDs** follow the time band at the London end, share a number between trains making the same journey on other days, and stay as near their band as they can.
+* **Fixed, in the app and the STP macro:** trains whose Monday to Sunday columns are all *n* go by their day code; a train marked cancelled in a VPT no longer counts as running; and an association's two portions either side of midnight are taken as a pair.
+
 **5.0.88** - Merge check: clearer words, depot to depot, and timetable periods by name
 * **How alike** now says exactly what differs: *Next-day number only*, *Attached unit's number only*, both, or nothing (*Identical*), with the numbers and their days in a column of their own.
 * **Next-day numbers:** a different one stops a merge until it is the same, so those diagrams are on *Nearly the same* as well as *Diagram merges*, are counted apart and come last in the *Steps*. The *Next-day merges* tab has gone, as its rows are on those two. A next-day number that is the same each day, with only the day beside it different, is no longer taken for a difference.

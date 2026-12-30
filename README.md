@@ -131,6 +131,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.93** - Merge check: the suggested numbering is the Timetable editor's
+* **Suggested numbering** gives the same numbers as *Renumber and merge...* in the Timetable editor for the same files: the fewest diagrams once merged, then the fewest renumbered, with next-day numbers and coupled units followed and no days joined across a train split in the VPT.
+* **Each row is a version of a diagram,** with its days and its first and last dates, in place of a row for each weekday.
+* **Merges the renumbering allows** are worked out from the diagrams as they would be with those numbers. Some held up by a next-day number are freed by it. Merges of versions on other dates are listed too where the new numbers allow them.
+* **Steps** list the merges as they are after the renumbering, under the new numbers.
+* **Summary** says how many diagrams *Renumber and merge...* would leave.
+* **Nearly the same** no longer leaves out a pair because of a merge of two other versions. A whole timetable's check takes about 10 seconds longer.
+
 **5.0.92** - Timetable editor: renumber and merge unit diagrams into the fewest, with the VPT's train splits kept
 * **Renumber and merge...** on the Timetable editor's *Unit diagrams (XML)* side finds the numbers that let the most versions be one diagram, renumbers as few as it can, and lists every merge before anything is changed. One Undo takes it all back. Every train is worked on the same dates as before, and next-day notes and coupled units follow the new numbers.
 * **Train splits:** give it the VPT too, and no days are merged where the VPT has a train split between them. Diagrams kept apart only by a train split are listed with the train and what differs in it.
@@ -155,11 +163,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Fill in and check:** compares each train with others like it, fills in blank details and lists those that differ. RSIDs can be filled in there too, by the RSID check's rules.
 * **Save a copy** makes a new VPT and a workbook of the changes. The file you opened is never changed, and the copy is read back and compared before it is kept.
 * The side bar is wide enough for its names in every text size.
-
-**5.0.89** - RSIDs filled in on a copy of the VPT, and three faults in the RSID check
-* **Fill in the RSIDs:** *Check every passenger train's RSID* can save a copy of the VPT with every passenger train's RSID filled in: the earlier timetable's where the train is there, else a new one by its time band. Only the RSID and business sector change, and your own VPT is never altered. The report lists where each came from and what is left to check.
-* **Suggested RSIDs** follow the time band at the London end, share a number between trains making the same journey on other days, and stay as near their band as they can.
-* **Fixed, in the app and the STP macro:** trains whose Monday to Sunday columns are all *n* go by their day code; a train marked cancelled in a VPT no longer counts as running; and an association's two portions either side of midnight are taken as a pair.
 
 ## Command line (optional)
 

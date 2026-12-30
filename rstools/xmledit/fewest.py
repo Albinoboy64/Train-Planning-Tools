@@ -92,9 +92,9 @@ class Board:
     """A number for each version, and how many diagrams that makes. Numbers and what is compared are held as whole
     numbers, so the search is the same each time."""
 
-    def __init__(self, doc: Diagrams, among: Optional[AbstractSet[int]] = None, splits: Optional[TrainSplits] = None
-                 ) -> None:
-        self.doc, self.rows = doc, list(doc.rows)
+    def __init__(self, doc: Diagrams, among: Optional[AbstractSet[int]] = None, splits: Optional[TrainSplits] = None,
+                 gaps: bool = False) -> None:
+        self.doc, self.rows, self.gaps = doc, list(doc.rows), gaps
         self._ids: Dict[object, int] = {}
         rows = self.rows
         self.names = once(d.key for d in rows)
@@ -193,8 +193,13 @@ class Board:
         key = frozenset(group)
         got = self._covers.get(key)
         if got is None:
-            got = self._covers[key] = len(versions.joined(self.doc, [self.runs[i] for i in sorted(group)]))
+            got = self._covers[key] = len(self.joined(sorted(group)))
         return got
+
+    def joined(self, some: Sequence[int]) -> List[List[int]]:
+        """Which of these versions, alike in everything, to make one."""
+        return [[some[k] for k in part]
+                for part in versions.joined(self.doc, [self.runs[i] for i in some], gaps=self.gaps)]
 
     def _pair_up(self) -> None:
         """The pairs that would be one diagram had they one number."""
@@ -203,7 +208,7 @@ class Board:
             alike[kind].append(i)
         self.pairs = [(i, j) for some in alike.values() for at, i in enumerate(some) for j in some[at + 1:]
                       if not self.runs[i] & self.runs[j]
-                      and len(versions.joined(self.doc, [self.runs[i], self.runs[j]])) == 1]
+                      and len(self.joined([i, j])) == 1]
         self.paired: Dict[int, List[int]] = defaultdict(list)
         for p, (i, j) in enumerate(self.pairs):
             self.paired[i].append(p)
@@ -373,21 +378,19 @@ class Plan:
 
 
 def work_out(doc: Diagrams, rows: Sequence[Diagram], vpt=None,
-             tick: Callable[[int, int], None] = lambda n, of: None) -> Plan:
+             tick: Callable[[int, int], None] = lambda n, of: None, gaps: bool = False) -> Plan:
     """The numbering and merges that leave the fewest of `rows`; no other diagram is renumbered or merged. `vpt`: the
-    timetable whose train versions are kept apart too."""
+    timetable whose train versions are kept apart too. `gaps`: any weekdays together (MWFO), as the merge check can."""
     from rstools.statspack import merges as M
     among = {d.n for d in rows}
     splits = TrainSplits(doc, vpt) if vpt is not None else None
-    board = Board(doc, None if len(among) == len(doc.rows) else among, splits)
+    board = Board(doc, None if len(among) == len(doc.rows) else among, splits, gaps)
     first = list(board.sign)
     board.search(tick)
     changes = board.changes()
     merges, whole = [], []
     for _sign, some in sorted(board.groups.items(), key=lambda kv: min(kv[1])):
-        ordered = sorted(some)
-        for part in versions.joined(doc, [board.runs[i] for i in ordered]):
-            group = [ordered[k] for k in part]
+        for group in board.joined(sorted(some)):
             if not versions.keeps_next([board.rows[i] for i in group]):
                 whole += [[i] for i in group]
                 continue
@@ -412,7 +415,7 @@ def _held(board: Board, whole: Sequence[Sequence[int]], splits: Optional[TrainSp
     for some in alike.values():
         if len({board.kinds[g[0]] for g in some}) < 2:
             continue
-        for part in versions.joined(doc, [sum(board.runs[i] for i in g) for g in some]):
+        for part in versions.joined(doc, [sum(board.runs[i] for i in g) for g in some], gaps=board.gaps):
             groups = [some[k] for k in part]
             if len({board.kinds[g[0]] for g in groups}) > 1:
                 out.append(Held([board.rows[i] for g in groups for i in g], len(groups) - 1,

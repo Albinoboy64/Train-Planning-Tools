@@ -85,8 +85,12 @@ def test_the_merge_check_finds_diagram_train_and_next_day_merges(tmp_path):
     assert [(n.name, n.what, n.numbers) for n in got.near if n.name == "BI5"] == [
         ("BI5", five.kind, five.numbers)]                                  # (on both tabs: the owner, 5.0.88)
     assert [(t.headcode, [M.days_code(d) for d in t.days]) for t in got.trains] == [("2B01", ["MO", "TO"])]
-    assert sorted((r.day, r.old, r.new) for r in got.renumber) == [(1, "BI3", "BI4"), (1, "BI4", "BI3")]
-    assert sorted((m.key, M.days_code(m.merged)) for m in got.after_renumber) == [("BI3", "MTO"), ("BI4", "MTO")]
+    assert sorted((r.old, r.new, M.days_code(r.days)) for r in got.renumber) == [
+        ("BI3", "BI4", "MO"), ("BI4", "BI3", "MO"), ("BI7", "BI6", "WO")]
+    # BI7 is BI6's work a day later: one number for the two, and BI5 then has one next day as well (5.0.93)
+    assert sorted((m.key, M.days_code(m.merged)) for m in got.after_renumber) == [
+        ("BI3", "MTO"), ("BI4", "MTO"), ("BI5", "MTO"), ("BI6", "TWO")]
+    assert [(m.key, m.held) for m in got.steps] == [(k, False) for k in ("BI1", "BI2", "BI3", "BI4", "BI5", "BI6")]
     assert {m.kind for m in got.after_renumber} == {"Identical after renumbering"}
     anyday = M.find(read(tmp_path, week()), "any", turns=[])
     assert ("BI10", "MWO") in {(m.key, M.days_code(m.merged)) for m in anyday.diagrams}
@@ -181,14 +185,15 @@ def test_the_workbook_and_the_check_after_the_merges(tmp_path):
     before.write_text(week(), encoding="utf-8")
     after.write_text(week(merged=True), encoding="utf-8")
     path, summary = M.run(str(before), str(tmp_path), "check", after=str(after), turns=[])
-    assert summary == ("4 diagram merges, 1 train merge found. 1 more diagram merge needs its next-day number made "
-                       "the same first. After the merges: every train and diagram runs the same on every date.")
+    assert summary == ("6 diagram merges, 1 train merge found. After the merges: every train and diagram runs the "
+                       "same on every date.")
     wb = openpyxl.load_workbook(path)
     assert wb.sheetnames == ["Summary", "Diagram merges", "Train merges", "Nearly the same",
                              "Crew turn merges", "Suggested numbering", "Steps", "Check after the merges"]
     steps = [r[1] for r in wb["Steps"].iter_rows(min_row=4, values_only=True) if r[0]]
-    assert steps == ["Merge trains", "Renumber diagrams", "Renumber diagrams", *["Merge diagrams"] * 4,
-                     "Merge diagrams, next-day number first"]
+    assert steps == ["Merge trains", *["Renumber diagrams"] * 3, *["Merge diagrams"] * 6]
+    details = [r[3] for r in wb["Steps"].iter_rows(min_row=4, values_only=True) if r[1] == "Renumber diagrams"]
+    assert "WO 13/12/2026 to 15/05/2027: BI7 to BI6" in details
     heads = [c.value for c in wb["Diagram merges"][3]]
     assert heads == ["Diagram", "Unit type", "Timetable period", "Plan and dates", "Versions now", "Could be",
                      "Depot to depot", "How alike", "Numbers that differ"]
@@ -202,6 +207,94 @@ def test_the_workbook_and_the_check_after_the_merges(tmp_path):
     assert [(r[2], r[5], r[6], r[7]) for r in rows] == [
         ("Thursday", "BI1", None, "Runs differently or is new"),
         ("Friday", "BI1", "Runs differently or not at all", None)]
+
+
+def swapped_week(tmp_path):
+    """The made-up week of the Timetable editor's tests: two diagrams of a week whose numbers swap midweek."""
+    from test_xmledit import week as numbers_swap
+    from test_xmledit import write
+    return write(tmp_path, *numbers_swap(split=(2, 3)), name="swap.xml")
+
+
+def test_the_suggested_numbering_is_the_timetable_editors(tmp_path):
+    """Renumber and merge's own numbers (5.0.93), following the next days, and every merge it makes in the steps."""
+    from rstools.xmledit import fewest
+    from rstools.xmledit.model import Diagrams
+    path = swapped_week(tmp_path)
+    doc = Diagrams(path)
+    plan = fewest.work_out(doc, doc.rows)
+    ticks = []
+    got = M.find(read_xml(path), turns=[], tick=lambda n, of: ticks.append(n))
+    assert [(r.old, r.new, r.days, r.first, r.last) for r in got.renumber] == [
+        (d.key, new, d.days, *d.dates) for d, new in plan.changes] and got.renumber and ticks
+    assert (got.before, got.fewest) == (plan.before, plan.after) == (10, 4)
+    ready = [m for m in got.steps if not m.held]
+    assert sorted((m.key, M.days_code(m.merged), m.kind) for m in ready) == [
+        ("BI1", "MTWThO", "Identical after renumbering"), ("BI2", "MTWThO", "Identical after renumbering")]
+    # a merge held by its next-day number now is still on Nearly the same (the owner, 5.0.88), and freed in the steps
+    held = [m for m in got.diagrams if m.held]
+    assert {(n.name, n.what) for n in got.near if n.what.startswith("Next-day")} == {(m.key, m.kind) for m in held}
+    assert held and all(any(m.was <= one.was for one in ready) for m in held if {0} in m.days)
+    book, _said = M.run(path, str(tmp_path), "swap", turns=[])
+    wb = openpyxl.load_workbook(book)
+    rows = [r for r in wb["Suggested numbering"].iter_rows(min_row=4, values_only=True) if r[0]]
+    assert [c.value for c in wb["Suggested numbering"][3]] == [
+        "Days", "From", "To", "Timetable period", "Depot", "Unit type", "Number now", "Suggested number"]
+    assert [(r[6], r[7]) for r in rows] == [(d.key, new) for d, new in plan.changes]
+    assert rows[0][1].date() == plan.changes[0][0].dates[0]
+    said = dict(r[:2] for r in wb["Summary"].iter_rows(min_row=4, values_only=True))
+    assert said["Renumber and merge in the Timetable editor"].startswith("Leaves 4 of 10 diagram versions")
+
+
+def test_versions_of_other_dates_that_the_numbering_lets_be_one_show_their_dates(tmp_path):
+    """BI1 becomes BI2 part way through the timetable, and the other way round: a merge across the two parts."""
+    def dated(num, hour, start, end):
+        key = "a" if hour == 6 else "b"
+        text = diagram(num, "377/4", [("LOVRSWS", f"0{hour}:00:00", "SLHRSTD", f"0{hour}:30:00", f"1A0{hour}", key,
+                                       [])], "", SX)
+        return text.replace("<unitDiagram ", f'<unitDiagram startdate="{start}" enddate="{end}" ', 1)
+    runs = [train(f"1A0{h}", k, [("LOVRSWS", f"0{h}:00:00", "SLHRSTD", f"0{h}:30:00", "", "")], SX)
+            for h, k in ((6, "a"), (7, "b"))]
+    one, two = ("2027-05-17", "2027-10-01"), ("2027-10-04", "2027-12-10")
+    x = read(tmp_path, xml(runs, [dated(1, 6, *one), dated(2, 7, *one), dated(2, 6, *two), dated(1, 7, *two)],
+                           "2027-05-17", "2027-12-10"))
+    got = M.find(x, turns=[])
+    assert not got.diagrams and len(got.renumber) == 2 and got.fewest == 2
+    assert [m.key for m in got.after_renumber] == ["BI1", "BI2"] and got.steps == got.after_renumber
+    m = got.after_renumber[0]
+    assert m.now == "SX 17/05/2027 to 01/10/2027, SX 04/10/2027 to 10/12/2027" and M.days_code(m.merged) == "SX"
+    assert m.when == "Whole timetable" and m.period == ("LTP", "2027-05-17", "2027-12-06") and m.depot
+
+
+def test_any_days_and_the_operators_chosen_hold_for_the_numbering(tmp_path):
+    """Monday and Wednesday alike under two numbers are renumbered only with any days, and never another operator's."""
+    parts = [work(1, 0), work(2, 2)]
+    parts += [diagram(n, "377/4", [("LOVRSWS", "06:00:00", "SLHRSTD", "07:00:00", "1A01", "a", [])], "Clean", mask(day))
+              for n, day in ((2, 0), (1, 2))]
+    x = read(tmp_path, short_week(parts))
+    assert not M.find(x, turns=[]).renumber
+    got = M.find(x, "any", turns=[])
+    assert len(got.renumber) == 2 and {M.days_code(m.merged) for m in got.after_renumber} == {"MWO"}
+    assert not M.find(x, "any", ["TLGN"], turns=[]).renumber
+
+
+def test_an_xml_the_editor_cannot_open_still_gets_its_other_checks(tmp_path, monkeypatch):
+    from rstools.sidebyside import adapters
+    from rstools.vptedit.doc import EditError
+    from rstools.xmledit import model
+    monkeypatch.setattr(M, "_crew_turns", lambda: None)
+
+    def refuse(self, path):
+        raise EditError("It is not laid out as Attune writes it.")
+    monkeypatch.setattr(model.Diagrams, "__init__", refuse)
+    path = tmp_path / "week.xml"
+    path.write_text(week(), encoding="utf-8")
+    book, said = M.run(str(path), str(tmp_path), "check", turns=[])
+    assert said.startswith("2 diagram merges, 1 train merge found.")
+    wb = openpyxl.load_workbook(book)
+    assert "No numbering was worked out. It is not laid out" in wb["Suggested numbering"]["A2"].value
+    notes = adapters.merge_check(str(path), "", lambda _m: None).warnings
+    assert "No suggested numbering: It is not laid out as Attune writes it." in notes
 
 
 def test_side_by_side_lists_the_same_merges(tmp_path, monkeypatch):
@@ -239,3 +332,20 @@ def test_audit5_day_codes_come_from_the_shared_writer():
     assert M.days_code(set()) == "" == only_code(set())
     assert M.days_code({0, 1, 2, 3, 4}) == "SX"
     assert [M.days_code(d) for d in ({0, 4}, {3}, {0, 1, 2})] == ["MFO", "ThO", "MTWO"]
+
+
+def test_a_merge_the_numbering_leaves_held_says_so_in_the_steps(tmp_path):
+    """Two next days of different unit types can never have one number: the merge comes last, its next day first."""
+    runs = [train(hc, key, [("LOVRSWS", f"0{h}:00:00", "SLHRSTD", f"0{h}:30:00", "", "")], SX)
+            for hc, key, h in (("1A06", "a", 6), ("1A08", "b", 8))]
+
+    def one(num, fleet, hour, key, note, day):
+        return diagram(num, fleet, [("LOVRSWS", f"0{hour}:00:00", "SLHRSTD", f"0{hour}:30:00", f"1A0{hour}", key, [])],
+                       note, mask(day))
+    path = tmp_path / "held.xml"
+    path.write_text(xml(runs, [one(1, "377/4", 6, "a", "BI6 08+00TO", 0), one(1, "377/4", 6, "a", "BI7 08+00WO", 1),
+                               one(6, "377/4", 8, "b", "", 1), one(7, "387/3", 8, "b", "", 2)]), encoding="utf-8")
+    book, said = M.run(str(path), str(tmp_path), "held", turns=[])
+    assert said == "No merges found. 1 more diagram merge needs its next-day number made the same first."
+    steps = [r[1] for r in openpyxl.load_workbook(book)["Steps"].iter_rows(min_row=4, values_only=True) if r[0]]
+    assert steps == ["Merge diagrams, next-day number first"]
