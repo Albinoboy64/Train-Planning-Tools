@@ -1,17 +1,19 @@
-"""The Timetable editor's windows for unit diagrams: split, merge, renumber and next-day numbers. The rules are
-rstools.xmledit's."""
+"""The Timetable editor's windows for unit diagrams: split, merge, renumber, both at once and next-day numbers. The
+rules are rstools.xmledit's."""
 from __future__ import annotations
 
+import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLineEdit, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QLabel, QLineEdit, QPushButton, QWidget
 
 from rstools.naming import plural
 from rstools.vptedit.doc import typed_dates
-from rstools.xmledit import nextday, versions
-from rstools.xmledit.model import Diagram, Diagrams, Step
+from rstools.xmledit import fewest, nextday, versions
+from rstools.xmledit.model import Diagram, Diagrams, Step, once
+from tpt_qt import APP_TITLE
 from tpt_qt.editor.dialogs import BulkDialog, TickDialog
-from tpt_qt.widgets import Pills
+from tpt_qt.widgets import FileBox, Form, Pills, dialog_buttons, dialog_layout, fit_window, note, remote
 
 BY_DAY: Tuple[Tuple[str, str], ...] = (
     ("Each day on its own", "MO, TO, WO, ThO, FO, SO, Su"), ("Monday to Thursday, and Friday", "MTWThO, FO"),
@@ -64,38 +66,99 @@ class RenumberDialog(BulkDialog):
     OK = "Renumber diagrams"
 
     def build(self) -> None:
-        self._suggested: Optional[List[Tuple[Diagram, str]]] = None
-        self.how = Pills([("order", "In order"), ("merge", "So that more versions can merge")], exclusive=True,
-                         label="How")
-        self.how.set_chosen(["order"])
         self.first = QLineEdit()
         self.first.setPlaceholderText("e.g. 201")
-        self.form.add_row("Number them", self.how, tip="In order: from the first number, in the order the page lists "
-                          "them, every version of a diagram keeping one number. So that more can merge: the numbers "
-                          "the merge check suggests.")
-        self.form.add_row("First number", self.first, key="first")
-        self.how.toggled.connect(self._how)
+        self.form.add_row("First number", self.first, tip="They are numbered from this one, in the order the page "
+                          "lists them, every version of a diagram keeping one number.")
         self.first.textChanged.connect(self.later)
 
-    def _how(self) -> None:
-        for w in self.form.rows["first"][:2]:
-            if w is not None:
-                w.setVisible(self.how.value() == "order")
-        self.later()
-
     def action(self) -> Optional[Callable[[], Step]]:
-        if self.how.value() == "merge":
-            return self._suggest
         if not self.first.text().strip():
             return None
         return lambda: versions.renumber(self.tt, versions.in_order(self.tt, self.trains(), self.first.text()))
 
-    def _suggest(self) -> Step:
-        if self._suggested is None:
-            self._suggested = versions.numbering(self.tt)
-        among = {d.n for d in self.trains()}
-        return versions.renumber(self.tt, [(d, new) for d, new in self._suggested if d.n in among],
-                                 "Renumbered so that more can merge")
+
+FEWEST = ("Finds the numbers that let the most versions be one diagram, with as few renumbered as it can, and lists "
+          "the merges before anything is changed. Versions are merged only where they are identical, as in the merge "
+          "check: the same trains, notes, coupled units and next-day number, Monday to Friday.")
+
+
+class FewestDialog(QDialog):
+    """Which diagrams to renumber and merge, and the VPT whose train splits are kept."""
+
+    def __init__(self, page: QWidget, selected: Sequence[Diagram], listed: Sequence[Diagram], vpt: FileBox, path: str
+                 ) -> None:
+        super().__init__(page)
+        self.setWindowTitle(f"{APP_TITLE} - Renumber and merge")
+        lay = dialog_layout(self)
+        text = QLabel(FEWEST)
+        text.setWordWrap(True)
+        lay.addWidget(text)
+        top = QWidget()
+        form = Form(top)
+        self.scope = QComboBox()
+        if len(selected) > 1:
+            self.scope.addItem(f"The {plural(len(selected), 'diagram')} selected", list(selected))
+        self.scope.addItem(f"Every diagram listed ({len(listed):,})", list(listed))
+        form.add_row("Diagrams", self.scope, tip="No other diagram is renumbered or merged.")
+        self.vpt = vpt
+        vpt.setParent(top)
+        vpt.set_text(path)
+        form.add_row("VPT", vpt, optional=True)
+        form.add_note("Give the VPT of the same timetable, and no days are merged where it has a train split between "
+                      "them. Without it, only the train splits in the XML are known.")
+        lay.addWidget(top)
+        self.said = note("", warn=True)
+        lay.addWidget(self.said)
+        self.buttons = dialog_buttons(self, "Find merges", on_ok=self.look)
+        self.ok: QPushButton = self.buttons.main                                        # type: ignore[attr-defined]
+        lay.addWidget(self.buttons)
+        fit_window(self, width=640)
+
+    @property
+    def path(self) -> str:
+        return self.vpt.text().strip().strip('"')
+
+    @property
+    def rows(self) -> List[Diagram]:
+        return self.scope.currentData() or []
+
+    def look(self) -> None:
+        from rstools.fsutil import no_file
+        if self.path and not remote(self.path) and not os.path.isfile(self.path):
+            self.said.setText(no_file(self.path))
+            return
+        self.accept()
+
+
+class PlanDialog(TickDialog):
+    """The merges a renumbering allows, and what a train split keeps apart."""
+    HEADS = ("Merge", "Diagram", "Unit type", "Now", "Merged version", "Period", "How alike")
+    TITLE, WHAT, DO = "Renumber and merge", "row", "Renumber and merge"
+    SIZE = (1200, 380)
+
+    def __init__(self, page: QWidget, doc: Diagrams, plan: fewest.Plan) -> None:
+        def periods(rows: Sequence[Diagram]) -> str:
+            return ", ".join(once(doc.period_of(d) for d in rows))
+        held = len(plan.held)
+        cells = [("", h.rows[0].raw.fleet, fewest.now(doc, h.rows), "Kept apart", periods(h.rows), h.why)
+                 for h in plan.held]
+        cells += [(plan.number(m), m.rows[0].raw.fleet, fewest.now(doc, m.rows), versions.merged_words(doc, m),
+                   periods(m.rows), m.kind) for m in plan.merges]
+        super().__init__(page, [*plan.held, *plan.merges], cells, [None] * held + [True] * len(plan.merges),
+                         fewest.words(plan))
+        self.held = QCheckBox(f"Show the {plural(held, 'group')} of diagrams kept apart only by a train split "
+                              f"({plural(sum(h.saves for h in plan.held), 'fewer diagram')} if they were not)")
+        self.held.setVisible(bool(held))
+        self.lay.insertWidget(self.lay.count() - 1, self.held)
+
+        def show(on: bool) -> None:
+            for row in range(held):
+                self.table.setRowHidden(row, not on)
+            self.table.scrollToTop()
+        self.held.toggled.connect(show)
+        show(False)
+        self.held.setChecked(not plan.merges)
 
 
 MERGE_INTRO = ("Each row is one diagram whose versions could be a single one: together they run on every date the "

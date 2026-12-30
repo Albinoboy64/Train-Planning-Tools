@@ -2101,10 +2101,12 @@ class StockTab(RunPage, QWidget):
         folder for what it made, and Browse side by side for a comparison Side by side also has (the files this run
         used)."""
         mode, files = self._ran
+        merges = [("Renumber and merge in the Timetable editor", lambda: self.window_.edit_diagrams(
+            files.get("berth:0", ""), files.get("berth:1", "")))] if mode == "merges" and not failed else []
         self.tell(f"{self._run_task} failed" if failed else finish_title(self._run_task), summary, look,
                   details=details, failed=failed, check=check,
                   actions=open_actions([p for p in opens if p], self.window_)
-                  + self.window_.browse_action("stock", mode, files))
+                  + self.window_.browse_action("stock", mode, files) + merges)
 
     def _warning_lines(self, warnings: Sequence[str]) -> None:
         for w in warnings:

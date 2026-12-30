@@ -131,6 +131,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.92** - Timetable editor: renumber and merge unit diagrams into the fewest, with the VPT's train splits kept
+* **Renumber and merge...** on the Timetable editor's *Unit diagrams (XML)* side finds the numbers that let the most versions be one diagram, renumbers as few as it can, and lists every merge before anything is changed. One Undo takes it all back. Every train is worked on the same dates as before, and next-day notes and coupled units follow the new numbers.
+* **Train splits:** give it the VPT too, and no days are merged where the VPT has a train split between them. Diagrams kept apart only by a train split are listed with the train and what differs in it.
+* **From the merge check:** its result has a button that opens the same XML and VPT in the editor, ready for this.
+* **Merge...** no longer joins a version whose next day is further off than the others' (a Thursday that next works on Saturday), or versions whose notes are for different times, and finds the fewest versions where days and dates are both split.
+* **Renumber...** only numbers in order now, as the new tool does the rest.
+* **Merge check with a VPT:** nearly every train merge was missed, as each version's own UID counted as a difference. An RSID that differs is now called that, not *service code*.
+
 **5.0.91** - Timetable editor: unit diagrams in an XML, a choice of what to save, and RSIDs the same on all of a train's days and dates
 * **Unit diagrams (XML)** is a new side of the Timetable editor. It lists every version of each diagram with its timetable period, and shows the trains of the one selected. Numbers, unit types, days, dates, next-day numbers and notes can be changed, and the units coupled and next-day notes on other diagrams follow a new number or date.
 * **Split...** makes diagrams into a version for each period of the timetable, other dates or groups of days, and **Merge...** makes versions that are the same into one again. **Renumber...** numbers them in order, or so that more can merge.
@@ -152,14 +160,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Fill in the RSIDs:** *Check every passenger train's RSID* can save a copy of the VPT with every passenger train's RSID filled in: the earlier timetable's where the train is there, else a new one by its time band. Only the RSID and business sector change, and your own VPT is never altered. The report lists where each came from and what is left to check.
 * **Suggested RSIDs** follow the time band at the London end, share a number between trains making the same journey on other days, and stay as near their band as they can.
 * **Fixed, in the app and the STP macro:** trains whose Monday to Sunday columns are all *n* go by their day code; a train marked cancelled in a VPT no longer counts as running; and an association's two portions either side of midnight are taken as a pair.
-
-**5.0.88** - Merge check: clearer words, depot to depot, and timetable periods by name
-* **How alike** now says exactly what differs: *Next-day number only*, *Attached unit's number only*, both, or nothing (*Identical*), with the numbers and their days in a column of their own.
-* **Next-day numbers:** a different one stops a merge until it is the same, so those diagrams are on *Nearly the same* as well as *Diagram merges*, are counted apart and come last in the *Steps*. The *Next-day merges* tab has gone, as its rows are on those two. A next-day number that is the same each day, with only the day beside it different, is no longer taken for a difference.
-* **Depot to depot:** a column marks the diagrams that start and end at a depot with no next-day number, the quickest to merge. They come first among the diagrams in the *Steps*.
-* **Timetable period:** every tab names the part of the timetable each version runs in (*Pre-summer*, *Summer*, *Leaf fall*, *Whole timetable*...), using your own names from *Name the date splits...* where you gave them.
-* *Nearly the same* no longer pairs versions of different dates, which could never be one. Side by side shows all of this too.
-* **Track map:** closing the window as the app opens no longer leaves it asking about older maps.
 
 ## Command line (optional)
 

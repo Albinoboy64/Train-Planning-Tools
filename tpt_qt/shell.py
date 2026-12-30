@@ -349,6 +349,11 @@ class MainWindow(QMainWindow):
         shown = crosslinks.live_files(link, files)
         return [(crosslinks.browse_words(link.live), lambda: self.open_task("live", link.live, shown))]
 
+    def edit_diagrams(self, xml: str, vpt: str = "") -> None:
+        """The Timetable editor with this XML's unit diagrams, and the VPT ready on its other side."""
+        self.show_tool("editor")
+        self.page("editor").take_plan(xml, vpt)                                         # type: ignore[attr-defined]
+
     def report_action(self, live_mode: str, files: Dict[str, str]) -> List[Tuple[str, Callable[[], object]]]:
         """Side by side's 'Make the report in Stock Tools...' (or Stats Pack, Timing Tools) after a run (`files`: its
         boxes by key); none for a task with no report."""

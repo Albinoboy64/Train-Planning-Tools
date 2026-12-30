@@ -147,15 +147,30 @@ def read_xml(path: str):
     return trains, diagrams, formation, keys, names
 
 
-# VPT columns (header 01, leg 04) left out of the comparison: the record kind, Attune's keys and version numbers,
+# VPT columns (header 01, leg 04) left out of the comparison: the record kind, Attune's keys and version numbers, the
+# UID (each version has its own; 5.0.92: with it compared, no two that had one could merge),
 # the dates and days (compared by week, and they are what is merged), edit stamps and the bid status.
-_HEAD_SKIP = {0, 1, 2, 6, 12, 13, 48, 60, 61, 72, 73, 74, 75, 76, 77, 85}
+_HEAD_SKIP = {0, 1, 2, 6, 12, 13, 16, 48, 60, 61, 72, 73, 74, 75, 76, 77, 85}
 _HEAD_NAMES = {11: "timing load", 46: "power type", 47: "limiting speed", 34: "train category", 20: "times",
-               22: "times", 8: "times", 9: "times", 49: "next working", 35: "service code"}
+               22: "times", 8: "times", 9: "times", 49: "next working", 35: "RSID", 36: "service code",
+               78: "service code"}
 _LEG_NAMES = {3: "times", 4: "times", 9: "times", 11: "times", 19: "platforms", 20: "activities", 21: "lines",
               22: "allowances",
               23: "allowances", 24: "allowances", 25: "allowances", 26: "stops"}
 _LEG_SKIP = {0, 1, 27, 28, 29, 30, 31, 32}
+
+
+def vpt_parts(head: Sequence[str], legs: Sequence[Sequence[str]]) -> Dict[str, list]:
+    """What is compared of a VPT's train, from its 01 record and its path's: part -> its values."""
+    parts: Dict[str, list] = defaultdict(list)
+    for j, value in enumerate(head):
+        if j not in _HEAD_SKIP:
+            parts[_HEAD_NAMES.get(j, "other details")].append((j, value.strip()))
+    for n, r in enumerate(legs):
+        for j, value in enumerate(r):
+            if j not in _LEG_SKIP:
+                parts[_LEG_NAMES.get(j, "other details")].append((n, j, value.strip()))
+    return parts
 
 
 def read_vpt(path: str, formation: Dict[str, tuple], keys: Dict[Tuple[str, FrozenSet[int]], str]) -> List[Version]:
@@ -175,14 +190,7 @@ def read_vpt(path: str, formation: Dict[str, tuple], keys: Dict[Tuple[str, Froze
             rows = sorted(legs.get(h[6], []), key=lambda r: int(r[2] or 0))
         except ValueError:
             raise DayMergeError(f"'{os.path.basename(path)}' has a train ({tid}) that could not be read.") from None
-        parts: Dict[str, list] = defaultdict(list)
-        for j, value in enumerate(h):
-            if j not in _HEAD_SKIP:
-                parts[_HEAD_NAMES.get(j, "other details")].append((j, value.strip()))
-        for n, r in enumerate(rows):
-            for j, value in enumerate(r):
-                if j not in _LEG_SKIP:
-                    parts[_LEG_NAMES.get(j, "other details")].append((n, j, value.strip()))
+        parts = vpt_parts(h, rows)
         parts["dates"] = [_week(vpt._iso(h[2])), _week(vpt._iso(h[12]))]
         key = keys.get((tid, days))
         if key is not None and key in formation:            # (unknown where the XML has no diagram working it)

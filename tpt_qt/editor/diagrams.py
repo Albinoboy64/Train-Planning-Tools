@@ -5,14 +5,15 @@ from typing import List, Optional, Sequence
 
 from PySide6.QtWidgets import QCheckBox, QVBoxLayout, QWidget
 
+from rstools.filetypes import dialog_filter, exts
 from rstools.naming import plural
-from rstools.xmledit import nextday, versions
+from rstools.xmledit import fewest, nextday, versions
 from rstools.xmledit.model import FIELDS, Diagrams
 from tpt_qt import theme
 from tpt_qt.editor.models import WorkModel
 from tpt_qt.editor.side import Side, Tool
-from tpt_qt.editor.xmldialogs import MergeDialog, NextDayDialog, RenumberDialog, SplitDialog
-from tpt_qt.widgets import fit_table
+from tpt_qt.editor.xmldialogs import FewestDialog, MergeDialog, NextDayDialog, PlanDialog, RenumberDialog, SplitDialog
+from tpt_qt.widgets import FileBox, fit_table, open_files
 
 EVERY = "Every diagram, not only those changed"
 
@@ -39,8 +40,9 @@ class DiagramSide(Side):
             ("Merge...", "Make versions of a diagram that are the same into one.", self.merge),
             ("Next-day numbers...", "Work out which diagram each unit works next, date by date, and put its number in.",
              self.next_day),
-            ("Renumber...", "Give diagrams new numbers in order, or the numbers that let the most versions merge.",
-             self.renumber)]
+            ("Renumber...", "Give diagrams new numbers in order.", self.renumber),
+            ("Renumber and merge...", "Make the fewest diagrams: renumber where that lets more versions be one, and "
+             "merge them. Train splits in the VPT are kept.", self.merge_most)]
 
     def lower_part(self, lay: QVBoxLayout) -> None:
         self.row_name.setWordWrap(True)
@@ -109,6 +111,39 @@ class DiagramSide(Side):
         dlg.deleteLater()
         if done and chosen:
             self.do(lambda: versions.merge(doc, chosen))
+
+    def merge_most(self) -> None:
+        """The diagrams chosen renumbered and merged into the fewest, the VPT's train splits kept."""
+        doc, page = self.tt, self.page
+        if doc is None or self.running:
+            return
+        box = FileBox("VPT", lambda: self.window_.recent_files("editor_vpt", exts("vpt")),
+                      open_files("Choose the VPT", dialog_filter("vpt")))
+        dlg = FewestDialog(self, self.selected(), list(self.table.rows), box, page.trains.file.text())
+        done, rows, path = dlg.exec(), dlg.rows, dlg.path
+        dlg.deleteLater()
+        if not done:
+            return
+        vpt, q = page.trains.tt, page.q
+
+        def tick(n: int, of: int) -> None:
+            q.put(("progress", n / max(of, 1), f"Looking for the fewest diagrams: {100 * n // max(of, 1)}%..."))
+
+        def look() -> fewest.Plan:
+            from rstools.vptedit.model import Timetable
+            trains = None if not path else vpt if vpt is not None and vpt.path == path else Timetable(path)
+            return fewest.work_out(doc, rows, trains, tick)
+        page.work("Looking for the fewest diagrams...", lambda: ("did", self._show_plan, look()))
+
+    def _show_plan(self, plan: fewest.Plan) -> None:
+        doc = self.tt
+        if doc is None:
+            return
+        dlg = PlanDialog(self, doc, plan)
+        done, chosen = dlg.exec(), dlg.chosen
+        dlg.deleteLater()
+        if done and chosen:
+            self.do(lambda: fewest.apply(doc, plan, chosen))
 
     def next_day(self) -> None:
         """The next-day numbers of the diagrams selected (two or more), else of those listed."""

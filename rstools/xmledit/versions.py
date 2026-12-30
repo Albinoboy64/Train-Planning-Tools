@@ -12,7 +12,7 @@ from rstools.naming import natural_key, plural
 from rstools.rsid import days_words
 from rstools.vptedit.doc import EditError
 
-from .model import Diagram, Diagrams, Made, Note, Step, note_text, once, replaced
+from .model import Diagram, Diagrams, Made, Note, Step, note_text, once, read_note, replaced
 
 ALL_DAYS = frozenset(range(7))
 
@@ -117,6 +117,8 @@ def merges(doc: Diagrams, rows: Sequence[Diagram], weekend: bool = False) -> Lis
                 alike[_print(week, d, level)].append(d)
             for same in alike.values():
                 for group, runs in _joined(doc, same, weekend):
+                    if not keeps_next(group):
+                        continue
                     out.append(Merge(kind, group, runs, _numbers(group) if kind != SAME else ""))
                     left = [d for d in left if d not in group]
     order = [kind for _level, kind in KINDS]
@@ -126,36 +128,96 @@ def merges(doc: Diagrams, rows: Sequence[Diagram], weekend: bool = False) -> Lis
 def _print(week, d: Diagram, level: str) -> tuple:
     """The merge check's fingerprint of a diagram, each coupled unit counted once however many versions it has."""
     unit = dataclasses.replace(d.unit, moves=[dataclasses.replace(m, coupled=once(m.coupled)) for m in d.unit.moves])
-    return week.fp(unit, min(d.days), level)
+    return *week.fp(unit, min(d.days), level), stands(d)
+
+
+def stands(d: Diagram) -> tuple:
+    """What the merge check passes over but a merged diagram has only one of: when it stands with no more than a note,
+    and a next day later than usual (Friday's can be any)."""
+    raw = d.raw
+    return (tuple((after, loc, secs, tuple(ids)) for (loc, secs, ids), after in zip(raw.stops, raw.stop_after)),
+            tuple(at for at, _text in raw.texts),
+            tuple((day, gap) for day, _n, gap in d.followed() if gap > 1 and day != 4))
+
+
+def keeps_next(rows: Sequence[Diagram]) -> bool:
+    """Whether each day's next day is still the one it was once these are one diagram."""
+    notes = [note for text in _said_by_all(rows) if (note := read_note(text)) is not None]
+    for d in rows:
+        was: Dict[int, Set[Tuple]] = defaultdict(set)
+        for day, note, gap in d.followed():
+            was[day].add((note.key, note.time, note.place, gap))
+        for day, some in was.items():
+            gap = min((note.after(day) for note in notes), default=0)
+            if {(note.key, note.time, note.place, gap) for note in notes if note.after(day) == gap} != some:
+                return False
+    return True
 
 
 def _joined(doc: Diagrams, same: Sequence[Diagram], weekend: bool) -> List[Tuple[List[Diagram], int]]:
-    """Versions joined, two at a time, while what they make runs on just the dates they do."""
-    have = [([d], d.runs) for d in sorted(same, key=lambda d: (d.dates[0] or _dt.date.min, min(d.days)))]
+    """Versions that go together, as few diagrams as they can make: (them, the dates they run) for each of two or
+    more."""
+    same = sorted(same, key=lambda d: (d.dates[0] or _dt.date.min, min(d.days)))
+    out = []
+    for some in joined(doc, [d.runs for d in same], weekend):
+        if len(some) > 1:
+            out.append(([same[i] for i in some], sum(same[i].runs for i in some)))      # (no date is on two)
+    return out
 
-    def days(runs: int) -> Set[int]:
-        return {day for day in range(7) if runs & doc.on(day)}
 
-    def fits(a: int, b: int, by_date: bool) -> bool:
-        x, y = days(a), days(b)
-        if a & b or (x == y) != by_date:
-            return False
-        both = x | y
-        if not by_date and not weekend and (both - {0, 1, 2, 3, 4} or len(both) != max(both) - min(both) + 1):
-            return False
-        return doc.bits(both, *doc.span_of(a | b)) == a | b
-    for by_date in (True, False):
-        again = True
-        while again:
-            again = False
-            for i, (one, a) in enumerate(have):
-                j = next((j for j in range(i + 1, len(have)) if fits(a, have[j][1], by_date)), None)
-                if j is not None:
-                    have[i] = ([*one, *have[j][0]], a | have[j][1])
-                    del have[j]
-                    again = True
-                    break
-    return [(some, runs) for some, runs in have if len(some) > 1]
+def joined(doc: Diagrams, runs: Sequence[int], weekend: bool = False) -> List[List[int]]:
+    """Which versions of the same work to make one, from the dates each runs on, so that the fewest are left: each part
+    runs on every date its days and its first and last dates give, and no other. Several days only side by side, Monday
+    to Friday (`weekend`: any days). Two on one date stay apart."""
+    if len(runs) < 2:
+        return [[i] for i in range(len(runs))]
+    layers: List[Tuple[int, List[int]]] = []
+    for i, r in enumerate(runs):
+        at = next((n for n, (taken, _some) in enumerate(layers) if not taken & r), None)
+        if at is None:
+            layers.append((r, [i]))
+        else:
+            layers[at] = (layers[at][0] | r, [*layers[at][1], i])
+    return [part for _taken, some in layers for part in _fewest(doc, runs, some, weekend)]
+
+
+def _fewest(doc: Diagrams, runs: Sequence[int], some: Sequence[int], weekend: bool) -> List[List[int]]:
+    """`joined` for versions with no date in common."""
+    order = sorted(some, key=lambda i: runs[i] & -runs[i])
+    spans = {i: doc.span_of(runs[i]) for i in order}
+    own = {i: frozenset(day for day in range(7) if runs[i] & doc.on(day)) for i in order}
+    days = sorted(frozenset().union(*own.values()))
+    groups = {*own.values(), *(frozenset(days[a:b + 1]) for a in range(len(days)) for b in range(a, len(days)))}
+    if weekend:
+        groups = {frozenset(day for at, day in enumerate(days) if n >> at & 1) for n in range(1, 1 << len(days))}
+    fits: Dict[int, int] = {1 << at: 1 for at in range(len(order))}         # {versions, a bit each: how many}
+    for on in groups:
+        # versions of the same days, whichever those are, may be joined by date
+        alike = not weekend and len(on) > 1 and (bool(on - {0, 1, 2, 3, 4}) or len(on) != max(on) - min(on) + 1)
+        for first in {a for a, _b in spans.values()}:
+            for last in {b for _a, b in spans.values()}:
+                whole = doc.bits(on, first, last) if first <= last else 0
+                inside = [at for at, i in enumerate(order) if runs[i] & whole]
+                if alike and any(own[order[at]] != on for at in inside):
+                    continue
+                if len(inside) > 1 and sum(runs[order[at]] for at in inside) == whole:
+                    fits[sum(1 << at for at in inside)] = len(inside)
+    by_first: Dict[int, List[int]] = defaultdict(list)
+    for part in sorted(fits, key=lambda part: (-fits[part], part)):
+        by_first[part & -part].append(part)
+    best: Dict[int, Tuple[int, ...]] = {0: ()}
+
+    def least(left: int) -> Tuple[int, ...]:
+        got = best.get(left)
+        if got is None:
+            for part in by_first[left & -left]:
+                if not part & ~left and (got is None or len(got) > 1):
+                    way = (part, *least(left & ~part))
+                    got = way if got is None or len(way) < len(got) else got
+            assert got is not None                          # (one on its own always fits)
+            best[left] = got
+        return got
+    return [[i for at, i in enumerate(order) if part >> at & 1] for part in least((1 << len(order)) - 1)]
 
 
 def _numbers(group: Sequence[Diagram]) -> str:
@@ -183,6 +245,9 @@ def _said_by_all(rows: Sequence[Diagram]) -> List[str]:
     for d in rows:
         for day, note, gap in d.followed():
             found.setdefault((note.key, note.time, note.place), (note, set()))[1].add((day + gap) % 7)
+    if len(found) > 1:                                      # (one with no days of its own would be for every day)
+        return [note.text if note.code and note.days == days else note_text(note.key, note.time, days, note.place)
+                for note, days in found.values()]
     return [_on_days(note, days) for note, days in found.values()]
 
 
@@ -219,6 +284,8 @@ def why_not(doc: Diagrams, rows: Sequence[Diagram]) -> str:
     runs = 0
     for d in rows:
         runs |= d.runs
+    if not keeps_next(rows):
+        return "Merged, one of them would have another next day."
     extra = doc.dates_of(doc.bits(set().union(*(d.days for d in rows)), *doc.span_of(runs)) & ~runs)
     if extra:
         return (f"Merged, the diagram would run on {plural(len(extra), 'date')} none of them does, the first "
@@ -227,23 +294,6 @@ def why_not(doc: Diagrams, rows: Sequence[Diagram]) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------- numbering
-def numbering(doc: Diagrams) -> List[Tuple[Diagram, str]]:
-    """The merge check's suggested numbering, for the diagrams as they are now."""
-    from rstools.statspack import merges as M
-    week = M.Week(replaced(doc.xml, doc.rows))
-    found, _allowed = M.suggest_numbers(week)
-    out: List[Tuple[Diagram, str]] = []
-    at: Dict[Tuple[Tuple[str, str, str], int, str], Diagram] = {}
-    for d in doc.rows:
-        for day in d.days:
-            at.setdefault((M.period(d.raw.type, d.raw.start, d.raw.end), day, d.key), d)
-    for r in found:
-        found_at = at.get((r.period, r.day, r.old))
-        if found_at is not None and len(found_at.days) == 1:    # (a version of several days keeps its number)
-            out.append((found_at, r.new))
-    return out
-
-
 def renumber(doc: Diagrams, changes: Sequence[Tuple[Diagram, str]], label: str = "Renumbered") -> Step:
     """Diagrams given other numbers, all at once (two can swap)."""
     return doc.commit(label, Made({d.n: [doc.numbered(d, new)] for d, new in changes}))

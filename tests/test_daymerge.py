@@ -201,3 +201,15 @@ def test_a_vpt_dropped_on_the_merge_check_goes_to_its_vpt_box(tmp_path):
     o = Options(mode="merges")
     assert "could not be found" in stock_checks.berthing(o, [x, os.path.join(str(tmp_path), "no.vpt"), ""])
     assert stock_checks.berthing(o, [x, "", ""]) == ""
+
+
+def test_versions_that_differ_only_in_their_uid_are_the_same_and_an_rsid_is_named(tmp_path):
+    """Each day version of a train has a UID of its own, so it says nothing of the train (5.0.92)."""
+    from test_vptedit import train as vpt_train
+    from test_vptedit import write as vpt_write
+    one, two = (vpt_train("1A01BT", key, days=days) for key, days in (("101", 2), ("102", 4)))      # (UIDs P101, P102)
+    versions = dm.read_vpt(vpt_write(tmp_path, one, two), {}, {})
+    groups, near = dm.groups_of(versions, "Train")
+    assert [len(g.versions) for g in groups] == [2] and not near
+    parts = dm.vpt_parts(["01"] + [str(n) for n in range(1, 90)], [])
+    assert parts["RSID"] == [(35, "35")] and [at for at, _v in parts["service code"]] == [36, 78]

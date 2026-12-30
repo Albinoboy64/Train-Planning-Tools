@@ -6,6 +6,14 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.88** - Merge check: clearer words, depot to depot, and timetable periods by name
+* **How alike** now says exactly what differs: *Next-day number only*, *Attached unit's number only*, both, or nothing (*Identical*), with the numbers and their days in a column of their own.
+* **Next-day numbers:** a different one stops a merge until it is the same, so those diagrams are on *Nearly the same* as well as *Diagram merges*, are counted apart and come last in the *Steps*. The *Next-day merges* tab has gone, as its rows are on those two. A next-day number that is the same each day, with only the day beside it different, is no longer taken for a difference.
+* **Depot to depot:** a column marks the diagrams that start and end at a depot with no next-day number, the quickest to merge. They come first among the diagrams in the *Steps*.
+* **Timetable period:** every tab names the part of the timetable each version runs in (*Pre-summer*, *Summer*, *Leaf fall*, *Whole timetable*...), using your own names from *Name the date splits...* where you gave them.
+* *Nearly the same* no longer pairs versions of different dates, which could never be one. Side by side shows all of this too.
+* **Track map:** closing the window as the app opens no longer leaves it asking about older maps.
+
 **5.0.87** - Damaged, cut-off and wrong files are named, and the slowest checks are quicker
 * **Cut-off files:** a VPT or CIF that stops part way through (a download or copy that did not finish) still reads, less its last trains, so the result now says it looks cut off. It used to pass for a shorter file.
 * **Wrong files:** a SCHEDULE file that is not one is called that, not *has no GTR trains*. Side by side says when nothing is in both sides, as the tool pages do, and its notes now include what a file had that the app does not read.

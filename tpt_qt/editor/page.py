@@ -118,6 +118,13 @@ class EditorPage(RunPage, QWidget):
             if kinds[kind]:
                 self.sides[kind].file.set_text(kinds[kind][0])
 
+    def take_plan(self, xml: str, vpt: str = "") -> None:
+        """A plan's two files put in their boxes, its unit diagrams shown."""
+        self.show_side("xml")
+        if vpt:
+            self.trains.file.set_text(vpt)
+        self.diagrams.file.set_text(xml)
+
     def may_leave(self) -> bool:
         """Whether the changes not saved may be left, on either side (asked when there are any)."""
         return all(side.may_leave() for side in self.sides.values())

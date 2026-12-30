@@ -288,15 +288,16 @@ NONE_ODD = "Every train has the same details as the trains like it, so there is 
 
 
 class TickDialog(QDialog):
-    """A list to tick rows of. `chosen` after OK: the items ticked. `rows`: each item's cells, after its tick."""
+    """A list to tick rows of. `chosen` after OK: the items ticked. `rows`: each item's cells, after its tick;
+    `ticked`: None for one that is only to read."""
     HEADS: Tuple[str, ...] = ()
     TITLE = ""
     WHAT = "row"                        # what a row is, on the button ('Change 3 ticked rows')
     DO = "Change"
     SIZE = (920, 380)
 
-    def __init__(self, page: QWidget, items: Sequence[Any], rows: Sequence[Sequence[str]], ticked: Sequence[bool],
-                 intro: str) -> None:
+    def __init__(self, page: QWidget, items: Sequence[Any], rows: Sequence[Sequence[str]],
+                 ticked: Sequence[Optional[bool]], intro: str) -> None:
         super().__init__(page)
         self.items = list(items)
         self.chosen: List[Any] = []
@@ -314,8 +315,10 @@ class TickDialog(QDialog):
         self.table.setMinimumSize(*self.SIZE)
         for row, (cells, on) in enumerate(zip(rows, ticked)):
             tick = QTableWidgetItem("")
-            tick.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            tick.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+            tick.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+            if on is not None:
+                tick.setFlags(tick.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                tick.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
             self.table.setItem(row, 0, tick)
             for col, words in enumerate(cells, 1):
                 cell = QTableWidgetItem(words)
@@ -347,7 +350,7 @@ class TickDialog(QDialog):
         self.table.blockSignals(True)
         for row in sorted({i.row() for i in self.table.selectedIndexes()}):
             item = self.table.item(row, 0)
-            if item is not None and not self.table.isRowHidden(row):
+            if item is not None and not self.table.isRowHidden(row) and item.flags() & Qt.ItemFlag.ItemIsUserCheckable:
                 item.setCheckState(state)
         self.table.blockSignals(False)
         self._count()

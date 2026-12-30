@@ -269,6 +269,9 @@
     then `_follow` keeps the coupled lists (each version sharing a move and a date is named once) and the next-day notes
     in step; a saved copy is read back. `versions.py` splits, merges (by the merge check's fingerprint) and renumbers,
     `nextday.py` plays each date through `berthing/nextday`, and `checks.py` lists what does not fit.
+    `fewest.py` (5.0.92) renumbers and merges into the fewest: a search with a fixed seed, so the same each time, over
+    whole numbers swapped on the days they run, never merging across a VPT train split or where the next day would change. Check
+    a change to it on real files: each date's work and next-day links the same before and after, and undo the same text.
   - An RSID for a train that has none: `rstools/rsid.py` (`fill`, `suggest`, `_versions`; 5.0.91). All of a train's day and date
     versions share a number (a Sunday range's matching one on Sundays), and a number need only be free on the days run. An
     earlier timetable's numbers win even where it gave a train's versions different ones.
@@ -772,6 +775,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   height; and pytest-qt closes a test's windows before its fixtures end, so a question asked on closing is answered by a patch (5.0.90).
 - **Two units that swap numbers keep their places in the train:** a coupled list is changed entry by entry, each following
   its own diagram, never by which numbers it should hold (that is the same set after a swap; 5.0.91).
+- **What Attune keeps for each version is no difference between two** (5.0.92): the VPT's UID was compared, so the merge check
+  found 1 train merge where there were 10. Try a comparison on real files with every optional input given.
 - **Two reports made one after the other can say different minutes:** compare a report's cells with
   `test_outputs._values`, which masks the *Made* line's time, never with a reader of the test's own (a test failed only on
   GitHub, when the clock went from 17:17 to 17:18; 5.0.52).

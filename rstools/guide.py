@@ -781,6 +781,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Choose the Attune XML after the merges too, and the check also compares the two on every date: every '
              'train and diagram should run the same, only held as fewer versions. Anything that differs is listed '
              'on Check after the merges, by weekday, with its first and last date.'),
+            ('• To make the diagram merges in the XML itself, press Renumber and merge in the Timetable editor when '
+             'the check has finished.'),
         ]),
     ]),
     ('Platform workings and station lists', [
@@ -3590,7 +3592,33 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• To merge versions yourself, weekends included, select them (Ctrl+click) and press Merge... If they '
              'cannot be one, the page says what differs.'),
             ('• Renumber...: numbers diagrams in order from the one you type, every version of a diagram keeping one '
-             'number, or gives them the numbers the merge check suggests, so that more versions can merge.'),
+             'number.'),
+        ]),
+        ('Renumber and merge into the fewest diagrams', [
+            ('Renumber and merge... makes as few diagrams as it can find. Diagrams of the same work often have other '
+             'numbers on other days, so they cannot be one: this changes numbers where that lets more versions merge, '
+             'and as few of them as it can.'),
+            ('1. Open the XML in the Timetable editor, or press Renumber and merge in the Timetable editor after a '
+             'Merge check, which brings its XML and VPT across.'),
+            ('2. Press Renumber and merge... and choose the diagrams: those selected, or every one listed. No other '
+             'diagram is renumbered or merged.'),
+            ('3. Give the VPT of the same timetable. No days are then merged where it has a train split between '
+             'them. Without it, only the train splits in the XML are known.'),
+            ('4. Look through the list. Each row is one diagram made from several, with its new number, the versions '
+             'it is made from, its days and dates, and How alike. Untick any you do not want: those versions stay '
+             'apart, with the numbers given.'),
+            '5. Press Renumber and merge, look at the To check tab, then press Save a copy...',
+            ('• What is merged: only versions the merge check calls Identical, or Identical after renumbering: the '
+             'same trains, notes, coupled units and next-day number, Monday to Friday.'),
+            ('• What stays as it was: every train is worked on the same dates, and each diagram goes on to the same '
+             'work the next day. Next-day notes and coupled units take the new numbers.'),
+            ('• Kept apart by a train split: tick the box under the list to see the diagrams that would be one but '
+             'for a split train, with the train and what differs in it. Where nothing else differs in the VPT, merge '
+             'the train in Attune first, export both files again and run this again.'),
+            ('• Numbers stay within a depot and unit type. A number with an STP version is never changed, as the STP '
+             'diagram stands in for the LTP one of the same number.'),
+            ('• A whole timetable takes about 15 seconds. The numbers can differ from the merge check\'s Suggested '
+             'numbering tab, which looks at one week at a time and does not follow the next-day numbers.'),
         ]),
         ('Next-day numbers in an XML', [
             ('Next-day numbers... works out which diagram each unit works next, for the diagrams selected or listed. '
