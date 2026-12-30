@@ -133,7 +133,7 @@ def test_a_time_after_midnight_is_typed_as_a_clock_shows_it(tt):
 
 
 @pytest.mark.parametrize("do, says", [
-    (lambda tt: tt.set_field(tt.trains, "service", "123"), "it is 8 digits"),
+    (lambda tt: tt.set_field(tt.trains, "service", "123"), "It takes 8 digits"),
     (lambda tt: tt.set_field(tt.trains, "days", "someday"), "is not a days code"),
     (lambda tt: tt.set_field(tt.trains, "first", "31/02/2027"), "is not a date"),
     (lambda tt: tt.set_field(tt.trains, "category", "O,"), "two letters"),
@@ -142,7 +142,7 @@ def test_a_time_after_midnight_is_typed_as_a_clock_shows_it(tt):
     (lambda tt: tt.retime(tt.trains, -9 * HOUR), "start on another day"),
     (lambda tt: tt.set_each([(tt.trains[0], "service", OTHER), (tt.trains[1], "service", "x")], "Pasted"), "8 digits"),
     (lambda tt: tt.set_each([(tt.trains[0], "origin", "GTWK")], "Pasted"), "cannot be typed here"),
-    (lambda tt: tt.replatform(tt.trains, "BRGHTN", None, "12AB"), "cannot be a platform")])
+    (lambda tt: tt.replatform(tt.trains, "BRGHTN", None, "12AB"), "cannot be used for the platform")])
 def test_an_entry_that_cannot_be_is_refused_and_nothing_is_changed(tt, do, says):
     before = [list(r.cells) for t in tt.trains for r in (t.head, *t.legs, *t.notes)]
     with pytest.raises(EditError, match=says):
@@ -214,7 +214,7 @@ def test_a_detail_nearly_all_agree_on_is_listed_not_ticked(tmp_path):
 
 def test_rsids_are_filled_in_by_the_checks_own_rules(tt):
     tt.set_field(tt.trains, "service", SOUTHERN)
-    rows, none = fillin.rsids(tt, "")
+    rows, none, alone = fillin.rsids(tt, "")
     assert not none and {key for _t, key, _v in rows} <= {"rsid", "portion"}
     tt.set_each(rows, "RSIDs filled in")
     given = [t["rsid"] for t in tt.trains]
@@ -344,3 +344,51 @@ def test_an_unchanged_timetable_is_saved_in_part_but_not_whole(tt, tmp_path):
     assert choose.count_words(tt, tt.trains) == "All 4 trains will be saved, 2 of them changed."
     assert choose.count_words(tt, tt.trains[1:]) == \
         "3 of 4 trains will be saved, 1 of them changed. 1 train you changed is not in it."
+
+
+# ---------------------------------------------------------------------------------- what the check of 5.0.95 found
+def test_changes_are_listed_against_the_file_however_they_were_made(tt):
+    """(5.0.95) A retime undone by hand, or mixed with other edits, was listed step by step."""
+    first = tt.trains[0]
+    tt.retime([first], 60)
+    tt.retime([first], -60)
+    assert tt.changes() == []
+    tt.retime([first], 60)
+    tt.set_field([first], "service", OTHER)
+    assert [(c.what, c.was, c.now) for c in tt.changes()] == [
+        ("Service code", CODE, OTHER), ("All times", "08:00 to 09:01", "08:01 to 09:02")]
+    while tt.done:
+        tt.undo()
+    assert tt.changes() == [] and not tt.unsaved
+
+
+def test_from_and_to_can_be_pasted_together_in_either_order(tt):
+    """(5.0.95) Moving both dates past the old ones was refused: each was looked at before the other was in."""
+    t = tt.trains[0]
+    for pair in ([("first", "17/05/2027"), ("last", "28/05/2027")], [("last", "18/12/2026"), ("first", "14/12/2026")]):
+        tt.set_each([(t, key, text) for key, text in pair], "Pasted")
+        assert [t.shown(key, tt.places) for key, _text in pair] == [text for _key, text in pair]
+    with pytest.raises(EditError):
+        tt.set_each([(t, "first", "01/06/2027"), (t, "last", "01/05/2027")], "Pasted")
+    assert t.shown("last", tt.places) == "18/12/2026"
+
+
+def test_a_filter_by_time_finds_a_train_that_arrives_after_midnight(tt):
+    late = tt.trains[2]
+    assert late.shown("arr", tt.places) == "00:31"
+    assert chosen(tt, rules=(Rule("arr", "before", "01:00"),)) == [late.id]
+
+
+def test_a_file_moved_or_a_workbook_that_fails_says_what_was_saved(tt, tmp_path, monkeypatch):
+    tt.set_field(tt.trains[:1], "service", OTHER)
+
+    def broken(*_a, **_k):
+        raise PermissionError(13, "Access is denied")
+    (tmp_path / "out").mkdir()
+    with monkeypatch.context() as patch:
+        patch.setattr(report, "write", broken)
+        with pytest.raises(EditError, match="The copy was saved as 'plan – edited.vpt', but the workbook"):
+            report.save_copy(tt, str(tmp_path / "out"))
+    os.remove(tt.path)
+    with pytest.raises(EditError, match="no longer where it was opened from"):
+        report.save_copy(tt, str(tmp_path / "out"))

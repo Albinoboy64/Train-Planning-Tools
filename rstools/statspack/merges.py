@@ -186,6 +186,11 @@ class Periods:
                          else s.label() for s in self.spans)
 
 
+def units_on(m) -> Tuple[str, ...]:
+    """The units on a move, each once: Attune names one for each version of it that shares the move."""
+    return tuple(dict.fromkeys(m.coupled))
+
+
 class Week:
     """The weekday versions of one XML's diagrams and trains, for one operator choice."""
 
@@ -200,6 +205,8 @@ class Week:
         self.periods = periods or Periods(x, operators)
         self.weekend_mixed = sum(1 for d in x.diagrams if d.days & WEEKDAYS and d.days - WEEKDAYS)
         self.trains_fp = {k: train_fp(t) for k, t in x.trains.items()}
+        # {a train version: the first of those a train merge makes one with it}, where a VPT says which those are
+        self.trains_as: Optional[Dict[str, str]] = None
         # each period's diagrams by (weekday, number), Saturday and Sunday included (a next-day diagram)
         self.nexts = NextTrains(x.diagrams, x.start, x.end)
         self.best: Dict[tuple, Dict[Tuple[int, str], Any]] = defaultdict(dict)
@@ -214,8 +221,12 @@ class Week:
     def _moves(self, d, by_content: bool, per, wd: int, units: bool) -> tuple:
         out = []
         for m in d.moves:
-            train = (m.train, self.trains_fp.get(m.key)) if by_content else m.key
-            coupled = tuple(m.coupled) if units else tuple(self.fleet_of(per, wd, k) for k in m.coupled)
+            train = m.key if not by_content else (
+                m.train, self.trains_fp.get(m.key), "" if self.trains_as is None else self.trains_as.get(m.key, m.key))
+            on = units_on(m)
+            coupled: tuple = on
+            if not units:                                      # (their types, and which of them it is)
+                coupled = tuple(self.fleet_of(per, wd, k) for k in on), on.index(d.key) if d.key in on else 0
             out.append((train, m.origin, m.dest, m.dep, m.arr, coupled))
         return tuple(out)
 
@@ -231,7 +242,7 @@ class Week:
         if not n.moves:
             return (n.fleet,)
         first = n.moves[0]
-        return n.fleet, max(len(first.coupled), 1), first.dep, first.origin, _first_platform(self.x, n)
+        return n.fleet, max(len(units_on(first)), 1), first.dep, first.origin, _first_platform(self.x, n)
 
     def fp(self, d, wd: int, level: str) -> tuple:
         """A diagram version's fingerprint on a weekday. Levels: 'same' (identical, trains by key), 'trains'
@@ -249,10 +260,10 @@ class Week:
                 if m is None:
                     masked += _notes([n])
                 elif level == "nextday":
-                    masked.append(("next", m.group(1), m.group(3), m.group(4), m.group(6),
+                    masked.append(("next", m.group(1), m.group(3), m.group(4), m.group(6), str(n)[m.end():].strip(),
                                    self.next_match(per, wd, d)))
                 else:
-                    masked.append(("next",))
+                    masked.append(("next", str(n)[m.end():].strip()))
             notes = masked
         units = level not in ("attached", "next")
         return (d.fleet, self._moves(d, by_content, per, wd, units), tuple(d.stops), tuple(d.stop_secs),
@@ -385,13 +396,50 @@ def diagram_merges(w: Week, how: str = "neighbours") -> List[DiagramMerge]:
                 prints = {(w.fp(d, wd, level), nexts) for wd in sorted(d.days)}
                 if len(prints) == 1:                       # (a version spanning days that differ: never merged)
                     items.append(Item(frozenset(d.days), prints.pop(), d))
-            for g in groups(items, how):
+            for g in [some for alike in groups(items, how) for some in _can_be_one(w, alike, how, level == "next")]:
                 sig = frozenset(it.days for it in g)
                 if any(sig <= s for s in seen):
                     continue
                 seen.add(sig)
                 out.append(_diagram_merge(w, key, per, g, kind))
     return out
+
+
+def _one_number(note: str) -> str:
+    """A next-day note as it would be with every number the same."""
+    from rstools.berthing.stays import _NOTE
+    m = _NOTE.match(note)
+    return note if m is None else "BI1" + note[m.end(2):]
+
+
+def _can_be_one(w: Week, g: Sequence[Item], how: str, held: bool) -> List[Sequence[Item]]:
+    """A group's versions as those that can be made one, two or more each: on no date that none of them runs, and each
+    day's next day still the one it was (`held`: whatever its number)."""
+    from rstools.xmledit.model import read_note
+    from rstools.xmledit.nexttrain import followed
+    from rstools.xmledit.versions import leads_the_same
+
+    def ok(some: Sequence[Item]) -> bool:
+        ds: List[Any] = [it.ref for it in some]
+        days: Set[int] = set().union(*(it.days for it in some))
+        if how != "any" and len(_runs(sorted(days))) > 1:
+            return False
+        on = 0
+        for d in ds:
+            on |= w.nexts.runs(d.days, d.start, d.end)
+        if on != w.nexts.runs(days, min(d.start or w.x.start for d in ds), max(d.end or w.x.end for d in ds)):
+            return False
+        said = [[note for text in d.notes if (note := read_note(_one_number(str(text)) if held else str(text)))]
+                for d in ds]
+        return leads_the_same([followed(d.days, notes) for d, notes in zip(ds, said)])
+    if ok(g):
+        return [g]
+    out: List[List[Item]] = [[]]
+    for it in g:
+        if out[-1] and not ok([*out[-1], it]):
+            out.append([])
+        out[-1].append(it)
+    return [some for some in out if len(some) > 1]
 
 
 def _alike(w: Week, per: Tuple[str, str, str], on: Iterable[Tuple[int, Any]]) -> str:
@@ -403,7 +451,7 @@ def _alike(w: Week, per: Tuple[str, str, str], on: Iterable[Tuple[int, Any]]) ->
 def _diagram_merge(w: Week, key: str, per: Tuple[str, str, str], g: Sequence[Item], kind: str) -> DiagramMerge:
     vs: List[Any] = [it.ref for it in g]
     days = [it.days for it in g]
-    what, attached, numbers = numbers_apart(days, [[m.coupled for m in d.moves] for d in vs],
+    what, attached, numbers = numbers_apart(days, [[units_on(m) for m in d.moves] for d in vs],
                                             [next_notes(d.notes) for d in vs])
     held, split = kind == NEXT, False
     if held:
@@ -604,7 +652,9 @@ def suggest_numbers(w: Week, how: str = "neighbours", now: Sequence[DiagramMerge
                for d, new in plan.changes]
     renumber(doc, plan.changes)
     then = {id(d.unit): was[d.n] for d in doc.rows if d.n in was}
-    after = [m for m in diagram_merges(Week(replaced(doc.xml, doc.rows), w.operators, w.periods), how) if not m.split]
+    again = Week(replaced(doc.xml, doc.rows), w.operators, w.periods)
+    again.trains_as = w.trains_as
+    after = [m for m in diagram_merges(again, how) if not m.split]
     for m in after:
         m.was = frozenset(then[id(d)] for d in m.versions)
     # versions of other weeks as well, which the numbering lets be one
@@ -652,7 +702,7 @@ def _on_dates(x, operators: Sequence[str]):
         if operators and engine.key_operator(d.key) not in operators:
             continue
         what = ("diagram", d.key, plan_class(d.plan), d.fleet,
-                tuple((m.train, tfp.get(m.key), m.origin, m.dest, m.dep, m.arr, tuple(m.coupled)) for m in d.moves),
+                tuple((m.train, tfp.get(m.key), m.origin, m.dest, m.dep, m.arr, units_on(m)) for m in d.moves),
                 tuple(d.stops), tuple(d.stop_secs), tuple(_notes(d.notes)), d.static_loc)
         for day in dates(d.start, d.end, d.days):
             out[day][what] += 1
@@ -678,7 +728,7 @@ def check_after(before, after, operators: Sequence[str] = ()) -> Tuple[List[list
         for what in set(gone) | set(new):
             found[(what[0], what[1], gone[what], new[what])].append(day)
     rows = []
-    for (kind, name, n_gone, n_new), days in sorted(found.items(), key=lambda kv: (kv[1][0], kv[0][:2])):
+    for (kind, name, n_gone, n_new), days in sorted(found.items(), key=lambda kv: (kv[1][0], kv[0])):
         by_wd: Dict[int, List[datetime.date]] = defaultdict(list)
         for day in days:
             by_wd[day.weekday()].append(day)
@@ -779,6 +829,8 @@ def find(x, how: str = "neighbours", operators: Sequence[str] = (), turns: Optio
             + dm.groups_of(_weekday_versions(w, dm_diagrams), "Diagram", fleet=True)[1])
     read = bool(turns)
     turns = [t for t in (turns or []) if in_period(t, x.start, x.end)]
+    if vpt:                                                 # (a train the VPT splits keeps its diagrams apart)
+        w.trains_as = {key: t.keys[0] for t in trains for key in t.keys}
     diagrams = diagram_merges(w, how)
     numbers = suggest_numbers(w, how, diagrams, vpt, tick)
     allowed = numbers.allowed

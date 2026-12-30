@@ -9,7 +9,7 @@ from PySide6.QtGui import QBrush, QColor, QFont
 
 from rstools.naming import natural_key
 from rstools.vptedit.doc import Change, Document, EditError, Field, Row
-from rstools.vptedit.model import CALL_NAMES, Call, Timetable, Train
+from rstools.vptedit.model import ALL_TIMES, CALL_NAMES, Call, Timetable, Train
 
 Index = QModelIndex | QPersistentModelIndex
 ROLE = Qt.ItemDataRole
@@ -60,6 +60,7 @@ class RowModel(_Table):
         self.tt: Optional[Document] = None
         self.rows: List[Any] = []
         self.changed: Dict[int, set] = {}
+        self.ends: set = set()                            # (train, location, detail) of the calls changed
         self._words: Dict[int, str] = {}                  # each train's row in lower case, for the search
         self._edited, self._refused = edited, refused
         self._find, self._only = "", False
@@ -85,7 +86,8 @@ class RowModel(_Table):
             return t.shown(f.key, self.tt.places)
         if role in (ROLE.BackgroundRole, ROLE.FontRole):
             what = self.changed.get(t.n, ())
-            if f.name in what or (f.key in ("dep", "arr") and "path" in what):
+            if f.name in what or what and f.key in END and (ALL_TIMES in what or (
+                    t.n, t.shown(END[f.key], self.tt.places), CALL_NAMES[f.key]) in self.ends):
                 return self.marked(role)
         if role == ROLE.ForegroundRole and not f.edit:
             return self.greyed()
@@ -109,14 +111,18 @@ class RowModel(_Table):
     def show(self, tt: Optional[Document]) -> None:
         self.tt = tt
         self._words.clear()
-        self.refresh()
+        self._find, self._only = "", False
+        self.refresh(tt.changes() if tt is not None else [])
 
-    def refresh(self) -> None:
-        """After a change: the rows looked for again."""
-        self.changed = self.tt.edited() if self.tt is not None else {}
-        for n in self.changed:
+    def refresh(self, changes: Sequence[Change]) -> None:
+        """After a change: the rows looked for again. `changes`: all that differs from the file now."""
+        before, self.changed = self.changed, {}
+        for c in changes:
+            self.changed.setdefault(c.train, set()).add("" if c.place else c.what)
+        self.ends = {(c.train, c.place, c.what) for c in changes if c.place}
+        for n in (*before, *self.changed):               # (one changed back reads as it did in the file)
             self._words.pop(n, None)
-        self._arrange()
+        self._arrange(keep=True)
 
     def forget_words(self) -> None:
         """After an undo: any row may read as it did before."""
@@ -136,7 +142,9 @@ class RowModel(_Table):
         self._sort = (column, order)
         self._arrange()
 
-    def _arrange(self) -> None:
+    def _arrange(self, keep: bool = False) -> None:
+        """The rows to list, in order. `keep`: while they are the same ones they stay where they are, so a value typed
+        in the column sorted by does not move its row from under the planner."""
         trains: List[Any] = list(self.tt.rows) if self.tt is not None else []
         if self._only:
             trains = [t for t in trains if t.n in self.changed]
@@ -148,7 +156,11 @@ class RowModel(_Table):
             trains = [t for t in trains if all(days[t.n] == w for w in runs)
                       and all(w in self._row_words(t) for w in rest)]
         column, order = self._sort
-        if 0 <= column < len(self.fields):
+        at = {t.n: i for i, t in enumerate(self.rows)}
+        same = len(at) == len(trains) and all(t.n in at for t in trains)
+        if keep and same:
+            trains.sort(key=lambda t: at[t.n])
+        elif 0 <= column < len(self.fields):
             f = self.fields[column]
 
             def key(t: Row) -> Any:
@@ -158,8 +170,14 @@ class RowModel(_Table):
                     return sorted(t.days)
                 return natural_key(t.shown(f.key, self.tt.places if self.tt is not None else {}))
             trains.sort(key=key, reverse=order == Qt.SortOrder.DescendingOrder)
-        if trains == self.rows and trains:           # (the same rows: the table keeps its place and selection)
-            self.dataChanged.emit(self.index(0, 0), self.index(len(trains) - 1, len(self.fields) - 1))
+        if same and trains:                          # (the same rows: the cells selected stay so)
+            now = {t.n: i for i, t in enumerate(trains)}
+            self.layoutAboutToBeChanged.emit()
+            was = self.persistentIndexList()
+            to = [self.index(now[self.rows[i.row()].n], i.column()) for i in was]
+            self.rows = trains
+            self.changePersistentIndexList(was, to)
+            self.layoutChanged.emit()
             return
         self.beginResetModel()
         self.rows = trains
@@ -170,6 +188,7 @@ class RowModel(_Table):
 
 
 CALL_KEYS = ("loc", *CALL_NAMES)
+END = {"dep": "origin", "arr": "dest"}            # a train's first and last times are of the calls at these
 
 
 class CallModel(_Table):
@@ -189,10 +208,14 @@ class CallModel(_Table):
         return 0 if parent.isValid() else len(self.calls)
 
     def show(self, tt: Optional[Timetable], train: Optional[Train]) -> None:
+        calls = train.calls() if train is not None else []
+        was = tt.path_changes(train) if tt is not None and train is not None else {}
+        if calls and tt is self.tt and train is self.train and len(calls) == len(self.calls):
+            self.calls, self.was = calls, was            # (the train shown, changed: the cell the planner is in stays)
+            self.dataChanged.emit(self.index(0, 0), self.index(len(calls) - 1, len(self.HEADS) - 1))
+            return
         self.beginResetModel()
-        self.tt, self.train = tt, train
-        self.calls = train.calls() if train is not None else []
-        self.was = tt.path_changes(train) if tt is not None and train is not None else {}
+        self.tt, self.train, self.calls, self.was = tt, train, calls, was
         self.endResetModel()
 
     def flags(self, index: Index) -> Qt.ItemFlag:

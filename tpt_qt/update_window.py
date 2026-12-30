@@ -280,7 +280,8 @@ class UpdateWindow(QDialog):
             self.window_.save_app_settings()
             self.window_.pending_update = path          # put in place once the window has closed (app.main)
             self.close()
-            self.window_.close()
+            if not self.window_.close():                # (changes not saved in the Timetable editor: kept open)
+                self.window_.pending_update = None
             return
         self.sub.setText(f"Saved to {path}")
         QMessageBox.information(self, TITLE, updater.install_plan().saved(path))

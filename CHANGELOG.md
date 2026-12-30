@@ -6,6 +6,16 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.91** - Timetable editor: unit diagrams in an XML, a choice of what to save, and RSIDs the same on all of a train's days and dates
+* **Unit diagrams (XML)** is a new side of the Timetable editor. It lists every version of each diagram with its timetable period, and shows the trains of the one selected. Numbers, unit types, days, dates, next-day numbers and notes can be changed, and the units coupled and next-day notes on other diagrams follow a new number or date.
+* **Split...** makes diagrams into a version for each period of the timetable, other dates or groups of days, and **Merge...** makes versions that are the same into one again. **Renumber...** numbers them in order, or so that more can merge.
+* **Next-day numbers...** works out the diagram each unit works next, date by date, from the order units stand on each road. Certain ones are ticked; the rest are listed with the reason.
+* An edited XML has not been tried in Attune yet: import it into a copy of the timetable first.
+* **Timetable periods:** the longest period had no name of its own, so a leaf fall could be called *Post-summer* in the merge check.
+* **RSIDs:** a train split by days or dates gets one new number for all its versions; a Sunday one takes the matching number where the group has a Sunday range. Versions retimed by a few minutes, or a weekend one up to 15 minutes from the weekday train, used to be given numbers of their own.
+* **Fewer trains left without one:** a new number needs only to be free on the days the train runs, once no wholly unused one is left. It had to be unused on every day, so with no earlier timetable the ranges ran out. The page now says which trains still have none, and why.
+* **Timetable editor, Save a copy...** asks which trains go in the new VPT: all, those changed, those listed or selected, those running in a range of dates or on some days, and any filters you add on a detail or a location. It does the same for an XML's diagrams. Each is saved whole, and the workbook lists those saved.
+
 **5.0.90** - Timetable editor: look through an Attune VPT and change its trains, one at a time or many at once
 * **Timetable editor** is a new tool in the side bar (Ctrl+6). It opens a VPT, lists its trains and shows each one's times. Type in a cell to change a detail, a time, a platform, a line, an activity or an allowance; later times can follow.
 * **Many trains at once:** set a detail or find and replace in it, retime, change the platform at a location, paste rows from Excel and fill down. Each lists its changes before any is made, and Undo takes back a whole change.

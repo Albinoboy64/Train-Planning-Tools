@@ -22,10 +22,11 @@ from rstools.berthing.stays import _NOTE
 from rstools.berthing.xmlread import BerthingError, BerthXML, TrainVersion, UnitDiagram, diagram_of, from_records
 from rstools.naming import plural
 from rstools.rsid import days_words
-from rstools.vptedit.doc import Batch, Book, Change, Document, EditError, Field, typed_date, typed_days
+from rstools.vptedit.doc import (NOT_FOR, Batch, Book, Change, Document, EditError, Field, typed_date,
+                                 typed_days)
 
 from . import blocks
-from .nexttrain import NextTrains
+from .nexttrain import NextTrains, followed
 
 FIELDS: Tuple[Field, ...] = (
     Field("number", "Diagram", kind="number", pattern=r"([A-Z]{1,4})?\s*(\d{1,5}[A-Z]?)",
@@ -64,6 +65,7 @@ class Note:
     time: str                           # '05+00', as written
     code: str
     place: str                          # F, M, R or ''
+    more: str = ""                      # any words after it
 
     @property
     def days(self) -> Set[int]:
@@ -82,10 +84,11 @@ def same_time(a: str, b: str) -> bool:
     return one == two
 
 
-def note_text(key: str, time: str, days: Iterable[int], place: str) -> str:
+def note_text(key: str, time: str, days: Iterable[int], place: str, more: str = "") -> str:
     """A next-day note as Attune writes it: 'BI19 05+00WO (F)', with no days when it is for every day."""
     on = set(days)
-    return f"{key} {time}{days_words(on) if len(on) < 7 else ''}" + (f" ({place})" if place else "")
+    return f"{key} {time}{days_words(on) if len(on) < 7 else ''}" + (f" ({place})" if place else "") + (
+        f" {more}" if more else "")
 
 
 def read_note(text: str) -> Optional[Note]:
@@ -93,7 +96,8 @@ def read_note(text: str) -> Optional[Note]:
     if m is None:
         return None
     time = re.search(r"\d{1,2}[:+.]\d{2}", text[m.end(2):])
-    return Note(text, m.group(1) + m.group(2), time.group(0) if time else "", m.group(5), m.group(6) or "")
+    return Note(text, m.group(1) + m.group(2), time.group(0) if time else "", m.group(5), m.group(6) or "",
+                text[m.end():].strip())
 
 
 class Diagram:
@@ -153,13 +157,8 @@ class Diagram:
         return self.unit.moves[-1].arr if self.unit.moves else None
 
     def followed(self) -> List[Tuple[int, Note, int]]:
-        """(weekday, note, days later) for each day it runs: the notes for the soonest day (stays.next_note's rule),
-        more than one where they are for different dates."""
-        out = []
-        for day in sorted(self.days):
-            gaps = [(note.after(day), note) for note in self.said]
-            out += [(day, note, g) for g, note in gaps if g == min(gap for gap, _n in gaps)]
-        return out
+        """(weekday, note, days later) for each day it runs."""
+        return followed(self.days, self.said)
 
     def secs(self, key: str) -> Optional[int]:
         return self.leaves if key == "dep" else self.back
@@ -234,6 +233,9 @@ class Diagram:
         return out
 
 
+_NOT_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")       # (what a paste can bring)
+
+
 def _iso(text: str) -> Optional[_dt.date]:
     from rstools.datesplit import parse
     return parse(text)
@@ -301,8 +303,8 @@ class Diagrams(Document):
                             "safely. Export it from Attune again.")
         self.places = self.xml.locations
         dates = [d for d in (_iso(t) for r in raws for t in (r.start, r.end)) if d]
-        self.first = _iso(self.xml.start) or min(dates, default=_dt.date(2000, 1, 2))
-        self.last = _iso(self.xml.end) or max(dates, default=self.first)
+        self.first = _iso(self.xml.start) or min(dates, default=_dt.date(2000, 1, 3))
+        self.last = _iso(self.xml.end) or max(dates, default=self.first + _dt.timedelta(6))    # (no dates: one week)
         # an STP week's export is dated that week, with diagrams in it that run for the whole timetable
         self.spread = (min([self.first, *dates]), max([self.last, *dates]))
         self._zero = self.spread[0].toordinal() - 7
@@ -454,7 +456,7 @@ class Diagrams(Document):
                 raise EditError(f"{f.name} cannot be typed here: it comes from the diagram's work. Nothing was "
                                 "changed.")
             try:
-                new = self._typed(now[d.n], f, text.strip())
+                new = self._typed(now[d.n], f, _NOT_XML.sub(" ", text).strip())
             except EditError as exc:
                 raise EditError(f"{d.key}: {exc} Nothing was changed.") from None
             if new is not now[d.n]:
@@ -487,7 +489,7 @@ class Diagrams(Document):
         text = text.upper()
         m = re.fullmatch(f.pattern, text)
         if m is None:
-            raise EditError(f"'{text}' cannot be a {f.words}: it is {f.hint}.")
+            raise EditError(NOT_FOR.format(text, f.words, f.hint))
         if f.key == "unit":
             return self.again(d, blocks.with_unit(d.text, text))
         return self.numbered(d, (m.group(1) or d.raw.depot) + m.group(2))
@@ -508,6 +510,10 @@ class Diagrams(Document):
         from rstools.fsutil import DATES_WRONG_WAY
         if first is not None and last is not None and first > last:
             raise EditError(DATES_WRONG_WAY)
+        for day in filter(None, (first, last)):
+            if not self._zero <= day.toordinal() <= self._zero + 1500:
+                raise EditError(f"{day:%d/%m/%Y} is too far outside the timetable's dates ({self.spread[0]:%d/%m/%Y} "
+                                f"to {self.spread[1]:%d/%m/%Y}).")
         runs = self.bits(days, first, last)
         if not runs:
             raise EditError("it would run on no day: none of its days falls within its dates.")
@@ -561,7 +567,7 @@ class Diagrams(Document):
             if alone is not None:
                 out += self.notes_to(d, (alone.group(1) or d.raw.depot) + alone.group(2))
             elif read_note(part) is None:
-                raise EditError(f"'{part}' cannot be a next-day working: it is {BY_KEY['next'].hint}.")
+                raise EditError(NOT_FOR.format(part, "next day", BY_KEY["next"].hint))
             else:
                 out.append(part)
         return out
@@ -822,15 +828,28 @@ def _renamed(doc: Diagrams, d: Diagram, by_key: Mapping[str, Sequence[Diagram]],
              after: Mapping[int, Diagram]) -> List[str]:
     """A diagram's next-day notes with each number that changed: two notes where it is now two."""
     out: List[str] = []
-    dates: Dict[Note, List[int]] = defaultdict(list)
+    dates: Dict[Note, int] = defaultdict(int)
     for day, note, gap in d.followed():
-        dates[note].append((d.runs & doc.on(day)) << gap)
+        dates[note] |= (d.runs & doc.on(day)) << gap
+
+    def now(olds: Sequence[Diagram], runs: int) -> List[str]:
+        """The numbers these have now, on the dates they run of `runs`."""
+        return [after[n].key for old in olds if old.runs & runs for n in became[old.n]
+                if n in after and after[n].runs & runs]
     for note in d.said:
-        keys: List[str] = []
-        for runs in dates.get(note, ()):
-            for old in by_key.get(note.key, ()):
-                if old.runs & runs:
-                    keys += [after[n].key for n in became[old.n] if n in after and after[n].runs & runs]
+        own = [old for old in by_key.get(note.key, ()) if old.raw.type == d.raw.type]
+        rest = [old for old in by_key.get(note.key, ()) if old.raw.type != d.raw.type]
+        # (an LTP diagram leads to LTP ones: an STP week is not its own plan; an STP one to what stands each day)
+        runs = dates[note]
+        keys = now(own, runs)
+        if d.raw.type == "S":
+            for old in own:
+                runs &= ~old.runs
+            keys += now(rest, runs)
+        keys = keys or now(rest, runs)
+        if not keys:                                        # (past the last date in the file: where all of them went)
+            ever = once(after[n].key for old in own or rest for n in became[old.n] if n in after)
+            keys = ever if len(ever) == 1 else []
         m = _NOTE.match(note.text)
         assert m is not None
         out += [note.text if key == note.key else key + note.text[m.end(2):] for key in once(keys) or [note.key]]

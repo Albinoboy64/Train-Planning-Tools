@@ -875,7 +875,8 @@ def test_stage14_the_work_measure_gives_the_same_workbook_as_its_engine(tab, qtb
 
 
 def test_rsids_filled_in_are_the_commands_own_and_the_choice_is_kept(tab, qtbot, tmp_path):
-    """(5.0.89) The page's copy of the VPT and its workbook are rsid.run's own, and both open from the result."""
+    """(5.0.89) The page's copy of the VPT and its workbook are rsid.run's own. Open opens the
+    workbook only (5.0.95: Windows had nothing to open a VPT with)."""
     import test_rsid as tr
     from rstools import rsid
     qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
@@ -893,9 +894,9 @@ def test_rsids_filled_in_are_the_commands_own_and_the_choice_is_kept(tab, qtbot,
     tab.rs_boxes["earlier"].set_text(listed)
     _run(tab, qtbot)
     done = rsid.run(vpt, listed, direct_out, fill_in=True)
-    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)) and len(tab.outputs) == 2
+    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)) and len(tab.outputs) == 1
     names = [os.path.basename(p) for p in (done.path, done.vpt)]
-    assert [os.path.basename(p) for p in tab.outputs] == names
+    assert os.path.basename(tab.outputs[0]) == names[0] and names[1] in tab.log.toPlainText()
     assert _book_values(os.path.join(qt_out, names[0])) == _book_values(done.path)
     with open(os.path.join(qt_out, names[1]), "rb") as a, open(done.vpt, "rb") as b:
         assert a.read() == b.read()

@@ -245,3 +245,17 @@ def test_an_xml_that_cannot_be_read_says_so(side, qtbot, tmp_path):
     qtbot.waitUntil(lambda: not side.running)
     assert "could not be read as an Attune XML" in side.page.action_bar.result.text.text()
     assert side.file.text() == side.tt.path and keys(side)
+
+
+def test_the_cell_stays_where_it_was_after_a_diagram_is_changed(side):
+    """(5.0.95)"""
+    at = side.table.index(2, COL["notes"])
+    side.view.setCurrentIndex(at)
+    side.table.setData(at, "Wash")
+    now = side.view.currentIndex()
+    assert (now.row(), now.column()) == (2, COL["notes"]) and side.current().key == "BI3"
+
+
+def test_dates_the_same_for_every_version_are_said_once(side):
+    one = side.tt.rows[0]
+    assert versions.Merge(versions.SAME, [one, one], 0).words == "Daily + Daily 13/12/2026 to 15/05/2027"

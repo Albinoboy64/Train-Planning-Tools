@@ -177,11 +177,13 @@ def test_the_checks_run_on_a_helper_thread_and_end(page, qtbot, monkeypatch):
 
 def test_the_page_says_which_trains_could_not_be_given_an_rsid(page):
     t = page.tt.trains[0]
-    page._put_rsids(([(page.tt.trains[1], "rsid", "0230")], [t], ""))
+    page._put_rsids(([(page.tt.trains[1], "rsid", "0230")], [t], [page.tt.trains[1]], ""))
     said = page.page.action_bar.result.text.text()
     assert "1 passenger train still has no RSID." in said and page.tt.trains[1]["rsid"] == "0230"
-    assert f"No RSID: {t.id}" in page.page.log.toPlainText()
-    page._put_rsids(([], [t, page.tt.trains[1]], "before.vpt"))
+    assert "1 portion of trains that attach or divide has an RSID that no other portion has" in said
+    log = page.page.log.toPlainText()
+    assert f"No RSID: {t.id}" in log and f"Portion with no partner: {page.tt.trains[1].id}" in log
+    page._put_rsids(([], [t, page.tt.trains[1]], [], "before.vpt"))
     assert "2 passenger trains still have no RSID." in page.page.action_bar.result.text.text()
 
 
@@ -286,3 +288,105 @@ def test_the_sample_vpt_opens_with_its_trains(page, qtbot):
     sample.click()
     qtbot.waitUntil(lambda: page.tt.name == "cwnbuild.vpt" and not page.running)
     assert ids(page) and page.calls.rowCount()
+
+
+# ---------------------------------------------------------------------------------- what the check of 5.0.95 found
+def test_the_cell_stays_where_it_was_after_a_change_in_a_sorted_column(page):
+    """(5.0.95) The table went back to its first row after every change."""
+    page.view.sortByColumn(COL["service"], Qt.SortOrder.AscendingOrder)
+    page.view.setCurrentIndex(cell(page, 2, "service"))
+    page.table.setData(cell(page, 2, "service"), "00000001")
+    at = page.view.currentIndex()
+    assert (at.row(), at.column()) == (2, COL["service"]) and ids(page)[2] == "2B05BT"
+    page.call_view.setCurrentIndex(page.calls.index(2, 2))
+    page.calls.setData(page.calls.index(2, 2), "10:43")
+    assert (page.call_view.currentIndex().row(), page.call_view.currentIndex().column()) == (2, 2)
+    page.view.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
+    assert ids(page)[0] == "1A01BT"
+
+
+def test_a_cell_still_being_typed_in_is_part_of_what_is_saved(page, qtbot, monkeypatch):
+    seen = saving(monkeypatch)
+    page.view.setCurrentIndex(cell(page, 0, "service"))
+    page.view.edit(cell(page, 0, "service"))
+    page.view.indexWidget(cell(page, 0, "service")).setText(OTHER)
+    page.save()
+    qtbot.waitUntil(lambda: not page.running)
+    assert seen == ["All 4 trains will be saved, 1 of them changed."] and page.tt.trains[0]["service"] == OTHER
+    page.view.edit(cell(page, 0, "service"))
+    page.view.indexWidget(cell(page, 0, "service")).setText("12")
+    page.save()
+    assert len(seen) == 1 and "8 digits" in page.page.action_bar.result.text.text()
+
+
+def test_a_whole_row_copied_goes_back_and_blank_cells_are_pasted(page):
+    """(5.0.95) A row with the grey columns in it was refused, and blank cells at the end were left out."""
+    page.view.selectRow(1)
+    page.copy_cells()
+    page.paste_cells()
+    assert page.tt.changes() == []
+    page.view.setCurrentIndex(cell(page, 1, "service"))
+    QGuiApplication.clipboard().setText("24999007\r\n\r\n")
+    page.view.clearSelection()
+    page.paste_cells()
+    assert [t["service"].strip() for t in page.tt.trains] == [CODE, "24999007", "", CODE]
+
+
+def test_the_search_is_gone_when_another_file_is_opened_and_follows_a_change_typed_back(page):
+    page.search.setText(OTHER)
+    page._list()
+    assert not ids(page)
+    page.search.setText("")
+    page._list()
+    page.table.setData(cell(page, 0, "service"), OTHER)
+    page.search.setText(OTHER)
+    page._list()
+    assert ids(page) == ["1A01BT"]
+    page.undo()
+    page._list()
+    assert not ids(page)
+
+
+def test_lists_in_the_bulk_windows_take_what_is_typed(page, qtbot):
+    """(5.0.95) The list finished the typing with one of its own, and a location no train stops at was passed over."""
+    detail = dialogs.DetailDialog(page, page.tt, page.table.rows[:1], page.table.rows)
+    qtbot.addWidget(detail)
+    detail.choose("service")
+    box = detail.value.lineEdit()
+    box.selectAll()
+    qtbot.keyClicks(box, CODE[:4])
+    assert box.text() == CODE[:4]
+    plats = dialogs.PlatformDialog(page, page.tt, page.table.rows[:1], page.table.rows)
+    qtbot.addWidget(plats)
+    plats.loc.setEditText("Nowhere at all")
+    plats.now.setText("8")
+    plats.look()
+    assert not plats.ok.isEnabled() and "Nowhere at all" in plats.said.text()
+
+
+def test_stop_while_a_file_is_read_keeps_the_one_open(page, qtbot, tmp_path, monkeypatch):
+    import threading
+    go, real = threading.Event(), page.open_doc
+    monkeypatch.setattr(page, "open_doc", lambda path: (go.wait(10), real(path))[1])
+    page.file.set_text(write(tmp_path, train("1Z99BT", "199"), name="other.vpt"))
+    assert page.running and not page.page.timetable_line.isEnabled()
+    page.page.stop_run()
+    go.set()
+    qtbot.waitUntil(lambda: not page.running)
+    assert page.tt.name == "plan.vpt" and page.file.text() == page.tt.path
+
+
+def test_a_list_worked_out_while_another_tool_is_shown_waits_for_the_page(page, qtbot):
+    shown = []
+    page.window_.show_tool("timing")
+    page.page.show_list(shown.append, "found")
+    assert not shown
+    page.window_.show_tool("editor")
+    qtbot.waitUntil(lambda: shown == ["found"])
+
+
+def test_a_dropped_file_that_is_already_open_is_read_again(page, qtbot, tmp_path):
+    write(tmp_path, train("1Z99BT", "199"))
+    page.take(page.tt.path)
+    qtbot.waitUntil(lambda: not page.running)
+    assert ids(page) == ["1Z99BT"]

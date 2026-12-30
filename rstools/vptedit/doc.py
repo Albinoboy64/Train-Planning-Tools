@@ -11,6 +11,8 @@ from rstools.rsid import _date as read_date
 
 NOT_DAYS = "'{}' is not a days code. Type SX, SO, Su, FSX, MO or the day letters (MTWThFSSu)."
 
+NOT_FOR = "'{}' cannot be used for the {}. It takes {}."
+
 
 class EditError(Exception):
     """A change that cannot be made, or a file that cannot be opened or saved, in words for the planner."""
@@ -177,15 +179,12 @@ class Document:
 
     @property
     def unsaved(self) -> bool:
+        """Whether there is anything to lose: what was done since the last copy, or since the file was opened where it
+        leaves something changed."""
+        if self._saved == ():
+            return bool(self.changes())
         return self._saved is None or len(self._saved) != len(self.done) \
             or any(a is not b for a, b in zip(self._saved, self.done))
-
-    def edited(self) -> Dict[int, set]:
-        """{train or diagram: the details changed}, for the colours of the table."""
-        out: Dict[int, set] = {}
-        for change in self.changes():
-            out.setdefault(change.train, set()).add(change.what if not change.place else "path")
-        return out
 
 
 def typed_date(text: str) -> _dt.date:

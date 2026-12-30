@@ -256,6 +256,8 @@
     second search. The merges after it are found by running the check again on the diagrams as renumbered.
     One next-day number can lead to another train on another day, which needs a diagram each (the owner, 5.0.94): every
     merge asks `xmledit/nexttrain.py`, by the dates each version runs. An STP week does not count against LTP diagrams.
+    A merge also needs each day's next day kept and no date added (`versions.leads_the_same`, `merges._can_be_one`), the
+    unit at one place in its train, and one version of each train, or a train merge that makes them one (5.0.95).
   - Crew turn versions compared (stage 13b, 4.58.0; the date splits report's *Crew turn splits* tab, with its
     crew tabs; in the merge check in 4.57.0 only, the owner moved it): `rstools/crew/turnsplits.py`. The
     `crew_turns` list keeps each version's work as JSON (`Work`, `work_of`, `version_of`); rows read before 4.57.0
@@ -278,7 +280,8 @@
     a change to it on real files: each date's work and next-day links the same before and after, and undo the same text.
   - An RSID for a train that has none: `rstools/rsid.py` (`fill`, `suggest`, `_versions`; 5.0.91). All of a train's day and date
     versions share a number (a Sunday range's matching one on Sundays), and a number need only be free on the days run. An
-    earlier timetable's numbers win even where it gave a train's versions different ones.
+    earlier timetable's numbers win even where it gave a train's versions different ones. A train that stands for another
+    (`_kin`: STP change, Q path, one in place of a cancelled train) takes its number, and is no clash with it (5.0.95).
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of
@@ -784,6 +787,12 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **Two reports made one after the other can say different minutes:** compare a report's cells with
   `test_outputs._values`, which masks the *Made* line's time, never with a reader of the test's own (a test failed only on
   GitHub, when the clock went from 17:17 to 17:18; 5.0.52).
+
+- **A check that masks what may differ must keep where it stood** (5.0.95): with coupled numbers masked by unit type, [BI1,
+  BI2] and [BI2, BI1] looked the same, so 23 to 46 merges a timetable swapped a unit's place. Compare a merge's effect date by
+  date on real files, never its fingerprint alone.
+- **What an edit did is read from the file's own fields,** never added up from each action's own account (`Timetable.changes`,
+  5.0.95). A model that is edited keeps its row order and cursor: `layoutChanged` with the persistent indexes, not a reset.
 
 ## Audit follow-up checklist
 

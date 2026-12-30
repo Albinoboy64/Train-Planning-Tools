@@ -131,6 +131,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.95** - A check of everything new since 5.0.87, and what it found put right
+* **Merges:** *Merge...* no longer joins diagrams that work different versions of a split train, or that stand at different places in their train. Words after a next-day note, and notes for one day (*Wash TO only*), are kept.
+* **Merge check:** versions are not called identical where merging them would change a next day or add a date. With a VPT, *Steps* leaves out merges that wait on a train the VPT keeps split. *Check after the merges* no longer lists a right merge as a difference.
+* **Renumbering:** a next-day note follows the diagram of its own plan, so renumbering an STP week leaves the LTP notes alone.
+* **RSIDs:** an STP change is given its LTP train's number, a Q path its base path's, and a train added for a cancelled one takes that one's. A number the earlier list has on two trains on one day goes to one of them. The page also says how many portions have no partner.
+* **Timetable editor:** the table stays where you were after a change. A cell still being typed in is saved, a whole row can be pasted back, and lists no longer finish your typing for you. *Changes* shows what differs from the file, however it was changed.
+* **Updates:** choosing to stay in the app when asked about unsaved changes also calls off the update.
+
 **5.0.94** - Merges check the train a unit works the next day, not just the number
 * **Merge check, and *Merge...* and *Renumber and merge...* in the Timetable editor:** two days whose next-day number is the same but leads to a different train are no longer called identical or merged. The headcode, locations and times are compared on the dates each version runs.
 * **Merge check:** these are on *Nearly the same* as *Next-day train only*, with both trains shown. *Next-day number and train only* marks those that no renumbering can put together, and they are no longer in the *Steps*.
@@ -152,16 +160,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Merge...** no longer joins a version whose next day is further off than the others' (a Thursday that next works on Saturday), or versions whose notes are for different times, and finds the fewest versions where days and dates are both split.
 * **Renumber...** only numbers in order now, as the new tool does the rest.
 * **Merge check with a VPT:** nearly every train merge was missed, as each version's own UID counted as a difference. An RSID that differs is now called that, not *service code*.
-
-**5.0.91** - Timetable editor: unit diagrams in an XML, a choice of what to save, and RSIDs the same on all of a train's days and dates
-* **Unit diagrams (XML)** is a new side of the Timetable editor. It lists every version of each diagram with its timetable period, and shows the trains of the one selected. Numbers, unit types, days, dates, next-day numbers and notes can be changed, and the units coupled and next-day notes on other diagrams follow a new number or date.
-* **Split...** makes diagrams into a version for each period of the timetable, other dates or groups of days, and **Merge...** makes versions that are the same into one again. **Renumber...** numbers them in order, or so that more can merge.
-* **Next-day numbers...** works out the diagram each unit works next, date by date, from the order units stand on each road. Certain ones are ticked; the rest are listed with the reason.
-* An edited XML has not been tried in Attune yet: import it into a copy of the timetable first.
-* **Timetable periods:** the longest period had no name of its own, so a leaf fall could be called *Post-summer* in the merge check.
-* **RSIDs:** a train split by days or dates gets one new number for all its versions; a Sunday one takes the matching number where the group has a Sunday range. Versions retimed by a few minutes, or a weekend one up to 15 minutes from the weekday train, used to be given numbers of their own.
-* **Fewer trains left without one:** a new number needs only to be free on the days the train runs, once no wholly unused one is left. It had to be unused on every day, so with no earlier timetable the ranges ran out. The page now says which trains still have none, and why.
-* **Timetable editor, Save a copy...** asks which trains go in the new VPT: all, those changed, those listed or selected, those running in a range of dates or on some days, and any filters you add on a detail or a location. It does the same for an XML's diagrams. Each is saved whole, and the workbook lists those saved.
 
 ## Command line (optional)
 

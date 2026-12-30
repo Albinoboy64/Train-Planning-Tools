@@ -17,6 +17,7 @@ from tpt_qt.editor.models import ChangeModel
 from tpt_qt.widgets import Form, Pills, dialog_buttons, dialog_layout, fit_table, fit_window, note, set_enabled
 
 WAIT = 250                              # ms after the last key before the changes are worked out again
+LEAST = 240                             # a list to tick is never lower than this
 SHOWN = 500                             # changes listed (the count says how many there are)
 
 
@@ -81,6 +82,10 @@ class BulkDialog(QDialog):
         """What it would do as it is filled in (None: not filled in yet)."""
         raise NotImplementedError
 
+    def same(self) -> str:
+        """Said when nothing would change."""
+        return self.SAME or f"Nothing would change: every {self.tt.noun} has this already."
+
     def scope_changed(self) -> None:
         self.look()
 
@@ -106,7 +111,7 @@ class BulkDialog(QDialog):
                 trains = len({c.train for c in changes})
                 words = (f"{plural(len(changes), 'change')} to {plural(trains, self.tt.noun)}"
                          + (f". The first {SHOWN} are listed." if len(changes) > SHOWN else ".")) if changes else \
-                    self.SAME or f"Nothing would change: every {self.tt.noun} has this already."
+                    self.same()
         except EditError as exc:
             words = str(exc)
         self.said.setText(words)
@@ -115,10 +120,10 @@ class BulkDialog(QDialog):
         set_enabled(self.ok, bool(changes), "" if changes else "There is nothing to change yet.")
 
     def make(self) -> None:
-        action = self.action()
-        if action is None:
-            return
         try:
+            action = self.action()
+            if action is None:
+                return
             self.made = action()
         except EditError as exc:
             self.said.setText(str(exc))
@@ -140,6 +145,9 @@ class DetailDialog(BulkDialog):
         self.find_text = QLineEdit()
         self.value = QComboBox()
         self.value.setEditable(True)
+        # (its own put a listed value's words in place of those being typed)
+        self.value.setCompleter(None)  # type: ignore[arg-type]
+        self.value.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.form.add_row("Detail", self.detail)
         self.form.add_row("Change", self.how)
         self.form.add_row("Find", self.find_text, key="find")
@@ -202,6 +210,12 @@ class DetailDialog(BulkDialog):
             return None
         return lambda: self.tt.set_field(self.trains(), key, text)
 
+    def same(self) -> str:
+        if self.how.value() != "replace":
+            return super().same()
+        return f"Nothing would change: '{self.find_text.text().strip()}' is in none of these {self.tt.noun}s, or is " \
+               "replaced with the same."
+
 
 class RetimeDialog(BulkDialog):
     TITLE = "Retime trains"
@@ -221,7 +235,7 @@ class RetimeDialog(BulkDialog):
             return None
         secs = typed_minutes(self.minutes.text())
         if not secs:
-            return None
+            raise EditError("Type how many minutes, more than 0.")
         return lambda: self.tt.retime(self.trains(), -secs if self.way.value() == "earlier" else secs)
 
 
@@ -240,7 +254,7 @@ class PlatformDialog(BulkDialog):
         self.form.add_row("Location", self.loc)
         self.form.add_row("Platform now", self.was)
         self.form.add_row("New platform", self.now)
-        self.loc.currentIndexChanged.connect(lambda _i: self._platforms())
+        self.loc.editTextChanged.connect(lambda _t: self._platforms())
         self.was.currentIndexChanged.connect(lambda _i: self.later())
         self.now.textChanged.connect(self.later)
         self._locations()
@@ -261,9 +275,17 @@ class PlatformDialog(BulkDialog):
         self.loc.blockSignals(False)
         self._platforms()
 
+    def _loc(self) -> str:
+        """The TIPLOC of the location typed or picked ('' for one where none of the trains stops)."""
+        text = self.loc.currentText().strip().casefold()
+        if text == self.loc.itemText(self.loc.currentIndex()).casefold():
+            return self.loc.currentData() or ""
+        return next((self.loc.itemData(i) for i in range(self.loc.count())
+                     if text in (self.loc.itemText(i).casefold(), str(self.loc.itemData(i)).casefold())), "")
+
     def _platforms(self) -> None:
         from rstools.naming import natural_key
-        loc = self.loc.currentData()
+        loc = self._loc()
         have = self.tt.platforms(self.trains(), loc) if loc else {}
         self.was.blockSignals(True)
         self.was.clear()
@@ -274,7 +296,9 @@ class PlatformDialog(BulkDialog):
         self.later()
 
     def action(self) -> Optional[Callable[[], Batch]]:
-        loc, now = self.loc.currentData(), self.now.text()
+        loc, now, typed = self._loc(), self.now.text(), self.loc.currentText().strip()
+        if typed and not loc:
+            raise EditError(f"None of these trains stops at '{typed}'. Pick a location from the list.")
         if not loc or not now.strip():
             return None
         was = self.was.currentData()
@@ -312,7 +336,7 @@ class TickDialog(QDialog):
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setMinimumSize(*self.SIZE)
+        self.table.setMinimumSize(560, LEAST)
         for row, (cells, on) in enumerate(zip(rows, ticked)):
             tick = QTableWidgetItem("")
             tick.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
@@ -343,7 +367,10 @@ class TickDialog(QDialog):
         self.ok: QPushButton = self.buttons.main                                        # type: ignore[attr-defined]
         lay.addWidget(self.buttons)
         self._count()
-        fit_window(self)
+        if self.items:
+            fit_window(self, self.SIZE[0], self.sizeHint().height() + self.SIZE[1] - LEAST)
+        else:
+            fit_window(self)
 
     def _set_selected(self, state: Qt.CheckState) -> None:
         """Every row selected ticked, or not; those hidden are left."""

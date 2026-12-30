@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence,
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QHBoxLayout, QLabel, QPushButton, QSplitter, QTableView,
-                               QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QCheckBox, QHBoxLayout, QLabel, QPushButton,
+                               QSplitter, QTableView, QTabWidget, QVBoxLayout, QWidget)
 
 from rstools.filetypes import dialog_filter, exts
 from rstools.naming import plural
@@ -27,11 +27,23 @@ if TYPE_CHECKING:
     from tpt_qt.editor.page import EditorPage
 
 NOTHING = "Nothing has been changed yet."
-UNSAVED = "The changes made to {name} have not been saved. Leave them and carry on?"
+UNSAVED = "The changes made to {name} have not been saved. Carry on without saving them?"
 Tool = Tuple[str, str, Callable[[], None]]
 
 
-class RowsView(QTableView):
+class EditView(QTableView):
+    """A table typed in."""
+
+    def finish(self) -> None:
+        """What is still being typed in a cell put in, as Enter does: a key such as Ctrl+S leaves the cell open."""
+        cell = self.currentIndex()
+        editor = self.indexWidget(cell) if cell.isValid() else None
+        if editor is not None:
+            self.commitData(editor)
+            self.closeEditor(editor, QAbstractItemDelegate.EndEditHint.NoHint)
+
+
+class RowsView(EditView):
     """The table of trains or diagrams. Ctrl+D fills down, as in Excel, where elsewhere in the app it shows the
     run's details."""
     fill = Signal()
@@ -68,6 +80,7 @@ class Side(QWidget):
         self.tt: Any = None                                # the file open (Document)
         self._opening = ""                                 # the file being opened
         self._chose: Optional[Tuple[str, Choice]] = None   # what the last copy of this file was made of
+        self._no = ""                                      # why the last change was refused
         self._build()
 
     # what each side has of its own
@@ -109,6 +122,9 @@ class Side(QWidget):
         self.file.changed.connect(self._chosen)
         self.file.again.connect(self.open_file)
         self.file.submitted.connect(self.open_file)
+        listed = self.file.edit.completer()
+        if listed is not None:                              # (a recent file on a network drive, picked with the mouse)
+            listed.activated.connect(lambda *_a: QTimer.singleShot(0, self._picked))
         self.file.dropped.connect(lambda paths: self.page.take_files(paths, self.KIND))
         lay.addWidget(top)
         self.tabs = QTabWidget()
@@ -171,6 +187,7 @@ class Side(QWidget):
         self.view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.view.setModel(self.table)
         self.view.horizontalHeader().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        self.view.horizontalHeader().setSortIndicatorClearable(True)        # (a third click: the file's order again)
         self.view.setSortingEnabled(True)
         split.addWidget(self.view)
         low = QWidget()
@@ -199,7 +216,7 @@ class Side(QWidget):
 
     def lower_view(self, model, name: str) -> QTableView:
         """The table under the main one."""
-        view = QTableView()
+        view = self.under = EditView()
         view.setMinimumHeight(130)
         view.setAccessibleName(name)
         view.verticalHeader().hide()
@@ -227,6 +244,17 @@ class Side(QWidget):
                 and (os.path.isfile(path) if not remote(path) else not self.file.edit.hasFocus()):
             self.open_file()
 
+    def _picked(self) -> None:
+        if remote(self._path()):
+            self.open_file()
+
+    def take(self, path: str) -> None:
+        """A file dropped on the page: opened, again when it is the one open (it may have changed since)."""
+        if self.page.side is self and self.tt is not None and path == self.tt.path and path == self._path():
+            self.open_file()
+        else:
+            self.file.set_text(path)
+
     def shown(self) -> None:
         """This side chosen on the page."""
         self._chosen()
@@ -247,8 +275,17 @@ class Side(QWidget):
         self._opening = path
         self.page.work(f"Opening {os.path.basename(path)}...", lambda: ("did", self._opened, self.open_doc(path)))
 
+    def finish_typing(self) -> bool:
+        """A cell still being typed in put in; False when what was typed cannot be (the page says why)."""
+        self._no = ""
+        for view in (self.view, self.under):
+            view.finish()
+        return not self._no
+
     def may_leave(self) -> bool:
         """Whether the changes not saved may be left (asked when there are any)."""
+        if not self.finish_typing():
+            return False
         return self.tt is None or not self.tt.unsaved or sure(self, UNSAVED.format(name=self.tt.name))
 
     def _opened(self, tt: Document) -> None:
@@ -258,6 +295,7 @@ class Side(QWidget):
         self._chose = None
         self.search.clear()
         self.only.setChecked(False)
+        self._look.stop()
         self.table.show(tt)
         self.view.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
         fit_table(self.view, numbers=(), stretch_last=False)
@@ -274,17 +312,21 @@ class Side(QWidget):
     # ------------------------------------------------------------------------------------------------ the rows
     def _list(self) -> None:
         self._look.stop()
-        at = self.current()
+        at = self._place()
         self.table.look_for(self.search.text(), self.only.isChecked())
         self._stay_on(at)
         self._counted()
 
-    def _stay_on(self, t: Any) -> None:
-        """The row shown kept, where it is still listed."""
-        now = self.current()
+    def _place(self) -> Tuple[Any, int]:
+        """The cell the planner is in: its row and its column."""
+        return self.current(), max(0, self.view.currentIndex().column())
+
+    def _stay_on(self, at: Tuple[Any, int]) -> None:
+        """The cell the planner was in kept, where its row is still listed."""
+        (t, column), now = at, self.current()
         if t is not None and (now is None or now.n != t.n) and (row := self.table.row_of(t.n)) >= 0:
-            self.view.setCurrentIndex(self.table.index(row, 0))
-            self.view.scrollTo(self.table.index(row, 0))
+            self.view.setCurrentIndex(self.table.index(row, column))
+            self.view.scrollTo(self.table.index(row, column))
 
     def _counted(self) -> None:
         if self.tt is None:
@@ -323,6 +365,7 @@ class Side(QWidget):
         self._refresh()
 
     def _refused(self, text: str) -> None:
+        self._no = text
         self.page.say_problem(text)
 
     def problems(self) -> List[Tuple[Any, str]]:
@@ -330,12 +373,12 @@ class Side(QWidget):
 
     def _refresh(self) -> None:
         tt = self.tt
-        at = self.current()
-        self.table.refresh()
+        changes = tt.changes() if tt is not None else []
+        at = self._place()
+        self.table.refresh(changes)
         self._stay_on(at)
         self._show_row()
         self._counted()
-        changes = tt.changes() if tt is not None else []
         self.change_model.show(tt, changes)
         fit_table(self.change_view, numbers=())
         self.tabs.setTabText(1, f"Changes ({len(changes):,})" if changes else "Changes")
@@ -385,11 +428,12 @@ class Side(QWidget):
 
     def paste_cells(self) -> None:
         """Rows copied in Excel put in from the cell selected; one value goes in every cell selected."""
-        text = QGuiApplication.clipboard().text().rstrip("\r\n")
+        text = QGuiApplication.clipboard().text().replace("\r\n", "\n")
         at = self.view.currentIndex()
         if self.tt is None or not at.isValid() or not text:
             return
-        block = [line.split("\t") for line in text.replace("\r\n", "\n").split("\n")]
+        text = text.removesuffix("\n")                    # (Excel ends each row, so blank cells at the end are kept)
+        block = [line.split("\t") for line in text.split("\n")]
         rows: List[Tuple[Any, str, str]] = []
         cells = self.view.selectionModel().selectedIndexes()
         if len(block) == 1 and len(block[0]) == 1 and len(cells) > 1:
@@ -412,15 +456,13 @@ class Side(QWidget):
         self._set_each([(self.table.rows[i.row()], self.FIELDS[i.column()].key, top[i.column()])
                         for i in sorted(cells, key=lambda i: (i.row(), i.column()))], "Filled down")
 
-    def _set_each(self, rows: Sequence[Tuple[Any, str, str]], label: str) -> None:
-        if self.tt is None or not rows or self.running:
-            return
-        try:
-            self.tt.set_each(rows, label)
-        except EditError as exc:
-            self._refused(str(exc))
-            return
-        self._edited()
+    def _set_each(self, rows: Sequence[Tuple[Any, str, str]], label: str) -> bool:
+        """Those cells set as one action; False when it was refused (the page says why)."""
+        if self.tt is None or self.running:
+            return True
+        # a cell that says that already is left: a whole row copied and put back has the grey columns in it too
+        rows = [(t, key, text) for t, key, text in rows if text.strip() != t.shown(key, self.tt.places)]
+        return not rows or self.do(lambda: self.tt.set_each(rows, label))
 
     def do(self, action: Callable[[], Any]) -> bool:
         """An action done, or why it cannot be said."""
@@ -462,6 +504,8 @@ class Side(QWidget):
         if tt is None:
             self.page.refused(self.no_file)
             return
+        if not self.finish_typing():
+            return
         from tpt_qt.editor.saving import SaveDialog
         dlg = SaveDialog(self, tt, self.selected(), self.table.rows, self._chose)
         done, chose = dlg.exec(), dlg.state()
@@ -470,7 +514,7 @@ class Side(QWidget):
             self._chose = chose
             folder = self.window_.opts.save_folder()
             self.page.work("Saving the copy...",
-                           lambda: ("did", self._saved, report.save_copy(tt, folder, chose[1])))
+                           lambda: ("did", self._saved, report.save_copy(tt, folder, chose[1])), keeps=True)
 
     def _saved(self, saved: Tuple[str, str, report.Only]) -> None:
         copy, book, only = saved

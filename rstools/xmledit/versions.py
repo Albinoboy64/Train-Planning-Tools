@@ -2,7 +2,6 @@
 that more of them are. What can be merged is the merge check's rule (rstools.statspack.merges)."""
 from __future__ import annotations
 
-import dataclasses
 import datetime as _dt
 from collections import defaultdict
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ from .model import Diagram, Diagrams, Made, Note, Step, note_text, once, read_no
 from .nexttrain import words
 
 ALL_DAYS = frozenset(range(7))
+WAYS = 20_000                           # how many ways of joining one diagram's versions are weighed up
 
 
 # -------------------------------------------------------------------------------------------------------- splitting
@@ -81,7 +81,11 @@ def _still_said(doc: Diagrams, was: Diagram, piece: Diagram) -> List[str]:
 
 def _on_days(note: Note, days: Set[int]) -> str:
     """A note for these days of the next diagram: as it is where its own code says so."""
-    return note.text if not note.code or note.days == days else note_text(note.key, note.time, days, note.place)
+    return note.text if not note.code or note.days == days else _for(note, days)
+
+
+def _for(note: Note, days: Set[int]) -> str:
+    return note_text(note.key, note.time, days, note.place, note.more)
 
 
 # --------------------------------------------------------------------------------------------------------- merging
@@ -100,7 +104,10 @@ class Merge:
 
     @property
     def words(self) -> str:
-        return " + ".join(d.dates_words() for d in self.rows)
+        """The versions as they are, their dates once where they are the same: 'MO + TO 17/05/2027 to 09/12/2027'."""
+        dates = {(d.raw.start, d.raw.end) for d in self.rows}
+        return " + ".join([*(d.shown("days", {}) for d in self.rows[:-1]), self.rows[-1].dates_words()]
+                          if len(dates) == 1 else [d.dates_words() for d in self.rows])
 
 
 def merges(doc: Diagrams, rows: Sequence[Diagram], weekend: bool = False) -> List[Merge]:
@@ -111,7 +118,8 @@ def merges(doc: Diagrams, rows: Sequence[Diagram], weekend: bool = False) -> Lis
     week = M.Week(replaced(doc.xml, [d for d in doc.rows]))
     by: Dict[Tuple[str, str], List[Diagram]] = defaultdict(list)
     for d in rows:
-        by[(d.key, d.raw.type)].append(d)
+        if d.runs:
+            by[(d.key, d.raw.type)].append(d)
     out: List[Merge] = []
     for _key, some in sorted(by.items(), key=lambda kv: natural_key(kv[0][0])):
         if len(some) < 2:
@@ -141,9 +149,9 @@ def _merge(doc: Diagrams, kind: str, group: List[Diagram], runs: int) -> Merge:
 
 
 def _print(week, d: Diagram, level: str) -> tuple:
-    """The merge check's fingerprint of a diagram, each coupled unit counted once however many versions it has."""
-    unit = dataclasses.replace(d.unit, moves=[dataclasses.replace(m, coupled=once(m.coupled)) for m in d.unit.moves])
-    return *week.fp(unit, min(d.days), level), stands(d)
+    """The merge check's fingerprint of a diagram, by Attune's own version of each train at every level: a train split
+    keeps its diagrams apart."""
+    return *week.fp(d.unit, min(d.days), level), tuple(m.key for m in d.unit.moves), stands(d)
 
 
 def stands(d: Diagram) -> tuple:
@@ -157,10 +165,15 @@ def stands(d: Diagram) -> tuple:
 
 def keeps_next(rows: Sequence[Diagram]) -> bool:
     """Whether each day's next day is still the one it was once these are one diagram."""
+    return leads_the_same([d.followed() for d in rows])
+
+
+def leads_the_same(rows: Sequence[Sequence[Tuple[int, Note, int]]]) -> bool:
+    """`keeps_next` from what each version is followed by (nexttrain.followed)."""
     notes = [note for text in _said_by_all(rows) if (note := read_note(text)) is not None]
-    for d in rows:
+    for some_days in rows:
         was: Dict[int, Set[Tuple]] = defaultdict(set)
-        for day, note, gap in d.followed():
+        for day, note, gap in some_days:
             was[day].add((note.key, note.time, note.place, gap))
         for day, some in was.items():
             gap = min((note.after(day) for note in notes), default=0)
@@ -226,8 +239,9 @@ def _fewest(doc: Diagrams, runs: Sequence[int], some: Sequence[int], weekend: bo
     def least(left: int) -> Tuple[int, ...]:
         got = best.get(left)
         if got is None:
+            # (so many ways, as real timetables never have: the biggest part each time)
             for part in by_first[left & -left]:
-                if not part & ~left and (got is None or len(got) > 1):
+                if not part & ~left and (got is None or len(got) > 1 and len(best) < WAYS):
                     way = (part, *least(left & ~part))
                     got = way if got is None or len(way) < len(got) else got
             assert got is not None                          # (one on its own always fits)
@@ -247,7 +261,10 @@ def merge(doc: Diagrams, found: Sequence[Merge]) -> Step:
     made = Made()
     for m in found:
         first, *rest = m.rows
-        new = doc.with_next(doc.on_dates(first, m.runs), _said_by_all(m.rows))
+        new = doc.with_next(doc.on_dates(first, m.runs), _said_by_all([d.followed() for d in m.rows]))
+        others = once(text for d in m.rows for text in d.others)
+        if len(others) > len(first.others):                 # (a note naming its own days: 'Wash TO only')
+            new = doc.with_others(new, others)
         made.put[first.n] = [new]
         for d in rest:
             made.put[d.n] = []
@@ -255,14 +272,14 @@ def merge(doc: Diagrams, found: Sequence[Merge]) -> Step:
     return doc.commit(f"Merged into {plural(len(found), 'diagram')}", made)
 
 
-def _said_by_all(rows: Sequence[Diagram]) -> List[str]:
+def _said_by_all(rows: Sequence[Sequence[Tuple[int, Note, int]]]) -> List[str]:
     """The next-day notes of versions made one: each number, time and place once, for all the days it is for."""
-    found: Dict[Tuple[str, str, str], Tuple[Note, Set[int]]] = {}
-    for d in rows:
-        for day, note, gap in d.followed():
-            found.setdefault((note.key, note.time, note.place), (note, set()))[1].add((day + gap) % 7)
+    found: Dict[Tuple[str, str, str, str], Tuple[Note, Set[int]]] = {}
+    for some in rows:
+        for day, note, gap in some:
+            found.setdefault((note.key, note.time, note.place, note.more), (note, set()))[1].add((day + gap) % 7)
     if len(found) > 1:                                      # (one with no days of its own would be for every day)
-        return [note.text if note.code and note.days == days else note_text(note.key, note.time, days, note.place)
+        return [note.text if note.code and note.days == days else _for(note, days)
                 for note, days in found.values()]
     return [_on_days(note, days) for note, days in found.values()]
 
@@ -283,6 +300,9 @@ def pick(doc: Diagrams, rows: Sequence[Diagram]) -> Merge:
 def why_not(doc: Diagrams, rows: Sequence[Diagram]) -> str:
     """Why versions of one diagram cannot be merged, in words."""
     a = rows[0]
+    never = next((d for d in rows if not d.runs), None)
+    if never is not None:
+        return f"One of them runs on no day ({never.dates_words()})."
     for b in rows[1:]:
         if a.raw.type != b.raw.type:
             return f"One is {a.raw.type} and another {b.raw.type}."

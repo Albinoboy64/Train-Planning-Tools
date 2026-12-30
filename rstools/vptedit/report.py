@@ -82,7 +82,12 @@ def save_copy(tt: Document, folder: str, choice: Choice = EVERY) -> Tuple[str, s
     stem = unique_stem(folder, default_name(tt, only is not None), (tt.ext, ".xlsx"))
     copy, book = (os.path.join(folder, stem + end) for end in (tt.ext, ".xlsx"))
     tt.save(copy, only)
-    write(tt, book, only, choice.words(tt))
+    try:
+        write(tt, book, only, choice.words(tt))
+    except Exception as exc:
+        from rstools import errorlog
+        raise EditError(f"The copy was saved as '{os.path.basename(copy)}', but the workbook of its changes could not "
+                        f"be. {errorlog.describe(exc)}") from exc
     return copy, book, only
 
 

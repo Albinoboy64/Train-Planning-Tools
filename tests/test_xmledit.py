@@ -135,7 +135,7 @@ def test_two_diagrams_can_swap_numbers(doc):
 
 @pytest.mark.parametrize("key, text, words", [
     ("number", "?", "a number"), ("unit", "", "a unit type"), ("days", "XX", ""), ("first", "31/13/2026", ""),
-    ("first", "01/06/2027", "the wrong way"), ("next", "tomorrow", "a next-day working"),
+    ("first", "01/06/2027", "the wrong way"), ("next", "tomorrow", "cannot be used for the next day"),
     ("next", "99", "does not run"),
     ("dep", "05:00", "cannot be typed")])
 def test_what_cannot_be_is_refused_and_nothing_changes(doc, key, text, words):
@@ -557,3 +557,93 @@ def test_versions_join_into_as_few_as_they_can(doc, have, want):
     runs = [doc.bits({day}, *cut[part]) for day, part in have]
     parts = versions.joined(doc, runs)
     assert sorted(len(p) for p in parts) == want and sorted(i for p in parts for i in p) == list(range(len(have)))
+
+
+# ---------------------------------------------------------------------------------- what the check of 5.0.95 found
+def pair(tmp_path, first, second, trains=(), rest=()):
+    """BI1 on Mondays with `first` in its text and on Tuesdays with `second`, among the night's diagrams."""
+    ts, ds = night(SX)
+    one = ds[0].replace(SX, "{}")
+    ds[0:1] = [one.format(MO).replace(*first), one.format(TO).replace(*second)]
+    return Diagrams(write(tmp_path, [*ts, *trains], [*ds, *rest]))
+
+
+def test_versions_of_a_split_train_are_not_merged_with_other_units_beside_them(tmp_path):
+    """(5.0.95) A train split by day was looked at only where nothing else differed."""
+    call = [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]
+    doc = pair(tmp_path, ("[1, 2]", ""), ('trainKey="1"', 'trainKey="9"'), [train("5A01", "9", call, ALL)])
+    rows = doc.versions("BI1")
+    assert rows[0].raw.moves[0].key != rows[1].raw.moves[0].key
+    assert not [m for m in versions.merges(doc, doc.rows) if m.rows[0].key == "BI1"]
+    with pytest.raises(EditError, match="different version of the train in each"):
+        versions.pick(doc, rows)
+
+
+def test_a_units_own_place_in_the_train_is_part_of_what_is_merged(tmp_path):
+    """(5.0.95) BI1 is in front on Mondays and behind on Tuesdays: with the numbers left out, the two looked alike."""
+    trains, _ds = night(SX)
+    ds = [dated(diagram(n, "377/4", [(*IN[0][:6], units)], "Stabld", day))
+          for day, units in ((MO, [1, 2]), (TO, [2, 1])) for n in (1, 2)]
+    doc = Diagrams(write(tmp_path, trains, ds))
+    assert lists(doc, "BI1") == [["BI1", "BI2"], ["BI2", "BI1"]] and versions.merges(doc, doc.rows) == []
+
+
+def test_words_after_a_next_day_note_and_notes_for_a_day_are_kept(tmp_path):
+    """(5.0.95) They were lost when versions were merged."""
+    note = "BI3 05+00 (F)"
+    via = pair(tmp_path, (note, "BI3 05+00TO (F) via wash"), (note, "BI3 05+00WO (F) via wash"))
+    versions.merge(via, versions.merges(via, via.rows))
+    assert by(via, "BI1").shown("next", {}) == "BI3 05+00TWO (F) via wash"
+    one = pair(tmp_path, (note, "Wash MO only"), (note, "Wash TO only"))
+    versions.merge(one, [m for m in versions.merges(one, one.rows) if m.rows[0].key == "BI1"])
+    assert by(one, "BI1").others == ["Wash MO only", "Wash TO only"]
+    plain = pair(tmp_path, (note, "BI3 05+00TO (F) via wash"), (note, "BI3 05+00WO (F)"))
+    assert not fewest.work_out(plain, plain.rows).merges
+
+
+def test_a_note_follows_the_number_of_its_own_plan_and_past_the_files_last_date(tmp_path):
+    """(5.0.95) An STP week renumbered was put on every LTP diagram that leads to that number."""
+    trains, ds = night()
+    stp = dated(diagram(3, "377/4", OUT, "BI1 22+00 (F)", ALL, plan="S"), "2027-01-04", "2027-01-10")
+    doc = Diagrams(write(tmp_path, trains, [*ds, stp]))
+    versions.renumber(doc, [(next(d for d in doc.versions("BI3") if d.raw.type == "S"), "BI30")])
+    assert by(doc, "BI1").shown("next", {}) == "BI3 05+00 (F)"
+    doc.undo()
+    versions.renumber(doc, [(next(d for d in doc.versions("BI3") if d.raw.type == "L"), "BI30")])
+    assert by(doc, "BI1").shown("next", {}) == "BI30 05+00 (F)"
+    last = diagram(5, "377/4", [("BRGHTN", "23:00:00", "HOVEY36", "23:30:00", "5A01", "1", [])], "BI3 05+00SuO (F)",
+                   mask_of([5]))
+    doc = Diagrams(write(tmp_path, trains, [*ds, dated(last, LAST, LAST)]))
+    versions.renumber(doc, [(by(doc, "BI3"), "BI30")])
+    assert by(doc, "BI5").shown("next", {}) == "BI30 05+00SuO (F)"
+
+
+def test_a_version_that_runs_on_no_day_is_passed_over_and_said(tmp_path):
+    doc = pair(tmp_path, ("", ""), (TO, mask_of([])))
+    assert versions.merges(doc, doc.rows) == []
+    with pytest.raises(EditError, match="runs on no day"):
+        versions.pick(doc, [d for d in doc.rows if d.raw.number in ("1", "BI1")])
+
+
+def test_a_note_pasted_with_control_characters_and_a_date_far_outside_are_handled(doc):
+    """(5.0.95) The first ended in an error, and the second was quietly moved."""
+    doc.set_field([by(doc, "BI4")], "notes", "Clean\x0binside\ud800")
+    assert by(doc, "BI4").shown("notes", {}) == "Clean inside"
+    with pytest.raises(EditError, match="01/06/2026 is too far outside the timetable's dates"):
+        doc.set_field([by(doc, "BI4")], "first", "01/06/2026")
+
+
+def test_a_great_many_versions_alike_are_still_joined_quickly(doc):
+    first = dt.date(2026, 12, 14)
+    runs = [doc.bits({day}, first + dt.timedelta(7 * n), first + dt.timedelta(7 * n + 6))
+            for n in range(15) for day in range(5) if (n, day) not in ((4, 2), (9, 1))]
+    got = versions.joined(doc, runs)
+    assert sorted(i for part in got for i in part) == list(range(len(runs))) and len(got) <= 12
+
+
+def test_a_file_with_no_dates_is_one_week(tmp_path):
+    trains, ds = night()
+    path = tmp_path / "none.xml"
+    path.write_bytes(re.sub(r' (startdate|enddate)="[^"]*"', "", laid_out(xml(trains, ds))).encode())
+    doc = Diagrams(str(path))
+    assert [len(doc.dates_of(d.runs)) for d in doc.rows] == [7] * 4

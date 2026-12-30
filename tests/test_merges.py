@@ -390,3 +390,42 @@ def test_a_next_day_train_split_by_day_and_no_different_is_still_one_train(tmp_p
     """BI6's own two days wait for their trains to be merged; BI1's next day is 1A08 at 08:00 on both."""
     got = M.find(read_xml(next_day_train(tmp_path)), turns=[])
     assert ("BI1", "Identical") in {(m.key, m.kind) for m in got.diagrams} and not got.split
+
+
+def test_a_day_gap_or_a_date_neither_runs_is_not_called_identical(tmp_path):
+    """(5.0.95) Tuesday leading to Thursday and Wednesday to Friday were called identical: merged, Wednesday would lead
+    to Thursday. So were Mondays from the first week and Tuesdays and Wednesdays from the Wednesday of that week."""
+    def found(diagrams):
+        return [m for m in M.find(read(tmp_path, short_week(diagrams)), turns=[]).diagrams if m.key == "BI5"]
+    others = [work(6, day) for day in range(5)]
+    assert found([work(5, 1, "BI6 06+00ThO"), work(5, 2, "BI6 06+00FO"), *others]) == []
+    assert [m.kind for m in found([work(5, 1, "BI6 06+00WO"), work(5, 2, "BI6 06+00ThO"), *others])] == ["Identical"]
+
+    def dated(text, first):
+        return text.replace(' daysrun=', f' startdate="{first}" enddate="2027-12-10" daysrun=')
+    monday, midweek = dated(work(5, 0), "2027-05-17"), work(5, 1).replace(mask(1), mask(1, 2))
+    assert found([monday, dated(midweek, "2027-05-19"), *others]) == []
+    assert [m.kind for m in found([monday, dated(midweek, "2027-05-18"), *others])] == ["Identical"]
+
+
+def test_the_check_after_the_merges_counts_a_unit_once_and_keeps_its_order(tmp_path):
+    """(5.0.95) Attune names a unit once for each of its versions, so a right merge was listed as a difference."""
+    one = read(tmp_path, short_week([work(5, 0, coupled=[5, 6, 6]), work(6, 0, coupled=[5, 6, 6])]))
+    two = read(tmp_path, short_week([work(5, 0, coupled=[5, 6]), work(6, 0, coupled=[5, 6])]), "after.xml")
+    assert M.check_after(one, two)[0] == []
+    three = read(tmp_path, short_week([work(5, 1), work(6, 1)]), "other.xml")
+    rows = M.check_after(one, three)[0]
+    assert rows and rows == sorted(rows, key=lambda r: (r[0], r[4], r[5], r[6] != ""))
+
+
+def test_a_train_the_vpt_splits_keeps_its_days_apart_and_joins_the_rest(tmp_path):
+    """(5.0.95) The trains were taken from the XML, so three days were to be merged where the VPT lets two be."""
+    call = [("LOVRSWS", "06:00:00", "SLHRSTD", "07:00:00", "", "")]
+    runs = [train("1A01", key, call, mask(day)) for key, day in (("a", 1), ("b", 2), ("c", 3))]
+    plan = read(tmp_path, xml(runs, [work(5, day).replace('"a"', f'"{key}"') for key, day in (
+        ("a", 1), ("b", 2), ("c", 3))], "2027-05-17", "2027-12-10"))
+    w = M.Week(plan)
+    assert [[M.days_code(d) for d in m.days] for m in M.diagram_merges(w)] == [["TO", "WO", "ThO"]]
+    w.trains_as = {"a": "a", "b": "a"}
+    assert [([M.days_code(d) for d in m.days], m.kind) for m in M.diagram_merges(w)] == [
+        (["TO", "WO"], "Identical once its trains are merged")]

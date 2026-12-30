@@ -1853,16 +1853,17 @@ class TimingTab(RunPage, QWidget):
     def _title(self) -> str:
         return choices.done_title(self._mode)
 
-    def _finished(self, outputs: List[str], summary: str, look: Sequence[str] = (), check: bool = False) -> None:
+    def _finished(self, outputs: List[str], summary: str, look: Sequence[str] = (), check: bool = False,
+                  beside: Sequence[str] = ()) -> None:
         """A run that saved `outputs`, said as every page says it (RunPage.tell: `look` is what needs looking at,
-        `check` that the summary itself is)."""
+        `check` that the summary itself is). `beside`: files saved as well that the app does not open (a VPT)."""
         self.outputs = outputs
         if outputs:
             self.out.name_used()                     # (a typed name is for one run: the hint shows again)
         self.open_button.set_files(outputs)
-        self.window_.open_outputs(outputs)
+        self.window_.open_outputs(outputs, saved=[*outputs, *beside])
         mode, files = self._ran
-        self.tell(self._title(), summary, look, check=check, details=run_texts.saved_words(outputs),
+        self.tell(self._title(), summary, look, check=check, details=run_texts.saved_words([*outputs, *beside]),
                   actions=open_actions(outputs, self.window_) + self.window_.browse_action("timing", mode, files))
 
     def _done(self, res) -> None:
@@ -2018,10 +2019,10 @@ class TimingTab(RunPage, QWidget):
                 self.log_line(warned(w), None if informs(w) else "warn")
         if len(look) > 3:                         # (each is in the log: the bar keeps to the first)
             look = look[:1] + [choices.warnings_note(len(look))]
-        saved = [path, *([also] if also else [])]
-        for p in saved:
+        beside = [also] if also else []
+        for p in (path, *beside):
             self.log_line("Saved: " + p)
-        self._finished(saved, summary, look, check)
+        self._finished([path], summary, look, check, beside)
 
     def _cr_done(self, path: str, workbook: str, summary: str, look: Sequence[str] = ()) -> None:
         """The crowding or robustness check's Word report (opened by Open) and its workbook."""

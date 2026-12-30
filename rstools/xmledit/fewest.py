@@ -354,7 +354,8 @@ def _rest(d: Diagram) -> Tuple:
     notes: List[object] = []
     for text in map(str, d.unit.notes):
         m = _NOTE.match(text)
-        notes.append(code_free(text)[0] if m is None else (m.group(3), m.group(4), m.group(6)))
+        notes.append(code_free(text)[0] if m is None else (m.group(3), m.group(4), m.group(6),
+                                                                      text[m.end():].strip()))
     return d.raw.fleet, versions.stands(d), tuple(notes), d.raw.static_loc
 
 

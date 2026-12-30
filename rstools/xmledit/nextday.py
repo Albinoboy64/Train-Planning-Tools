@@ -132,7 +132,8 @@ def _suggest(doc: Diagrams, d: Diagram, nights: Dict[int, _Night]) -> Optional[S
         if d.said:
             return None                                         # (nothing better than the note it has)
         fault = next((n.fault for n in nights.values() if n.fault), "")
-        return Suggestion(d, NONE, was, [], why=fault or "No unit leaves there after it that is not taken already.")
+        return Suggestion(d, NONE, was, [], doc.place(d.ends_at),
+                          fault or "No unit leaves there after it that is not taken already.")
     notes = _notes(doc, d, found)
     said = [note.text for note in d.said]
     if _same(notes, said):

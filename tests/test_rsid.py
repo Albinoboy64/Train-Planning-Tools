@@ -666,3 +666,50 @@ def test_audit5_rows_with_dates_or_days_that_cannot_be_read_are_said(tmp_path):
         "Warning: 1 train has dates the app cannot read (row 3), so it is not checked.",
         "Warning: 1 train has a day code the app cannot read (row 5), so it is not checked against other trains."]
     assert [t.train for t in rsid.read(str(tmp_path / "now.csv"))] == ["1A02BS", "1A06BS", "1A08BS"]
+
+
+def filled(tmp_path, rows, earlier=()):
+    """{train ID: (number, where it came from)} once every blank RSID is filled in, and the trains as they then are."""
+    trains = rsid.read(write_csv(tmp_path / "now.csv", rows))
+    before = rsid.read(write_csv(tmp_path / "before.csv", list(earlier))) if earlier else []
+    rsid._brands(trains)
+    rsid._brands(before)
+    got = rsid.fill(trains, before, rsid.Context(rsid.groups(str(tmp_path)), rsid.Places()))
+    return {(f.was.train, f.was.plan): (f.now.number, f.source) for f in got}, [f.now for f in got]
+
+
+@pytest.mark.parametrize("change, source", [
+    (dict(uid="P11111", stp="O", dep="08:20"), None),                               # an STP change of the train
+    (dict(uid="Q99999", head="1N08BS", chars="Q", stp="P"), "Its base path"),       # its Q path
+])
+def test_a_train_that_stands_for_another_takes_its_number_and_is_no_clash(tmp_path, change, source):
+    """(5.0.95) Each was given a number of its own, which the check then listed."""
+    ltp = row("SN020800", "1A08BS", "SX", "08:00", uid="P11111")
+    got, _now = filled(tmp_path, [ltp, stp_rows("", **change)])
+    assert {number for number, _why in got.values()} == {"0208"}
+    assert source is None or source in [why for _n, why in got.values()]
+
+
+def test_a_train_added_for_a_cancelled_one_is_given_its_number(tmp_path):
+    ltp = row("SN020800", "1A08BS", "SX", "08:00", uid="P11111")
+    cancel = stp_rows("", uid="P11111", stp="C")
+    new = stp_rows("", head="2A08BS", dep="08:10", uid="N22222", stp="N", d="Haywards Heath")
+    got, _now = filled(tmp_path, [ltp, cancel, new])
+    assert got["2A08BS", "N"] == ("0208", "The cancelled train it runs in place of")
+
+
+def test_a_number_two_trains_have_on_one_day_in_the_earlier_list_goes_to_one_of_them(tmp_path):
+    """(5.0.95) Both were given it, so the copy had a number used twice."""
+    pair = [row("", "1A08BS", "SX", "08:00", uid="P1"), row("", "1C20BS", "SX", "10:30", uid="P2")]
+    was = [dict(r, **{"Full RSID": "SN020800"}) for r in pair]
+    got, now = filled(tmp_path, pair, was)
+    assert sorted(number == "0208" for number, _why in got.values()) == [False, True]
+    assert all(t.number for t in now)
+
+
+def test_portions_whose_partner_has_another_number_are_named(tmp_path):
+    alone = row("SN020801", "1A08BS", "SX", "08:00", uid="P1")
+    paired = [row("SN021001", "1A10BS", "SX", "08:30", uid="P2"), row("SN021002", "1B10BS", "SX", "08:35", uid="P3")]
+    trains = rsid.read(write_csv(tmp_path / "now.csv", [alone, *paired]))
+    rsid._brands(trains)
+    assert [t.train for t in rsid.unpaired(trains)] == ["1A08BS"]

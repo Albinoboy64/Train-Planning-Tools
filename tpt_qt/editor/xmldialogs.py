@@ -33,6 +33,7 @@ class SplitDialog(BulkDialog):
         self.dates.setPlaceholderText("dd/mm/yyyy, with commas between several")
         self.days = QComboBox()
         self.days.setEditable(True)
+        self.days.setCompleter(None)  # type: ignore[arg-type]  # (it finished 'MO' as 'Monday to Thursday, and Friday')
         self.days.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         for words, codes in BY_DAY:
             self.days.addItem(words, codes)
@@ -113,7 +114,7 @@ class FewestDialog(QDialog):
         self.buttons = dialog_buttons(self, "Find merges", on_ok=self.look)
         self.ok: QPushButton = self.buttons.main                                        # type: ignore[attr-defined]
         lay.addWidget(self.buttons)
-        fit_window(self, width=640)
+        fit_window(self, 640, lay.totalHeightForWidth(640))
 
     @property
     def path(self) -> str:
@@ -200,8 +201,8 @@ class NextDayDialog(TickDialog):
              s.was or "(none)", s.now or "(none)", nextday.KINDS[s.kind], s.why) for s in found],
             [s.ticked for s in found], NEXT_INTRO if found else NO_NEXT)
         changes = sum(bool(s.cuts and s.notes) for s in found)
-        self.split = QCheckBox(f"Split those ticked where their next day changes part way ({changes:,} here do), "
-                               "so each version has its own number")
+        self.split = QCheckBox(f"Split those ticked where their next day changes part way "
+                               f"({plural(changes, 'diagram')} here), so each version has its own number")
         self.split.setVisible(bool(changes))
         depots = [row for row, s in enumerate(found) if s.kind == nextday.DEPOT]
         self.depots = QCheckBox(f"Show the {plural(len(depots), 'diagram')} that end{'s' if len(depots) == 1 else ''} "

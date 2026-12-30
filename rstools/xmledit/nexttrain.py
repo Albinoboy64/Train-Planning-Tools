@@ -23,6 +23,16 @@ def first_train(d) -> Train:
     return m.train[:4], m.origin, m.dest, m.dep, m.arr
 
 
+def followed(days: Iterable[int], said: Sequence[Any]) -> List[Tuple[int, Any, int]]:
+    """(weekday, note, days later) for each day a diagram with these next-day notes (model.Note) runs: the notes for the
+    soonest day (stays.next_note's rule), more than one where they are for different dates."""
+    out = []
+    for day in sorted(days):
+        gaps = [(note.after(day), note) for note in said]
+        out += [(day, note, g) for g, note in gaps if g == min(gap for gap, _n in gaps)]
+    return out
+
+
 class NextTrains:
     """The next-day trains of an XML's unit diagrams, by the dates each version runs."""
 

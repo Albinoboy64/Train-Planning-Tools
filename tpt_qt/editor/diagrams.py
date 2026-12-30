@@ -37,9 +37,10 @@ class DiagramSide(Side):
              self.change_detail),
             ("Split...", "Make each diagram into a version for each part of the timetable, or for some of its days.",
              self.split),
-            ("Merge...", "Make versions of a diagram that are the same into one.", self.merge),
-            ("Next-day numbers...", "Work out which diagram each unit works next, date by date, and put its number in.",
-             self.next_day),
+            ("Merge...", "Make versions of a diagram that are the same into one: those selected (two or more), else "
+             "all listed.", self.merge),
+            ("Next-day numbers...", "Work out which diagram each unit works next, date by date, and put its number in, "
+             "for those selected (two or more), else all listed.", self.next_day),
             ("Renumber...", "Give diagrams new numbers in order.", self.renumber),
             ("Renumber and merge...", "Make the fewest diagrams: renumber where that lets more versions be one, and "
              "merge them. Train splits in the VPT are kept.", self.merge_most)]
@@ -100,7 +101,8 @@ class DiagramSide(Side):
         def look() -> List[versions.Merge]:
             found = versions.merges(doc, rows, weekend=rows is chosen)
             return found or ([versions.pick(doc, rows)] if rows is chosen else [])
-        self.page.work("Looking for versions that can be merged...", lambda: ("did", self._show_merges, look()))
+        self.page.work("Looking for versions that can be merged...",
+                       lambda: ("did", self.page.show_list, self._show_merges, look()))
 
     def _show_merges(self, found: Sequence[versions.Merge]) -> None:
         doc = self.tt
@@ -133,7 +135,7 @@ class DiagramSide(Side):
             from rstools.vptedit.model import Timetable
             trains = None if not path else vpt if vpt is not None and vpt.path == path else Timetable(path)
             return fewest.work_out(doc, rows, trains, tick)
-        page.work("Looking for the fewest diagrams...", lambda: ("did", self._show_plan, look()))
+        page.work("Looking for the fewest diagrams...", lambda: ("did", page.show_list, self._show_plan, look()))
 
     def _show_plan(self, plan: fewest.Plan) -> None:
         doc = self.tt
@@ -155,7 +157,7 @@ class DiagramSide(Side):
         def tick(n: int, of: int) -> None:
             q.put(("progress", n / max(of, 1), f"Working out the next-day numbers: {n:,} of {plural(of, 'date')}..."))
         self.page.work("Working out the next-day numbers...",
-                       lambda: ("did", self._show_next, nextday.work_out(doc, rows, tick)))
+                       lambda: ("did", self.page.show_list, self._show_next, nextday.work_out(doc, rows, tick)))
 
     def _show_next(self, found: Sequence[nextday.Suggestion]) -> None:
         doc = self.tt

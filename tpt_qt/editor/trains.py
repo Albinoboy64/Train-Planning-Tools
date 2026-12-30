@@ -76,7 +76,7 @@ class TrainSide(Side):
         tt = self.tt
         if tt is not None and not self.running:
             self.page.work("Comparing each train with others like it...",
-                           lambda: ("did", self._show_odd, fillin.look(tt)))
+                           lambda: ("did", self.page.show_list, self._show_odd, fillin.look(tt)))
 
     def _show_odd(self, odd: Sequence[fillin.Odd]) -> None:
         if self.tt is None:
@@ -106,15 +106,17 @@ class TrainSide(Side):
             self.page.work("Working out the RSIDs...",
                        lambda: ("did", self._put_rsids, (*fillin.rsids(tt, earlier), earlier)))
 
-    def _put_rsids(self, found: Tuple[Sequence[Tuple[Train, str, str]], Sequence[Train], str]) -> None:
-        rows, none, earlier = found
-        before = len(self.tt.changes()) if self.tt is not None else 0
-        self._set_each(rows, "RSIDs filled in")
+    def _put_rsids(self, found: Tuple[Sequence[Tuple[Train, str, str]], Sequence[Train], Sequence[Train], str]) -> None:
+        rows, none, alone, earlier = found
+        if not self._set_each(rows, "RSIDs filled in"):
+            return
         for t in none:
             self.page.log_line(f"No RSID: {t.id} {t['origin']} to {t['dest']}")
-        if none:
-            self._refused(fillin.none_words(none, earlier))
-        elif self.tt is not None and len(self.tt.changes()) == before:
+        for t in alone:
+            self.page.log_line(f"Portion with no partner: {t.id} {t['origin']} to {t['dest']}, {t['rsid']}")
+        if none or alone:
+            self._refused("\n".join(filter(None, [fillin.none_words(none, earlier), fillin.alone_words(alone)])))
+        elif not rows:
             self._refused("No RSIDs were changed: every train the rules cover has one that fits.")
 
     def refont(self) -> None:

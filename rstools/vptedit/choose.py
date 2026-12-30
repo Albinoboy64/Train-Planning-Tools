@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tup
 from rstools.naming import plural
 
 from .doc import Document, EditError, Row, read_date, typed_date, typed_days
-from .model import typed_time
+from .model import DAY as DAY_SECONDS, typed_time
 
 ALL_DAYS = frozenset(range(7))
 HOW: Tuple[Tuple[str, str], ...] = (
@@ -126,6 +126,8 @@ def _test(tt: Document, rule: Rule) -> Callable[[Row], bool]:
         def test(t: Row) -> bool:
             day = read_date(t[key]) if kind == "date" else None
             have = t.secs(key) if kind == "time" else day.toordinal() if day else None
+            if kind == "time" and have is not None and max(values) < DAY_SECONDS:
+                have %= DAY_SECONDS                    # (past midnight as the table shows it: 00:31, not 24:31)
             return have is not None and (have in values if how == "is"
                                          else have < values[0] if how == "before" else have > values[0])
     else:

@@ -2,7 +2,7 @@
 look at before saving, and the copy saved.
 
 The file opened is only read. Only the fields a planner changes are written, and the ones that repeat them (a train's
-ID is in the file twice, its service code too, its first departure and last arrival are in its header and its path);
+ID is in three fields, its service code in two, its first departure and last arrival are in its header and its path);
 every other byte of the copy is Attune's (rstools.timetable.vptwrite). A saved copy is read back and compared, record
 by record, with what is on screen."""
 from __future__ import annotations
@@ -20,9 +20,10 @@ from rstools.rsid import _date as read_date, days_words
 from rstools.timetable import vpt
 from rstools.timetable.vptwrite import FREE, Key, VptWriteError, save_records
 
-from .doc import Batch, Book, Change, Document, EditError, Field, typed_date, typed_days
+from .doc import NOT_FOR, Batch, Book, Change, Document, EditError, Field, typed_date, typed_days
 
 DAY = clock.DAY_SECONDS
+ALL_TIMES = "All times"
 
 CATEGORIES = (("OO", "Ordinary passenger"), ("XX", "Express passenger"), ("EE", "Empty stock"))
 CHARACTERISTICS = (("D", "Driver only (passenger)"), ("G", "Guard"), ("Q", "Runs as required"),
@@ -227,7 +228,7 @@ def typed(f: Field, text: str) -> str:
         return str(sum(vpt.WEEKDAY_BIT[d] for d in typed_days(text)))
     text = text.upper()
     if not re.fullmatch(f.pattern, text):
-        raise EditError(f"'{text}' cannot be {'an' if f.key == 'rsid' else 'a'} {f.words}: it is {f.hint}.")
+        raise EditError(NOT_FOR.format(text, f.words, f.hint))
     return text
 
 
@@ -250,6 +251,8 @@ class Timetable(Document):
 
     def __init__(self, path: str) -> None:
         super().__init__()
+        self._was: Dict[Key, Dict[int, str]] = {}      # what the file has in each field changed, by record
+        self._rows: Dict[int, List[Change]] = {}       # each train's changes, until it is changed again
         from rstools.timetable.base import load_tiplocs
         try:
             top, heads, legs = vpt._records(path)
@@ -280,11 +283,14 @@ class Timetable(Document):
     # ------------------------------------------------------------------------------------------------- the changes
     def _put(self, raw: List[Tuple[Record, int, str, str]], rec: Record, i: int, text: str) -> None:
         """A field of a record changed (padded to its width), and noted in `raw`."""
+        if i >= len(rec.cells):                        # (a field that only repeats another, not in this file)
+            return
         was = rec.cells[i]
         now = text if i in FREE.get(rec.key[0], ()) else text.ljust(len(was))
         if len(text) > len(was) and i not in FREE.get(rec.key[0], ()):
             raise EditError(f"'{text}' is too long: the file has room for {plural(len(was), 'character')} there.")
         if now != was:
+            self._was.setdefault(rec.key, {}).setdefault(i, was)
             rec.cells[i] = now
             raw.append((rec, i, was, now))
 
@@ -297,9 +303,11 @@ class Timetable(Document):
                     edit(batch, t)
                 except EditError as exc:
                     raise EditError(f"{t.id}: {exc} Nothing was changed.") from None
-        except EditError:
+        except Exception:
             self._turn(batch, back=True)
             raise
+        for c in batch.changes:
+            self._rows.pop(c.train, None)
         batch.changes = [c for c in batch.changes if c.raw]
         if batch.changes:
             self.done.append(batch)
@@ -308,18 +316,42 @@ class Timetable(Document):
 
     def _turn(self, batch: Batch, back: bool) -> None:
         for change in reversed(batch.changes) if back else batch.changes:
+            self._rows.pop(change.train, None)
             for rec, i, was, now in reversed(change.raw) if back else change.raw:
                 rec.cells[i] = was if back else now
 
     def changes(self) -> List[Change]:
-        """What differs from the file, one row a detail however often it was changed, by train."""
-        first: Dict[Tuple[int, str, str], Change] = {}
-        for batch in self.done:
-            for c in batch.changes:
-                key = (c.train, c.place, c.what)
-                was = first[key].was if key in first else c.was
-                first[key] = Change(c.train, c.place, c.what, was, c.now, c.raw)
-        return sorted((c for c in first.values() if c.was != c.now), key=lambda c: c.train)
+        """What differs from the file, one row a detail however often it was changed, by train. Read from the file's own
+        fields, never from what each action said it did: one can move times it does not name, or put another's back."""
+        out: List[Change] = []
+        for n in sorted({c.train for batch in self.done for c in batch.changes}):
+            if n not in self._rows:
+                self._rows[n] = self._differs_from_file(self.trains[n - 1])
+            out += self._rows[n]
+        return out
+
+    def _before(self, rec: Record) -> Record:
+        """A record as the file has it."""
+        was = self._was.get(rec.key)
+        return rec if not was else Record(rec.key, [was.get(i, text) for i, text in enumerate(rec.cells)])
+
+    def _differs_from_file(self, t: Train) -> List[Change]:
+        old = Train(t.n, self._before(t.head), t.legs, t.notes, t.shared)
+        out = [Change(t.n, "", f.name, was, now, []) for f in FIELDS if f.edit
+               and (was := old.shown(f.key, self.places)) != (now := t.shown(f.key, self.places))]
+        moved, others = set(), False
+        for leg in t.legs:
+            was_at, times = self._was.get(leg.key, {}), _times(leg)
+            moved |= {_secs(leg.text(at)) - _secs(was_at.get(at, leg.cells[at])) for at in times}
+            others |= any(i not in times and i != DWELL and leg.cells[i] != text for i, text in was_at.items())
+        whole = len(moved) == 1 and moved != {0}           # (every time by as much: one row says it)
+        if whole:
+            was, now = (f"{x.shown('dep', self.places)} to {x.shown('arr', self.places)}" for x in (old, t))
+            out.append(Change(t.n, "", ALL_TIMES, was, now, []))
+        if others or not whole and moved - {0}:
+            out += [Change(t.n, _visit(self, t, n), CALL_NAMES[what], was, t.calls()[n].shown(what), [])
+                    for (n, what), was in self.path_changes(t).items() if not (whole and what in ("arr", "dep"))]
+        return out
 
     @property
     def rows(self) -> Sequence[Train]:
@@ -338,22 +370,11 @@ class Timetable(Document):
 
     def path_changes(self, t: Train) -> Dict[Tuple[int, str], str]:
         """{(call, detail): what the file has} for the details of a train's calls that differ from the file."""
-        first: Dict[Tuple[Key, int], str] = {}
-        for batch in self.done:
-            for change in batch.changes:
-                if change.train == t.n:
-                    for rec, i, was, _now in change.raw:
-                        first.setdefault((rec.key, i), was)
-        if not first:
-            return {}
-
-        def before(rec: Optional[Record]) -> Optional[Record]:
-            if rec is None:
-                return None
-            return Record(rec.key, [first.get((rec.key, i), text) for i, text in enumerate(rec.cells)])
         out: Dict[Tuple[int, str], str] = {}
+        if not any(leg.key in self._was for leg in t.legs):
+            return out
         for n, call in enumerate(t.calls()):
-            old = Call(call.loc, before(call.leg), before(call.into))
+            old = Call(call.loc, *(None if rec is None else self._before(rec) for rec in (call.leg, call.into)))
             for what in CALL_NAMES:
                 if old.shown(what) != call.shown(what):
                     out[(n, what)] = old.shown(what)
@@ -364,8 +385,11 @@ class Timetable(Document):
         """The detail `key` of each train as typed."""
         f = BY_KEY[key]
         raw = typed(f, text)
-        return self._apply(label or f"{f.name} set to {text.strip() or 'blank'}", trains,
-                           lambda batch, t: self._one(batch, t, f, raw))
+
+        def edit(batch: Batch, t: Train) -> None:
+            self._one(batch, t, f, raw)
+            _in_order(t, [f])
+        return self._apply(label or f"{f.name} set to {text.strip() or 'blank'}", trains, edit)
 
     def set_each(self, texts: Sequence[Tuple[Train, str, str]], label: str) -> Batch:
         """(train, detail, text) rows, each set as typed, as one action (a paste, a fill)."""
@@ -379,6 +403,7 @@ class Timetable(Document):
         def edit(batch: Batch, t: Train) -> None:
             for f, text in rows[t.n]:
                 self._one(batch, t, f, typed(f, text))
+            _in_order(t, [f for f, _text in rows[t.n]])
         return self._apply(label, [self.trains[n - 1] for n in rows], edit)
 
     def replace(self, trains: Sequence[Train], key: str, find: str, put: str) -> Batch:
@@ -393,6 +418,7 @@ class Timetable(Document):
             was = t.shown(key, self.places)
             if spot.search(was):
                 self._one(batch, t, f, typed(f, spot.sub(lambda _m: put, was)))
+                _in_order(t, [f])
         return self._apply(f"{f.name}: {find} replaced with {put or 'nothing'}", trains, edit)
 
     def _one(self, batch: Batch, t: Train, f: Field, raw: str) -> None:
@@ -405,9 +431,6 @@ class Timetable(Document):
             self._put(out, t.head, 23, raw[:1])
             self._put(out, t.head, 52, t.head.text(26) + raw)
         if f.kind == "date":
-            first, last = t.dates
-            if first is not None and last is not None and first > last:
-                raise EditError(f"it would end ({last:%d/%m/%Y}) before it starts ({first:%d/%m/%Y}).")
             for note in t.notes:                       # (its changes on the way carry its dates)
                 at = 3 if f.key == "first" else 9
                 if note.text(at) == before:
@@ -419,20 +442,19 @@ class Timetable(Document):
         """Every time of each train moved by `secs`."""
         def edit(batch: Batch, t: Train) -> None:
             _own_path(t)
-            self._shift(batch, t, 0, secs, "All times")
+            self._shift(batch, t, secs)
         words = clock_minutes(abs(secs))
         return self._apply(f"Retimed {words} {'later' if secs > 0 else 'earlier'}", trains, edit)
 
-    def _shift(self, batch: Batch, t: Train, call: int, secs: int, what: str) -> None:
-        """The times from the departure of a call on, moved."""
-        calls = t.calls()
-        if not calls:
+    def _shift(self, batch: Batch, t: Train, secs: int) -> None:
+        """Every time of a train moved."""
+        if not t.legs:
             raise EditError("the file has no times for it.")
         was = f"{clock.clock_half(_secs(t['dep']))} to {clock.clock_half(_secs(t['arr']))}"
         out: List[Tuple[Record, int, str, str]] = []
-        change = Change(t.n, "" if call == 0 else self.place(calls[call].loc), what, was, "", out)
+        change = Change(t.n, "", ALL_TIMES, was, "", out)
         batch.changes.append(change)
-        for leg in t.legs[call:]:
+        for leg in t.legs:
             for at in _times(leg):
                 self._put(out, leg, at, str(_secs(leg.text(at)) + secs))
         self._settle(t, out)
@@ -457,8 +479,7 @@ class Timetable(Document):
             elif what in CALL_TEXT:
                 value = text.strip().upper()
                 if not re.fullmatch(CALL_PATTERN[what], value):
-                    raise EditError(f"'{value}' cannot be {'an' if what == 'activity' else 'a'} {name.lower()}: it is "
-                                    f"{CALL_HINT[what]}.")
+                    raise EditError(NOT_FOR.format(value, name.lower(), CALL_HINT[what]))
                 self._put(out, call.leg, CALL_TEXT[what], value)                              # type: ignore[arg-type]
             else:
                 at = next(at for key, _name, at in ALLOWANCES if key == what)
@@ -528,7 +549,7 @@ class Timetable(Document):
         """The platform of each train at a location: from `was` (None: whatever it is) to `now`."""
         value = now.strip().upper()
         if not re.fullmatch(CALL_PATTERN["plat"], value):
-            raise EditError(f"'{value}' cannot be a platform: it is {CALL_HINT['plat']}.")
+            raise EditError(NOT_FOR.format(value, "platform", CALL_HINT["plat"]))
 
         def edit(batch: Batch, t: Train) -> None:
             for n, c in enumerate(t.calls()):
@@ -577,15 +598,8 @@ class Timetable(Document):
         return out
 
     def _edits(self) -> Dict[Key, Dict[int, str]]:
-        now: Dict[Key, Dict[int, str]] = defaultdict(dict)
-        first: Dict[Tuple[Key, int], str] = {}
-        for batch in self.done:
-            for change in batch.changes:
-                for rec, i, was, _new in change.raw:
-                    first.setdefault((rec.key, i), was)
-                    now[rec.key][i] = rec.cells[i]
-        return {key: kept for key, fields in now.items()
-                if (kept := {i: text for i, text in fields.items() if text != first[(key, i)]})}
+        return {rec.key: kept for t in self.trains for rec in (t.head, *t.legs, *t.notes) if rec.key in self._was
+                if (kept := {i: rec.cells[i] for i, was in self._was[rec.key].items() if rec.cells[i] != was})}
 
     def save(self, dst: str, only: Optional[AbstractSet[int]] = None) -> None:
         """Save a copy with every change to the new file `dst`, read it back and check it. `only`: these trains (by
@@ -598,6 +612,9 @@ class Timetable(Document):
         try:
             save_records(self.path, dst, edits, only)
             wrong = self._differs(dst, trains)
+        except FileNotFoundError:
+            raise EditError(f"'{self.name}' is no longer where it was opened from, and the copy is made from it. Put "
+                            "it back there, then save again.") from None
         except (VptWriteError, vpt.PrintError) as exc:
             raise EditError(str(exc))
         if wrong:
@@ -629,6 +646,13 @@ def _check_numbers(t: Train) -> None:
     for leg in t.legs:
         for i in (END, START, DWELL, 22, 23, 24, 25):
             vpt._num(leg.text(i), "time")
+
+
+def _in_order(t: Train, changed: Sequence[Field]) -> None:
+    """Refuses a train whose dates, once all of them are changed, end before they start."""
+    first, last = t.dates
+    if any(f.kind == "date" for f in changed) and first is not None and last is not None and first > last:
+        raise EditError(f"it would end ({last:%d/%m/%Y}) before it starts ({first:%d/%m/%Y}).")
 
 
 def _own_path(t: Train) -> None:

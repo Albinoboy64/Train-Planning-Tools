@@ -3,9 +3,9 @@ or many at once, with every change listed and undone if wanted, and a copy saved
 rstools.xmledit; this is only their window. Each file has a side of its own (tpt_qt.editor.side)."""
 from __future__ import annotations
 
-from typing import Callable, Dict, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
@@ -22,6 +22,8 @@ from tpt_qt.widgets import ActionBar, LogView, OpenButton, Pills, RunBar, Status
 ABOUT = ("Open an Attune VPT to change its trains, or an Attune XML to change its unit diagrams, one at a time or many "
          "at once. The file you open is never changed: Save a copy makes a new one.")
 RUN_TEXT = "Save a copy..."
+BUSY = "The Timetable editor is busy. Choose the files again once it has finished."
+READY = "Finished. Come back to this page to see it."
 WRONG_FILE = "The Timetable editor opens Attune VPT files (.vpt) and diagram XMLs (.xml)."
 
 
@@ -31,10 +33,11 @@ class EditorPage(RunPage, QWidget):
         self.window_ = window
         self.setAccessibleName("Timetable editor")
         self.running = False
+        self._later: Optional[Tuple[Any, Callable, Any]] = None        # a list to show once the page is on screen again
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "did": self._did, "log": self.log_line, "progress": self._progress, "stopped": self._stopped,
-            "error": self._failed}, self)
+            "listed": self._take_found, "error": self._failed}, self)
         self._build()
         self.side.shown()
 
@@ -104,6 +107,8 @@ class EditorPage(RunPage, QWidget):
 
     # ------------------------------------------------------------------------------------------------ files
     def _fill(self, texts: Dict[str, str]) -> None:
+        if self.running:
+            return
         for kind, side in self.sides.items():
             side.file.set_text(texts.get(kind, side.file.text()))
 
@@ -114,12 +119,18 @@ class EditorPage(RunPage, QWidget):
             self.drop_note(WRONG_FILE)
             return
         self.show_side(first)
+        if self.running:                                               # (begun while a network drive was looked at)
+            self.drop_note(BUSY)
+            return
         for kind in sorted(kinds, key=lambda k: k == first):          # (the one shown last: it opens at once)
             if kinds[kind]:
-                self.sides[kind].file.set_text(kinds[kind][0])
+                self.sides[kind].take(kinds[kind][0])
 
     def take_plan(self, xml: str, vpt: str = "") -> None:
         """A plan's two files put in their boxes, its unit diagrams shown."""
+        if self.running:
+            self.drop_note(BUSY)
+            return
         self.show_side("xml")
         if vpt:
             self.trains.file.set_text(vpt)
@@ -133,27 +144,53 @@ class EditorPage(RunPage, QWidget):
     def _lock(self, on: bool) -> None:
         """The whole page greyed while a file is opened, compared or saved."""
         self.body.setEnabled(not on)
+        self.timetable_line.setEnabled(not on)
 
-    def work(self, words: str, job: Callable[[], Tuple]) -> None:
-        """A job on a helper thread, the page greyed meanwhile; its result goes to its message's handler."""
+    def work(self, words: str, job: Callable[[], Tuple], keeps: bool = False) -> None:
+        """A job on a helper thread, the page greyed meanwhile; its result goes to its message's handler. Stop ends it
+        there, unless what it made is `keeps` (a copy already saved)."""
+        self._later = None
         self.action_bar.result.hide()
         self.begin_run(words)
         self.side.grey()
         q = self.q
 
         def work() -> None:
-            from rstools import errorlog
+            from rstools import cancel, errorlog
             from rstools.errors import own_words
             try:
-                q.put(job())
+                done = job()
+                if not keeps:
+                    cancel.check()                         # (a job with no progress to report has not looked)
+                q.put(done)
             except Exception as exc:                       # said on the page (and in the error log if unexpected)
                 q.put(("error", str(exc) if isinstance(exc, (EditError, *own_words())) else errorlog.describe(exc)))
         self.start_run(work)
 
-    def _did(self, then: Callable, result) -> None:
+    def _did(self, then: Callable, *result) -> None:
         self._finish()
         self.side._refresh()
-        then(result)
+        then(*result)
+
+    def show_list(self, then: Callable, result: Any) -> None:
+        """A window over the page: at once, or when the page is next shown if another tool is on screen by now."""
+        if self.isVisible():
+            then(result)
+            return
+        self._later = (self.side.tt, then, result)
+        self.status.setText(READY)
+        self.window_.show_status(f"Timetable editor: {READY[0].lower()}{READY[1:]}")
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._later is not None:
+            QTimer.singleShot(0, self, self._show_later)
+
+    def _show_later(self) -> None:
+        later, self._later = self._later, None
+        if later is not None and self.isVisible() and not self.running and later[0] is self.side.tt:
+            self.side._refresh()                           # (the status line says again what is not saved)
+            later[1](later[2])
 
     def run(self) -> None:
         self.side.save()

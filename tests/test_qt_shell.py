@@ -2036,3 +2036,26 @@ def test_a_run_shown_in_its_result_bar_is_not_said_again_at_the_windows_foot(win
     window.show_tool("stock")                            # (ended while another page is shown: said there)
     page.tell("Timetable check finished", "4 differences found.")
     assert window.statusBar().currentMessage() == "Timetable check finished: 4 differences found."
+
+
+def test_an_update_is_forgotten_when_the_window_is_kept_open(window, monkeypatch, tmp_path):
+    """(5.0.95) Saying No to leaving changes in the Timetable editor kept the window open, but the update went in the
+    next time it was closed, unasked."""
+    from rstools import install, updater
+    from tpt_qt import update_window
+    rel = updater.Release(version="99.0.0", tag="v99.0.0", notes="", page="", asset_api=updater.ASSET_API + "1",
+                          asset_size=1, digest="")
+    path = str(tmp_path / "new.zip")
+    monkeypatch.setattr(updater, "can_replace_in_place", lambda: True)
+    monkeypatch.setattr(updater, "download_target", lambda r: path)
+    monkeypatch.setattr(install, "others_running", lambda folder: 0)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+    win = update_window.UpdateWindow(window, rel)
+    with monkeypatch.context() as patch:
+        patch.setattr(window, "close", lambda: False)
+        win.downloaded(path)
+        assert window.pending_update is None
+        patch.setattr(window, "close", lambda: True)
+        update_window.UpdateWindow(window, rel).downloaded(path)
+        assert window.pending_update == path
+    window.pending_update = None

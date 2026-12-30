@@ -3524,7 +3524,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "XML's unit diagrams."),
             '1. Choose the Attune VPT, or drop it on the page. Its trains are listed.',
             ("2. Find the trains: type part of a headcode, a location or a detail, several words together if you like "
-             "(1A Brighton SX lists the 1A trains to or from Brighton that run SX). Click a heading to sort."),
+             "(1A Brighton SX lists the 1A trains to or from Brighton that run SX). Click a heading to sort; a third "
+             "click puts the file's own order back."),
             ('3. Type in a cell to change it. Select a train to see its times under the table, and change its times, '
              'platforms, lines, activities and allowances there. Grey cells cannot be changed: a train\'s origin, '
              'destination and end times come from its calls.'),
@@ -3535,7 +3536,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'such as next workings, units and associations.'),
         ]),
         ('Change many trains at once', [
-            ('Each of these lists every change before it is made, for the trains selected or for every train listed. '
+            ('Each of these lists its changes before they are made (the first 500, when there are more), for the '
+             'trains selected or for every train listed. '
              'If one train cannot take the change, none are changed and the page says which train and why.'),
             ('• Change a detail...: sets a detail such as the service code, category, timing load or dates, or finds '
              'and replaces part of it.'),
@@ -3552,7 +3554,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'some will be right: tick the ones to change.'),
             ("• Fill in RSIDs... gives each GTR passenger train its RSID, as the RSID check's Save a copy of the VPT "
              'with the RSIDs filled in does. Give the earlier timetable to keep its numbers: without it a range can '
-             'run out, and the page says which trains were left with none.'),
+             "run out. An STP change takes its LTP train's number, a Q path its base path's, and a train added in "
+             'place of a cancelled one takes that one\'s. The page says how many trains were left with none and how '
+             'many portions have no partner; Details lists them.'),
             ("• To check tab: trains changed so that they run on no day, run outside the timetable's dates or run on "
              'the same date as another train with the same ID, and trains whose service code also changes on the way, '
              'where that later code is left as it was. Double-click one to go to it.'),
@@ -3581,7 +3585,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Split, merge and renumber diagrams', [
             ('Each of these is for the diagrams selected or for every one listed, lists what it would do first, and '
-             'is one step to undo.'),
+             'is one step to undo. Merge and Next-day numbers take every diagram listed unless two or more are '
+             'selected.'),
             ('• Split...: makes a version for each part of the timetable. Press the timetable\'s own periods, type '
              'other start dates with commas between them, or both. Split by day makes a version for each group of '
              'days (MTWThO, FO), and days left out go in one more. Each version keeps the next-day number for its '
