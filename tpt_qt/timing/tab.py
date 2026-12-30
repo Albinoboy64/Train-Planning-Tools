@@ -674,6 +674,9 @@ class TimingTab(RunPage, QWidget):
             form.add_row(text, box, key=key, optional=key in choices.RS_OPTIONAL)
             box.setToolTip(choices.RS_FILE_TIP if key == "file" else choices.RS_EARLIER_TIP)
             self.rs_boxes[key] = box
+        self.rs_fill = QCheckBox(choices.RS_FILL_TEXT)
+        self.rs_fill.setToolTip(choices.RS_FILL_TIP)
+        form.add_full(self.rs_fill, under_label=True)
         form.add_note(choices.RS_NOTE)
         left.addWidget(self.rs_card)
 
@@ -939,7 +942,7 @@ class TimingTab(RunPage, QWidget):
                 "rb_check": self.rb_check.value() or "turnarounds",
                 **{f"wk_{k}": b.text() for k, b in self.wk_boxes.items()},
                 **{k: line.text() for k, line in self.wk_texts.items()}, "wk_rework": self.wk_rework.isChecked(),
-                **{f"rs_{k}": b.text() for k, b in self.rs_boxes.items()},
+                **{f"rs_{k}": b.text() for k, b in self.rs_boxes.items()}, "rs_fill": self.rs_fill.isChecked(),
                 **{f"kr_{k}": b.text() for k, b in self.kr_boxes.items()},
                 **{f"ck_{k}": b.text() for k, b in self.ck_boxes.items()},
                 **{f"nr_{k}": b.text() for k, b in self.nr_boxes.items()}, "nr_day": self.nr_day.text(),
@@ -1036,6 +1039,7 @@ class TimingTab(RunPage, QWidget):
             self.wk_rework.setChecked(st.get("wk_rework") is True)
             for k, b in self.rs_boxes.items():
                 b.set_text(st.get(f"rs_{k}", ""))
+            self.rs_fill.setChecked(st.get("rs_fill") is True)
             for k, b in self.kr_boxes.items():
                 b.set_text(st.get(f"kr_{k}", ""))
             for k, b in self.ck_boxes.items():
@@ -1662,6 +1666,7 @@ class TimingTab(RunPage, QWidget):
         """The RSID check's files remembered, and its work for the helper thread."""
         q = self.q
         rs = choices.rsid_inputs(state)
+        fill_in = bool(state.get("rs_fill"))
         for k, p in rs.items():
             if p:
                 self.window_.add_recent(f"rs_{k}", p)
@@ -1671,8 +1676,9 @@ class TimingTab(RunPage, QWidget):
             try:
                 res = run_rsids(rs["file"], rs["earlier"], out_dir, name,
                                 log=lambda m: q.put(("log", m, None)),
-                                progress=lambda f, m: q.put(("prog", f, m)))
-                q.put(("rsdone", res.path, res.summary, choices.plain_warnings(res.warnings), bool(res.issues)))
+                                progress=lambda f, m: q.put(("prog", f, m)), fill_in=fill_in)
+                q.put(("rsdone", res.path, res.summary, choices.plain_warnings(res.warnings), bool(res.issues),
+                       res.vpt))
             except RsidError as exc:
                 q.put(("stopped",) if q.stopping else ("error", str(exc)))
             except Exception as exc:          # shown (choices.readable_error)
@@ -2002,7 +2008,8 @@ class TimingTab(RunPage, QWidget):
         self._finished([path], summary, [choices.warnings_note(nwarn)])
 
     def _report_done(self, path: str, summary: str, warnings: Union[str, Sequence[str]] = (),
-                 check: bool = False) -> None:
+                 check: bool = False, also: str = "") -> None:
+        """A report saved (opened by Open), and any other file saved beside it."""
         self._finish("done")
         look = [warnings] if isinstance(warnings, str) else list(warnings)
         self.log_line(summary, "ok")
@@ -2011,8 +2018,10 @@ class TimingTab(RunPage, QWidget):
                 self.log_line(warned(w), None if informs(w) else "warn")
         if len(look) > 3:                         # (each is in the log: the bar keeps to the first)
             look = look[:1] + [choices.warnings_note(len(look))]
-        self.log_line("Saved: " + path)
-        self._finished([path], summary, look, check)
+        saved = [path, *([also] if also else [])]
+        for p in saved:
+            self.log_line("Saved: " + p)
+        self._finished(saved, summary, look, check)
 
     def _cr_done(self, path: str, workbook: str, summary: str, look: Sequence[str] = ()) -> None:
         """The crowding or robustness check's Word report (opened by Open) and its workbook."""

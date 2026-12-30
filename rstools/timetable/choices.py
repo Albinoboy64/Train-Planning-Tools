@@ -266,6 +266,9 @@ RS_EARLIER_TIP = ("The timetable before, as a VPT or RSID list: trains whose RSI
 RS_NOTE = ("Checks every passenger train has an RSID, of its own brand (SN, GX, TL, GN), used once a day (or by an "
            "association's portions 01 and 02), odd or even as its headcode, in its service group's range, and the "
            "same on every day the journey runs. Saved as Excel.")
+RS_FILL_TEXT = "Save a copy of the VPT with the RSIDs filled in"
+RS_FILL_TIP = ("Gives each passenger train its RSID from the earlier timetable, in place of one it has now, or a new "
+               "one by its time band where it is not there. Only the RSID and business sector change.")
 RS_DROP = "Drop the timetable's VPT (.vpt) or RSID list (.csv or .xlsx), and if you like the earlier timetable's."
 KR_BOXES = (("xml", "Attune XML (LTP and STP):", (".xml",), _XML_TYPES),)
 KR_XML_TIP = "The timetable's LTP Attune XML, with any STP XMLs of it."
@@ -1009,7 +1012,7 @@ def defaults() -> Dict[str, Any]:
             **{f"rb_{k}": "" for k, *_r in RB_BOXES}, **{k: "" for k in RB_DATES}, "rb_days": "01234",
             "rb_source": "live", "rb_check": "turnarounds", **{f"wk_{k}": "" for k, *_r in WK_BOXES},
             **{k: "" for k in WK_TEXTS}, "wk_rework": False,
-            **{f"rs_{k}": "" for k, *_r in RS_BOXES},
+            **{f"rs_{k}": "" for k, *_r in RS_BOXES}, "rs_fill": False,
             **{f"kr_{k}": "" for k, *_r in KR_BOXES}, "kr_days": "01234", "kr_least": KR_LEAST[2], "kr_ops": "",
             **{k: "" for k in KC_DATES}, "kc_days": "0123456",
             **{f"ck_{k}": "" for k, *_r in CK_BOXES},
@@ -1129,7 +1132,7 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
     for key in (*WK_TEXTS, *KC_DATES, *LR_DATES, "nr_day"):
         if isinstance(s.get(key), str):
             out[key] = s[key]
-    for key in ("nr_stp", "wk_rework"):
+    for key in ("nr_stp", "wk_rework", "rs_fill"):
         if isinstance(s.get(key), bool):
             out[key] = s[key]
     for key in ("kr_days", "kc_days", "lr_days"):
@@ -1218,6 +1221,7 @@ def _check_settings(state: Dict[str, Any]) -> Dict[str, Any]:
             "rb_check": state.get("rb_check", "turnarounds"),
             **{k: str(state.get(k, "") or "").strip() for k in (*WK_TEXTS, *KC_DATES, *LR_DATES, "nr_day")},
             "nr_stp": bool(state.get("nr_stp")), "wk_rework": bool(state.get("wk_rework")),
+            "rs_fill": bool(state.get("rs_fill")),
             "kr_days": state.get("kr_days", "01234"), "kr_least": state.get("kr_least", KR_LEAST[2]),
             "kr_ops": ",".join(delay_operators(state.get("kr_ops", ""))), "kc_days": state.get("kc_days", "0123456"),
             "lr_days": state.get("lr_days", "0123456")}
@@ -1778,6 +1782,9 @@ def check_rsids(state: Dict[str, Any]) -> str:
             return no_file(p)
         if not p.lower().endswith(exts):
             return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
+    if state.get("rs_fill") and not files["file"].lower().endswith(".vpt"):
+        from rstools.rsid import FILL_NEEDS_VPT
+        return FILL_NEEDS_VPT
     if given_twice(list(files.values())):
         return ("The same file is chosen as the timetable and the earlier timetable.\nChoose the earlier one's own "
                 "file, or leave that box empty.")

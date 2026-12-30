@@ -2093,9 +2093,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "new RSID is checked against the time band of its departure or arrival (the appendix's 15- and "
              '30-minute tables, one band either way). Until December 2027 only trains in an attach or divide need '
              'an RSID, so trains with none are expected in earlier timetables.'),
+            ('• Save a copy of the VPT with the RSIDs filled in (option, with a VPT): every GTR passenger train gets '
+             "the earlier timetable's number and portion where it is there, in place of one it has now; else it "
+             'keeps its own; else it shares the number the same journey has on other days, or takes a new one by '
+             "its time band (towards London its arrival's, else its departure's). Only the RSID and business "
+             "sector change, on a copy beside the report: your VPT is never altered. The report's RSIDs Filled In "
+             'tab says where each came from, and Left to Check lists what is still wrong, such as a number the '
+             'earlier timetable itself has twice. Try the copy in a copy of the timetable in Attune first.'),
             ('• Saved as Excel: RSID Issues (errors in red, checks in amber); Trains, every passenger train with '
              'its RSID, the service group its range is for and a suggested RSID for a train with none (the earlier '
-             "timetable's, else a free number at its time band in the first service group it fits, or the STP range "
+             "timetable's, else a free number at its time band in a service group it fits, or the STP range "
              'for an STP train); RSID Register, one row per RSID with its trains, days, dates and what it was '
              'before; and with an earlier timetable, Changes (new services, withdrawn ones, retimed, new headcodes '
              'and RSIDs changed).'),
@@ -2110,7 +2117,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Errors: a passenger train with no RSID, one not of that shape or of another brand, a portion code '
              "that does not match the business sector, a number used by two of a brand's trains on one day (other "
              "than an association's portions 01 and 02, or a Q path and its base path: the Thameslink overnight "
-             "9N01 carries 9W01's RSID), and a portion 01 or 02 with no partner on a day it runs."),
+             "9N01 carries 9W01's RSID), and a portion 01 or 02 with no partner on a day it runs (one leaving after "
+             'midnight, while the train it leaves or joins is still running, is its partner). Cancelled trains are '
+             'left out.'),
             ("• To check: a number that is odd for an even headcode (or even for odd; the headcode's odd or even "
              "already follows the direction), one outside its brand's ranges, a Sunday range's number on another "
              "day, a Monday to Saturday range's on a Sunday, an STP, spare or reserve range's number on an LTP "

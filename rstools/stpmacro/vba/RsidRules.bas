@@ -211,7 +211,7 @@ Private Function ReadVpt(path As String, setNo As Long) As String
     ' Every train header (01 line) of an Attune VPT export, as rstools.rsid.read_vpt reads them.
     Dim f As Integer, line As String, h As Variant, n As Long, first As Date, last As Date, bits As Long, d As Long
     Dim days As Long, dep As Long, arr As Long, started As Boolean, joined As New Collection, t As Long, x As String
-    Dim firstNew As Long
+    Dim firstNew As Long, plan As String
     firstNew = nT + 1
     OpenText path
     f = rdFile
@@ -239,7 +239,9 @@ Private Function ReadVpt(path As String, setNo As Long) As String
                     If Field(h, 20) <> "" And IsNumeric(Field(h, 20)) Then dep = CLng(Field(h, 20))
                     arr = -1
                     If Field(h, 22) <> "" And IsNumeric(Field(h, 22)) Then arr = CLng(Field(h, 22))
-                    AddTrain setNo, Field(h, 1), Field(h, 16), days, first, last, Field(h, 3), _
+                    plan = Field(h, 3)
+                    If Left$(UCase$(Field(h, 48)), 2) = "CA" Then plan = "C"      ' (cancelled)
+                    AddTrain setNo, Field(h, 1), Field(h, 16), days, first, last, plan, _
                              IIf(Field(h, 19) <> "", Field(h, 19), Field(h, 8)), _
                              IIf(Field(h, 21) <> "", Field(h, 21), Field(h, 9)), dep, Field(h, 36), Field(h, 34), _
                              InStr(UCase$(Field(h, 43)), "Q") > 0, Field(h, 35), Field(h, 44), "", "", False, _
@@ -493,9 +495,8 @@ Private Function ListTrains(rows() As Variant, nRows As Long, path As String, se
                     x = LCase$(RowCell(row, week(d)))
                     If x = "y" Or x = "yes" Or x = "1" Or x = "true" Then days = days Or 2 ^ d
                 Next d
-            Else
-                days = DaysOfCode(RowCell(row, col(5)))
             End If
+            If days = 0 Then days = DaysOfCode(RowCell(row, col(5)))   ' (every day column can be 'n' on a MTWO train)
             If days = 0 Then LeftOut noDays, nNoDays, setNo, "row " & (n + 1)
             full = UCase$(Replace(RowCell(row, col(0)), " ", ""))
             number = RowCell(row, col(1))
@@ -1214,15 +1215,41 @@ Private Function SharedDates(a As Long, b As Long, dates() As Date) As Long
     SharedDates = n
 End Function
 
+Private Function AfterMidnight(a As Long, b As Long) As Boolean
+    ' b leaves after midnight in the night a, which left before it, is still running (rsid._after_midnight).
+    If tDep(a) < 0 Or tArr(a) < 0 Or tDep(b) < 0 Then Exit Function
+    AfterMidnight = (tDep(b) Mod 86400) <= (tArr(a) Mod 86400) And (tArr(a) Mod 86400) < (tDep(a) Mod 86400)
+End Function
+
+Private Function PartnerOn(a As Long, b As Long, d As Date, first As Date, last As Date) As Boolean
+    ' The other portion b runs with a on this date or across midnight; a night outside the file's dates is not missed.
+    PartnerOn = True
+    If OnDay(b, d) Then Exit Function
+    If AfterMidnight(a, b) Then
+        If d + 1 > last Then Exit Function
+        If OnDay(b, d + 1) Then Exit Function
+    End If
+    If AfterMidnight(b, a) Then
+        If d - 1 < first Then Exit Function
+        If OnDay(b, d - 1) Then Exit Function
+    End If
+    PartnerOn = False
+End Function
+
 Private Sub CheckNumbers(valid() As Long, nV As Long)
     ' Each number used once a day by a brand, or by an association's portions 1 and 2, each portion with its
     ' partner on every day it runs. A Q path shares its base path's number.
     Dim idx() As Long, i As Long, lo As Long, hi As Long, j As Long, k As Long, a As Long, b As Long, x As Long
     Dim dates() As Date, n As Long, q As Boolean, other As String, d As Date, partner As Boolean, s As Long
+    Dim first As Date, last As Date
     If nV = 0 Then Exit Sub
     ReDim idx(1 To nV)
+    first = tFirst(valid(1))
+    last = tLast(valid(1))
     For i = 1 To nV
         idx(i) = valid(i)
+        If tFirst(idx(i)) < first Then first = tFirst(idx(i))
+        If tLast(idx(i)) > last Then last = tLast(idx(i))
     Next i
     SortBy 2, idx, nV
     lo = 1
@@ -1265,7 +1292,7 @@ Private Sub CheckNumbers(valid() As Long, nV As Long)
                         For k = lo To hi
                             b = idx(k)
                             If b <> a And tPortion(b) = other Then
-                                If OnDay(b, d) Then
+                                If PartnerOn(a, b, d, first, last) Then
                                     partner = True
                                     Exit For
                                 End If

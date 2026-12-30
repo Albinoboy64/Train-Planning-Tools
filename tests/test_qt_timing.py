@@ -874,6 +874,37 @@ def test_stage14_the_work_measure_gives_the_same_workbook_as_its_engine(tab, qtb
     assert tab.wk_rework.isChecked() and tab.wk_texts["wk_cutoffs"].text() == "01/09/2026"
 
 
+def test_rsids_filled_in_are_the_commands_own_and_the_choice_is_kept(tab, qtbot, tmp_path):
+    """(5.0.89) The page's copy of the VPT and its workbook are rsid.run's own, and both open from the result."""
+    import test_rsid as tr
+    from rstools import rsid
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.mkdir(qt_out)
+    os.mkdir(direct_out)
+    vpt = tr.fill_vpt(tmp_path / "plan.vpt")
+    listed = tr.write_csv(tmp_path / "before.csv", tr.WORLD[:6])
+    tab.set_mode(choices.RSID)
+    tab.out_dir.set_text(qt_out)
+    tab.rs_boxes["file"].set_text(listed)
+    tab.rs_fill.setChecked(True)
+    tab.run()
+    assert "filled in on a copy of a VPT" in _said(tab) and not tab.running
+    tab.rs_boxes["file"].set_text(vpt)
+    tab.rs_boxes["earlier"].set_text(listed)
+    _run(tab, qtbot)
+    done = rsid.run(vpt, listed, direct_out, fill_in=True)
+    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)) and len(tab.outputs) == 2
+    names = [os.path.basename(p) for p in (done.path, done.vpt)]
+    assert [os.path.basename(p) for p in tab.outputs] == names
+    assert _book_values(os.path.join(qt_out, names[0])) == _book_values(done.path)
+    with open(os.path.join(qt_out, names[1]), "rb") as a, open(done.vpt, "rb") as b:
+        assert a.read() == b.read()
+    state = tab.get_state()
+    tab.rs_fill.setChecked(False)
+    tab.set_state(choices.from_saved(choices.saved_state(state), choices.defaults()))
+    assert tab.rs_fill.isChecked()
+
+
 def test_the_crew_reliefs_are_the_same_as_the_command_gives(tab, qtbot, monkeypatch, tmp_path):
     """List crew reliefs and their walks (5.0.51): the page's workbook is crew-reliefs' own, cell for cell, with the
     choices as the command starts with and changed; what is missing is said before anything is read."""

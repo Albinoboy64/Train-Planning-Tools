@@ -93,6 +93,14 @@ def every_rule():
     return rows, earlier
 
 
+def write_vpt_night(path):
+    """Portions either side of midnight, one of them missing its first partner, and a cancelled train's number."""
+    late, early = T.night_rows()
+    return vpt_fixture.write(path, "20261213", "20270515", [
+        late, T.changed_dates(early, "20261227", "20270514"),
+        T.cancelled(T.vpt_row("2H97BV", "1891  ", " ", 62, 84600)), T.vpt_row("2S97BV", "1891  ", " ", 62, 84600)])
+
+
 def write_vpt_joins(path):
     return vpt_fixture.write(path, "20261213", "20270515", [
         T.vpt_row("1C04BS", "0618  ", "1", 62, 25200), T.vpt_row("1B04BS", "0618  ", "2", 62, 25200),
@@ -116,12 +124,16 @@ def test_stage14_every_later_rule_is_found_by_the_app(files):
 
 
 @NEEDS_LIBREOFFICE
-@pytest.mark.parametrize("kind", ["csv", "xlsx", "vpt", "every", "joins"])
+@pytest.mark.parametrize("kind", ["csv", "xlsx", "vpt", "every", "joins", "night", "week"])
 def test_stage14_the_macro_finds_what_the_app_finds(files, kind):
     if kind == "vpt":
         path, earlier = write_vpt(files / "plan.vpt"), ""
     elif kind == "joins":
         path, earlier = write_vpt_joins(files / "joins.vpt"), ""
+    elif kind == "night":
+        path, earlier = write_vpt_night(files / "night.vpt"), ""
+    elif kind == "week":
+        path, earlier = T.week_list(files / "week.csv"), ""
     elif kind == "every":
         rows, before = every_rule()
         path, earlier = T.write_csv(files / "every.csv", rows), T.write_csv(files / "before.csv", before)

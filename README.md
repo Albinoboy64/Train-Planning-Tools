@@ -129,6 +129,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md), and those before 4.0.0 in [CHANGELOG-3.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG-3.md).
 
+**5.0.89** - RSIDs filled in on a copy of the VPT, and three faults in the RSID check
+* **Fill in the RSIDs:** *Check every passenger train's RSID* can save a copy of the VPT with every passenger train's RSID filled in: the earlier timetable's where the train is there, else a new one by its time band. Only the RSID and business sector change, and your own VPT is never altered. The report lists where each came from and what is left to check.
+* **Suggested RSIDs** follow the time band at the London end, share a number between trains making the same journey on other days, and stay as near their band as they can.
+* **Fixed, in the app and the STP macro:** trains whose Monday to Sunday columns are all *n* go by their day code; a train marked cancelled in a VPT no longer counts as running; and an association's two portions either side of midnight are taken as a pair.
+
 **5.0.88** - Merge check: clearer words, depot to depot, and timetable periods by name
 * **How alike** now says exactly what differs: *Next-day number only*, *Attached unit's number only*, both, or nothing (*Identical*), with the numbers and their days in a column of their own.
 * **Next-day numbers:** a different one stops a merge until it is the same, so those diagrams are on *Nearly the same* as well as *Diagram merges*, are counted apart and come last in the *Steps*. The *Next-day merges* tab has gone, as its rows are on those two. A next-day number that is the same each day, with only the day beside it different, is no longer taken for a difference.
@@ -149,11 +154,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Results:** a finished run has a short title, the same on its own page and in Side by side (*Train list comparison finished*, not *Compare two Attune train lists finished*). The files saved are shown one way on every page, each on a line with its folder. The line at the window's foot no longer repeats the result bar, and says a run has ended only when another page is shown. Crowding, robustness and change summary results leave out counts of nothing.
 * **Sample files:** trying a task with them no longer says the XML has parts the app does not read. Samples already unpacked are left as they are.
 * **Small things:** the greyed day buttons look the same in Stock Tools and Side by side, and Settings' *Units and places* is *Units and locations*. Stock Tools' *Compare two CWNs* fits the window it opens in without scrolling; *All*, *Weekdays*, *Weekend* and *None* show once there are days to pick. In high contrast with the largest text, the track map's buttons are no longer cut off in a small window. With larger text the track map keeps its rows closer together in a small window, so its controls keep their height, and a status line cut short always has its whole words in its tooltip.
-
-**5.0.85** - GTR loadings read about three times as fast, and the last wording points
-* **A GTR loadings file is read a week to a processor core:** on this PC a real period's file takes about half a minute the first time, not well over a minute, for the crowding check, the capacity report and the change summary. The counts are the same, and Stop ends the read at once. After the first read it is kept, as before. A PC short of free memory or cores reads it one week after another.
-* **Messages:** every tool and the STP macro now say the same of a file that is not an Attune diagram XML, and a file that cannot be saved reads *could not be saved*. The Stats Pack names the XML that has no trains.
-* **Wording:** *Network Rail already has* in the changes sheet's notes and the guide; the depot option's tooltip names Three Bridges TL Up Depot in full.
 
 ## Command line (optional)
 

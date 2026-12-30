@@ -67,6 +67,7 @@ def make_smoke(folder):
     """The smoke list's inputs (packaging/smoke.py): an RSID list and an earlier one."""
     write_csv(os.path.join(folder, "rsids.csv"), WORLD)
     write_csv(os.path.join(folder, "rsids_before.csv"), WORLD[:6])
+    fill_vpt(os.path.join(folder, "rsids.vpt"))
 
 
 def issues_of(found):
@@ -397,6 +398,133 @@ def test_a_cancelled_trains_rsid_is_not_used_again_on_its_day(tmp_path):
     other = stp_rows("SN020800", head="1Z08BS", dep="15:00", uid="N55555", stp="N", o="Lewes", d="Seaford")
     got = checked(tmp_path, [ltp, cancel, other])
     assert ("1Z08BS", "Reused") in [(i.train.train, i.kind) for i in got]
+
+
+def night_rows():
+    """An association across midnight: portion 1 leaves on Saturday night, portion 2 early on Sunday."""
+    late = vpt_row("1H96BT", "0686  ", "1", 64, 23 * 3600 + 960).split(",")
+    late[22] = str(25 * 3600 + 1080)                    # (01:18, as a VPT writes it: past 24:00)
+    return [",".join(late), vpt_row("1F70BU", "0686  ", "2", 1, 900)]
+
+
+def changed_dates(line, first, last):
+    cells = line.split(",")
+    cells[2], cells[12] = first, last
+    return ",".join(cells)
+
+
+def test_an_associations_portions_either_side_of_midnight_are_partners(tmp_path):
+    def found(rows):
+        trains = rsid.read(vpt_fixture.write(tmp_path / "plan.vpt", "20261213", "20270515", rows))
+        rsid._brands(trains)
+        return [(i.train.train, i.text.split(" on ", 1)[-1]) for i in rsid.check(trains) if i.kind == "Portion"]
+    late, early = night_rows()
+    assert found([late, early]) == []
+    # the file starts on the Sunday and ends on the Saturday: the nights either side are other timetables'
+    assert found([changed_dates(late, "20261219", "20270515"), changed_dates(early, "20261213", "20270509")]) == []
+    # the Sunday train starts a week late: portion 1's first night has no partner
+    assert found([late, changed_dates(early, "20261227", "20270514")]) == [("1H96BT", "Sat 19/12/2026.")]
+    # portion 2 leaves once portion 1 has finished: no partner on any night
+    after = early.split(",")
+    after[20] = str(2 * 3600)
+    assert [t for t, _d in found([late, ",".join(after)])] == ["1F70BU", "1H96BT"]
+
+
+def cancelled(line):
+    cells = line.split(",")
+    cells[48] = "CA"
+    return ",".join(cells)
+
+
+def test_a_cancelled_train_in_a_vpt_is_left_out(tmp_path):
+    rows = [cancelled(vpt_row("2H97BV", "1891  ", " ", 62, 84600)), vpt_row("2S97BV", "1891  ", " ", 62, 84600)]
+    trains = rsid.read(vpt_fixture.write(tmp_path / "plan.vpt", "20261213", "20270515", rows))
+    rsid._brands(trains)
+    assert [t.plan for t in trains] == ["C", "L"]
+    assert "Used twice" not in {i.kind for i in rsid.check(trains)}
+
+
+def week_list(path):
+    """An RSID list whose Monday to Sunday columns are all 'n' for a train run on some weekdays, as one export has."""
+    heads = [*HEAD, *(d.title() for d in rsid.WEEKDAY_COLUMNS)]
+    rows = [row("SN020200", "1A02BS", "SX", "06:00"), dict(row("SN020400", "1A04BS", "SX", "06:30"), Days="MTWO"),
+            dict(row("SN020400", "1A06BS", "SX", "06:30"), Days="WThFO")]
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(heads)
+        for n, r in enumerate(rows):
+            w.writerow([r.get(h, "") for h in HEAD] + (["y"] * 5 + ["n"] * 2 if n == 0 else ["n"] * 7))
+    return str(path)
+
+
+def test_a_list_with_no_day_ticked_goes_by_its_day_code(tmp_path):
+    trains = rsid.read(week_list(tmp_path / "week.csv"))
+    assert [sorted(t.days) for t in trains] == [[0, 1, 2, 3, 4], [0, 1, 2], [2, 3, 4]]
+    assert trains.no_days == []
+    rsid._brands(trains)
+    assert [(i.train.train, i.text.split(" on ")[-1]) for i in rsid.check(trains) if i.kind == "Used twice"] == [
+        ("1A06BS", "Wed 16/12/2026, Wed 23/12/2026 and 20 more dates.")]
+
+
+def fill_vpt(path):
+    """A VPT to fill in, with test_rsid's earlier list (WORLD[:6]): kept, replaced, shared, new and left alone."""
+    return vpt_fixture.write(path, "20261213", "20270515", [
+        vpt_row("1A02BS", "4801  ", " ", 62, 21600),                    # an older number: the earlier one's instead
+        vpt_row("1C04BS", "      ", " ", 62, 25200),                    # the earlier one's, with its portion
+        vpt_row("1A50BS", "0250  ", " ", 62, 50400),                    # not there: keeps its own
+        vpt_row("1A60BS", "      ", " ", 62, 64800),                    # new, by its arrival in London
+        vpt_row("1A60BT", "      ", " ", 64, 64800),                    # the same on Saturday
+        vpt_row("5D10BS", "      ", " ", 62, 36000, category="EE"),
+        cancelled(vpt_row("1A70BS", "      ", " ", 62, 70000))])
+
+
+def test_a_copy_of_the_vpt_has_the_rsids_filled_in_and_nothing_else_changed(tmp_path):
+    import openpyxl
+    path = fill_vpt(tmp_path / "plan.vpt")
+    with open(path, "rb") as fh:
+        was = fh.read()
+    earlier = write_csv(tmp_path / "before.csv", WORLD[:6])
+    done = rsid.run(path, earlier, str(tmp_path), "out", where=str(tmp_path), fill_in=True)
+    assert os.path.basename(done.vpt) == "plan – RSIDs filled in.vpt"
+    with open(path, "rb") as fh:
+        assert fh.read() == was                                         # (the planner's own file is only read)
+    with open(done.vpt, "rb") as fh:
+        now = fh.read()
+    assert len(now) == len(was)
+    for a, b in zip(was.split(b"\r\n"), now.split(b"\r\n"), strict=True):
+        assert {i for i, (x, y) in enumerate(zip(a.split(b","), b.split(b","), strict=True)) if x != y} <= {35, 44}
+    got = {t.train: t.number + t.portion for t in rsid.read(done.vpt)}
+    assert got["1A02BS"] == "0202" and got["1C04BS"] == "06181" and got["1A50BS"] == "0250"
+    assert got["1A60BS"] == got["1A60BT"] == "0270"                     # (19:00 at Victoria: the 30-minute table's 70)
+    assert got["5D10BS"] == "" and got["1A70BS"] == ""
+    assert "4 RSIDs filled in; then 5 of 5 passenger trains have an RSID" in done.summary
+    wb = openpyxl.load_workbook(done.path)
+    rows = {r[0]: r[7:10] for r in wb["RSIDs Filled In"].iter_rows(min_row=4, values_only=True) if r[0]}
+    assert rows["1A02BS"] == ("SN480100", "SN020200", "Earlier timetable")
+    assert rows["1A60BT"][1:] == ("SN027000", "The same journey on other days")
+    assert "1A50BS" not in rows and "Left to Check" in wb.sheetnames
+    again = rsid.run(path, earlier, str(tmp_path), "out", where=str(tmp_path), fill_in=True)
+    assert os.path.basename(again.vpt) == "plan – RSIDs filled in (2).vpt"
+    with open(again.vpt, "rb") as fh:
+        assert fh.read() == now
+
+
+def test_filling_in_needs_a_vpt_and_text_that_fits(tmp_path):
+    from rstools.timetable.vptwrite import VptWriteError, save_trains
+    listed = write_csv(tmp_path / "rsids.csv", WORLD)
+    with pytest.raises(rsid.RsidError, match="filled in on a copy of a VPT"):
+        rsid.run(listed, out_dir=str(tmp_path), fill_in=True)
+    assert choices.check_rsids({**choices.defaults(), "rs_file": listed, "rs_fill": True}) == rsid.FILL_NEEDS_VPT
+    path = fill_vpt(tmp_path / "plan.vpt")
+    out = tmp_path / "copy.vpt"
+    for text in ("1234567", "1,2", "1\n2", "\u0142"):
+        with pytest.raises(VptWriteError, match="does not fit"):
+            save_trains(path, str(out), {1: {35: text}})
+    with pytest.raises(VptWriteError, match="changed since it was read"):
+        save_trains(path, str(out), {99: {35: "0202"}})
+    with pytest.raises(VptWriteError, match="not an Attune"):
+        save_trains(listed, str(out), {1: {35: "0202"}})
+    assert not out.exists()
 
 
 def leg(path_id, tiploc, activity):

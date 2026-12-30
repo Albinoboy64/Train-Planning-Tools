@@ -723,6 +723,12 @@ RUNS: Tuple[Run, ...] = (
         'exe did not check the RSIDs',
     ),
     Run(
+        ['rsid-check', 'smoke\\rsids.vpt', '--earlier', 'smoke\\rsids_before.csv', '--fill-in', '--out', 'smoke',
+         '--name', 'rsid_fill'],
+        ['smoke\\rsid_fill.xlsx', 'smoke\\rsids – RSIDs filled in.vpt'],
+        'exe did not fill in the RSIDs on a copy of the VPT',
+    ),
+    Run(
         ['robustness', '--check', 'turnarounds', '--xml', 'smoke\\robust\\plan.xml', '--new', 'smoke\\robust\\new.xml',
          '--running', '2026-12-14:2026-12-18', '--records', 'smoke\\robust\\records', '--out', 'smoke', '--name',
          'robust_turns'],

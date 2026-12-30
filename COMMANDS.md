@@ -432,10 +432,10 @@ The work of each timetable change. `--rework` also sets each proof of a timetabl
 ## rsid-check
 
 ```
-TrainPlanningTools-cli rsid-check PLAN.vpt|RSIDS.csv|RSIDS.xlsx [--earlier EARLIER.vpt] [--out FOLDER] [--name NAME]
+TrainPlanningTools-cli rsid-check PLAN.vpt|RSIDS.csv|RSIDS.xlsx [--earlier EARLIER.vpt] [--fill-in] [--out FOLDER] [--name NAME]
 ```
 
-Every passenger train's RSID against the RSID rules.
+Every passenger train's RSID against the RSID rules. `--fill-in` also saves a copy of the VPT with every passenger train's RSID filled in: the earlier timetable's where the train is there, else a new one by its time band; only the RSID and business sector change.
 
 ## crowding
 

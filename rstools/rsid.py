@@ -40,7 +40,7 @@ import datetime as _dt
 import os
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools.plainerror import because
@@ -53,7 +53,9 @@ BRANDS = {"SN": "Southern", "GX": "Gatwick Express", "TL": "Thameslink", "GN": "
 KNOWN = frozenset(BRANDS) | {""}        # a train's brand as checked ('' not known)
 SNGX, TLGN = frozenset({"SN", "GX"}), frozenset({"TL", "GN"})
 PORTION_CODE = {"": "00", "1": "01", "2": "02"}
+NUMBER_FIELD, PORTION_FIELD = 35, 44    # a VPT train's RSID number and business sector (its portion)
 SUNDAY = 6
+DAY = 24 * 60 * 60
 NEAR = 5 * 60                       # comparable trains on other days leave within this of each other
 EARLIER_NEAR = 10 * 60              # a train matched with the earlier timetable's leaves within this
 LTP_PLANS = frozenset({"L", "D", ""})   # the VPT's plan types of the LTP (Attune's drafts of it included)
@@ -486,9 +488,11 @@ def read_vpt(path: str) -> List[Train]:
         except vpt.PrintError as exc:
             raise RsidError(str(exc))
         joins = any(re.search(r"-[UD]\b", r[20]) for r in legs.get(h[6], ()))
-        out.append(Train(h[1].strip(), h[16].strip(), days, first, last, h[3].strip(),
+        plan = "C" if len(h) > 48 and h[48].strip().upper().startswith("CA") else h[3].strip()     # (cancelled)
+        out.append(Train(h[1].strip(), h[16].strip(), days, first, last, plan,
                          h[19].strip() or h[8].strip(), h[21].strip() or h[9].strip(), dep, h[36].strip(),
-                         h[34].strip(), "Q" in h[43].upper(), h[35].strip(), h[44].strip(), ref=f"train {n}",
+                         h[34].strip(), "Q" in h[43].upper(), h[NUMBER_FIELD].strip(), h[PORTION_FIELD].strip(),
+                         ref=f"train {n}",
                          arr=arr, joins=joins))
     return out
 
@@ -597,10 +601,11 @@ def read_list(path: str) -> List[Train]:
         if first is None or last is None:
             out.no_dates.append(f"row {n}")
             continue
+        days: frozenset = frozenset()
         if min(week) >= 0:
             days = frozenset(d for d, i in enumerate(week) if i < len(row) and str(row[i]).strip().lower()
                              in ("y", "yes", "1", "true"))
-        else:
+        if not days:            # (an export can leave every day column 'n' on a train run on some weekdays: MTWO)
             days = _days(cell(row, "days"))
         if not days:
             out.no_days.append(f"row {n}")
@@ -834,10 +839,29 @@ def _is_base(q: Train, o: Train) -> bool:
             and (o.dep is None or q.dep is None or abs(o.dep - q.dep) <= 90 * 60))
 
 
+def _after_midnight(a: Train, b: Train) -> bool:
+    """`b` leaves after midnight in the night `a`, which left before it, is still running: an association's other
+    portion on the next date."""
+    if a.dep is None or a.arr is None or b.dep is None:
+        return False
+    return b.dep % DAY <= a.arr % DAY < a.dep % DAY
+
+
+def _alone(t: Train, partners: Sequence[Train], running: _Running, first: _dt.date, last: _dt.date) -> List[_dt.date]:
+    """The dates portion `t` runs with none of `partners` (the number's other portion), on that date or across
+    midnight. A partner that would run the night before the file's first date or after its last is not missed."""
+    night = [(o, _dt.timedelta(days=1)) for o in partners if _after_midnight(t, o)]
+    night += [(o, _dt.timedelta(days=-1)) for o in partners if _after_midnight(o, t)]
+    return [d for d in _dates_of(t, running) if not any(running.on(o, d) for o in partners)
+            and not any(not first <= d + step <= last or running.on(o, d + step) for o, step in night)]
+
+
 def _numbers(valid: Sequence[Train], running: _Running) -> List[Issue]:
     """Each number used once a day by a brand, or by an association's portions 1 and 2, each portion with its
     partner on every day it runs. A Q path shares its base path's number."""
     out: List[Issue] = []
+    first = min((t.first for t in valid), default=_dt.date.min)
+    last = max((t.last for t in valid), default=_dt.date.max)
     by: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
     for t in valid:
         by[(t.brand, t.number)].append(t)
@@ -867,7 +891,7 @@ def _numbers(valid: Sequence[Train], running: _Running) -> List[Issue]:
                 continue
             other = "2" if t.portion == "1" else "1"
             partners = [o for o in ts if o is not t and o.portion == other]
-            alone = [d for d in _dates_of(t, running) if not any(running.on(o, d) for o in partners)]
+            alone = _alone(t, partners, running, first, last)
             if alone:
                 out.append(Issue(ERROR, "Portion", t, f"{t.code()} is portion {t.portion}, but no train has portion "
                                  f"{other} of {t.number} on {_first_dates(alone)}."))
@@ -1147,6 +1171,7 @@ class Done:
     summary: str
     warnings: List[str] = field(default_factory=list)
     issues: List[Issue] = field(default_factory=list)
+    vpt: str = ""                       # the copy of the VPT with the RSIDs filled in, when asked for
 
 
 def default_name(path: str) -> str:
@@ -1178,13 +1203,27 @@ def _fits_days(r: Range, days: frozenset) -> bool:
     return True
 
 
-def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int, Before],
-            ctx: Context) -> Dict[int, str]:
+LONDON = frozenset({"VIC", "LBG", "CHX", "BFR", "CTK", "CST", "KGX", "STP", "MOG"})     # a band's London ends
+SHARED = 5 * 60                     # trains between the same ends on other days within this share a new number
+CHANGED_END = 30 * 60               # a train with one end changed leaves within this of its earlier timetable's
+
+
+def _band_time(t: Train, ctx: Context) -> Optional[int]:
+    """The time a new number's band goes by: its arrival for a train towards London, else its departure."""
+    start, end = ctx.at(t)
+    return t.arr if end in LONDON and start not in LONDON and t.arr is not None else t.dep
+
+
+def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int, Before], ctx: Context,
+            earlier: Sequence[Train] = (), why: Optional[Dict[int, str]] = None) -> Dict[int, str]:
     """An RSID for each passenger train with none (or one not valid), by id: the earlier timetable's when the train
     matches one there and no other train uses it on those days; else the one the same journey has on other days (or
-    its other portion has); for a new STP train the next free number of its brand's STP range; else the first service
-    group whose stations hold both its ends and whose days fit, at its departure's time band, odd or even as its
-    headcode, moved on two at a time past numbers its brand already uses."""
+    its other portion has); else the one its headcode has in the `earlier` timetable, one end changed; for a new STP
+    train the next free number of its brand's STP range; else a service group whose stations hold both its ends and
+    whose days fit (the one most trains of its class and letter are in), at its time band, odd or even as its
+    headcode, or the nearest number to it its brand does not use. `why`, when given, is filled with where each came
+    from, by id."""
+    why = {} if why is None else why
     need = {id(i.train) for i in issues if i.kind in ("No RSID", "Not valid")}
     used: Dict[str, Set[int]] = defaultdict(set)
     for t in trains:
@@ -1192,12 +1231,26 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
             used[t.brand].add(int(t.number))
     out: Dict[int, str] = {}
     holders: Dict[Tuple[str, int], List[Train]] = defaultdict(list)
-    journeys: Dict[Tuple[str, str, str, str], List[Tuple[Train, int]]] = defaultdict(list)
+    journeys: Dict[Tuple[str, str, str], List[Tuple[Train, int]]] = defaultdict(list)
+    letters: Dict[Tuple[str, str, str], int] = defaultdict(int)     # (brand, '1H', range) -> its trains
+    heads: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
+    for e in earlier:
+        if e.plan != "C" and e.passenger and e.number.isdecimal():
+            heads[(e.brand, e.headcode)].append(e)
+            used[e.brand].add(int(e.number))        # (a number just given up is not another train's new one)
 
     def take(t: Train, n: int) -> None:
         used[t.brand].add(n)
         holders[(t.brand, n)].append(t)
-        journeys[(t.brand, t.headcode, t.origin, t.dest)].append((t, n))
+        journeys[(t.brand, t.origin, t.dest)].append((t, n))
+        r = range_of(n, t.brand)
+        if r is not None:
+            letters[(t.brand, t.headcode[:2], r.name)] += 1
+
+    def free(t: Train, n: int) -> bool:
+        r = range_of(n, t.brand)
+        return ((r is None or _fits_days(r, t.days))
+                and not any(_overlap(x, t) and not pair(x, t) for x in holders[(t.brand, n)]))
 
     def pair(a: Train, b: Train) -> bool:
         return {a.portion, b.portion} == {"1", "2"}
@@ -1215,34 +1268,50 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
             continue
         take(t, n)
         out[id(t)] = f"{t.brand}{n:04d}{PORTION_CODE.get(t.portion, '00')}"
+        why[id(t)] = "Earlier timetable"
+    # (in the order of their time bands, from 02:00, so each new number is as near its own band as it can be)
+    left.sort(key=lambda t: ((_band_time(t, ctx) or 0) - 2 * 60 * 60) % DAY)
     for t in left:
         portion = PORTION_CODE.get(t.portion, "00")
         same = None
-        for o, m in journeys[(t.brand, t.headcode, t.origin, t.dest)]:
-            r = range_of(m, t.brand)
-            if o.ltp == t.ltp and (r is None or _fits_days(r, t.days)) and (pair(o, t) or not _overlap(o, t)) \
-                    and o.dep is not None and t.dep is not None and abs(o.dep - t.dep) <= NEAR \
-                    and not any(_overlap(x, t) and not pair(x, t) for x in holders[(t.brand, m)]):
+        # (its own headcode's number first, then another train's between the same ends at about the same time)
+        for o, m in sorted(journeys[(t.brand, t.origin, t.dest)], key=lambda j: j[0].headcode != t.headcode):
+            if o.ltp == t.ltp and (pair(o, t) or not _overlap(o, t)) and free(t, m) \
+                    and o.dep is not None and t.dep is not None and abs(o.dep - t.dep) <= SHARED \
+                    and (o.headcode == t.headcode or o.headcode[-1:].isdecimal() and t.headcode[-1:].isdecimal()
+                         and int(o.headcode[-1]) % 2 == int(t.headcode[-1]) % 2):
                 same = m
                 break
         if same is not None:
             take(t, same)
             out[id(t)] = f"{t.brand}{same:04d}{portion}"
+            why[id(t)] = "The same journey on other days"
+            continue
+        near = [e for e in heads[(t.brand, t.headcode)] if t.dep is not None and e.dep is not None
+                and abs(e.dep - t.dep) <= CHANGED_END and free(t, int(e.number))
+                and (ctx.at(e)[0] == ctx.at(t)[0] or ctx.at(e)[1] == ctx.at(t)[1])]
+        if near and t.ltp:
+            e = min(near, key=lambda e: (ctx.at(e) != ctx.at(t), not e.days & t.days, abs((e.dep or 0) - (t.dep or 0))))
+            take(t, int(e.number))
+            out[id(t)] = f"{t.brand}{int(e.number):04d}{portion}"
+            why[id(t)] = "Earlier timetable, start, end or days changed"
             continue
         odd = t.headcode[-1:].isdecimal() and int(t.headcode[-1]) % 2 == 1
         if t.ltp:
             ends = ctx.at(t)
             fit = [g for g in ctx.groups if ends[0] in g.stations and ends[1] in g.stations
                    for r in [range_of(g.lo, t.brand)] if r is not None and r.kind == "ltp" and _fits_days(r, t.days)]
-            if t.days == {SUNDAY}:                  # (a Sunday range first for a Sunday train)
-                fit.sort(key=lambda g: g.lo < 6000)
+            # (a Sunday range first for a Sunday train, then the group most trains of its class and letter are in)
+            fit.sort(key=lambda g: (t.days == {SUNDAY} and g.lo < 6000,
+                                    -letters[(t.brand, t.headcode[:2], _name(g, t))]))
             if not fit:
                 continue
             g = fit[0]
             r = range_of(g.lo, t.brand)
             assert r is not None
             lo, hi = r.lo, r.hi
-            start = lo + (band_number(t.dep, r.freq, odd) if r.freq and t.dep is not None else int(odd))
+            when = _band_time(t, ctx)
+            start = lo + (band_number(when, r.freq, odd) if r.freq and when is not None else int(odd))
         else:
             stp = next((s for s in RANGES if s.kind == "stp" and t.brand in s.brands), None)
             if stp is None:
@@ -1253,15 +1322,82 @@ def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int,
         if n is not None:
             take(t, n)
             out[id(t)] = f"{t.brand}{n:04d}{portion}"
+            why[id(t)] = "New, by its time band" if t.ltp else "New, from the STP range"
     return out
 
 
+def _name(g: Group, t: Train) -> str:
+    r = range_of(g.lo, t.brand)
+    return r.name if r is not None else ""
+
+
 def _free(start: int, lo: int, hi: int, used: Set[int]) -> Optional[int]:
-    """The first number from `start` (then from the range's start) of its odd or even not in `used`."""
-    for n in [*range(start, hi + 1, 2), *range(lo + start % 2, start, 2)]:
-        if n not in used:
-            return n
-    return None
+    """The number nearest `start` in the range, of its odd or even, not in `used` (the later of two as near)."""
+    return min((n for n in range(lo + (start - lo) % 2, hi + 1, 2) if n not in used),
+               key=lambda n: (abs(n - start), -n), default=None)
+
+
+# ------------------------------------------------------------------------------------------------- filling them in
+@dataclass
+class Filled:
+    """A train's RSID as filled in: `was` the train as the file has it, `now` with its number, and where from."""
+    was: Train
+    now: Train
+    source: str
+
+
+def fill(trains: Sequence[Train], earlier: Sequence[Train], ctx: Context) -> List[Filled]:
+    """Every GTR passenger train that runs, with the RSID it should carry: the earlier timetable's number and portion
+    for a train found there (an RSID is kept, so it takes the place of one the file has); else the file's own, when
+    no train with an earlier number has it on those days; else the one `suggest` gives. A train none fits has none."""
+    matched = match_earlier(trains, earlier, ctx) if earlier else {}
+    want = [t for t in _ordered(trains) if t.plan != "C" and t.passenger and t.brand in BRANDS]
+    done: Dict[int, Filled] = {}
+    held: Dict[Tuple[str, str], List[Tuple[Train, Train]]] = defaultdict(list)      # number -> (train, its match)
+    words = {"same": "Earlier timetable", "retimed": "Earlier timetable, retimed",
+             "headcode": "Earlier timetable, another headcode"}
+    for how in words:                                       # (its own headcode's train before one on the same path)
+        for t in want:
+            m = matched.get(id(t))
+            if m is None or m.how != how or not re.fullmatch(r"\d{4}", m.train.number):
+                continue
+            key = (t.brand, m.train.number)
+            if any(e is m.train and _overlap(o, t) for o, e in held[key]):  # (one earlier train, two on one day)
+                continue
+            held[key].append((t, m.train))
+            done[id(t)] = Filled(t, replace(t, number=m.train.number, portion=m.train.portion, full=""), words[how])
+    for t in want:
+        if id(t) in done or not re.fullmatch(r"\d{4}", t.number) or t.portion not in PORTION_CODE:
+            continue
+        if not any(_overlap(o, t) and {done[id(o)].now.portion, t.portion} != {"1", "2"}
+                   for o, _e in held[(t.brand, t.number)]):
+            done[id(t)] = Filled(t, replace(t, full=""), "Already in the file")
+    out = [done.get(id(t)) or Filled(t, replace(t, number="", full=""), "") for t in want]
+    blank = [f for f in out if not f.now.number]
+    why: Dict[int, str] = {}
+    got = suggest([f.now for f in out], [Issue(ERROR, "No RSID", f.now, "") for f in blank], {}, ctx, earlier, why)
+    for f in blank:
+        code = got.get(id(f.now), "")
+        f.source = why.get(id(f.now), "")
+        if code:
+            f.now.number = code[2:6]
+    return out
+
+
+def save_vpt(path: str, filled: Sequence[Filled], folder: str) -> str:
+    """A copy of the VPT at `path` in `folder` with the RSIDs filled in: each train's number and portion (its business
+    sector) and nothing else. Returns the new file."""
+    from rstools.fsutil import unique_stem
+    from rstools.timetable.vptwrite import VptWriteError, save_trains
+    edits = {int(f.was.ref.split()[1]): {NUMBER_FIELD: f.now.number, PORTION_FIELD: f.now.portion}
+             for f in filled if f.now.number and (f.now.number, f.now.portion) != (f.was.number, f.was.portion)}
+    stem = unique_stem(folder, f"{os.path.splitext(os.path.basename(path))[0]} – RSIDs filled in", (".vpt",))
+    out = os.path.join(folder, stem + ".vpt")
+    try:
+        save_trains(path, out, edits)
+    except VptWriteError as exc:
+        raise RsidError(str(exc))
+    return out
 
 
 def register(trains: Sequence[Train], matched: Dict[int, Before], earlier: bool) -> List[List]:
@@ -1348,7 +1484,7 @@ def _where(t: Train) -> List:
 
 def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue], text: str,
           earlier: str = "", warnings: Sequence[str] = (), before: Sequence[Train] = (),
-          ctx: Optional[Context] = None) -> None:
+          ctx: Optional[Context] = None, filled: Sequence[Filled] = (), after: Sequence[Issue] = ()) -> None:
     from rstools import summarysheet
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     ctx = ctx or Context()
@@ -1367,7 +1503,7 @@ def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue],
     count: Dict[int, int] = defaultdict(int)
     for i in issues:
         count[id(i.train)] += 1
-    suggested = suggest(trains, issues, matched, ctx)
+    suggested = suggest(trains, issues, matched, ctx, before)
     listed = [t for t in _ordered(trains) if t.plan != "C" and t.passenger]
     heads = ["Train", "Days", "From", "To", "Origin", "Departs", "Destination", "Service code", "Brand", "RSID",
              "Range", "Issues", "Suggested RSID"]
@@ -1408,6 +1544,22 @@ def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue],
                   note="Matched by headcode, origin and destination, leaving within 10 minutes (Retimed when it "
                        "leaves at another time), or by another headcode on the same path (leaving within 2 "
                        "minutes).")
+    if filled:
+        add_sheet(wb, "RSIDs Filled In", ["Train", "Days", "From", "To", "Origin", "Departs", "Destination", "Was",
+                                          "RSID", "From where"],
+                  [[*_where(f.was), f.was.code(), f.now.code(), f.source or "None found"] for f in filled
+                   if f.now.code() != f.was.code() or not f.now.number],
+                  [10, 8, 11, 11, 22, 8, 22, 12, 12, 46], formats=dated, heading="RSIDs filled in",
+                  note="The trains whose RSID is new or changed in the copy of the VPT saved beside this workbook. "
+                       "Earlier timetable: the train's RSID there, kept. New: a free number in its service group's "
+                       "range, by its time band.")
+        add_sheet(wb, "Left to Check", ["Level", "Issue", "Train", "Days", "From", "To", "Origin", "Departs",
+                                        "Destination", "RSID", "What"],
+                  [[i.level, i.kind, *_where(i.train), i.train.code(), i.text] for i in after],
+                  [8, 12, 10, 8, 11, 11, 22, 8, 22, 12, 90], formats={5: "dd/mm/yyyy", 6: "dd/mm/yyyy"},
+                  fills={n: ("FFC7CE" if i.level == ERROR else "FFEB9C") for n, i in enumerate(after)},
+                  heading="Left to check once the RSIDs are filled in",
+                  note="The same checks made on the copy of the VPT with the RSIDs filled in.")
     lines = [f"Checked: {os.path.basename(src)}", *([f"Earlier timetable: {os.path.basename(earlier)}"] if earlier
                                                      else []), "Found: " + text,
              "The rules are those of the Revised RSID Process from the December 2027 timetable. Until then only "
@@ -1418,6 +1570,8 @@ def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue],
     save(wb, path, "RSID Issues")
 
 
+FILL_NEEDS_VPT = ("RSIDs are filled in on a copy of a VPT, and the timetable chosen is an RSID list. Choose its Attune "
+                  "VPT export, or untick the copy.")
 NOTHING = "Warning: Nothing was checked"
 
 
@@ -1430,10 +1584,13 @@ def nothing_checked(trains: Sequence[Train]) -> List[str]:
 
 
 def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Log = lambda m: None,
-        progress: Progress = lambda f, m: None, where: Optional[str] = None) -> Done:
+        progress: Progress = lambda f, m: None, where: Optional[str] = None, fill_in: bool = False) -> Done:
     """Check the RSIDs of a VPT export or RSID list (with an earlier timetable's, if given) and save the workbook
-    in `out_dir` (a new file, never over another). `where`: the data folder (the settings folder when None)."""
+    in `out_dir` (a new file, never over another). `where`: the data folder (the settings folder when None).
+    `fill_in`: also save a copy of the VPT with every passenger train's RSID filled in (`fill`)."""
     from rstools.fsutil import output_folder, same_file, unique_stem
+    if fill_in and not path.lower().endswith(".vpt"):
+        raise RsidError(FILL_NEEDS_VPT)
     if earlier and same_file(path, earlier):
         raise RsidError("The timetable and the earlier timetable are the same file, so there is nothing to compare.")
     progress(0.05, "Reading the trains...")
@@ -1460,8 +1617,19 @@ def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Lo
     folder = output_folder(out_dir)
     stem = unique_stem(folder, name or default_name(path), (".xlsx",))
     out = os.path.join(folder, stem + ".xlsx")
-    write(out, path, trains, issues, text, earlier, warnings, before, ctx)
+    filled: List[Filled] = []
+    after: List[Issue] = []
+    if fill_in:
+        progress(0.7, "Filling in the RSIDs...")
+        filled = fill(trains, before, ctx)
+        now = {id(f.was): f.now for f in filled}
+        done = [now.get(id(t), t) for t in trains]
+        after = check(done, before, ctx)
+        changed = sum(f.now.number != "" and f.now.code() != f.was.code() for f in filled)
+        text += f" {plural(changed, 'RSID')} filled in; then {summary(done, after)}"
+    copy = save_vpt(path, filled, folder) if fill_in else ""
+    write(out, path, trains, issues, text, earlier, warnings, before, ctx, filled, after)
     for w in warnings:
         log(w)
     progress(1.0, "Done")
-    return Done(out, text, warnings, issues)
+    return Done(out, text, warnings, issues, copy)

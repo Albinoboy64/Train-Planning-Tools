@@ -445,6 +445,8 @@ def rsid_check_cli(argv):
                                                   "changed from it are listed")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    ap.add_argument("--fill-in", action="store_true", help="also save a copy of the VPT with every passenger train's "
+                                                           "RSID filled in: the earlier timetable's, or a new one")
     a = _local_out(ap, ap.parse_args(argv))
     exts = (".vpt", ".csv", ".xlsx", ".xlsm")
     for path in (a.file, a.earlier):
@@ -455,9 +457,13 @@ def rsid_check_cli(argv):
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
     from rstools import rsid
+    if a.fill_in and not a.file.lower().endswith(".vpt"):
+        ap.error(rsid.FILL_NEEDS_VPT)
     try:
-        res = rsid.run(a.file, a.earlier, a.out, a.name, log=print)
+        res = rsid.run(a.file, a.earlier, a.out, a.name, log=print, fill_in=a.fill_in)
     except rsid.RsidError as exc:
         _fail(exc)
     print(res.summary)
     print(f"Saved {res.path}")
+    if res.vpt:
+        print(f"Saved {res.vpt}")

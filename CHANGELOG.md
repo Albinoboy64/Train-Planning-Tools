@@ -6,6 +6,11 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.85** - GTR loadings read about three times as fast, and the last wording points
+* **A GTR loadings file is read a week to a processor core:** on this PC a real period's file takes about half a minute the first time, not well over a minute, for the crowding check, the capacity report and the change summary. The counts are the same, and Stop ends the read at once. After the first read it is kept, as before. A PC short of free memory or cores reads it one week after another.
+* **Messages:** every tool and the STP macro now say the same of a file that is not an Attune diagram XML, and a file that cannot be saved reads *could not be saved*. The Stats Pack names the XML that has no trains.
+* **Wording:** *Network Rail already has* in the changes sheet's notes and the guide; the depot option's tooltip names Three Bridges TL Up Depot in full.
+
 **5.0.84** - Wording and labels from a review of every task
 * **Stock Tools:** the labels beside choices (*Operators:*, *Days:*, *Layout:*, *Locations:* and the like) end in a colon as every other label does, and *Create a CWN*'s Sunday choice reads *Su* as elsewhere.
 * **Messages:** one wording for a file that is not an Attune diagram XML and for a comparison CWN chosen by mistake; the missing PDF reader, the reused highlight colour, reading track maps again and the crew prints' result are said more plainly, with no internal names.
