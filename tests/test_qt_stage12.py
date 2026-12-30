@@ -127,6 +127,9 @@ def test_every_task_with_sample_files_runs_on_them(window, qtbot, tmp_path, tool
         assert page.timetable_line.try_samples(), mode
         qtbot.waitUntil(lambda: not getattr(page, "_reading", None), timeout=30000)
         qtbot.wait(700)                                 # (the boxes' own timers: 400 and 600 ms)
+        # (what those timers started is read too: Run pressed before then waits for it, and nothing is running yet)
+        qtbot.waitUntil(lambda: not getattr(page, "_reading", None) and not getattr(page, "_trent_pending", bool)(),
+                        timeout=30000)
         page.run()
         qtbot.waitUntil(lambda: not page.running and not getattr(page, "_pairing", False), timeout=120000)
         bar = page.action_bar.result
