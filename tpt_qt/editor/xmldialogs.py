@@ -80,7 +80,7 @@ class RenumberDialog(BulkDialog):
 
 FEWEST = ("Finds the numbers that let the most versions be one diagram, with as few renumbered as it can, and lists "
           "the merges before anything is changed. Versions are merged only where they are identical, as in the merge "
-          "check: the same trains, notes, coupled units and next-day number, Monday to Friday.")
+          "check: the same trains, notes, coupled units, next-day number and next-day train, Monday to Friday.")
 
 
 class FewestDialog(QDialog):
@@ -132,7 +132,7 @@ class FewestDialog(QDialog):
 
 
 class PlanDialog(TickDialog):
-    """The merges a renumbering allows, and what a train split keeps apart."""
+    """The merges a renumbering allows, and what a train split or the next day's train keeps apart."""
     HEADS = ("Merge", "Diagram", "Unit type", "Now", "Merged version", "Period", "How alike")
     TITLE, WHAT, DO = "Renumber and merge", "row", "Renumber and merge"
     SIZE = (1200, 380)
@@ -148,7 +148,8 @@ class PlanDialog(TickDialog):
         super().__init__(page, [*plan.held, *plan.merges], cells, [None] * held + [True] * len(plan.merges),
                          fewest.words(plan))
         self.held = QCheckBox(f"Show the {plural(held, 'group')} of diagrams kept apart only by a train split "
-                              f"({plural(sum(h.saves for h in plan.held), 'fewer diagram')} if they were not)")
+                              f"or the next day's train ({plural(sum(h.saves for h in plan.held), 'fewer diagram')} "
+                              "if they were not)")
         self.held.setVisible(bool(held))
         self.lay.insertWidget(self.lay.count() - 1, self.held)
 
@@ -163,7 +164,8 @@ class PlanDialog(TickDialog):
 
 MERGE_INTRO = ("Each row is one diagram whose versions could be a single one: together they run on every date the "
                "merged version would, and no others. Those that are identical are ticked. The rest differ only in a "
-               "number, so look at them first: the merged version keeps each day's own next-day number.")
+               "number, so look at them first: the merged version keeps each day's own next-day number. Leave any "
+               "whose next-day train differs: the unit works something else the next day.")
 NO_MERGES = "No versions here can be merged: they differ in their work, or merging them would add dates."
 
 

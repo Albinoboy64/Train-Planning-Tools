@@ -10,7 +10,9 @@ What it finds:
   note), that would be identical once their trains are merged, or that differ only in an attached unit's number or
   the next-day number. Attune cannot merge versions whose next-day number differs until it is the same (the owner,
   5.0.88), so those say so, come last in the steps and are on Nearly the same too, with whether the next-day diagrams
-  start alike (unit type, formation, first departure time and place, and platform). Those that go from depot to
+  start alike (the same train, unit type, formation and platform). Where the next day's train is another one, the days
+  need a diagram each whatever their numbers (the owner, 5.0.94; xmledit.nexttrain): such versions are never a step, and
+  with one number they are on Nearly the same only. Those that go from depot to
   depot with no next-day number are marked: the quickest to merge.
 - Train merges: versions of a headcode with nothing different but their days, dates and Attune's train key
   (rstools.timetable.daymerge's comparison), weekdays only; given the plan's VPT, its trains in full (lines,
@@ -189,6 +191,7 @@ class Week:
 
     def __init__(self, x, operators: Sequence[str] = (), periods: Optional[Periods] = None):
         from rstools.berthing import engine
+        from rstools.xmledit.nexttrain import NextTrains
         self.x = x
         self.diagrams = [d for d in x.diagrams if d.days & WEEKDAYS and not d.days - WEEKDAYS
                          and (not operators or engine.key_operator(d.key) in operators)]
@@ -198,6 +201,7 @@ class Week:
         self.weekend_mixed = sum(1 for d in x.diagrams if d.days & WEEKDAYS and d.days - WEEKDAYS)
         self.trains_fp = {k: train_fp(t) for k, t in x.trains.items()}
         # each period's diagrams by (weekday, number), Saturday and Sunday included (a next-day diagram)
+        self.nexts = NextTrains(x.diagrams, x.start, x.end)
         self.best: Dict[tuple, Dict[Tuple[int, str], Any]] = defaultdict(dict)
         for d in x.diagrams:
             for wd in d.days:
@@ -217,7 +221,7 @@ class Week:
 
     def next_match(self, per, wd: int, d) -> Optional[tuple]:
         """What a next-day diagram must match for the day split before it to go: its unit type, formation, first
-        departure time and place, and platform (None: no next-day diagram found)."""
+        departure time and place, and platform, and the train as well (`nexts`; None: no next-day diagram found)."""
         from rstools.berthing.nextday import attune_next
         best = self.best[per]
         nxt = attune_next(best, wd, d.key) if (wd, d.key) in best else None
@@ -260,13 +264,11 @@ class Week:
 SAME, TRAINS = "Identical", "Identical once its trains are merged"
 ATTACHED = "Attached unit's number only"
 RENUMBERED = "Identical after renumbering"
-NEXT, NEXT_ATTACHED = "Next-day number only", "Next-day number and an attached unit's number only"
+NEXT = "Next-day number only"
 NEXT_TIME = "Next-day time only"                    # (the same number, leaving at another time or in another place)
+NEXT_TRAIN = "Next-day train only"                  # (the same number, but that diagram works another train)
+NEXT_BOTH = "Next-day number and train only"
 ALIKE = "; the next-day diagrams start alike"
-AFTER = {SAME: RENUMBERED, TRAINS: "After renumbering, identical once its trains are merged",
-         ATTACHED: "After renumbering, attached unit's number only",
-         NEXT: "After renumbering, next-day number only", NEXT_TIME: "After renumbering, next-day time only",
-         NEXT_ATTACHED: "After renumbering, next-day number and an attached unit's number only"}
 
 
 Version = Tuple[str, Tuple[str, str, str], FrozenSet[int]]      # a diagram version: its number, plan and weeks, days
@@ -282,6 +284,7 @@ class DiagramMerge:
     numbers: str = ""                   # the unit numbers that differ, with their days
     depot: bool = False                 # from depot to depot with no next-day number: the quickest to merge
     held: bool = False                  # the next-day number differs, so it cannot be merged until it is the same
+    split: bool = False                 # the next day's train differs, so it cannot be merged at all (held too)
     when: str = ""                      # its timetable period's name: 'Leaf fall' (Periods)
     versions: List[Any] = field(default_factory=list, repr=False)       # the diagrams themselves
     was: FrozenSet[Version] = frozenset()                   # ... and as they are now, before any renumbering
@@ -290,6 +293,11 @@ class DiagramMerge:
     @property
     def merged(self) -> Set[int]:
         return set().union(*self.days)
+
+    @property
+    def possible(self) -> bool:
+        """Whether it belongs with the merges: not where one next-day number leads to two trains."""
+        return not self.split or len({tuple(n for n, _rest in next_notes(d.notes)) for d in self.versions}) > 1
 
     @property
     def now(self) -> str:
@@ -313,6 +321,11 @@ def depot_to_depot(origin: str, dest: str, notes: Iterable[object]) -> bool:
     """Whether a diagram starts and ends at a major depot (units.DEPOT_ROADS) and has no next-day number."""
     from .units import depot_road
     return depot_road(origin) and depot_road(dest) and not next_notes(notes)
+
+
+def after_renumbering(kind: str) -> str:
+    """How alike versions are once renumbered: 'After renumbering, attached unit's number only'."""
+    return RENUMBERED if kind == SAME else f"After renumbering, {kind[:1].lower()}{kind[1:]}"
 
 
 def _by_days(values: Sequence[Tuple[FrozenSet[int], str]]) -> str:
@@ -367,7 +380,9 @@ def diagram_merges(w: Week, how: str = "neighbours") -> List[DiagramMerge]:
         for level, kind in KINDS:
             items = []
             for d in vs:
-                prints = {w.fp(d, wd, level) for wd in sorted(d.days)}
+                # (all but the last level: the next day's train the same, on the dates it runs)
+                nexts = () if level == "next" else w.nexts.of(d)
+                prints = {(w.fp(d, wd, level), nexts) for wd in sorted(d.days)}
                 if len(prints) == 1:                       # (a version spanning days that differ: never merged)
                     items.append(Item(frozenset(d.days), prints.pop(), d))
             for g in groups(items, how):
@@ -390,11 +405,41 @@ def _diagram_merge(w: Week, key: str, per: Tuple[str, str, str], g: Sequence[Ite
     days = [it.days for it in g]
     what, attached, numbers = numbers_apart(days, [[m.coupled for m in d.moves] for d in vs],
                                             [next_notes(d.notes) for d in vs])
-    held = kind == NEXT
+    held, split = kind == NEXT, False
     if held:
-        kind = (NEXT_ATTACHED if attached else what or NEXT) + _alike(w, per, [(wd, d) for d in vs for wd in d.days])
-    return DiagramMerge(key, per, days, kind, vs[0].fleet, numbers, _depots(vs), held, w.periods.of(vs), vs,
+        split = other_train(w, vs, what)
+        if split:
+            numbers = ". ".join(filter(None, [
+                "Next day: " + _by_days([(d.days, next_words(w, d)) for d in vs]), *_attached_words(numbers)]))
+            kind = NEXT_BOTH if what == NEXT else NEXT_TRAIN
+        else:
+            kind = what or NEXT
+        if attached:
+            kind = kind.removesuffix(" only") + (", and" if kind == NEXT_BOTH else " and") + \
+                " an attached unit's number only"
+        kind += "" if split else _alike(w, per, [(wd, d) for d in vs for wd in d.days])
+    return DiagramMerge(key, per, days, kind, vs[0].fleet, numbers, _depots(vs), held, split, w.periods.of(vs), vs,
                         frozenset((key, per, d) for d in days))
+
+
+def other_train(w: Week, vs: Sequence[Any], what: str) -> bool:
+    """Whether these versions of a diagram work another train the next day. `what`: how their next-day notes differ
+    (numbers_apart); with other numbers, only where both trains are known."""
+    trains = {w.nexts.of(d) for d in vs}
+    return len({t for t in trains if () not in t} if what == NEXT else trains) > 1
+
+
+def next_words(w: Week, d) -> str:
+    """A diagram's next day in words: 'BI6 5A02 05:00 Hove Yard to Brighton 05:30'."""
+    from rstools.xmledit.nexttrain import words
+    return " and ".join(f"{key} {words([some], w.x.locations)}"
+                        for (key, _rest), some in zip(next_notes(d.notes), w.nexts.of(d)))
+
+
+def _attached_words(numbers: str) -> List[str]:
+    """The attached units' part of numbers_apart's words."""
+    at = numbers.find("Attached: ")
+    return [numbers[at:]] if at >= 0 else []
 
 
 def _depots(vs: Sequence[Any]) -> bool:
@@ -551,7 +596,7 @@ def suggest_numbers(w: Week, how: str = "neighbours", now: Sequence[DiagramMerge
         doc = Diagrams(w.x.path)
         trains = Timetable(vpt) if vpt else None
     except EditError as exc:
-        return Suggested(after=list(now), why_not=str(exc))
+        return Suggested(after=[m for m in now if not m.split], why_not=str(exc))
     rows = [d for d in doc.rows if not w.operators or engine.key_operator(d.key) in w.operators]
     was: Dict[int, Version] = {d.n: (d.key, _period_of(d.unit), d.days) for d in rows}
     plan = fewest.work_out(doc, rows, trains, tick, how == "any")
@@ -559,7 +604,7 @@ def suggest_numbers(w: Week, how: str = "neighbours", now: Sequence[DiagramMerge
                for d, new in plan.changes]
     renumber(doc, plan.changes)
     then = {id(d.unit): was[d.n] for d in doc.rows if d.n in was}
-    after = diagram_merges(Week(replaced(doc.xml, doc.rows), w.operators, w.periods), how)
+    after = [m for m in diagram_merges(Week(replaced(doc.xml, doc.rows), w.operators, w.periods), how) if not m.split]
     for m in after:
         m.was = frozenset(then[id(d)] for d in m.versions)
     # versions of other weeks as well, which the numbering lets be one
@@ -569,8 +614,7 @@ def suggest_numbers(w: Week, how: str = "neighbours", now: Sequence[DiagramMerge
     after = [m for m in after if m.held or not any(m.was <= one.was for one in wide)]
     allowed = [m for m in after if not any(m.was <= one.was for one in now if m.held or not one.held)]
     for m in allowed:
-        kind = m.kind.removesuffix(ALIKE)
-        m.kind = AFTER[kind] + m.kind[len(kind):]
+        m.kind = after_renumbering(m.kind)
     return Suggested(changes, allowed + wide, after + wide, plan.before, plan.after)
 
 
@@ -583,7 +627,7 @@ def _joined_dates(w: Week, m, number: str, vs: Sequence[Any], was: FrozenSet[Ver
     pers = [_period_of(d) for d in vs]
     return DiagramMerge(number, (pers[0][0], min(p[1] for p in pers), max(p[2] for p in pers)),
                         [frozenset(d.days) for d in vs], RENUMBERED, vs[0].fleet, "", _depots(vs), False,
-                        w.periods.of(vs), list(vs), was, ", ".join(d.dates_words() for d in m.rows))
+                        False, w.periods.of(vs), list(vs), was, ", ".join(d.dates_words() for d in m.rows))
 
 
 # ---------------------------------------------------------------------------------------- check after merges
@@ -670,12 +714,13 @@ class Found:
     weekend_mixed: int = 0
     near: List["Nearly"] = field(default_factory=list)
     periods: str = ""                                      # the timetable periods in words (Periods.text)
+    split: int = 0                                         # versions kept apart by the next day's train
 
 
 @dataclass
 class Nearly:
-    """Weekday versions that would merge but for one thing: pairs (daymerge.Near), and the diagram merges held by the
-    next-day number."""
+    """Weekday versions that would merge but for one thing: pairs (daymerge.Near), and the diagrams kept apart by the
+    next-day number or train."""
     kind: str                           # 'Train' or 'Diagram'
     name: str
     plan: str                           # the plan and dates
@@ -756,9 +801,11 @@ def find(x, how: str = "neighbours", operators: Sequence[str] = (), turns: Optio
     nearly += [Nearly("Diagram", m.key, _dates(m.period), m.days, m.kind, m.numbers, m.depot, m.when)
                for m in diagrams + allowed if m.held]
     nearly.sort(key=lambda n: (n.kind != "Diagram", n.name, [sorted(d) for d in n.days], n.what))
-    return Found(diagrams, trains, turn_merges(turns, how, [t.headcode for t in trains], w.periods),
+    return Found([m for m in diagrams if m.possible], trains,
+                 turn_merges(turns, how, [t.headcode for t in trains], w.periods),
                  numbers.changes, allowed, numbers.after, numbers.before, numbers.fewest, numbers.why_not, read,
-                 w.weekend_mixed, nearly, w.periods.text())
+                 w.weekend_mixed, nearly, w.periods.text(), sum(m.split for m in diagrams))
+
 
 
 def _crew_turns() -> List[dict]:
@@ -805,6 +852,8 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
              ["Of these, depot to depot", f"{sum(1 for m in ready if m.depot)} (no next-day number needed, so the "
                                           "quickest to merge)"],
              ["Diagram merges held by the next-day number", str(len(held))],
+             ["Kept apart by the next-day train", f"{got.split} (alike, but the next day's train differs, so they need "
+                                                  "a diagram each whatever the numbers)"],
              ["Train merges", str(len(got.trains))],
              ["Crew turn merges", str(len(got.turns)) if got.crew_read else
               "No crew prints read (Settings > Crew rules > Read crew prints...)"],
@@ -834,8 +883,9 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
                    "with the same next-day number. Once its trains are merged: make the Train merges first. Attached "
                    "unit's number only: nothing else differs. Next-day number (or time) only: nothing else differs, "
                    "but the versions cannot be merged until it is the same, so they are on Nearly the same too. The "
-                   "next-day diagrams start alike: with the same unit type, formation, first departure time and place, "
-                   "and platform. After renumbering: with the Suggested numbering.")
+                   "next-day diagrams start alike: with the same train, unit type, formation and platform. Next-day "
+                   "number and train: the next day's train differs as well, so these need a diagram each whatever the "
+                   "numbers, and are not in the Steps. After renumbering: with the Suggested numbering.")
     add_sheet(wb, "Train merges", ["Train", "Timetable period", "Plan and dates", "From", "Departs", "Versions now",
                                    "Could be"],
               [[t.headcode, t.when, _dates(t.period), name_of.get(t.origin, t.origin), _hhmm(t.dep),
@@ -850,7 +900,9 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
               [10, 10, 20, 36, 26, 12, 11, 46, 60], heading="Weekday versions that differ in one thing",
               note="Versions of a train or diagram on separate weekdays that would merge but for what is listed. A "
                    "next-day number that differs stops a merge until it is the same, so the Diagram merges held by "
-                   "one are here too (some have an attached unit's number to change as well). "
+                   "one are here too (some have an attached unit's number to change as well). Next-day train: the "
+                   "unit works another train the next day, even where the next-day number is the same, so the versions "
+                   "have to stay apart. "
                    + ("Trains are compared in full from the VPT: lines, allowances, timing load and the rest." if vpt
                       else "With the plan's VPT, trains are compared in full."))
     add_sheet(wb, "Crew turn merges", ["Turn", "Timetable period", "Versions now", "Could be", "Trains worked",
@@ -875,7 +927,8 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
                        "differ from these. ")
                     + "Within each depot and unit type, using numbers already there. A number with an STP version "
                     "stays as it is. Coupled units' and next-day numbers change with it, and each diagram still works "
-                    "the same next day. Some weekend versions change too, where that leaves fewer changes in all."
+                    "the same next day. No days are joined where the next day's train differs. Some weekend versions "
+                    "change too, where that leaves fewer changes in all."
                     + (" No days are joined across a train split in the VPT." if vpt else "")))
     steps: List[Tuple[str, str, str]] = []
     for t in got.trains:

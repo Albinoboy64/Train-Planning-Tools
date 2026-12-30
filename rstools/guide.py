@@ -745,7 +745,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('On Stock Tools, choose Check unit diagrams and trains for possible merges under Checks, with an Attune '
              'XML of the whole week (no TRENT print is needed), and press Check for merges. '
              'Attune holds a Monday to Friday diagram as up to five day versions (MO, TO, WO, ThO, FO); the check '
-             'finds where days could be one. Saturday and Sunday are never merged into weekdays, LTP is compared '
+             'finds where days could be one. Saturday and Sunday are never merged, LTP is compared '
              'with LTP and STP with STP, and versions only within the same dates. Under Options, Day groups chooses '
              'neighbouring days only (SX, MTWO, TWThO...) or any days (MWFO, TThO...), and Operators whose diagrams '
              'are checked (the same Operators as the date splits report).'),
@@ -753,14 +753,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'train, time, stop, activity, formation and note; the same next-day number each day counts as the same), '
              "Identical once its trains are merged, Attached unit's number only, Next-day number only, or any of these "
              'after renumbering. Numbers that differ gives each number and its days.'),
-            ('• A next-day number that differs stops a merge in Attune until it is the same. Those diagrams are on '
-             'Diagram merges and on Nearly the same, and come last in the Steps. The next-day diagrams start alike '
-             'means the same unit type, formation, first departure time and location, and platform.'),
+            ('• A next-day number that differs stops a merge until it is the same. Those are on Diagram merges and '
+             'Nearly the same, and last in the Steps. The next-day diagrams start alike means the same train, unit '
+             'type, formation and platform.'),
+            ("• Where the next day's train differs, the days need a diagram each, even with one next-day number: these "
+             'are on Nearly the same, never in the Steps.'),
             ('• Depot to depot: Yes where a diagram starts and ends at a depot (Lovers Walk, Selhurst, Stewarts Lane, '
              'Hornsey, Three Bridges TL Up or Bedford Cauldwell) and has no next-day number: the quickest to merge.'),
             ('• Timetable period: the part of the timetable each runs in: Pre-summer, Summer, Leaf fall and so on, or '
              'Whole timetable. The names you gave in Name the date splits... come first; a part with no name or known '
-             'cause shows its dates. The Summary lists the periods.'),
+             'cause shows its dates.'),
             ("• Train merges: versions of a headcode that differ in nothing but their days and Attune's train key "
              '(times, platforms, stops, dates by week and formation), weekdays only. Choose the VPT of the same '
              'plan too, and every other detail of the trains is compared as well: lines, allowances, activities, '
@@ -773,16 +775,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'that works a train with a train merge is marked.'),
             ('• Suggested numbering: the numbers that leave the fewest diagrams once merged, then the fewest '
              'renumbered, as Renumber and merge in the Timetable editor gives (with Any days they can differ). A few '
-             'weekend versions can change too. A number with an STP version keeps it, so the XML of an STP week '
+             'weekend versions change too. A number with an STP version keeps it, so the XML of an STP week '
              'gets few.'),
-            '• Weekend versions are not merged.',
             ('• Steps: the merges in the order to make them in Attune: trains first, then the renumbering, then the '
              'merges as they are after it: the depot to depot diagrams, the other diagrams, those with a next-day '
              'number to change, and the crew turns.'),
             ('Choose the Attune XML after the merges too, and the check also compares the two on every date: every '
              'train and diagram should run the same, only held as fewer versions. Anything that differs is listed '
              'on Check after the merges, by weekday, with its first and last date.'),
-            '• To make the diagram merges in the XML itself, press Renumber and merge in the Timetable editor.',
+            '• To make the merges in the XML itself, press Renumber and merge in the Timetable editor.',
         ]),
     ]),
     ('Platform workings and station lists', [
@@ -3571,8 +3572,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'on the Changes tab too.'),
             ('• To check tab: two versions of a number on one date, dates outside the timetable, trains that do not '
              'run on a date the diagram does, two units sent to the same diagram, and next-day notes whose diagram, '
-             'time, place in the train or location does not fit. Tick Every diagram, not only those changed to check '
-             'the file as it came.'),
+             'time, place in the train or location does not fit, or whose train changes part way. Tick Every diagram, '
+             'not only those changed to check the file as it came.'),
             ('• What cannot be done here: changing the trains a diagram works, or adding a new diagram. The trains '
              'and locations in the XML are left as they are.'),
             ('• Import the copy into a copy of the timetable first. An edited XML has not yet been tried in Attune, '
@@ -3589,6 +3590,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'and between them running on every date the merged version would. Those that are identical are ticked. '
              'Those that differ only in a next-day number or a coupled unit\'s number are listed with the numbers, '
              'and a merged version keeps each day\'s own next-day number. Days are merged Monday to Friday only.'),
+            ('• Next-day train differs: the number is the same, but its diagram works another train on some of the '
+             'days, as the list shows. Leave those apart.'),
             ('• To merge versions yourself, weekends included, select them (Ctrl+click) and press Merge... If they '
              'cannot be one, the page says what differs.'),
             ('• Renumber...: numbers diagrams in order from the one you type, every version of a diagram keeping one '
@@ -3609,12 +3612,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'apart, with the numbers given.'),
             '5. Press Renumber and merge, look at the To check tab, then press Save a copy...',
             ('• What is merged: only versions the merge check calls Identical, or Identical after renumbering: the '
-             'same trains, notes, coupled units and next-day number, Monday to Friday.'),
+             'same trains, notes, coupled units and next-day number, Monday to Friday, with that number leading to '
+             'the same train each day.'),
             ('• What stays as it was: every train is worked on the same dates, and each diagram goes on to the same '
              'work the next day. Next-day notes and coupled units take the new numbers.'),
             ('• Kept apart by a train split: tick the box under the list to see the diagrams that would be one but '
              'for a split train, with the train and what differs in it. Where nothing else differs in the VPT, merge '
-             'the train in Attune first, export both files again and run this again.'),
+             'the train in Attune first, export both files again and run this again. The same list has those with '
+             'one next-day number that leads to different trains.'),
             ('• Numbers stay within a depot and unit type. A number with an STP version is never changed, as the STP '
              'diagram stands in for the LTP one of the same number.'),
             ('• A whole timetable takes about 15 seconds. The merge check\'s Suggested numbering tab gives the same '

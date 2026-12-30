@@ -12,7 +12,8 @@ from rstools.naming import natural_key, plural
 from rstools.rsid import days_words
 from rstools.vptedit.doc import EditError
 
-from .model import Diagram, Diagrams, Made, Note, Step, note_text, once, read_note, replaced
+from .model import Diagram, Diagrams, Made, Note, Step, note_text, once, read_note, replaced, same_time
+from .nexttrain import words
 
 ALL_DAYS = frozenset(range(7))
 
@@ -61,7 +62,7 @@ def split(doc: Diagrams, rows: Sequence[Diagram], starts: Sequence[_dt.date] = (
 
 def _still_said(doc: Diagrams, was: Diagram, piece: Diagram) -> List[str]:
     """The next-day notes a version cut from a diagram keeps: those for its days, and of several for one day, those
-    whose diagram runs then."""
+    whose diagram runs then and leaves at the note's time."""
     if len(was.said) < 2 and len(piece.days) == len(was.days):
         return [note.text for note in was.said]
     kept: Dict[Note, Set[int]] = {}
@@ -69,7 +70,11 @@ def _still_said(doc: Diagrams, was: Diagram, piece: Diagram) -> List[str]:
         here = [(note, gap) for on, note, gap in was.followed() if on == day]
         runs = piece.runs & doc.on(day)
         real = [(note, gap) for note, gap in here if any(t.runs & runs << gap for t in doc.versions(note.key))]
-        for note, gap in real or here:
+        # (both numbers can run then: the one that leaves when its note says)
+        right = [(note, gap) for note, gap in real
+                 if any(same_time(doc.leaving(t, runs << gap)[0], note.time)
+                        for t in doc.versions(note.key) if t.runs & runs << gap)]
+        for note, gap in right or real or here:
             kept.setdefault(note, set()).add((day + gap) % 7)
     return [_on_days(note, kept[note]) for note in was.said if note in kept]
 
@@ -81,6 +86,7 @@ def _on_days(note: Note, days: Set[int]) -> str:
 
 # --------------------------------------------------------------------------------------------------------- merging
 SAME, ATTACHED, NEXT = "Identical", "Coupled unit's number differs", "Next-day number differs"
+TRAIN = "Next-day train differs"                    # (one number, but its diagram works another train on some days)
 KINDS = (("same", SAME), ("attached", ATTACHED), ("next", NEXT))
 
 
@@ -114,15 +120,24 @@ def merges(doc: Diagrams, rows: Sequence[Diagram], weekend: bool = False) -> Lis
         for level, kind in KINDS:
             alike: Dict[tuple, List[Diagram]] = defaultdict(list)
             for d in left:
-                alike[_print(week, d, level)].append(d)
+                alike[(*_print(week, d, level), () if kind == NEXT else doc.nexts.of(d.unit))].append(d)
             for same in alike.values():
                 for group, runs in _joined(doc, same, weekend):
                     if not keeps_next(group):
                         continue
-                    out.append(Merge(kind, group, runs, _numbers(group) if kind != SAME else ""))
+                    out.append(_merge(doc, kind, group, runs))
                     left = [d for d in left if d not in group]
-    order = [kind for _level, kind in KINDS]
+    order = [SAME, ATTACHED, TRAIN, NEXT]
     return sorted(out, key=lambda m: order.index(m.kind))
+
+
+def _merge(doc: Diagrams, kind: str, group: List[Diagram], runs: int) -> Merge:
+    trains = [doc.nexts.of(d.unit) for d in group]
+    if kind == NEXT and len({tuple(note.key for note in d.said) for d in group}) == 1 < len(set(trains)):
+        return Merge(TRAIN, group, runs, "Next day: " + "; ".join(
+            f"{d.said[0].key} {words(some[:1], doc.xml.locations)} ({days_words(d.days)})"
+            for d, some in zip(group, trains)))
+    return Merge(kind, group, runs, _numbers(group) if kind != SAME else "")
 
 
 def _print(week, d: Diagram, level: str) -> tuple:

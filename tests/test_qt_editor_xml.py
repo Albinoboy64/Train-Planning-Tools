@@ -167,7 +167,7 @@ def test_renumbering_and_merging_at_once_with_the_vpt_of_the_other_side(midweek,
         assert dlg.ok.text() == "Renumber and merge 3 ticked rows"
         assert dlg.table.item(1, 3).text() in ("BI1 MO, TO", "BI1 MO, TO; BI2 WO, ThO")
         assert dlg.held.text() == ("Show the 1 group of diagrams kept apart only by a train split "
-                                   "(1 fewer diagram if they were not)")
+                                   "or the next day's train (1 fewer diagram if they were not)")
         assert dlg.table.isRowHidden(0)
         dlg.held.setChecked(True)
         assert not dlg.table.isRowHidden(0) and dlg.table.item(0, last).text().startswith("5A01 is split (")

@@ -1,7 +1,8 @@
 """The fewest unit diagrams an XML's work can be told in: a numbering that lets the most versions be one diagram, and
 the merges it allows. What may be merged is what the merge check calls identical (rstools.statspack.merges): the same
-trains by Attune's own version of each, notes, coupled units and next-day number, Monday to Friday days side by side,
-and no date added. With a VPT, its versions of each train must be the same one as well.
+trains by Attune's own version of each, notes, coupled units and next-day number, that number leading to the same train
+(nexttrain), Monday to Friday days side by side, and no date added. With a VPT, its versions of each train must be the
+same one as well.
 
 A diagram's number is on others too, in the next-day notes that lead to it and the units coupled to it, so no number can
 be chosen on its own. `Board` holds a number for each version and changes them two numbers at a time (on the dates where
@@ -21,6 +22,7 @@ from rstools.naming import agree, join_and, natural_key, plural
 from rstools.rsid import days_words
 
 from . import versions
+from .nexttrain import words as next_words
 from .model import _NOTE, Diagram, Diagrams, Step, TrainVersion, _sharing, _with, once, train_runs
 
 ONE = 1000                              # what a diagram counts for in the search; the rest are parts of one
@@ -114,7 +116,9 @@ class Board:
         self.said: List[Tuple[int, ...]] = []               # ... and the numbers they have now
         self.links: List[Tuple[int, ...]] = []              # {version: the slots that must read the same to merge}
         self.nexts: Set[int] = set()
+        self.bare: List[int] = []                           # {version: what it is, less its next day}
         self.own: List[List[Tuple[str, Tuple[int, ...]]]] = []      # each move's train: its key, and the VPT's versions
+        self.nextday = [doc.nexts.of(d.unit) for d in rows]             # ... and the trains it leads to
         self.kinds, self.work = self._read(splits)
         self.users: Dict[int, Set[int]] = defaultdict(set)
         self.inside: Dict[int, Set[int]] = defaultdict(set)
@@ -127,6 +131,7 @@ class Board:
         self.length = [len(v) for v in self.said]
         self._covers: Dict[FrozenSet[int], int] = {}
         self.sign = [self._sign(i) for i in range(len(rows))]
+        self.numbers = [sign[1:] for sign in self.sign]     # the numbers in each as the file has them
         self.groups: Dict[Tuple, Set[int]] = defaultdict(set)
         for i, sign in enumerate(self.sign):
             self.groups[sign].add(i)
@@ -175,7 +180,8 @@ class Board:
                 self.nexts.add(k)
                 links.append(k)
             work.append(self._id((d.raw.type, d.raw.depot, tuple(moves), _rest(d),
-                                  i if i in self.apart else -1)))
+                                  i if i in self.apart else -1, self.nextday[i])))
+            self.bare.append(self._id((d.raw.type, d.raw.depot, tuple(moves), _rest(d), tuple(own))))
             self.own.append(own)
             kinds.append(self._id((work[-1], tuple(own))))
             self.links.append(tuple(links))
@@ -355,7 +361,7 @@ def _rest(d: Diagram) -> Tuple:
 # ------------------------------------------------------------------------------------------------------- the whole job
 @dataclass
 class Held:
-    """Diagrams that would be one, but for a train split between them."""
+    """Diagrams that would be one, but for a train split between them or the train they work the next day."""
     rows: List[Diagram]
     saves: int                          # how many fewer there would be
     why: str
@@ -405,7 +411,7 @@ def work_out(doc: Diagrams, rows: Sequence[Diagram], vpt=None,
 
 
 def _held(board: Board, whole: Sequence[Sequence[int]], splits: Optional[TrainSplits]) -> List[Held]:
-    """What a train split keeps apart, once all that can be merged is."""
+    """What a train split keeps apart, once all that can be merged is, and what the next day's train does."""
     doc = board.doc
     alike: Dict[int, List[Sequence[int]]] = defaultdict(list)
     for group in whole:
@@ -420,7 +426,30 @@ def _held(board: Board, whole: Sequence[Sequence[int]], splits: Optional[TrainSp
             if len({board.kinds[g[0]] for g in groups}) > 1:
                 out.append(Held([board.rows[i] for g in groups for i in g], len(groups) - 1,
                                 _split_words(board, [g[0] for g in groups], splits)))
-    return sorted(out, key=lambda h: natural_key(h.rows[0].key))
+    return sorted(out + _other_next(board, whole), key=lambda h: natural_key(h.rows[0].key))
+
+
+def _other_next(board: Board, whole: Sequence[Sequence[int]]) -> List[Held]:
+    """Versions of one number that are alike, their next-day numbers too, but whose next day is another train."""
+    doc, out = board.doc, []
+    alike: Dict[Tuple, List[Sequence[int]]] = defaultdict(list)
+    for group in whole:
+        d = board.rows[group[0]]
+        if group[0] not in board.apart and d.said:
+            alike[board.bare[group[0]], board.numbers[group[0]]].append(group)
+    for some in alike.values():
+        if len({board.nextday[g[0]] for g in some}) < 2:
+            continue
+        for part in versions.joined(doc, [sum(board.runs[i] for i in g) for g in some], gaps=board.gaps):
+            groups = [some[k] for k in part]
+            if len({board.nextday[g[0]] for g in groups}) > 1:
+                rows = [board.rows[g[0]] for g in groups]
+                out.append(Held([board.rows[i] for g in groups for i in g], len(groups) - 1,
+                                f"The next day is {rows[0].said[0].key} each time, but its train differs: " + "; ".join(
+                                    f"{days_words(frozenset().union(*(board.rows[i].days for i in g)))} "
+                                    f"{next_words(doc.nexts.of(d.unit), doc.xml.locations)}"
+                                    for g, d in zip(groups, rows)) + "."))
+    return out
 
 
 def _split_words(board: Board, some: Sequence[int], splits: Optional[TrainSplits]) -> str:

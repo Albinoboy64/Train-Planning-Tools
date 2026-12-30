@@ -403,6 +403,82 @@ def test_numbers_that_change_over_midweek_are_put_right_and_the_week_is_two_diag
     assert doc.text_of(doc.rows) == text
 
 
+def other_next(folder, arrives="06:30:00", parts=False):
+    """BI1 works 5A01 on Monday and Tuesday (`parts`: Monday only, before and after 1 March), and its next day is
+    BI2 05+00 each time; but BI2 works 5A02 first and then a train of the same time that arrives at `arrives`."""
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "")], SX),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "", "")], SX),
+              train("5A03", "3", [("HOVEY36", "05:00:00", "BRGHTN", arrives, "", "")], SX)]
+    come = [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [])]
+    go = [[("HOVEY36", "05:00:00", "BRGHTN", at, hc, key, [])] for at, hc, key in
+          (("05:30:00", "5A02", "2"), (arrives, "5A03", "3"))]
+    if parts:
+        made = [dated(diagram(1, "377/4", come, "BI2 05+00", mask_of({0}))),
+                dated(diagram(2, "377/4", go[0], "Stabld", mask_of({1})), last="2027-02-28"),
+                dated(diagram(2, "377/4", go[1], "Stabld", mask_of({1})), first="2027-03-01")]
+    else:
+        made = [dated(diagram(1, "377/4", come, f"BI2 05+00{('TO', 'WO')[day]}", mask_of({day}))) for day in (0, 1)]
+        made += [dated(diagram(2, "377/4", go[day], "Stabld", mask_of({day + 1}))) for day in (0, 1)]
+    return Diagrams(write(folder, trains, made))
+
+
+def test_one_next_day_number_that_is_another_train_keeps_its_days_apart(tmp_path):
+    doc = other_next(tmp_path)
+    plan = fewest.work_out(doc, doc.rows)
+    assert not plan.merges and not plan.changes and plan.after == 4
+    (held,) = plan.held
+    assert [d.key for d in held.rows] == ["BI1", "BI1"] and held.why == (
+        "The next day is BI2 each time, but its train differs: MO 5A02 05:00 Hove Yard Sidings 3-6 to Brighton 05:30; "
+        "TO 5A03 05:00 Hove Yard Sidings 3-6 to Brighton 06:30.")
+    (found,) = versions.merges(doc, doc.rows)                       # (Merge... lists it, not ticked)
+    assert found.kind == versions.TRAIN
+    assert found.numbers.endswith("BI2 5A03 05:00 Hove Yard Sidings 3-6 to Brighton 06:30 (TO)")
+
+
+def test_a_next_day_number_whose_train_changes_part_way_is_said_to_need_a_split(tmp_path):
+    doc = other_next(tmp_path, parts=True)
+    said = [text for d, text in checks.problems(doc) if d.key == "BI1"]
+    assert said == ["Its next day, BI2, is not the same train each time: 5A02 05:00 Hove Yard Sidings 3-6 to Brighton "
+                    "05:30 or 5A03 05:00 Hove Yard Sidings 3-6 to Brighton 06:30. Split it where that changes."]
+    versions.split(doc, doc.versions("BI1"), [dt.date(2027, 3, 1)])
+    assert not [text for d, text in checks.problems(doc) if d.key == "BI1" and "same train" in text]
+
+
+def test_a_diagram_with_two_next_days_is_split_with_the_right_note_on_each_part(tmp_path):
+    """BI2 and BI3 swap their work on 1 March, so BI1 leads to one and then the other: Attune gives it both notes."""
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "")], SX),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "", "")], SX),
+              train("5A03", "3", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "", "")], SX)]
+    go = [[("HOVEY36", f"0{at}:00:00", "BRGHTN", f"0{at}:30:00", f"5A0{key}", key, [])]
+          for at, key in ((5, "2"), (6, "3"))]
+    come = [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [])]
+    first = diagram(1, "377/4", come, "BI2 05+00", mask_of({0}))
+    first = first.replace("<text>BI2 05+00</text>", "<text>BI2 05+00</text><text>BI3 05+00</text>")
+    halves = ((FIRST, "2027-02-28"), ("2027-03-01", LAST))
+    made = [dated(first)] + [dated(diagram(num, "377/4", go[(num == 3) != late], "Stabld", mask_of({1})), *dates)
+                             for num in (2, 3) for late, dates in enumerate(halves)]
+    doc = Diagrams(write(tmp_path, trains, made))
+    (one,) = doc.versions("BI1")
+    assert [note.key for note in one.said] == ["BI2", "BI3"]
+    wants = "Its next day changes part way through its dates (BI2 or BI3). Split it where that changes."
+    assert [text for d, text in checks.problems(doc) if d.key == "BI1"] == [wants]
+    versions.split(doc, [one], [dt.date(2027, 3, 1)])
+    assert [d.shown("next", {}) for d in doc.versions("BI1")] == ["BI2 05+00", "BI3 05+00"]
+    assert not [text for d, text in checks.problems(doc) if d.key == "BI1"]
+
+
+def test_an_stp_weeks_next_day_does_not_keep_the_ltp_diagrams_apart(tmp_path):
+    """The STP version of a next-day diagram stands in for a week: the LTP days before it are still one diagram."""
+    trains, diagrams = week()
+    stp = next(t for t in diagrams if 'id="1"' in t and f'daysrun="{mask_of({1})}"' in t)
+    other = stp.replace('type="L"', 'type="S"').replace("BRGHTN", "LOVRSWS").replace(LAST, "2027-01-31")
+    plain = fewest.work_out(Diagrams(write(tmp_path, trains, diagrams)), [])
+    doc = Diagrams(write(tmp_path, trains, [*diagrams, other], "stp.xml"))
+    assert not plain.held
+    assert {d.days for m in versions.merges(doc, doc.rows) for d in m.rows if d.key == "BI1"} >= {
+        frozenset({0}), frozenset({1})}
+
+
 def test_a_merge_not_ticked_leaves_its_versions_apart_and_only_those_chosen_are_renumbered(tmp_path):
     doc = Diagrams(write(tmp_path, *week(split=(2, 3))))
     plan = fewest.work_out(doc, doc.rows)

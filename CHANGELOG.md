@@ -6,6 +6,13 @@ The versions before 4.0.0, and the previews of the Qt 6 window, are in [CHANGELO
 
 ## Train Planning Tools 4.x
 
+**5.0.90** - Timetable editor: look through an Attune VPT and change its trains, one at a time or many at once
+* **Timetable editor** is a new tool in the side bar (Ctrl+6). It opens a VPT, lists its trains and shows each one's times. Type in a cell to change a detail, a time, a platform, a line, an activity or an allowance; later times can follow.
+* **Many trains at once:** set a detail or find and replace in it, retime, change the platform at a location, paste rows from Excel and fill down. Each lists its changes before any is made, and Undo takes back a whole change.
+* **Fill in and check:** compares each train with others like it, fills in blank details and lists those that differ. RSIDs can be filled in there too, by the RSID check's rules.
+* **Save a copy** makes a new VPT and a workbook of the changes. The file you opened is never changed, and the copy is read back and compared before it is kept.
+* The side bar is wide enough for its names in every text size.
+
 **5.0.89** - RSIDs filled in on a copy of the VPT, and three faults in the RSID check
 * **Fill in the RSIDs:** *Check every passenger train's RSID* can save a copy of the VPT with every passenger train's RSID filled in: the earlier timetable's where the train is there, else a new one by its time band. Only the RSID and business sector change, and your own VPT is never altered. The report lists where each came from and what is left to check.
 * **Suggested RSIDs** follow the time band at the London end, share a number between trains making the same journey on other days, and stay as near their band as they can.

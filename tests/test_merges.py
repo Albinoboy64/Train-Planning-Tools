@@ -349,3 +349,44 @@ def test_a_merge_the_numbering_leaves_held_says_so_in_the_steps(tmp_path):
     assert said == "No merges found. 1 more diagram merge needs its next-day number made the same first."
     steps = [r[1] for r in openpyxl.load_workbook(book)["Steps"].iter_rows(min_row=4, values_only=True) if r[0]]
     assert steps == ["Merge diagrams, next-day number first"]
+
+
+def next_day_train(tmp_path, second="BI6", hc="1A08", key="c"):
+    """BI1 on Monday leads to BI6 on Tuesday, and on Tuesday to `second` on Wednesday, which works `hc` then."""
+    runs = [train(h, k, [("LOVRSWS", f"0{at}:00:00", "SLHRSTD", f"0{at}:30:00", "", "")], SX)
+            for h, k, at in (("1A06", "a", 6), ("1A08", "b", 8), ("1A08", "c", 8), ("1A09", "d", 8))]
+
+    def one(num, at, h, k, note, day):
+        moves = [("LOVRSWS", f"0{at}:00:00", "SLHRSTD", f"0{at}:30:00", h, k, [])]
+        return diagram(num, "377/4", moves, note, mask(day))
+    path = tmp_path / "next.xml"
+    path.write_text(xml(runs, [one(1, 6, "1A06", "a", "BI6 08+00TO", 0), one(1, 6, "1A06", "a", f"{second} 08+00WO", 1),
+                               one(6, 8, "1A08", "b", "", 1), one(int(second[2:]), 8, hc, key, "", 2)]),
+                    encoding="utf-8")
+    return str(path)
+
+
+def test_one_next_day_number_with_another_train_is_nearly_the_same_and_never_a_step(tmp_path):
+    path = next_day_train(tmp_path, hc="1A09", key="d")
+    got = M.find(read_xml(path), turns=[])
+    assert not got.diagrams and not got.steps and not got.renumber and got.split == 1
+    (near,) = [n for n in got.near if n.name == "BI1"]
+    assert near.what == "Next-day train only"
+    assert near.numbers.startswith("Next day: BI6 1A08 08:00 ") and "BI6 1A09 08:00 " in near.numbers
+    book, said = M.run(path, str(tmp_path), "kept", turns=[])
+    assert said == "No merges found."
+    rows = {r[0]: r[1] for r in openpyxl.load_workbook(book)["Summary"].iter_rows(values_only=True)}
+    assert str(rows["Kept apart by the next-day train"]).startswith("1 ")
+
+
+def test_another_number_and_train_is_listed_but_no_number_can_make_it_a_step(tmp_path):
+    got = M.find(read_xml(next_day_train(tmp_path, "BI7", "1A09", "d")), turns=[])
+    (m,) = got.diagrams
+    assert (m.kind, m.held, m.split) == ("Next-day number and train only", True, True)      # (on both tabs, as it was)
+    assert [n.what for n in got.near if n.name == "BI1"] == [m.kind] and not got.steps
+
+
+def test_a_next_day_train_split_by_day_and_no_different_is_still_one_train(tmp_path):
+    """BI6's own two days wait for their trains to be merged; BI1's next day is 1A08 at 08:00 on both."""
+    got = M.find(read_xml(next_day_train(tmp_path)), turns=[])
+    assert ("BI1", "Identical") in {(m.key, m.kind) for m in got.diagrams} and not got.split

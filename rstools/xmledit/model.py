@@ -25,6 +25,7 @@ from rstools.rsid import days_words
 from rstools.vptedit.doc import Batch, Book, Change, Document, EditError, Field, typed_date, typed_days
 
 from . import blocks
+from .nexttrain import NextTrains
 
 FIELDS: Tuple[Field, ...] = (
     Field("number", "Diagram", kind="number", pattern=r"([A-Z]{1,4})?\s*(\d{1,5}[A-Z]?)",
@@ -73,6 +74,12 @@ class Note:
         """How many days after a diagram of weekday `day` it is worked."""
         days = self.days or {(day + 1) % 7}
         return next(g for g in range(1, 8) if (day + g) % 7 in days)
+
+
+def same_time(a: str, b: str) -> bool:
+    """Whether two notes' times are one, however written ('05+00', '5:00')."""
+    one, two = (t.replace("+", ":").replace(".", ":").zfill(5) for t in (a, b))
+    return one == two
 
 
 def note_text(key: str, time: str, days: Iterable[int], place: str) -> str:
@@ -569,6 +576,14 @@ class Diagrams(Document):
             for d in self.rows:
                 out[d.key].append(d)
             at = self._keyed = (self.rows, dict(out))
+        return at[1]
+
+    @property
+    def nexts(self) -> NextTrains:
+        """The trains the next-day notes lead to, as the diagrams are now."""
+        at = getattr(self, "_nexts", None)
+        if at is None or at[0] is not self.rows:
+            at = self._nexts = (self.rows, NextTrains([d.unit for d in self.rows], self.xml.start, self.xml.end))
         return at[1]
 
     def stands(self, d: Diagram) -> int:

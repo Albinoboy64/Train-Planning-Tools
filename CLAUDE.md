@@ -254,6 +254,8 @@
     period is named (`merges.Periods`: the planner's names, else `splitcause.period_names`). Its suggested numbering is the
     Timetable editor's (`merges.suggest_numbers` calls `xmledit.fewest.work_out`, 5.0.93), so the two always agree: never a
     second search. The merges after it are found by running the check again on the diagrams as renumbered.
+    One next-day number can lead to another train on another day, which needs a diagram each (the owner, 5.0.94): every
+    merge asks `xmledit/nexttrain.py`, by the dates each version runs. An STP week does not count against LTP diagrams.
   - Crew turn versions compared (stage 13b, 4.58.0; the date splits report's *Crew turn splits* tab, with its
     crew tabs; in the merge check in 4.57.0 only, the owner moved it): `rstools/crew/turnsplits.py`. The
     `crew_turns` list keeps each version's work as JSON (`Work`, `work_of`, `version_of`); rows read before 4.57.0

@@ -6,7 +6,8 @@ from typing import AbstractSet, Dict, List, Optional, Tuple
 
 from rstools.naming import plural
 
-from .model import Diagram, Diagrams, Note, once, train_runs
+from .model import Diagram, Diagrams, Note, once, same_time, train_runs
+from .nexttrain import words
 
 
 def problems(doc: Diagrams, about: Optional[AbstractSet[int]] = None) -> List[Tuple[Diagram, str]]:
@@ -92,7 +93,9 @@ def _next(doc: Diagrams, d: Diagram, by_key: Dict[str, List[Diagram]], named: Di
                 out.append(f"It ends at {doc.place(d.ends_at)}, but its next day, {t.key}, starts at "
                            f"{doc.place(t.starts_at)}.")
             time, place = doc.leaving(t, here)
-            if time.replace("+", ":") != note.time.replace("+", ":").replace(".", ":").zfill(5):
+            if not same_time(time, note.time) and not (several and any(     # (right on its other dates)
+                    same_time(doc.leaving(o, on)[0], note.time) for o in by_key[note.key]
+                    if (on := doc.stands(o) & wanted))):
                 out.append(f"Its note says {t.key} leaves at {note.time}: it leaves at {time}.")
             elif place != note.place and not several:
                 out.append(f"Its note puts it {_place(note.place)} on {t.key}'s first train: it is {_place(place)}.")
@@ -100,6 +103,14 @@ def _next(doc: Diagrams, d: Diagram, by_key: Dict[str, List[Diagram]], named: Di
             out.append(f"Its next day, {note.key}, does not run then.")
         elif wanted & ~found and not several:
             out.append(f"Its next day, {note.key}, does not run on {_dates(doc, wanted & ~found)}.")
+    if not several:
+        for note, trains in zip(d.said, doc.nexts.of(d.unit)):
+            if len(trains) > 1:                             # (one number, but its diagram's work changes)
+                out.append(f"Its next day, {note.key}, is not the same train each time: "
+                           f"{words([trains], doc.xml.locations)}. Split it where that changes.")
+    elif len({train for trains in doc.nexts.of(d.unit) for train in trains}) > 1:
+        names = " or ".join(once(note.key for note in days))
+        out.append(f"Its next day changes part way through its dates ({names}). Split it where that changes.")
     return once(out)
 
 
